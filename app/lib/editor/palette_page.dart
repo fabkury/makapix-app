@@ -9,6 +9,8 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -551,30 +553,49 @@ class _PalettePageState extends State<PalettePage> {
             style: const TextStyle(fontStyle: FontStyle.italic, color: Colors.white38)),
       );
     }
+    Widget swatch(int k) => _maybeNamed(
+          p.nameOf(k),
+          Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              color: p.colors[k],
+              border: Border.all(color: Colors.white24),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        );
+    Widget block(int from, int to) =>
+        Wrap(spacing: 4, runSpacing: 4, children: [for (var k = from; k < to; k++) swatch(k)]);
     return LayoutBuilder(builder: (ctx, cons) {
-      final cols = swatchColumns(cons.maxWidth);
-      final lay = swatchLayout(p.colors.length, cols);
-      return Wrap(spacing: 4, runSpacing: 4, children: [
-        for (var k = 0; k < lay.shown; k++)
-          _maybeNamed(
-            p.nameOf(k),
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: p.colors[k],
-                border: Border.all(color: Colors.white24),
-                borderRadius: BorderRadius.circular(3),
+      final n = p.colors.length;
+      final lay = swatchLayout(n, cons.maxWidth);
+      if (!lay.scrolls) return block(0, n);
+      // Too big for three rows: the preview keeps its height and scrolls sideways instead,
+      // one columns × 3 block after another, so the first view reads exactly like a palette
+      // that fits. Blocks are built lazily (a palette can hold 256 colors). A tap or long
+      // press still reaches the card; only a horizontal drag is claimed here.
+      final per = lay.columns * 3;
+      final blockW = lay.columns * 28.0 - 4;
+      final blocks = (n / per).ceil();
+      return SizedBox(
+        height: 3 * 24 + 2 * 4,
+        child: ScrollConfiguration(
+          // Mouse drag scrolls too: the desktop build has no touch to fall back on.
+          behavior: ScrollConfiguration.of(ctx).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: blocks,
+            itemBuilder: (_, b) => Padding(
+              padding: EdgeInsets.only(right: b == blocks - 1 ? 0 : 4),
+              child: SizedBox(
+                width: blockW,
+                child: Align(alignment: Alignment.topLeft, child: block(b * per, math.min(n, (b + 1) * per))),
               ),
             ),
           ),
-        if (lay.trimmed)
-          const SizedBox(
-            width: 24,
-            height: 24,
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text('…', style: TextStyle(color: Colors.white70))),
-          ),
-      ]);
+        ),
+      );
     });
   }
 

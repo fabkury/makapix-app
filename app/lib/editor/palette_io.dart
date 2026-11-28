@@ -145,12 +145,15 @@ int swatchColumns(double rowWidth, {double swatch = 24, double spacing = 4}) {
   return n < 1 ? 1 : n;
 }
 
-/// How many of [count] swatches a [columns] × [maxRows] preview shows; when it can't fit,
-/// the last cell is given up for the '…' marker.
-({int shown, bool trimmed}) swatchLayout(int count, int columns, {int maxRows = 3}) {
-  final cap = columns * maxRows;
-  if (count <= cap) return (shown: count, trimmed: false);
-  return (shown: cap - 1, trimmed: true);
+/// How a preview of [count] swatches lays out in [rowWidth] under the [maxRows] height cap.
+/// When everything fits, it is one static grid of `columns` per row. When it does not, the
+/// preview `scrolls` sideways through blocks of `columns` × [maxRows] swatches, and the
+/// columns are narrowed so at least [peek] px of the next block shows at the right edge:
+/// the clipped swatch is the cue that there is more to drag in.
+({int columns, bool scrolls}) swatchLayout(int count, double rowWidth, {int maxRows = 3, double peek = 12}) {
+  final fit = swatchColumns(rowWidth);
+  if (count <= fit * maxRows) return (columns: fit, scrolls: false);
+  return (columns: swatchColumns(rowWidth - peek), scrolls: true);
 }
 
 /// The batched DSL that creates a new palette and fills it — one engine.run call, so the

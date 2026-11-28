@@ -77,13 +77,39 @@ void main() {
     expect(find.text('empty'), findsOneWidget);
   });
 
-  testWidgets('a palette too big for 3 rows is trimmed with a … cell', (t) async {
+  testWidgets('a palette too big for 3 rows keeps its height and scrolls sideways', (t) async {
+    Color at(int i) => Color(0xFF000000 + i);
+    Finder swatch(int i) => find.byWidgetPredicate(
+        (w) => w is Container && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).color == at(i));
     final host = FakePaletteHost([
-      PaletteInfo('Big', [for (var i = 0; i < 200; i++) Color(0xFF000000 + i)]),
+      PaletteInfo('Big', [for (var i = 0; i < 200; i++) at(i)]),
+      const PaletteInfo('Small', [_red, _green]),
     ]);
     await pumpPalettePage(t, host);
-    expect(find.text('…'), findsOneWidget);
     expect(find.text('200 colors'), findsOneWidget);
+    expect(find.text('…'), findsNothing);
+
+    // Only the big palette scrolls, and its preview is exactly three swatch rows tall.
+    final strip = find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.horizontal);
+    expect(strip, findsOneWidget);
+    expect(t.getSize(strip).height, 80);
+    expect(swatch(0), findsOneWidget);
+    expect(swatch(199), findsNothing); // far to the right, not built yet
+
+    // Dragging right-to-left brings the rest in, down to the last color.
+    for (var k = 0; k < 20 && swatch(199).evaluate().isEmpty; k++) {
+      await t.drag(strip, const Offset(-300, 0));
+      await t.pumpAndSettle();
+    }
+    expect(swatch(199), findsOneWidget);
+    expect(swatch(0), findsNothing);
+    expect(host.scripts, isEmpty); // a drag is not a tap: nothing was loaded
+
+    // A tap on the strip still loads the palette, like a tap anywhere else on the card.
+    await t.tap(strip);
+    await t.pumpAndSettle();
+    expect(host.scripts, ['SetActivePalette(0)']);
+    expect(find.byType(PalettePage), findsNothing);
   });
 
   testWidgets('tapping a palette loads it and returns to the editor', (t) async {

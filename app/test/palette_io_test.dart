@@ -87,10 +87,15 @@ void main() {
       expect(swatchColumns(135), 4);
       expect(swatchColumns(0), 1);
     });
-    test('swatchLayout: fits exactly → untrimmed; one over → trades a cell for …', () {
-      expect(swatchLayout(15, 5), (shown: 15, trimmed: false));
-      expect(swatchLayout(16, 5), (shown: 14, trimmed: true));
-      expect(swatchLayout(0, 5), (shown: 0, trimmed: false));
+    test('swatchLayout: fits in 3 rows → static; one over → scrolls, with room for a peek', () {
+      // 136 px fits 5 columns exactly, so 15 swatches fill the three rows.
+      expect(swatchLayout(15, 136), (columns: 5, scrolls: false));
+      expect(swatchLayout(0, 136), (columns: 5, scrolls: false));
+      // One more scrolls; the 12 px peek costs the flush-fitting width its fifth column.
+      expect(swatchLayout(16, 136), (columns: 4, scrolls: true));
+      // With slack to spare, the peek comes out of the slack instead.
+      expect(swatchLayout(16, 148), (columns: 5, scrolls: true));
+      expect(swatchLayout(1000, 0), (columns: 1, scrolls: true));
     });
   });
 
