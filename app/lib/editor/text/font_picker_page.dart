@@ -1,7 +1,11 @@
 // The font picker (ADR 0039; docs/text-tool/DESIGN.md "The font picker"): every bundled Font,
 // smallest native size first, each row drawn in its own glyphs and showing the artist's current
-// text. Recently used Fonts ride on top, three chips narrow by script, and the Fonts that cannot
-// draw the current text sink to the bottom, dimmed. The page owns no editor state: it takes
+// text. Recently used Fonts ride on top, and the Fonts that cannot draw the current text sink to
+// the bottom, dimmed. Three chips narrow the list by what a Font is MADE FOR, not by what it
+// happens to contain: every CJK Font also carries Latin letters, but they are not what one picks
+// it for, so "Latin" lists only the Fonts that are not CJK. The page opens on the chip that suits
+// the text and the current Font; "All" lists the two families apart, the suited one first.
+// The page owns no editor state: it takes
 // plain values and pops the chosen Font's id, so a widget test drives it without the engine.
 import 'package:flutter/material.dart';
 
@@ -17,6 +21,45 @@ String fontSampleText(String text, PixelFontEntry entry) {
   if (line.isEmpty) return entry.name;
   final runes = line.runes.toList();
   return runes.length <= 32 ? line : String.fromCharCodes(runes.take(32));
+}
+
+/// Whether [cp] belongs to Chinese, Japanese or Korean writing.
+bool _isCjkCodePoint(int cp) =>
+    (cp >= 0x1100 && cp <= 0x11FF) || // Hangul jamo
+    (cp >= 0x2E80 && cp <= 0x9FFF) || // radicals, kana, CJK symbols, unified ideographs
+    (cp >= 0xAC00 && cp <= 0xD7AF) || // Hangul syllables
+    (cp >= 0xF900 && cp <= 0xFAFF) || // compatibility ideographs
+    (cp >= 0xFF00 && cp <= 0xFFEF) || // full-width forms
+    (cp >= 0x20000 && cp <= 0x3FFFF); // extension planes
+
+bool _isCyrillicCodePoint(int cp) => cp >= 0x0400 && cp <= 0x052F;
+
+/// The filter a Font is listed under besides "All": 'cjk' for a CJK Font; otherwise 'latin', or
+/// also 'cyrillic' when it has those letters. A CJK Font is never a Latin or Cyrillic one here,
+/// whatever letters it carries.
+bool fontMatchesFilter(PixelFontEntry e, String filter) => switch (filter) {
+      'latin' => !e.isCjk, // l10n-ignore: filter id
+      'cyrillic' => !e.isCjk && e.scripts.contains('cyrillic'), // l10n-ignore: filter id
+      'cjk' => e.isCjk, // l10n-ignore: filter id
+      _ => true,
+    };
+
+/// The filter the picker opens on. A current Font that can draw the text keeps its own family
+/// in view (also a CJK Font deliberately picked for Latin words); otherwise the text decides:
+/// any CJK character asks for the CJK Fonts, else Cyrillic letters for the Fonts that have
+/// them, else the Latin ones.
+String initialFontFilter({required String text, PixelFontEntry? current, required bool currentCanDraw}) {
+  var cjk = false, cyrillic = false;
+  for (final cp in text.runes) {
+    if (_isCjkCodePoint(cp)) cjk = true;
+    if (_isCyrillicCodePoint(cp)) cyrillic = true;
+  }
+  if (current != null && currentCanDraw) {
+    if (current.isCjk) return 'cjk'; // l10n-ignore: filter id
+    return cyrillic ? 'cyrillic' : 'latin'; // l10n-ignore: filter id
+  }
+  if (cjk) return 'cjk'; // l10n-ignore: filter id
+  return cyrillic ? 'cyrillic' : 'latin'; // l10n-ignore: filter id
 }
 
 /// Logical pixels per font pixel in a row's sample.
@@ -50,9 +93,22 @@ class FontPickerPage extends StatefulWidget {
 
 class _FontPickerPageState extends State<FontPickerPage> {
   String _filter = 'all'; // l10n-ignore: filter id
-  late final Future<void> _loaded = widget.library.loadAll();
 
-  bool _matches(PixelFontEntry e) => _filter == 'all' || e.scripts.contains(_filter); // l10n-ignore: filter id
+  /// The filter the page opened on; under "All" its family is listed first.
+  String _suited = 'latin'; // l10n-ignore: filter id
+  late final Future<void> _loaded = widget.library.loadAll().then((_) {
+    final id = widget.currentId;
+    final current = id == null ? null : widget.library.entry(id);
+    final font = id == null ? null : widget.library.peek(id);
+    _suited = initialFontFilter(
+      text: widget.text,
+      current: font == null ? null : current,
+      currentCanDraw: font != null && font.missingIn(widget.text) == 0,
+    );
+    _filter = _suited;
+  });
+
+  bool _matches(PixelFontEntry e) => fontMatchesFilter(e, _filter);
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +196,16 @@ class _FontPickerPageState extends State<FontPickerPage> {
             ),
         ]),
       ),
-      for (final e in can) _row(context, e, dimmed: false),
+      if (_filter == 'all') ...[
+        // Two families apart, never shuffled by size; the one that suits the text leads.
+        for (final cjk in _suited == 'cjk' ? const [true, false] : const [false, true])
+          if (can.any((e) => e.isCjk == cjk)) ...[
+            _sectionLabel(cjk ? l10n.fontFilterCjk : l10n.fontFilterLatin,
+                key: ValueKey(cjk ? 'font-section-cjk' : 'font-section-latin')),
+            for (final e in can.where((e) => e.isCjk == cjk)) _row(context, e, dimmed: false),
+          ],
+      ] else
+        for (final e in can) _row(context, e, dimmed: false),
       if (cannot.isNotEmpty) ...[
         _sectionLabel(l10n.fontPickerCannotDraw),
         for (final e in cannot) _row(context, e, dimmed: true),
@@ -156,7 +221,8 @@ class _FontPickerPageState extends State<FontPickerPage> {
     return ListView.builder(itemCount: rows.length, itemBuilder: (_, i) => rows[i]);
   }
 
-  Widget _sectionLabel(String s) => Padding(
+  Widget _sectionLabel(String s, {Key? key}) => Padding(
+        key: key,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
         child: Text(s, style: const TextStyle(fontSize: 12, color: Colors.white60, fontWeight: FontWeight.w600)),
       );

@@ -103,6 +103,15 @@ to the user as a question; each is flagged so it can be reversed.
 - Each row is drawn in the Font's own glyphs and shows the artist's current text (the Font's name
   when the field is empty), with its height in px.
 - A strip of recently used Fonts on top; filter chips for Latin, Cyrillic and CJK.
+- **The chips mean "made for", not "contains"** (2026-11-28). Every CJK Font also carries Latin
+  letters, and most carry Cyrillic, but those are not what one picks it for. Latin lists the Fonts
+  that are not CJK, Cyrillic the ones among them with Cyrillic letters, CJK the CJK Fonts.
+- **The picker opens on the suited chip.** When the current Font can draw the text, its own
+  family (Cyrillic instead of Latin when the text has Cyrillic letters); otherwise the text
+  decides: any CJK character → CJK, else Cyrillic letters → Cyrillic, else Latin. The chip is not
+  remembered between visits.
+- **"All" lists the two families apart**, Latin and CJK, each smallest first, the suited one on
+  top.
 - Fonts that cannot draw the current text sink to the bottom, dimmed.
 - First use: Everyday Standard (6 px, has Cyrillic), or Fusion Pixel 12 in 日本語 or 简体中文 when
   the app runs in Japanese or Chinese.
