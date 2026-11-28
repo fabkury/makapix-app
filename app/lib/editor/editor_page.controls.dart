@@ -237,18 +237,25 @@ extension _EditorControls on _EditorPageState {
       }
     }
     if (_tool == 'Move') {
-      // Mode: move the layer/pixels (default) or ONLY the selection mask (the marquee, not the
-      // pixels). In "layer/pixels", a selection moves the selected pixels and none moves the
-      // layer/move-group. Edge mode: Wrap (re-enter the opposite edge) / off = Regular (pixels leaving
+      // Mode (ADR 0041): Frame = every unlocked layer of the frame · Layer (default) = the
+      // active layer / move-group · Selection = ONLY the selection mask (the marquee, not the
+      // pixels). In Frame and Layer, a selection narrows the move to the selected pixels (on all
+      // those layers, or on the active one) and the marquee follows. Edge mode: Wrap (re-enter the opposite edge) / off = Regular (pixels leaving
       // the canvas clip off) — applies to layer, pixel AND selection-mask moves. (The former
       // "Protect pixels" chip was removed 2026-09-04, ADR 0023; the engine verb lives on for replay.)
       final hasSel = _outlineEdges.isNotEmpty;
-      children.add(_toggle([l10n.optMoveLayerPixels, l10n.optMoveSelection], _moveSelectionMode ? 1 : 0, (i) {
+      final mode = _moveSelectionMode ? 2 : (_moveFrameMode ? 0 : 1);
+      children.add(_toggle([l10n.optFrame, l10n.optLayer, l10n.optSelection], mode, (i) {
         // Switching the move mode mid-draft discards the pending draft first.
         if (_hasMoveDraft) _cancelMoveDraft();
-        setState(() => _moveSelectionMode = i == 1);
+        setState(() {
+          _moveFrameMode = i == 0;
+          _moveSelectionMode = i == 2;
+        });
       }));
-      label(_moveSelectionMode ? l10n.optMoveSelection : (hasSel ? l10n.optMovePixels : l10n.optMoveLayer));
+      label(_moveSelectionMode
+          ? l10n.optMoveSelection
+          : (hasSel ? l10n.optMovePixels : (_moveFrameMode ? l10n.optMoveFrame : l10n.optMoveLayer)));
       children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeLeft, onPressed: () => _nudgeMove(-1, 0), icon: const Icon(Icons.chevron_left)));
       children.add(Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         InkWell(onTap: () => _nudgeMove(0, -1), child: const Icon(Icons.keyboard_arrow_up, size: 18)),

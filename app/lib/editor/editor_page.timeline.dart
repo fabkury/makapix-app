@@ -531,10 +531,10 @@ extension _EditorTimeline on _EditorPageState {
     }
     if (_playing) _pause(); // a nudge is editing intent (ADR 0012), same as a canvas stroke
     if (!_hasMoveDraft) {
-      _syncLayerSel();
+      if (!_moveFrameMode) _syncLayerSel(); // a frame move takes every layer, never the group
       // Refused when there is nothing to move (empty layer, no selection): the follow-up
       // MoveDraftMove is then a clean engine no-op and the tap does nothing, matching a drag.
-      _send('MoveDraftBegin()');
+      _send(_moveDraftBeginVerb);
     }
     _send('MoveDraftMove($dx,$dy)');
     _refreshState();

@@ -247,7 +247,7 @@ int _classify(String verb, String tool, bool penHeld) {
     'ShapeSet', 'ShapeCancel',
     'PasteDraft', 'PasteMove', 'PasteCancel', 'Copy',
     'MaskDraft', 'MaskDraftMove', 'MaskDraftCancel',
-    'MoveDraftBegin', 'MoveDraftMove', 'MoveDraftCancel',
+    'MoveDraftBegin', 'MoveDraftBeginFrame', 'MoveDraftMove', 'MoveDraftCancel',
     'RotateDraftBegin', 'RotateDraftBeginFrame', 'RotateDraftSetAngle', 'RotateDraftMove',
     'RotateDraftCancel',
     'ScaleDraftBegin', 'ScaleDraftBeginFrame', 'ScaleDraftSet', 'ScaleDraftMove',

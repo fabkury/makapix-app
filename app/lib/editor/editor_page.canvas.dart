@@ -632,7 +632,7 @@ extension _EditorCanvas on _EditorPageState {
         final (dx, dy) = _totalDragDelta(pos, box);
         if (dx != 0 || dy != 0) {
           if (!_moveDraftStarted) {
-            _send('MoveDraftBegin()'); // first movement lifts the content into the draft
+            _send(_moveDraftBeginVerb); // first movement lifts the content into the draft
             _moveDraftStarted = true;
           }
           _send('MoveDraftMove($dx, $dy)');

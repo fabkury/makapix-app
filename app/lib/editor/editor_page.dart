@@ -449,6 +449,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _slowDrafts = false;
   // Move tool mode: false = move the layer/pixels (default); true = move only the selection mask.
   bool _moveSelectionMode = false;
+  // Move tool "Frame" mode (ADR 0041): the draft lifts every unlocked layer of the frame, not
+  // just the active layer / move-group. Session-only; never true together with
+  // `_moveSelectionMode` (the row-1 toggle is Frame · Layer · Selection).
+  bool _moveFrameMode = false;
+  // The verb that opens the pixel move draft for the current mode. // l10n-ignore: DSL verbs
+  String get _moveDraftBeginVerb => _moveFrameMode ? 'MoveDraftBeginFrame()' : 'MoveDraftBegin()';
   Offset? _moveSelDragLast; // last canvas position while dragging the selection mask
   bool _onion = false;
   bool _grid = false;
