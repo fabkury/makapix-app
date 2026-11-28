@@ -357,6 +357,24 @@ impl Session {
         });
     }
 
+    /// One duration per member (whole microseconds, ascending frame order, each clamped to the
+    /// engine range): a whole retiming as ONE undo record. No-op when nothing changes; the parser
+    /// guarantees one duration per member, and a short list is ignored rather than trusted.
+    pub fn set_frame_durations_us(&mut self, set: &FrameSet, us: &[u32]) {
+        if !self.frame_set_ok("SetFrameDurationsUs", set) || us.len() != set.indices().len() {
+            return;
+        }
+        let want: Vec<u32> = us.iter().map(|&u| Document::clamp_duration(u)).collect();
+        if set.indices().iter().zip(&want).all(|(&j, &d)| self.doc.frames[j].duration_us == d) {
+            return;
+        }
+        self.edit_doc("set_frame_durations_us", |s| {
+            for (&j, &d) in set.indices().iter().zip(&want) {
+                s.doc.frames[j].duration_us = d;
+            }
+        });
+    }
+
     /// Scale every member's duration by `permille` / 1000 (rounded half up, integer math), then
     /// clamp. Frames pinned by the clamp are the shell's to report; no-op when nothing changes.
     pub fn scale_frame_durations(&mut self, set: &FrameSet, permille: u32) {
@@ -902,6 +920,25 @@ mod tests {
         let n = undo_len(&s);
         s.run_script("ScaleFrameDurations(3, 4294967295)").unwrap();
         assert_eq!(undo_len(&s), n, "already at the ceiling → no record, no overflow");
+        assert!(s.assert_undo_restores());
+    }
+
+    #[test]
+    fn set_frame_durations_us_retimes_each_member_in_one_record() {
+        let mut s = roll(5);
+        let n = undo_len(&s);
+        s.run_script("SetFrameDurationsUs(0-1 3-4, 33333 50000 1 4000000)").unwrap();
+        let got: Vec<u32> = s.doc.frames.iter().map(|f| f.duration_us).collect();
+        let d = crate::document::DEFAULT_DURATION_US;
+        assert_eq!(got, [33_333, 50_000, d, crate::document::MIN_DURATION_US, crate::document::MAX_DURATION_US]);
+        assert_eq!(undo_len(&s), n + 1, "one record for the whole retiming");
+        s.run_script("SetFrameDurationsUs(0-1, 33333 50000)").unwrap();
+        assert_eq!(undo_len(&s), n + 1, "already equal: no record");
+        assert!(s.run_script("SetFrameDurationsUs(0-1, 33333)").is_err(), "one duration per member");
+        assert!(s.run_script("SetFrameDurationsUs(0-1, 1 2 3)").is_err());
+        assert!(s.run_script("SetFrameDurationsUs(0, 33.3)").is_err(), "whole microseconds only");
+        s.run_script("SetFrameDurationsUs(9, 20000)").unwrap(); // past the roll: refused, not an error
+        assert_eq!(undo_len(&s), n + 1);
         assert!(s.assert_undo_restores());
     }
 

@@ -83,6 +83,7 @@ fn known_adversarial_scripts_never_panic() {
         // ADR 0038: collapsing a stack, twice over, with a hidden layer, and past the roll.
         "AddLayer()\nSetLayerVisible(0, false)\nMergeVisible(0)\nFlattenFrames(0)\nFlattenFrames(0)\nMergeVisible(0-9)",
         "RemoveFrames()\nRemoveFrames(1-0)\nRemoveFrames(0-99999999999999999999)\nRemoveFrames(0,1)\nSetFrameDurations(0)",
+        "SetFrameDurationsUs(0)\nSetFrameDurationsUs(0-1023, 1)\nSetFrameDurationsUs(0, 99999999999)\nSetFrameDurationsUs(0, 0)\nSetFrameDurationsUs(5, 20000)",
         // ADR 0033 layer-set batch verbs: the same hostility over the active frame's stack.
         "RemoveLayers(0)\nRemoveLayers(0-127)\nDuplicateLayers(0-127)\nMergeLayers(0-127)\nMergeLayers(0 5)",
         "ShiftLayers(0,-2147483648)\nShiftLayers(0,2147483647)\nReverseLayers(0)\nInsertBlankLayers(0, sideways)\nInsertBlankLayers(0)",
@@ -107,7 +108,8 @@ fn random_dsl_never_panics() {
         "DuplicateFrame", "ReorderFrame", "Fill", "Invert", "SetLevels", "ApplyLevels",
         // ADR 0031 frame-set batch verbs (random args rarely form a valid set — the point).
         "RemoveFrames", "DuplicateFrames", "RepeatFramesAfter", "InsertBlankFrames", "ShiftFrames",
-        "ReverseFrames", "SetFrameDurations", "ScaleFrameDurations", "FlipFramesH", "FlipFramesV",
+        "ReverseFrames", "SetFrameDurations", "SetFrameDurationsUs", "ScaleFrameDurations", "FlipFramesH",
+        "FlipFramesV",
         "RotateFrames", "InvertFrames", "CopyLayerToFrames", "RemoveLayersNamed",
         "SetLayersVisibleNamed", "SetLayersLockedNamed", "FlattenFrames", "MergeVisible",
         // ADR 0033 layer-set batch verbs.

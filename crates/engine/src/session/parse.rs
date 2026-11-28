@@ -50,6 +50,7 @@ pub enum Action {
     ShiftFrames(FrameSet, i32),
     ReverseFrames(FrameSet),
     SetFrameDurations(FrameSet, f32),
+    SetFrameDurationsUs(FrameSet, Vec<u32>),
     ScaleFrameDurations(FrameSet, u32),
     FlipFramesH(FrameSet),
     FlipFramesV(FrameSet),
@@ -324,6 +325,7 @@ impl Session {
             ShiftFrames(s, d) => self.shift_frames(&s, d),
             ReverseFrames(s) => self.reverse_frames(&s),
             SetFrameDurations(s, ms) => self.set_frame_durations(&s, ms_to_us(ms)),
+            SetFrameDurationsUs(s, us) => self.set_frame_durations_us(&s, &us),
             ScaleFrameDurations(s, p) => self.scale_frame_durations(&s, p),
             FlipFramesH(s) => self.flip_frames(&s, true),
             FlipFramesV(s) => self.flip_frames(&s, false),
@@ -759,6 +761,21 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "ShiftFrames" => ShiftFrames(seta(0)?, i32a(1)?),
         "ReverseFrames" => ReverseFrames(seta(0)?),
         "SetFrameDurations" => SetFrameDurations(seta(0)?, f32a(1)?),
+        "SetFrameDurationsUs" => {
+            // set, then one whole-microsecond duration per member, in ascending frame order.
+            let set = seta(0)?;
+            let mut us = Vec::with_capacity(set.indices().len());
+            for tok in args.get(1).copied().unwrap_or("").split_whitespace() {
+                us.push(tok.parse::<u32>().map_err(|_| format!("bad duration '{}'", tok))?);
+                if us.len() > set.indices().len() {
+                    break;
+                }
+            }
+            if us.len() != set.indices().len() {
+                return Err(format!("SetFrameDurationsUs needs {} durations", set.indices().len()));
+            }
+            SetFrameDurationsUs(set, us)
+        }
         "ScaleFrameDurations" => ScaleFrameDurations(seta(0)?, u32a(1)?),
         "FlipFramesH" => FlipFramesH(seta(0)?),
         "FlipFramesV" => FlipFramesV(seta(0)?),

@@ -109,7 +109,8 @@ const Set<String> _kAlwaysEvent = {
   // Frame-set batch verbs (ADR 0031): one beat each, the retiming verbs included — a batch is
   // a deliberate act on the roll, not a settings tweak (unlike the single SetFrameDuration).
   'RemoveFrames', 'DuplicateFrames', 'RepeatFramesAfter', 'InsertBlankFrames', 'ShiftFrames',
-  'ReverseFrames', 'SetFrameDurations', 'ScaleFrameDurations', 'FlipFramesH', 'FlipFramesV',
+  'ReverseFrames', 'SetFrameDurations', 'SetFrameDurationsUs', 'ScaleFrameDurations', 'FlipFramesH',
+  'FlipFramesV',
   'RotateFrames', 'InvertFrames', 'CopyLayerToFrames', 'RemoveLayersNamed',
   'SetLayersVisibleNamed', 'SetLayersLockedNamed',
   // Collapsing a frame's stack (ADR 0038): the look does not change, but the stack the

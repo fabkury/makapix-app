@@ -763,6 +763,7 @@ extension _EditorEngine on _EditorPageState {
     'ShiftFrames',
     'ReverseFrames',
     'SetFrameDurations',
+    'SetFrameDurationsUs',
     'ScaleFrameDurations',
     'FlipFramesH',
     'FlipFramesV',

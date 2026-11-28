@@ -174,6 +174,8 @@ InsertBlankFrames(S, before|after)      one blank per member;               refu
 ShiftFrames(S, delta)                   rigid; clamped to the room; 0 → no-op, no record
 ReverseFrames(S)                        |S| < 2 → no-op, no record
 SetFrameDurations(S, ms)                clamped 16.6–1000 ms
+SetFrameDurationsUs(S, us us …)         one whole-µs duration per member, ascending; each clamped
+                                        (the Frame duration page's Done, 2026-11-28)
 ScaleFrameDurations(S, permille)        us' = (us·permille + 500) / 1000, clamped
 FlipFramesH(S)  FlipFramesV(S)  RotateFrames(S, quarters)  InvertFrames(S)
 CopyLayerToFrames(S)                    strict; refuse: any target at 128 layers

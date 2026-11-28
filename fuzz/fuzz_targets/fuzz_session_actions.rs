@@ -247,6 +247,7 @@ enum FrameAct {
     ShiftFrames(Set, i8),
     ReverseFrames(Set),
     SetFrameDurations(Set, u16),
+    SetFrameDurationsUs(Set, [u32; 5]),
     ScaleFrameDurations(Set, u16),
     FlipFramesH(Set),
     FlipFramesV(Set),
@@ -607,6 +608,22 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             FrameAct::ReverseFrames(s) => l(format!("ReverseFrames({})", set(*s, frames))),
             FrameAct::SetFrameDurations(s, ms) => {
                 l(format!("SetFrameDurations({},{})", set(*s, frames), ms))
+            }
+            FrameAct::SetFrameDurationsUs(s, us) => {
+                // One duration per member; a rendered set holds at most 5 distinct indices.
+                let members = set(*s, frames);
+                let mut seen: Vec<usize> = Vec::new();
+                for tok in members.split_whitespace() {
+                    let (lo, hi) = tok.split_once('-').unwrap_or((tok, tok));
+                    let (lo, hi) = (lo.parse::<usize>().unwrap_or(0), hi.parse::<usize>().unwrap_or(0));
+                    for i in lo..=hi {
+                        if !seen.contains(&i) {
+                            seen.push(i);
+                        }
+                    }
+                }
+                let list: Vec<String> = us.iter().take(seen.len()).map(|u| u.to_string()).collect();
+                l(format!("SetFrameDurationsUs({},{})", members, list.join(" ")))
             }
             FrameAct::ScaleFrameDurations(s, p) => {
                 l(format!("ScaleFrameDurations({},{})", set(*s, frames), p))
