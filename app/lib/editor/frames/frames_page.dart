@@ -18,10 +18,10 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import 'package:makapix_club/ui/layout.dart';
 
-import '../dialogs/duration_dialog.dart';
 import '../keyboard/chords.dart';
 import '../tap_again.dart';
 import '../thumbnail.dart';
+import 'frame_duration_page.dart';
 import 'frame_grid.dart';
 import 'frame_grid_geometry.dart';
 import 'frame_model.dart';
@@ -237,21 +237,15 @@ class _FramesPageState extends State<FramesPage> {
 
   Future<void> _duration(List<int> idx) async {
     if (idx.isEmpty) return;
-    final n = idx.length;
-    final r = await showDurationDialog(
-      context,
-      title: context.l10n.framesDurationTitle(n),
-      initialMs: _frames[idx.first].durationMs,
-      actions: [context.l10n.framesApplyTo(n)],
-    );
-    if (r == null || !mounted) return;
-    final requestedUs = (r.ms * 1000).round();
-    final pinned = pinnedCountForSet(idx, requestedUs);
-    _runBatch(
-      dslForOp(const SetDurationOp(), idx, ms: r.ms),
-      _BatchKind.durations,
-      report: pinned > 0 ? context.l10n.framesPinned(pinned, _pinLimit(floor: requestedUs < kMinDurationUs)) : null,
-    );
+    // The Frame duration page opens on this selection; it stages its edits (on these frames
+    // or any others the artist picks there) and they land here as one batch.
+    final before = _frames;
+    final after = await Navigator.of(context).push<List<int>>(MaterialPageRoute(
+      builder: (_) => FrameDurationPage(host: host, initialSelection: idx),
+    ));
+    if (after == null || !mounted) return;
+    final dsl = frameDurationsDsl(before, after);
+    if (dsl != null) _runBatch(dsl, _BatchKind.durations);
   }
 
   /// The shortest or the longest duration a frame can have, as the status line shows it.

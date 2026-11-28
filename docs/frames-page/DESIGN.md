@@ -114,7 +114,7 @@ Workflows the page exists for:
 | | **Insert blank before / after** | One blank frame per member, before or after it (a hold pattern). Default duration, one blank layer, like the strip's New frame |
 | | **Shift ◀ ▶ by N** | Rigid, clamped; the nudge buttons hold-to-repeat and disable at the edge; "by N…" shows the clamped value before the tap |
 | | **Reverse** | The members swap places among the selected slots: on a discontiguous set the slots stay, the occupants reverse |
-| Duration | **Set…** | The existing duration dialog (field, slider, 60/30/24/12/8 fps chips) applied to S instead of "this frame / all frames" |
+| Duration | **Set…** | ~~The existing duration dialog (field, slider, 60/30/24/12/8 fps chips) applied to S~~ Since 2026-11-28 it opens **the Frame duration page** on S (section at the end of this document) |
 | | **Scale ×** | ×0.5 · ×2 chips and a free factor; integer math in µs, clamped, pinned count reported |
 | Content | **Flip H / Flip V** | Batch twins of `FlipFrameH/V`: whole storage (canvas + gutter), every layer |
 | | **Rotate 90 / 180 / 270** | Batch twin of `RotateFrame`: about the storage center, so on a non-square canvas the overhang **parks in the gutter** as today (recoverable with Move) |
@@ -305,6 +305,41 @@ identically because every refusal is a pure function of the document.
 - **A resizable in-editor panel** for wide viewports (≥1000 px) instead of a route — later.
 - **Migrating the layer sheet's "Copy to all frames"** to the strict verb — not needed; the old
   verb keeps parsing forever.
+
+## The Frame duration page (2026-11-28)
+
+The duration dialog was promoted to a full page (`app/lib/editor/frames/frame_duration_page.dart`).
+It opens from the frame sheet's "Edit duration…" (that frame selected) and from this page's
+More → Set duration… (the selection carried over). Decisions, all the user's:
+
+- **Staged, with Done.** Every edit lands on the selected frames at once, but only on the page:
+  the strip's badges and the preview follow, the artwork does not. **Done** (a full-width bar at
+  the bottom; hidden while the keyboard is up) applies everything as **one verb, one undo step**:
+  `SetFrameDurationsUs(S, us us …)`, naming only the frames whose duration changes. The page
+  never runs a verb itself; it pops the roll's durations and the caller sends the verb.
+- **Back asks before discarding** staged changes ("Discard changes?"); with none it just leaves.
+- **Two first-class areas, one value.** Milliseconds and Frames per second, separated by a rule,
+  each with a number field, minus/plus steppers (a tap is one step to the next whole ms or whole
+  fps; a hold repeats) and four chips: **50 · 80 · 120 · 250 ms** and **30 · 15 · 10 · 8 fps**
+  (pixel art runs slow; 60 and 24 fps are gone). Either area rewrites the other at once. The
+  field being typed in is never rewritten mid-edit. **No slider** (it was also the cause of the
+  text cursor overlapping the slider's touch area).
+- **The top of the page:** a viewport showing the first selected frame, a compact Play button on
+  it, and the roll as a film strip with number and duration under each frame.
+- **Selection: a tap always toggles** a frame in or out; it can never become empty. A hold
+  selects that frame alone (the way back from a wide selection; added without asking). The
+  fields show the first selected frame's duration.
+- **Play** walks the staged durations in a loop, starting at the first selected frame, entirely
+  in the shell (nothing reaches the engine's clock); the strip marks the playing frame in the
+  roll's blue. **Pause** returns the viewport to the first selected frame at once. Editing while
+  it plays is allowed and takes effect on the next frame.
+- **"All frames"** stages the shown value on every frame and **confirms by a second tap** (ADR
+  0022's arm and its 3 s window, without the red): the first tap relabels the button "Tap again
+  to confirm"; the window's end, or a change of the value, resets it.
+- The page never changes which frame is active (ADR 0013).
+
+Not built: a "mixed durations" hint for a selection whose frames differ; the document's loop
+mode in the preview (it always loops); scale or ramp on the page (Scale × stays in More).
 
 ## Effort (rough)
 

@@ -411,7 +411,8 @@ void main() {
       expect(host.scripts, ['SetLayersVisibleNamed(0-2, 0, Shading)']);
     });
 
-    testWidgets('More → Set duration applies to the set and reports pinned frames', (tester) async {
+    testWidgets('More → Set duration opens the Frame duration page on the selection; Done lands as one batch',
+        (tester) async {
       final host = FakeFramesHost(fakeFrames(3));
       await pumpFramesPage(tester, host);
       await tester.tap(tile(1));
@@ -422,14 +423,19 @@ void main() {
       await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Set duration…'));
-      await tester.pumpAndSettle();
-      expect(find.text('Duration of 2 frames'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '10');
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      expect(find.text('Frame duration'), findsOneWidget);
+      expect(find.text('2 selected frames'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('duration-chip-50\u00A0ms')));
       await tester.pump();
-      await tester.tap(find.text('Apply to 2 frames'));
-      await tester.pumpAndSettle();
-      expect(host.scripts, ['SetFrameDurations(0 2, 16.60)']);
-      expect(find.text('2 frames pinned at 16.7 ms'), findsOneWidget);
+      expect(host.scripts, isEmpty, reason: 'staged until Done');
+      await tester.tap(find.byKey(const ValueKey('duration-done')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      expect(host.scripts, ['SetFrameDurationsUs(0 2, 50000 50000)']);
     });
 
     testWidgets('Select frames… and Every Nth… set the selection from the dialogs', (tester) async {

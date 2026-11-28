@@ -122,9 +122,14 @@ void main() {
     await _tapIcon(tester, Icons.moving);
     await tester.enterText(find.byType(TextField), '99');
   });
-  sweepScreen('Frames page, duration dialog', build: _frames, act: (tester) async {
+  sweepScreen('Frame duration page', build: _frames, act: (tester) async {
     await _framesMore(tester);
     await _tapIcon(tester, Icons.timer_outlined);
+  });
+  sweepScreen('Frame duration page, All frames armed', build: _frames, act: (tester) async {
+    await _framesMore(tester);
+    await _tapIcon(tester, Icons.timer_outlined);
+    await _tapIcon(tester, Icons.dynamic_feed);
   });
   sweepScreen('Frames page, scale dialog with an error', build: _frames, act: (tester) async {
     await _framesMore(tester);

@@ -979,26 +979,18 @@ extension _EditorFileIo on _EditorPageState {
   /// frame permanently even when it was cancelled [G-36], which ADR 0013 forbids: only the
   /// artist activates.
   Future<void> _editDuration({int? frame}) async {
-    final frames = (_state['frame_detail'] as List?);
     final fi = frame ?? engine.activeFrame;
-    int curUs = 100000;
-    if (frames != null && fi < frames.length) {
-      curUs = frames[fi]['duration_us'] ?? 100000;
-    }
-    // The shared editor (dialogs/duration_dialog.dart) owns the field/slider/chips; this frame
-    // keeps its two verbs.
-    final r = await showDurationDialog(
-      context,
-      title: context.l10n.frameDurationTitle(fi + 1),
-      initialMs: curUs / 1000.0,
-      actions: [context.l10n.durationThisFrame, context.l10n.optAllFrames],
-    );
-    if (r == null || !mounted) return;
-    if (r.action == 0) {
-      _act('SetFrameDuration($fi, ${r.ms.toStringAsFixed(2)})');
-    } else {
-      _act('SetAllDurations(${r.ms.toStringAsFixed(2)})');
-    }
+    if (_playing) _pause();
+    // The Frame duration page (frames/frame_duration_page.dart) stages every edit and pops the
+    // whole roll's new durations; they land as one verb, one undo step.
+    final host = _EditorFramesHost(this);
+    final before = host.frames;
+    final after = await Navigator.of(context).push<List<int>>(MaterialPageRoute(
+      builder: (_) => FrameDurationPage(host: host, initialSelection: [fi]),
+    ));
+    if (after == null || !mounted) return;
+    final dsl = frameDurationsDsl(before, after);
+    if (dsl != null) _act(dsl);
   }
 
   void _toast(String m, {Duration duration = const Duration(seconds: 2)}) {
