@@ -183,6 +183,7 @@ pub enum Action {
     /// Stamp a 1-bit mask at canvas (x, y) in the primary color: self-contained, one undo step.
     MaskStamp(i32, i32, BitMask),
     MoveDraftBegin,
+    MoveDraftBeginFrame,
     MoveDraftMove(i32, i32),
     MoveDraftCommit,
     MoveDraftCancel,
@@ -442,6 +443,7 @@ impl Session {
             MaskDraftCancel => self.mask_draft_cancel(),
             MaskStamp(x, y, mask) => self.mask_stamp(x, y, mask),
             MoveDraftBegin => self.move_draft_begin(),
+            MoveDraftBeginFrame => self.move_draft_begin_frame(),
             MoveDraftMove(dx, dy) => self.move_draft_move(dx, dy),
             MoveDraftCommit => self.move_draft_commit(),
             MoveDraftCancel => self.move_draft_cancel(),
@@ -1007,6 +1009,7 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "MaskDraftCancel" => MaskDraftCancel,
         "MaskStamp" => MaskStamp(i32a(0)?, i32a(1)?, maska(2)?),
         "MoveDraftBegin" => MoveDraftBegin,
+        "MoveDraftBeginFrame" => MoveDraftBeginFrame,
         "MoveDraftMove" => MoveDraftMove(i32a(0)?, i32a(1)?),
         "MoveDraftCommit" => MoveDraftCommit,
         "MoveDraftCancel" => MoveDraftCancel,

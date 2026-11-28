@@ -273,7 +273,8 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: boo
     if d.is_selection {
         let sel = d.sel_before.as_deref()?;
         let bb = sel.bounds()?;
-        if let Some(f) = d.floats.first() {
+        // One float for a layer move, one per unlocked layer for a frame move (ADR 0041).
+        for f in &d.floats {
             if let Some(li) = frame.layer_index_by_id(f.lid) {
                 let buf = &mut frame.layers[li].pixels;
                 for j in 0..bb.h as i32 {
@@ -977,7 +978,13 @@ impl Session {
         if let Some(d) = self.move_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id) {
             let wash = Rgba8::new(0, 200, 255, 60); // soft cyan "draft" wash (matches the paste hue)
             let (w, h) = (self.doc.size.w as i32, self.doc.size.h as i32);
+            let frame = self.doc.active_frame();
             for f in &d.floats {
+                // A frame move also lifts hidden layers (ADR 0041): they move, but nothing of
+                // theirs is on screen, so they get no wash.
+                if !frame.layer_index_by_id(f.lid).is_some_and(|li| frame.layers[li].visible) {
+                    continue;
+                }
                 for j in 0..f.pixels.height() as i32 {
                     for i in 0..f.pixels.width() as i32 {
                         if f.pixels.get(i, j).a == 0 {
@@ -4002,6 +4009,74 @@ impl Session {
             // shell (`move_draft_rect` → None → no Commit/Cancel UI) yet blocks every later
             // `move_draft_begin`, wedging the Move tool until the session is replaced.
             return;
+        }
+        self.move_draft = Some(MoveDraft { fid, sel_before, floats, is_selection: false, bbox, offset: Point::new(0, 0) });
+    }
+
+    /// Begin a frame-scope move draft: the Move tool's "Frame" mode (ADR 0041). Lifts every
+    /// UNLOCKED layer of the active frame, hidden ones included (so the frame is still aligned
+    /// when they are shown again; the lock guards pixels, so locked layers stay put). With a
+    /// selection, each of those layers gives up its selected pixels and the marquee follows, as in
+    /// the one-layer selection move; without one, the layers move whole. The Move group is not
+    /// consulted, and neither is the active layer's own editability. No-op if a draft is already
+    /// open, every layer is locked, or (no selection) the unlocked layers hold no pixels.
+    pub fn move_draft_begin_frame(&mut self) {
+        if self.move_draft.is_some() {
+            return;
+        }
+        self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
+        let fi = self.doc.active_frame;
+        let fid = self.doc.frames[fi].id;
+        let sel_before = self.doc.selection.clone();
+        let idxs: Vec<usize> =
+            (0..self.doc.frames[fi].layers.len()).filter(|&li| !self.doc.frames[fi].layers[li].locked).collect();
+        if idxs.is_empty() {
+            return;
+        }
+
+        if let Some(sel) = self.selection_clone() {
+            if let Some(bb) = sel.bounds() {
+                let floats: Vec<MoveFloat> = idxs
+                    .iter()
+                    .map(|&li| {
+                        let l = &self.doc.frames[fi].layers[li];
+                        let mut floating = RgbaBuffer::new(bb.w, bb.h);
+                        for j in 0..bb.h as i32 {
+                            for i in 0..bb.w as i32 {
+                                if sel.get(bb.x + i, bb.y + j) {
+                                    floating.set(i, j, l.pixels.get(bb.x + i, bb.y + j));
+                                }
+                            }
+                        }
+                        MoveFloat { lid: l.id, pixels: floating, anchor: Point::new(bb.x, bb.y) }
+                    })
+                    .collect();
+                self.move_draft = Some(MoveDraft {
+                    fid,
+                    sel_before,
+                    floats,
+                    is_selection: true,
+                    bbox: Some(bb),
+                    offset: Point::new(0, 0),
+                });
+                return;
+            }
+        }
+
+        let floats: Vec<MoveFloat> = idxs
+            .iter()
+            .map(|&li| MoveFloat {
+                lid: self.doc.frames[fi].layers[li].id,
+                pixels: self.doc.frames[fi].layers[li].pixels.clone(),
+                anchor: Point::new(0, 0),
+            })
+            .collect();
+        let bbox = floats.iter().fold(None, |acc, f| match (acc, f.pixels.opaque_bounds()) {
+            (Some(a), Some(b)) => Some(union_irect(a, b)),
+            (a, b) => a.or(b),
+        });
+        if bbox.is_none() {
+            return; // nothing to move: a bbox-less draft would wedge the tool (see move_draft_begin)
         }
         self.move_draft = Some(MoveDraft { fid, sel_before, floats, is_selection: false, bbox, offset: Point::new(0, 0) });
     }
@@ -8446,6 +8521,95 @@ SortPalette()");
         assert_eq!(s.pixel(0, 0, 2, 2), Rgba8::TRANSPARENT);
         assert!(s.doc.undo(), "one undo step");
         assert_eq!(s.pixel(0, 0, 2, 2), Rgba8::WHITE);
+    }
+
+    /// Three layers, bottom to top: a pixel at (3,3), one at (5,5), one at (1,1).
+    fn three_layer_session() -> Session {
+        let mut s = Session::new(16, 16);
+        s.run_script("AddLayer(); AddLayer()").unwrap();
+        let o = s.doc.origin();
+        for (li, (x, y)) in [(3, 3), (5, 5), (1, 1)].into_iter().enumerate() {
+            s.doc.active_frame_mut().layers[li].pixels.set(o.x + x, o.y + y, Rgba8::WHITE);
+        }
+        s
+    }
+
+    fn layer_px(s: &Session, li: usize, x: i32, y: i32) -> Rgba8 {
+        let o = s.doc.origin();
+        s.doc.active_frame().layers[li].pixels.get(x + o.x, y + o.y)
+    }
+
+    #[test]
+    fn move_draft_frame_moves_every_layer_in_one_undo_step() {
+        let mut s = three_layer_session();
+        let before = s.doc.active_frame().content_hash();
+        s.run_script("MoveDraftBeginFrame(); MoveDraftMove(2,1)").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before, "non-destructive until commit");
+        assert!(s.move_draft_rect().is_some());
+        s.run_script("MoveDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 0, 5, 4).a, 255);
+        assert_eq!(layer_px(&s, 1, 7, 6).a, 255);
+        assert_eq!(layer_px(&s, 2, 3, 2).a, 255);
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 0);
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before, "one undo step restores all layers");
+    }
+
+    #[test]
+    fn move_draft_frame_skips_locked_layers_and_moves_hidden_ones() {
+        let mut s = three_layer_session();
+        s.doc.active_frame_mut().layers[0].locked = true;
+        s.doc.active_frame_mut().layers[1].visible = false;
+        // The ACTIVE layer being locked does not stop a frame move either.
+        s.run_script("SetActiveLayer(0); MoveDraftBeginFrame(); MoveDraftMove(2,0); MoveDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 255, "locked layer stays put");
+        assert_eq!(layer_px(&s, 1, 7, 5).a, 255, "hidden layer moves with the frame");
+        assert_eq!(layer_px(&s, 2, 3, 1).a, 255);
+    }
+
+    #[test]
+    fn move_draft_frame_ignores_the_move_group() {
+        let mut s = three_layer_session();
+        s.run_script("SetMoveGroup(0); MoveDraftBeginFrame(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 0, 4, 3).a, 255);
+        assert_eq!(layer_px(&s, 1, 6, 5).a, 255);
+        assert_eq!(layer_px(&s, 2, 2, 1).a, 255);
+    }
+
+    #[test]
+    fn move_draft_frame_with_selection_moves_selected_pixels_on_all_layers() {
+        let mut s = three_layer_session();
+        // Select (2,2)-(6,6): covers layer 0's (3,3) and layer 1's (5,5), not layer 2's (1,1).
+        s.run_script("SelectTool(SelectRect); Stroke([(2,2),(6,6)]); MoveDraftBeginFrame(); MoveDraftMove(4,0)").unwrap();
+        let m = s.outline_mask().unwrap();
+        let o = s.doc.origin();
+        assert!(m.get(10 + o.x, 3 + o.y) && !m.get(2 + o.x, 3 + o.y), "marquee follows the draft");
+        s.run_script("MoveDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 0, 7, 3).a, 255);
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 0);
+        assert_eq!(layer_px(&s, 1, 9, 5).a, 255);
+        assert_eq!(layer_px(&s, 2, 1, 1).a, 255, "unselected pixel stays");
+        let sel = s.doc.selection.clone().unwrap();
+        assert!(sel.get(6 + o.x, 2 + o.y) && sel.get(10 + o.x, 6 + o.y) && !sel.get(2 + o.x, 2 + o.y));
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 255);
+        assert_eq!(layer_px(&s, 1, 5, 5).a, 255);
+        assert!(s.doc.selection.clone().unwrap().get(2 + o.x, 2 + o.y), "undo restores the marquee");
+    }
+
+    #[test]
+    fn move_draft_frame_refuses_nothing_to_move_and_does_not_wedge() {
+        let mut s = Session::new(8, 8);
+        s.run_script("MoveDraftBeginFrame(); MoveDraftMove(1,1)").unwrap();
+        assert!(s.move_draft_rect().is_none(), "empty frame: no draft");
+        let o = s.doc.origin();
+        s.doc.active_frame_mut().layers[0].pixels.set(o.x + 3, o.y + 3, Rgba8::WHITE);
+        s.doc.active_frame_mut().layers[0].locked = true;
+        s.run_script("MoveDraftBeginFrame()").unwrap();
+        assert!(s.move_draft_rect().is_none(), "every layer locked: no draft");
+        s.doc.active_frame_mut().layers[0].locked = false;
+        s.run_script("MoveDraftBeginFrame(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 0, 4, 3).a, 255);
     }
 
     #[test]

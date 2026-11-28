@@ -226,6 +226,7 @@ enum DraftAct {
     FillSelection,
     ClearSelection,
     CropToSelection,
+    MoveDraftBeginFrame,
 }
 
 #[derive(Arbitrary, Debug)]
@@ -555,6 +556,7 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::MaskDraftCancel => l("MaskDraftCancel()".into()),
             DraftAct::MaskStamp(x, y, w, h, bits) => l(format!("MaskStamp({},{},{})", x, y, mask_args(*w, *h, bits))),
             DraftAct::MoveDraftBegin => l("MoveDraftBegin()".into()),
+            DraftAct::MoveDraftBeginFrame => l("MoveDraftBeginFrame()".into()),
             DraftAct::MoveDraftMove(dx, dy) => l(format!("MoveDraftMove({},{})", dx, dy)),
             DraftAct::MoveDraftCommit => l("MoveDraftCommit()".into()),
             DraftAct::MoveDraftCancel => l("MoveDraftCancel()".into()),
