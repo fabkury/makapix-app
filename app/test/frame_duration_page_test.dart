@@ -179,7 +179,7 @@ void main() {
     final frames = fakeFrames(4);
     frames[0] = const FrameInfo(id: 100, durationUs: 40000);
     final host = FakeFramesHost(frames);
-    final popped = await _open(tester, host);
+    final popped = await _open(tester, host, size: const Size(560, 800)); // room for four tiles beside the readout
     expect(_label(tester, 'duration-selected-count'), '1 selected frame');
     await tester.tap(find.byKey(_k('duration-frame-1')));
     await tester.pump();
@@ -268,6 +268,40 @@ void main() {
     await _settle(tester);
     expect(find.text('Frame duration'), findsNothing);
     expect(popped, [null, null]);
+  });
+
+  testWidgets('Cancel drops staged changes at once; Save and Cancel share the bottom bar', (tester) async {
+    final host = FakeFramesHost(fakeFrames(3));
+    final popped = await _open(tester, host);
+    final cancel = find.byKey(_k('duration-cancel'));
+    final save = find.byKey(_k('duration-done'));
+    expect(find.descendant(of: cancel, matching: find.text('Cancel')), findsOneWidget);
+    expect(find.descendant(of: save, matching: find.text('Save')), findsOneWidget);
+    expect(tester.getSize(cancel).width, tester.getSize(save).width);
+    expect(tester.getCenter(cancel).dx, lessThan(tester.getCenter(save).dx));
+    await tester.tap(find.byKey(_k('duration-chip-120\u00A0ms')));
+    await tester.pump();
+    await tester.tap(cancel);
+    await _settle(tester);
+    expect(find.text('Discard changes?'), findsNothing, reason: 'Cancel is already the deliberate act');
+    expect(find.text('Frame duration'), findsNothing);
+    expect(popped, [null]);
+  });
+
+  testWidgets('nothing overlaps the preview: the frame readout and Play sit right of the strip', (tester) async {
+    final host = FakeFramesHost(fakeFrames(3));
+    await _open(tester, host);
+    final strip = tester.getRect(find.byKey(_k('duration-strip')));
+    final label = tester.getRect(find.byKey(_k('duration-frame-label')));
+    final play = tester.getRect(find.byKey(_k('duration-play')));
+    for (final r in [label, play]) {
+      expect(r.left, greaterThanOrEqualTo(strip.right));
+      expect(r.top, greaterThanOrEqualTo(strip.top));
+      expect(r.bottom, lessThanOrEqualTo(strip.bottom));
+    }
+    // The entry areas are centered on the page.
+    final field = tester.getRect(find.byKey(_k('duration-ms-field')));
+    expect(field.center.dx, closeTo(200, 0.5));
   });
 
   testWidgets('Play walks the staged durations; Pause returns to the first selected frame', (tester) async {

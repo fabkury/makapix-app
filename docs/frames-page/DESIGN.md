@@ -312,9 +312,11 @@ The duration dialog was promoted to a full page (`app/lib/editor/frames/frame_du
 It opens from the frame sheet's "Edit duration…" (that frame selected) and from this page's
 More → Set duration… (the selection carried over). Decisions, all the user's:
 
-- **Staged, with Done.** Every edit lands on the selected frames at once, but only on the page:
-  the strip's badges and the preview follow, the artwork does not. **Done** (a full-width bar at
-  the bottom; hidden while the keyboard is up) applies everything as **one verb, one undo step**:
+- **Staged, with Save and Cancel.** Every edit lands on the selected frames at once, but only on
+  the page: the strip's badges and the preview follow, the artwork does not. A bar at the bottom
+  (hidden while the keyboard is up) holds **Cancel** on the left and **Save** on the right, equal
+  halves. Cancel drops everything staged, at once, with no prompt. Save applies everything as
+  **one verb, one undo step**:
   `SetFrameDurationsUs(S, us us …)`, naming only the frames whose duration changes. The page
   never runs a verb itself; it pops the roll's durations and the caller sends the verb.
 - **Back asks before discarding** staged changes ("Discard changes?"); with none it just leaves.
@@ -324,8 +326,11 @@ More → Set duration… (the selection carried over). Decisions, all the user's
   (pixel art runs slow; 60 and 24 fps are gone). Either area rewrites the other at once. The
   field being typed in is never rewritten mid-edit. **No slider** (it was also the cause of the
   text cursor overlapping the slider's touch area).
-- **The top of the page:** a viewport showing the first selected frame, a compact Play button on
-  it, and the roll as a film strip with number and duration under each frame.
+- **The top of the page:** a viewport showing the first selected frame, and under it the roll as
+  a film strip with number and duration under each frame. **Nothing overlaps the artwork:** the
+  "Frame x of y" readout and the compact Play button sit to the right of the strip, sharing its
+  row.
+- **The entry areas are centered:** fields, steppers and chips (the headings stay at the left).
 - **Selection: a tap always toggles** a frame in or out; it can never become empty. A hold
   selects that frame alone (the way back from a wide selection; added without asking). The
   fields show the first selected frame's duration.

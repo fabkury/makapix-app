@@ -382,7 +382,19 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
 
   // ---- leaving ----
 
-  void _done() => Navigator.of(context).pop(_dirty ? List<int>.of(_dur) : null);
+  /// Set by Save and Cancel: their pop is deliberate, so the "Discard changes?" guard that
+  /// Back meets must let it through.
+  bool _leaving = false;
+
+  void _leave([List<int>? result]) {
+    setState(() => _leaving = true);
+    // The guard reads `canPop` from the built tree, so pop once the rebuild has landed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop(result);
+    });
+  }
+
+  void _done() => _leave(_dirty ? List<int>.of(_dur) : null);
 
   Future<void> _confirmDiscard() async {
     final discard = await showDialog<bool>(
@@ -395,7 +407,7 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
         ],
       ),
     );
-    if (discard == true && mounted) Navigator.of(context).pop();
+    if (discard == true && mounted) _leave();
   }
 
   // ---- build ----
@@ -404,7 +416,7 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty || _leaving,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmDiscard();
       },
@@ -451,14 +463,26 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
                   if (MediaQuery.viewInsetsOf(context).bottom == 0)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          key: const ValueKey('duration-done'),
-                          onPressed: _done,
-                          child: Text(l10n.commonDone),
+                      // Cancel drops everything staged here, at once (the button says so;
+                      // only Back, which can be a stray swipe, asks first). Save lands it all
+                      // as one undo step.
+                      child: Row(children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            key: const ValueKey('duration-cancel'),
+                            onPressed: _leave,
+                            child: FittedBox(fit: BoxFit.scaleDown, child: Text(l10n.commonCancel, maxLines: 1)),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            key: const ValueKey('duration-done'),
+                            onPressed: _done,
+                            child: FittedBox(fit: BoxFit.scaleDown, child: Text(l10n.commonSave, maxLines: 1)),
+                          ),
+                        ),
+                      ]),
                     ),
                 ]),
         ),
@@ -467,7 +491,6 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
   }
 
   Widget _viewport() {
-    final l10n = context.l10n;
     final want = _viewFrame;
     final fresh = _viewImage(want);
     // Stale beats blank: while the wanted frame decodes, the last one stays up.
@@ -495,31 +518,42 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
             ),
           ),
         ),
-        Positioned(
-          left: 12,
-          bottom: 8,
-          child: Text(
-            l10n.frameOfCount(want + 1, _count),
-            key: const ValueKey('duration-frame-label'),
-            style: const TextStyle(fontSize: 12, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()]),
-          ),
-        ),
-        Positioned(
-          right: 8,
-          bottom: 4,
-          child: IconButton.filledTonal(
-            key: const ValueKey('duration-play'),
-            visualDensity: VisualDensity.compact,
-            tooltip: _playing ? l10n.playbackPause : l10n.playbackPlay,
-            onPressed: _count < 2 ? null : _togglePlay,
-            icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-          ),
+      ]),
+    );
+  }
+
+  /// The film strip, and to its right the frame readout over the Play button. They live here,
+  /// sharing the strip's row, so that nothing ever covers the artwork in the viewport.
+  Widget _stripBar() {
+    final l10n = context.l10n;
+    return SizedBox(
+      height: _kStripHeight,
+      child: Row(children: [
+        Expanded(child: _frameStrip()),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(
+              l10n.frameOfCount(_viewFrame + 1, _count),
+              key: const ValueKey('duration-frame-label'),
+              maxLines: 1,
+              style: const TextStyle(fontSize: 12, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()]),
+            ),
+            const SizedBox(height: 4),
+            IconButton.filledTonal(
+              key: const ValueKey('duration-play'),
+              visualDensity: VisualDensity.compact,
+              tooltip: _playing ? l10n.playbackPause : l10n.playbackPlay,
+              onPressed: _count < 2 ? null : _togglePlay,
+              icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+            ),
+          ]),
         ),
       ]),
     );
   }
 
-  Widget _stripBar() {
+  Widget _frameStrip() {
     return SizedBox(
       height: _kStripHeight,
       child: ListView.builder(
@@ -647,10 +681,10 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
     required bool canUp,
     required List<({String label, int us})> chips,
   }) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(heading, style: const TextStyle(fontSize: 12, color: Colors.white60, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      Row(children: [
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         _StepButton(
             key: ValueKey('duration-$id-minus'), icon: Icons.remove, onStep: canDown ? () => onStep(-1) : null),
         const SizedBox(width: 8),
@@ -682,7 +716,7 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
         _StepButton(key: ValueKey('duration-$id-plus'), icon: Icons.add, onStep: canUp ? () => onStep(1) : null),
       ]),
       const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 6, children: [
+      Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
         for (final c in chips)
           ChoiceChip(
             key: ValueKey('duration-chip-${c.label}'),
