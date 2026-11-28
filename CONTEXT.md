@@ -107,7 +107,8 @@ _Avoid_: current layer, current frame, selection (that word belongs to the mask)
 
 **Move group**:
 The set of layers the Move tool transforms together, held by layer id and badged in the layer
-strip. A transient selection: it clears on frame change and on document change.
+strip. A transient selection: it clears on frame change and on document change. It applies to the
+Move tool's Layer mode only; Frame mode takes every unlocked layer of the frame (ADR 0041).
 _Avoid_: layer selection, linked layers, multi-select
 
 **Frame set**:
