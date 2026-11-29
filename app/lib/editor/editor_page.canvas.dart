@@ -135,6 +135,8 @@ extension _EditorCanvas on _EditorPageState {
       _commitText();
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCommit()');
+    } else if (_hasStrokeDraft) {
+      _commitStrokeDraft();
     } else if (_tool == 'Move' && _hasMoveDraft) {
       _commitMoveDraft();
     } else if (_tool == 'Rotate' && _hasRotateDraft) {
@@ -159,6 +161,8 @@ extension _EditorCanvas on _EditorPageState {
       _cancelText();
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCancel()');
+    } else if (_hasStrokeDraft) {
+      _cancelStrokeDraft();
     } else if (_tool == 'Move' && _hasMoveDraft) {
       _cancelMoveDraft();
     } else if (_tool == 'Rotate' && _hasRotateDraft) {

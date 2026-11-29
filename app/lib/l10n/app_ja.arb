@@ -994,6 +994,8 @@
   "optWrap": "折り返し",
   "optSlow": "スロー",
   "optSlowTip": "ドラッグを減速して下書きの動きを指より小さくし、正確に配置します",
+  "optDraft": "下書き",
+  "optDraftTip": "確定するまでストロークは下書きのまま残り、何本描いても塗りは一度分になります",
   "optLength": "長さ",
   "optAngle": "角度",
   "optPin": "固定",

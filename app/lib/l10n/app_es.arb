@@ -994,6 +994,8 @@
   "optWrap": "Cíclico",
   "optSlow": "Lento",
   "optSlowTip": "Reduce el arrastre para que el boceto se mueva menos que tu dedo y puedas colocarlo con exactitud",
+  "optDraft": "Boceto",
+  "optDraftTip": "Los trazos quedan como boceto hasta que confirmes: varios trazos dan una sola capa de pintura",
   "optLength": "Longitud",
   "optAngle": "Ángulo",
   "optPin": "Fijar",

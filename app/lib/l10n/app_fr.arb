@@ -994,6 +994,8 @@
   "optWrap": "Boucler",
   "optSlow": "Lent",
   "optSlowTip": "Démultiplie le geste : l'ébauche se déplace moins que votre doigt, pour un placement précis",
+  "optDraft": "Ébauche",
+  "optDraftTip": "Les traits restent une ébauche jusqu'à validation : plusieurs traits ne déposent qu'une seule couche de peinture",
   "optLength": "Longueur",
   "optAngle": "Angle",
   "optPin": "Épingler",

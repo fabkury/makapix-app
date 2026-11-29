@@ -579,6 +579,7 @@ extension _EditorEngine on _EditorPageState {
       _dispH = engine.displayHeight;
       _hasPasteDraft = _state['paste'] != null; // [x,y,w,h] when a paste draft is floating, else null
       _hasMoveDraft = _state['move_draft'] != null; // [x,y,w,h] when a move draft is pending, else null
+      _strokeDraftLen = (_state['stroke_draft'] as num?)?.toInt() ?? 0; // strokes in the open Stroke Draft
       _syncMemBudgetUi();
       // {x,y,w,h,angle_mrad} while a Rotate "Angle" draft is open, else null.
       final rd = _state['rotate_draft'];
@@ -984,6 +985,9 @@ extension _EditorEngine on _EditorPageState {
     // Navigating away mid-draft (changing tools) cancels the pending figure and erases its preview
     // — same as the row-1 Cancel button (this also redraws, so the outline doesn't linger).
     if (_hasShapeDraft) _cancelShapeDraft();
+    // A Stroke Draft dies with its tool too (the engine drops it on its own at a SelectTool, but
+    // the UI-only tools send none).
+    if (_hasStrokeDraft) _cancelStrokeDraft();
     // A Text Draft dies with its tool like every Draft (ADR 0011); the words are remembered.
     if (_text != null) _cancelText();
     // Likewise, a pending Select Shape draft is discarded (and its ants erased) when leaving the tool.
@@ -1068,6 +1072,8 @@ extension _EditorEngine on _EditorPageState {
     _send('SetCopySource(${_copyLayer ? 'Layer' : 'Frame'})');
     // Eraser scope (ADR 0043), on its own line: an old app's replay drops only this verb.
     _send('SetEraseScope(${_eraseFrame ? 'Frame' : 'Layer'})');
+    // Stroke Draft (ADR 0046), on its own line for the same reason.
+    _send('SetStrokeDraft($_strokeDraft)');
     _send('SetCleanEdge($_cleanEdge); SetCleanEdgeWidth(${(_cleanEdgeWidth * 1000).round()})');
     _send('SetScaleCleanEdge($_resizeCleanEdge); SetScaleCleanEdgeWidth(${(_resizeCleanEdgeWidth * 1000).round()})');
   }
@@ -1203,6 +1209,35 @@ extension _EditorEngine on _EditorPageState {
     });
   }
 
+  // Stroke Draft (ADR 0046): land every stroke of the open Draft as ONE coat and one undo step.
+  void _commitStrokeDraft() {
+    _send('StrokeDraftCommit()');
+    _refreshState();
+    _redraw();
+  }
+
+  // Discard the open Stroke Draft; the document was never touched.
+  void _cancelStrokeDraft() {
+    _send('StrokeDraftCancel()');
+    _refreshState();
+    _redraw();
+  }
+
+  // Undo inside a Stroke Draft takes back its latest stroke; the first one closes the Draft.
+  void _undoStrokeDraft() {
+    _send('StrokeDraftUndo()');
+    _refreshState();
+    _redraw();
+  }
+
+  // The Draft chip. Turning it off commits the open Draft (the engine does, on the verb).
+  void _setStrokeDraft(bool on) {
+    setState(() => _strokeDraft = on);
+    _send('SetStrokeDraft($on)');
+    _refreshState();
+    _redraw();
+  }
+
   // Finalize the pending move draft as one undo step (drops the "pending" wash).
   void _commitMoveDraft() {
     _send('MoveDraftCommit()');
@@ -1249,8 +1284,8 @@ extension _EditorEngine on _EditorPageState {
     if (_tool == 'Gradient') {
       // The gradient's first color IS the primary, so re-push the stops (refreshes a draft too).
       _sendGradientStops();
-    } else if (_hasShapeDraft || _text != null) {
-      // A pending figure draft (Line/Rect/Ellipse) or Text Draft is drawn in the primary color —
+    } else if (_hasShapeDraft || _text != null || _hasStrokeDraft) {
+      // A pending figure draft (Line/Rect/Ellipse), Text Draft, or Stroke Draft is drawn in the primary color —
       // refresh its preview now instead of waiting for the next drag.
       _redraw();
     }

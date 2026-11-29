@@ -248,6 +248,9 @@ int _classify(String verb, String tool, bool penHeld) {
     'PasteDraft', 'PasteMove', 'PasteCancel', 'Copy',
     'MaskDraft', 'MaskDraftMove', 'MaskDraftCancel',
     'MoveDraftBegin', 'MoveDraftBeginFrame', 'MoveDraftMove', 'MoveDraftCancel',
+    // Stroke Draft (ADR 0046): its strokes already show as they are drawn, so the commit (and
+    // the mode switch, which commits) changes no pixel. Cancel and Undo do, and stay visible.
+    'SetStrokeDraft', 'StrokeDraftCommit',
     'RotateDraftBegin', 'RotateDraftBeginFrame', 'RotateDraftSetAngle', 'RotateDraftMove',
     'RotateDraftCancel',
     'ScaleDraftBegin', 'ScaleDraftBeginFrame', 'ScaleDraftSet', 'ScaleDraftMove',

@@ -317,10 +317,16 @@ extension _EditorControls on _EditorPageState {
       // Airbrush mode (Dots / Soft / Mist): three engine ToolKinds behind one tile, like the
       // Shape kinds. 'Airbrush' stays the Dots kind name for journal back-compat. [ADR 0006]
       const modes = ['Airbrush', 'AirbrushSoft', 'AirbrushMist']; // l10n-ignore: engine tool kinds
-      children.add(_toggle([l10n.optDots, l10n.optSoft, l10n.optMist], modes.indexOf(_airbrushMode), (i) {
-        setState(() => _airbrushMode = modes[i]);
-        _send('SelectTool($_airbrushMode)'); // the engine draws by ToolKind; the shell groups them
-      }));
+      // Disabled while a Stroke Draft is open: one coat cannot mix modes (ADR 0046).
+      children.add(_toggle(
+          [l10n.optDots, l10n.optSoft, l10n.optMist],
+          modes.indexOf(_airbrushMode),
+          _hasStrokeDraft
+              ? null
+              : (i) {
+                  setState(() => _airbrushMode = modes[i]);
+                  _send('SelectTool($_airbrushMode)'); // the engine draws by ToolKind; the shell groups them
+                }));
     }
     // Brush footprint SIZE: every tool whose mark is a stamp/spray of `brush_size` — i.e. the
     // pixel/paint tools, the airbrush spray radius, and dodge/burn. The figure tools (Line/Rect/
@@ -335,6 +341,7 @@ extension _EditorControls on _EditorPageState {
         child: _toggle([l10n.optFrame, l10n.optLayer], _eraseFrame ? 0 : 1, (i) {
           setState(() => _eraseFrame = i == 0);
           _send('SetEraseScope(${_eraseFrame ? 'Frame' : 'Layer'})');
+          if (_hasStrokeDraft) _redraw(); // an open Stroke Draft follows the scope (ADR 0046)
         }),
       ));
     }
@@ -404,6 +411,7 @@ extension _EditorControls on _EditorPageState {
       _labeledSlider(children, l10n.optIntensity, _intensity.toDouble(), 1, 255, (v) {
         setState(() => _intensity = v.round());
         _send('SetIntensity($_intensity)');
+        if (_hasStrokeDraft) _redraw(); // an open Dodge/Burn Draft follows the strength (ADR 0046)
       });
     }
     // The shared AA (anti-alias) chip (ADR 0008): shape tools always; Brush/Eraser only in Round
@@ -640,6 +648,20 @@ extension _EditorControls on _EditorPageState {
     }
     // Symmetry (ADR 0026): the shared Mirror chip, last in row-1 on every tool that mirrors.
     if (_kMirrorTools.contains(_tool)) children.add(_mirrorChip());
+    // Stroke Draft (ADR 0046): the Draft chip, at the very END of row-1 on the single-coat tools.
+    if (_kCoatTools.contains(_tool)) {
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('stroke-draft-chip'),
+          selected: _strokeDraft,
+          label: Text(l10n.optDraft),
+          tooltip: l10n.optDraftTip,
+          selectedColor: const Color(0xFF30A050),
+          onSelected: _setStrokeDraft,
+        ),
+      ));
+    }
     if (_tool == 'SelectLayer') {
       // Alpha cutoff: pixels with alpha > threshold (the opaque pixels) are "selected"
       // (0 = all non-transparent; raise to keep only more-opaque pixels).

@@ -994,6 +994,8 @@
   "optWrap": "Cíclico",
   "optSlow": "Lento",
   "optSlowTip": "Reduz o arrasto para que o rascunho se mova menos que o seu dedo, para posicionar com exatidão",
+  "optDraft": "Rascunho",
+  "optDraftTip": "Os traços ficam como rascunho até você confirmar: vários traços aplicam uma só demão",
   "optLength": "Comprimento",
   "optAngle": "Ângulo",
   "optPin": "Fixar",

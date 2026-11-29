@@ -175,6 +175,8 @@ const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Shape', 
 // Gradient, Move/Paste, the selections, Eyedropper, Ruler, the adjustments, and the transforms
 // never mirror (design decision 2026-09-04).
 // A committed text mirrors as well (ADR 0039, user decision 2026-11-19).
+// The single-coat tools (ADR 0007): the ones a Stroke Draft applies to (ADR 0046).
+const _kCoatTools = {'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
 const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Bucket', 'Line', 'Shape', 'Text'}; // l10n-ignore: tool ids
 
 class EditorPage extends ConsumerStatefulWidget {
@@ -461,6 +463,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // so an exact pixel is easy to land. Shared by the Move and CopyPaste tools, session-only (not
   // persisted, like Wrap) and UI-only — the engine never hears about it.
   bool _slowDrafts = false;
+  // Stroke Draft (ADR 0046): one chip shared by the single-coat tools. On = strokes collect in a
+  // Draft (one coat) until the commit pill lands them. Session-only, default off.
+  // `_strokeDraftLen` = strokes in the open Draft, from the engine state JSON ("stroke_draft").
+  bool _strokeDraft = false;
+  int _strokeDraftLen = 0;
+  bool get _hasStrokeDraft => _strokeDraftLen > 0;
   // Move tool mode: false = move the layer/pixels (default); true = move only the selection mask.
   bool _moveSelectionMode = false;
   // Move tool "Frame" mode (ADR 0041): the draft lifts every unlocked layer of the frame, not
@@ -822,6 +830,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       (_isCopyPaste && _hasPasteDraft) ||
       (_isTextTool && _text != null) ||
       (_tool == 'Move' && _hasMoveDraft) ||
+      _hasStrokeDraft ||
       (_tool == 'Rotate' && _hasRotateDraft) ||
       (_tool == 'Resize' && _hasResizeDraft) ||
       (_tool == 'HsvShift' && _hasHsvDraft) ||

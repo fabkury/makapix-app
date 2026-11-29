@@ -994,6 +994,8 @@
   "optWrap": "环绕",
   "optSlow": "慢速",
   "optSlowTip": "减慢拖动，让草稿的移动幅度小于手指，便于精确定位",
+  "optDraft": "草稿",
+  "optDraftTip": "确认之前笔画保持为草稿，多次下笔只算涂一遍",
   "optLength": "长度",
   "optAngle": "角度",
   "optPin": "固定",
