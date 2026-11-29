@@ -1,1 +1,9 @@
-26 neue Pixelschriften für Japanisch, Chinesisch und Koreanisch im Text-Werkzeug: Serifen-, runde, fette und Display-Stile, von 10 bis 24 px.
+Neu im Editor:
+• Verschieben: Der Modus „Frame“ bewegt alle Ebenen zugleich.
+• Radierer: Der Bereich „Frame“ radiert durch alle Ebenen.
+• Farbverlauf: die Modi Gespiegelt, Raute und Konisch.
+• Kontur kann alle Ebenen berücksichtigen.
+• Seite „Frame-Dauer“: Dauer in Millisekunden oder Frames pro Sekunde festlegen.
+• „Erneut anwenden“ funktioniert nach einem Verschieben oder einem Radierschritt.
+• Größe und Stärke lassen sich bis 255 eingeben.
+Dazu kleine Verbesserungen.

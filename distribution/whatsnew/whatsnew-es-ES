@@ -1,1 +1,9 @@
-26 nuevas fuentes de píxeles para japonés, chino y coreano en la herramienta Texto: estilos con serifa, redondeados, en negrita y decorativos, de 10 a 24 px.
+Novedades del editor:
+• Mover: el modo Fotograma mueve todas las capas a la vez.
+• Borrador: el alcance Fotograma borra en todas las capas.
+• Degradado: modos Reflejado, Rombo y Cónico.
+• Contorno: nueva opción Todas las capas.
+• Página Duración del fotograma: define el tiempo en milisegundos o en fotogramas por segundo.
+• Repetir funciona después de un movimiento o una pasada del borrador.
+• Tamaño y Grosor: escribe valores de hasta 255.
+Además, pequeñas mejoras.

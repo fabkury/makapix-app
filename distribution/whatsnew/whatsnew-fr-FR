@@ -1,1 +1,9 @@
-26 nouvelles polices pixel pour le japonais, le chinois et le coréen dans l’outil Texte : styles à empattements, arrondis, gras et décoratifs, de 10 à 24 px.
+Nouveautés de l’éditeur :
+• Déplacer : le mode Image déplace tous les calques à la fois.
+• Gomme : la portée Image efface à travers tous les calques.
+• Dégradé : modes Réfléchi, Losange et Conique.
+• Contour peut lire tous les calques.
+• Page Durée de l’image : réglez la durée en millisecondes ou en images par seconde.
+• Répéter fonctionne après un déplacement ou un coup de gomme.
+• Taille et Épaisseur se saisissent jusqu’à 255.
+Et quelques finitions.

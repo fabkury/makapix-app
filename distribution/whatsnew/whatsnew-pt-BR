@@ -1,1 +1,9 @@
-26 novas fontes pixel para japonês, chinês e coreano na ferramenta Texto: estilos com serifa, arredondados, em negrito e decorativos, de 10 a 24 px.
+Novidades do editor:
+• Mover: o modo Quadro move todas as camadas de uma vez.
+• Borracha: a opção Quadro apaga em todas as camadas.
+• Gradiente: modos Refletido, Losango e Cônico.
+• Contorno: nova opção Todas as camadas.
+• Página Duração do quadro: defina o tempo em milissegundos ou em quadros por segundo.
+• Repetir funciona depois de Mover ou da Borracha.
+• Tamanho e Espessura aceitam valores digitados até 255.
+Além de pequenos ajustes.
