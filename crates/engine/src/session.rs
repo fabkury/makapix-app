@@ -106,6 +106,9 @@ struct MoveDraft {
     is_selection: bool,
     bbox: Option<crate::geom::IRect>, // union opaque bbox at offset 0 (Protect-clamp + draft rect)
     offset: Point,
+    /// Opened by `MoveDraftBeginFrame` (ADR 0041). Only the Repeat record reads it (ADR 0042):
+    /// a repeated move reopens the same kind of draft.
+    frame_scope: bool,
 }
 
 /// An in-progress free-angle rotation — the Rotate tool's "Angle" mode, in either scope: the
@@ -211,6 +214,11 @@ enum RepeatOp {
     /// commit. Symmetry, the pattern, and the selection are deliberately NOT frozen — a repeated
     /// stamp takes the ones in force at Repeat time (user decision).
     Mask { mask: mask::BitMask, pos: Point, color: Rgba8 },
+    /// A Move tool commit (ADR 0042): the draft's total offset, its scope (Frame or Layer mode),
+    /// and Wrap, all frozen at the commit. What moves is live: the active frame and layer, the
+    /// Move group, the locks, and the selection WHERE IT IS at Repeat time (after a selection
+    /// move that is the moved marquee, so a repeat on the same frame carries the same pixels on).
+    Move { off: Point, frame_scope: bool, wrap: bool },
 }
 
 /// The scope of a `ReplaceColor`: the active layer, every editable layer of the active frame, or
@@ -260,6 +268,7 @@ impl RepeatOp {
             RepeatOp::ReplaceColor { .. } => "Replace color",
             RepeatOp::Outline { .. } => "Outline",
             RepeatOp::Mask { .. } => "Stamp",
+            RepeatOp::Move { .. } => "Move",
         }
     }
 }
@@ -3030,6 +3039,19 @@ impl Session {
                 }
                 self.stamp_mask_recorded(&mask, pos, color);
             }
+            RepeatOp::Move { off, frame_scope, wrap } => {
+                self.move_draft = None; // never stack on a half-open draft (the Rotate arm's rule)
+                if frame_scope {
+                    self.move_draft_begin_frame();
+                } else {
+                    self.move_draft_begin();
+                }
+                // The recorded offset is final: it was clamped (Protect) when it was dragged.
+                if let Some(d) = &mut self.move_draft {
+                    d.offset = off;
+                }
+                self.move_draft_commit_with(wrap); // re-records the identical op
+            }
         }
     }
 
@@ -3970,6 +3992,7 @@ impl Session {
                     is_selection: true,
                     bbox: Some(bb),
                     offset: Point::new(0, 0),
+                    frame_scope: false,
                 });
                 return;
             }
@@ -4010,7 +4033,7 @@ impl Session {
             // `move_draft_begin`, wedging the Move tool until the session is replaced.
             return;
         }
-        self.move_draft = Some(MoveDraft { fid, sel_before, floats, is_selection: false, bbox, offset: Point::new(0, 0) });
+        self.move_draft = Some(MoveDraft { fid, sel_before, floats, is_selection: false, bbox, offset: Point::new(0, 0), frame_scope: false });
     }
 
     /// Begin a frame-scope move draft: the Move tool's "Frame" mode (ADR 0041). Lifts every
@@ -4058,6 +4081,7 @@ impl Session {
                     is_selection: true,
                     bbox: Some(bb),
                     offset: Point::new(0, 0),
+                    frame_scope: true,
                 });
                 return;
             }
@@ -4078,7 +4102,7 @@ impl Session {
         if bbox.is_none() {
             return; // nothing to move: a bbox-less draft would wedge the tool (see move_draft_begin)
         }
-        self.move_draft = Some(MoveDraft { fid, sel_before, floats, is_selection: false, bbox, offset: Point::new(0, 0) });
+        self.move_draft = Some(MoveDraft { fid, sel_before, floats, is_selection: false, bbox, offset: Point::new(0, 0), frame_scope: true });
     }
 
     /// Relocate the move draft by (dx, dy) — updates the offset only; the document is untouched
@@ -4117,6 +4141,12 @@ impl Session {
     /// the selection transition). This is the ONLY path that makes the move permanent. A draft that
     /// changes neither the pixels nor the marquee commits nothing.
     pub fn move_draft_commit(&mut self) {
+        self.move_draft_commit_with(self.settings.wrap);
+    }
+
+    /// The commit behind `move_draft_commit` and `Repeat` (ADR 0042), under the given Wrap: the
+    /// live setting for a commit, the recorded one for a repeat.
+    fn move_draft_commit_with(&mut self, wrap: bool) {
         let d = match self.move_draft.take() {
             Some(d) => d,
             None => return,
@@ -4125,10 +4155,16 @@ impl Session {
             Some(fi) => fi,
             None => return,
         };
+        // Arm Repeat (ADR 0042). The record is the commit's parameters, not its diff, as for every
+        // other op, with one exception: a draft that was never moved arms nothing, so a stray
+        // tap-and-commit cannot replace a useful record with a move by (0,0).
+        if d.offset != Point::new(0, 0) {
+            self.repeat_record = Some(RepeatOp::Move { off: d.offset, frame_scope: d.frame_scope, wrap });
+        }
         let cr = self.doc.canvas_rect();
         let before = self.doc.frames[fi].clone();
         let sel_at_entry = self.doc.selection.clone();
-        let translated = move_draft_paint(&d, &mut self.doc.frames[fi], self.settings.wrap, cr);
+        let translated = move_draft_paint(&d, &mut self.doc.frames[fi], wrap, cr);
         if let Some(m) = translated {
             // The marquee moves with the committed pixels; fully off-canvas ⇒ empty ⇒ None.
             self.doc.selection = m.nonempty().map(Arc::new);
@@ -8610,6 +8646,134 @@ SortPalette()");
         s.doc.active_frame_mut().layers[0].locked = false;
         s.run_script("MoveDraftBeginFrame(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
         assert_eq!(layer_px(&s, 0, 4, 3).a, 255);
+    }
+
+    // ---- Repeat: Move (ADR 0042) ----
+
+    #[test]
+    fn repeat_move_layer_repeats_the_offset_on_another_frame_and_layer() {
+        let mut s = three_layer_session();
+        s.run_script("DuplicateFrame(0); SetActiveFrame(0); SetActiveLayer(0)").unwrap();
+        // Two MoveDraftMove calls (a drag, or arrow taps) sum into ONE record.
+        s.run_script("MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftMove(1,1); MoveDraftCommit()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Move"));
+        assert_eq!(layer_px(&s, 0, 5, 4).a, 255);
+        // Same layer, next frame: the same (2,1).
+        s.run_script("SetActiveFrame(1); SetActiveLayer(0); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 0, 5, 4).a, 255);
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 0);
+        assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "a Layer-mode record moves only the active layer");
+        // Another layer, and again on the same one: the offset compounds.
+        s.run_script("SetActiveLayer(1); Repeat(); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 1, 9, 7).a, 255);
+        assert_eq!(s.repeat_label(), Some("Move"), "a repeat re-records the identical op");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 1, 7, 6).a, 255, "each repeat is its own undo step");
+    }
+
+    #[test]
+    fn repeat_move_frame_keeps_its_scope_and_skips_locked_layers() {
+        let mut s = three_layer_session();
+        s.run_script("DuplicateFrame(0); SetActiveFrame(0); MoveDraftBeginFrame(); MoveDraftMove(2,0); MoveDraftCommit()")
+            .unwrap();
+        s.run_script("SetActiveFrame(1)").unwrap();
+        s.doc.active_frame_mut().layers[2].locked = true;
+        s.run_script("SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 0, 5, 3).a, 255);
+        assert_eq!(layer_px(&s, 1, 7, 5).a, 255);
+        assert_eq!(layer_px(&s, 2, 1, 1).a, 255, "the lock is read live: this layer stays put");
+    }
+
+    #[test]
+    fn repeat_move_layer_follows_the_live_move_group() {
+        let mut s = three_layer_session();
+        s.run_script("SetActiveLayer(0); MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        s.run_script("SetMoveGroup(1,2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 0, 4, 3).a, 255, "outside the group: only the original move");
+        assert_eq!(layer_px(&s, 1, 6, 5).a, 255);
+        assert_eq!(layer_px(&s, 2, 2, 1).a, 255);
+    }
+
+    #[test]
+    fn repeat_move_freezes_wrap_at_the_commit() {
+        let mut s = three_layer_session();
+        // Wrap ON at the commit: (3,3) moved by (-4,0) re-enters at x = 15.
+        s.run_script("SetActiveLayer(0); SetWrap(true); MoveDraftBegin(); MoveDraftMove(-4,0); MoveDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 0, 15, 3).a, 255);
+        // Wrap OFF now; the repeat on layer 2 ((1,1) by (-4,0)) still wraps, to x = 13.
+        s.run_script("SetWrap(false); SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 13, 1).a, 255, "Repeat used the commit's Wrap, not the live one");
+    }
+
+    #[test]
+    fn repeat_move_with_a_selection_carries_the_moved_marquee_on() {
+        let mut s = session_with_selected_pixel();
+        s.run_script("MoveDraftBegin(); MoveDraftMove(2,0); MoveDraftCommit()").unwrap();
+        assert_eq!(s.pixel(0, 0, 5, 3), Rgba8::WHITE);
+        // The marquee traveled to (5,3), so the repeat lifts THOSE pixels and moves them again.
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(s.pixel(0, 0, 7, 3), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 0, 5, 3), Rgba8::TRANSPARENT);
+        let o = s.doc.origin();
+        let sel = s.doc.selection.clone().unwrap();
+        assert!(sel.get(7 + o.x, 3 + o.y) && !sel.get(5 + o.x, 3 + o.y), "the marquee followed again");
+    }
+
+    #[test]
+    fn repeat_move_is_not_armed_by_an_unmoved_draft_or_a_cancel() {
+        let mut s = three_layer_session();
+        s.run_script("SetActiveLayer(0); FlipH()").unwrap();
+        s.run_script("MoveDraftBegin(); MoveDraftCommit()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"), "a draft committed at (0,0) arms nothing");
+        s.run_script("MoveDraftBegin(); MoveDraftMove(3,0); MoveDraftMove(-3,0); MoveDraftCommit()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"), "nor does one dragged back to where it started");
+        s.run_script("MoveDraftBegin(); MoveDraftMove(3,0); MoveDraftCancel()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"), "a canceled move never committed");
+        s.run_script("MoveDraftBegin(); MoveDraftMove(3,0); MoveDraftCommit()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Move"));
+    }
+
+    #[test]
+    fn repeat_move_on_an_empty_or_locked_target_is_a_clean_no_op() {
+        let mut s = three_layer_session();
+        s.run_script("SetActiveLayer(0); MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        s.run_script("AddLayer()").unwrap(); // a new, empty, active layer
+        let before = s.doc.active_frame().content_hash();
+        let depth = s.state_json();
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before);
+        assert_eq!(s.state_json(), depth, "nothing recorded, nothing left open");
+        assert!(s.move_draft_rect().is_none());
+        let al = s.doc.active_frame().active_layer;
+        let o = s.doc.origin();
+        s.doc.active_frame_mut().layers[al].pixels.set(o.x + 2, o.y + 2, Rgba8::WHITE);
+        s.doc.active_frame_mut().layers[al].locked = true;
+        let before = s.doc.active_frame().content_hash();
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before, "a locked layer is not moved");
+    }
+
+    #[test]
+    fn repeat_move_does_not_arm_from_a_selection_mask_move() {
+        // Selection mode moves the marquee only, through the mask verbs, never a move draft.
+        let mut s = session_with_selected_pixel();
+        s.run_script("FlipH()").unwrap();
+        s.run_script("MoveSelectionBegin(); MoveSelection(2,0); MoveSelectionCommit()").unwrap();
+        let o = s.doc.origin();
+        assert!(s.doc.selection.clone().unwrap().get(5 + o.x, 3 + o.y), "the marquee did move");
+        assert_eq!(s.repeat_label(), Some("Flip"));
+    }
+
+    #[test]
+    fn repeat_move_rides_replay_checkpoints() {
+        let mut s = three_layer_session();
+        s.run_script("SetActiveLayer(0); MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        let id = s.take_checkpoint().expect("quiescent");
+        s.run_script("FlipH()").unwrap();
+        assert!(s.restore_checkpoint(id));
+        assert_eq!(s.repeat_label(), Some("Move"));
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 0, 5, 3).a, 255);
     }
 
     #[test]
