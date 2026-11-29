@@ -850,11 +850,13 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 tol
             )),
             EditAct::Outline(c, inside, square, w) => l(format!(
-                "Outline(#{:08X},{},{},{})",
+                "Outline(#{:08X},{},{},{},{})",
                 c,
                 if *inside { "inside" } else { "outside" },
                 if *square { "square" } else { "round" },
-                w % 9
+                w % 9,
+                // The source rides the width byte's spare range, so the corpus decodes as before.
+                if (w / 9) % 2 == 1 { "all_layers" } else { "layer" }
             )),
             EditAct::FillNoise(seed) => l(format!("FillNoise({})", seed)),
             EditAct::FlipH => l("FlipH()".into()),

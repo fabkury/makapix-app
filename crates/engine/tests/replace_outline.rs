@@ -194,4 +194,114 @@ fn outline_rejects_garbage() {
     let mut s = Session::empty();
     assert!(s.run_script("Outline(#000000FF,around,round,1)").is_err());
     assert!(s.run_script("Outline(#000000FF,outside,fancy,1)").is_err());
+    assert!(s.run_script("Outline(#000000FF,outside,round,1,frame)").is_err());
+}
+
+// ---- the All-layers source (2026-11-28) ----
+
+/// The 3×3 red square on layer 0, a green 3×3 on layer 1 overlapping its right column
+/// (x 5..7, y 3..5), and an empty layer 2 left active. The union is a 5×3 block at x 3..7.
+const STACK: &str = "NewDocument(12,12)
+SelectTool(Rectangle); SetPrimaryColor(#FF0000FF); SetShapeFill(true)
+ShapeSet(3,3,5,5); ShapeCommit()
+AddLayer(); SetPrimaryColor(#00FF00FF); ShapeSet(5,3,7,5); ShapeCommit()
+AddLayer()";
+
+#[test]
+fn outline_layer_source_is_the_default_and_the_explicit_token_matches_it() {
+    let four = run(&format!("{SQUARE}
+Outline(#000000FF,outside,square,2)"));
+    let five = run(&format!("{SQUARE}
+Outline(#000000FF,outside,square,2,layer)"));
+    for y in 0..12 {
+        for x in 0..12 {
+            assert_eq!(four.pixel(0, 0, x, y), five.pixel(0, 0, x, y), "({x},{y})");
+        }
+    }
+    // On an empty layer the Layer source has nothing to outline, whatever the layers below hold.
+    let empty = run(&format!("{STACK}
+Outline(#000000FF,outside,square,1)"));
+    assert_eq!(count(&empty, 0, 2, 12, 12, BLACK), 0);
+}
+
+#[test]
+fn outline_all_layers_rings_the_union_and_writes_the_active_layer_only() {
+    let mut s = run(&format!("{STACK}
+Outline(#000000FF,outside,square,1,all_layers)"));
+    // A 7×5 box minus the 5×3 union = 20 ring pixels, all on the empty active layer.
+    assert_eq!(count(&s, 0, 2, 12, 12, BLACK), 20);
+    assert_eq!(s.pixel(0, 2, 2, 2), BLACK, "the union's corner");
+    assert_eq!(s.pixel(0, 2, 8, 6), BLACK, "the far corner, past layer 1");
+    assert_eq!(s.pixel(0, 2, 5, 4), CLEAR, "no ring where the two layers overlap");
+    assert_eq!(count(&s, 0, 0, 12, 12, RED), 9, "layer 0 untouched");
+    assert_eq!(count(&s, 0, 0, 12, 12, BLACK), 0);
+    assert_eq!(count(&s, 0, 1, 12, 12, GREEN), 9, "layer 1 untouched");
+    assert_eq!(count(&s, 0, 1, 12, 12, BLACK), 0);
+    assert_eq!(s.repeat_label(), Some("Outline"));
+    s.run_script("Undo()").unwrap();
+    assert_eq!(count(&s, 0, 2, 12, 12, BLACK), 0, "one Undo");
+}
+
+#[test]
+fn outline_all_layers_skips_hidden_layers_and_reads_locked_ones() {
+    // Layer 1 hidden: the union is layer 0's square alone.
+    let hidden = run(&format!("{STACK}
+SetLayerVisible(1,false)
+Outline(#000000FF,outside,square,1,all_layers)"));
+    assert_eq!(count(&hidden, 0, 2, 12, 12, BLACK), 16, "the 5×5 ring of the red square");
+    // Layer 1 locked: still read, never written.
+    let locked = run(&format!("{STACK}
+SetLayerLocked(1,true)
+Outline(#000000FF,outside,square,1,all_layers)"));
+    assert_eq!(count(&locked, 0, 2, 12, 12, BLACK), 20);
+    assert_eq!(count(&locked, 0, 1, 12, 12, GREEN), 9);
+    // The active layer itself locked: a no-op, as with the Layer source.
+    let refused = run(&format!("{STACK}
+SetLayerLocked(2,true)
+Outline(#000000FF,outside,square,1,all_layers)"));
+    assert_eq!(count(&refused, 0, 2, 12, 12, BLACK), 0);
+}
+
+#[test]
+fn outline_all_layers_ignores_layer_opacity() {
+    // A faint layer still counts: the source is the stored alpha, not the composite.
+    let s = run(&format!("{STACK}
+SetLayerOpacity(1,1)
+Outline(#000000FF,outside,square,1,all_layers)"));
+    assert_eq!(count(&s, 0, 2, 12, 12, BLACK), 20);
+}
+
+#[test]
+fn outline_all_layers_inside_lands_on_the_active_layer_under_the_union_rim() {
+    // Active = layer 0 (the red square). The union's rim is the 5×3 block's border (12 pixels);
+    // the ring replaces the active layer's pixels there, including where layer 0 was empty.
+    let s = run(&format!("{STACK}
+SetActiveLayer(0)
+Outline(#000000FF,inside,square,1,all_layers)"));
+    assert_eq!(count(&s, 0, 0, 12, 12, BLACK), 12);
+    assert_eq!(s.pixel(0, 0, 4, 4), RED, "the union's core keeps the active layer's pixel");
+    assert_eq!(s.pixel(0, 0, 5, 4), RED, "x 5 is interior to the union, not a rim");
+    assert_eq!(s.pixel(0, 0, 7, 4), BLACK, "the rim under layer 1, where layer 0 was empty");
+    assert_eq!(count(&s, 0, 1, 12, 12, GREEN), 9, "layer 1 untouched");
+}
+
+#[test]
+fn outline_all_layers_is_clipped_by_the_selection_and_repeat_keeps_the_source() {
+    // The left half selected: the union is cut at column 4 and so is the ring.
+    let half = run(&format!("{STACK}
+SelectTool(SelectRect)
+Stroke([(0,0),(4,11)])
+Outline(#000000FF,outside,square,1,all_layers)"));
+    assert_eq!(half.pixel(0, 2, 2, 4), BLACK);
+    assert_eq!(half.pixel(0, 2, 8, 4), CLEAR, "outside the selection");
+    // Repeat: the source is frozen with the rest, the layer is live.
+    let mut r = run(&format!("{STACK}
+Outline(#000000FF,outside,square,1,all_layers)
+Undo()
+AddLayer()
+Repeat()"));
+    assert_eq!(count(&r, 0, 3, 12, 12, BLACK), 20, "Repeat outlined the union onto the new layer");
+    assert_eq!(count(&r, 0, 2, 12, 12, BLACK), 0);
+    r.run_script("Undo()").unwrap();
+    assert_eq!(count(&r, 0, 3, 12, 12, BLACK), 0);
 }

@@ -128,9 +128,11 @@ pub enum Action {
     /// `ReplaceColor(#from, #to, layer|frame|all, tolerance)` (2026-09-04 rider): recolor every
     /// pixel within the Bucket-metric tolerance of `from` to `to`; one undo step; arms Repeat.
     ReplaceColor(Rgba8, Rgba8, ReplaceScope, u8),
-    /// `Outline(#color, outside|inside, round|square, width)` (2026-09-04 rider): a ring around the
-    /// active layer's opaque pixels; one undo step; arms Repeat.
-    Outline(Rgba8, bool, bool, u8),
+    /// `Outline(#color, outside|inside, round|square, width[, layer|all_layers])` (2026-09-04
+    /// rider): a ring around the active layer's opaque pixels, or (the optional fifth argument,
+    /// 2026-11-28) around those of every visible layer of the frame; written to the active layer
+    /// either way; one undo step; arms Repeat.
+    Outline(Rgba8, bool, bool, u8, bool),
     SetOverscanView(bool),
     SetCleanEdge(bool),
     SetCleanEdgeWidth(i32), // thousandths, 0..=2000 = 0.0..=2.0 (the SetShapeRotation convention)
@@ -394,7 +396,7 @@ impl Session {
             SetPattern(p) => self.settings.pattern = p,
             SetSymmetry(s) => self.settings.symmetry = s,
             ReplaceColor(from, to, scope, tol) => self.replace_color(from, to, scope, tol),
-            Outline(color, inside, square, width) => self.outline(color, inside, square, width),
+            Outline(color, inside, square, width, all_layers) => self.outline(color, inside, square, width, all_layers),
             SetOverscanView(b) => self.settings.overscan_view = b,
             SetEyedropSource(b) => self.settings.eyedrop_layer = b,
             SetSelectColorSource(b) => self.settings.select_color_layer = b,
@@ -940,7 +942,17 @@ fn parse_line(line: &str) -> Result<Action, String> {
                 return Err(format!("bad outline corners '{}' (round, square)", corners));
             };
             let width = if args.len() > 3 { u8a(3)?.max(1) } else { 1 };
-            Outline(color(0)?, inside, square, width)
+            // The source is optional and defaults to the active layer: every journal recorded
+            // before 2026-11-28 carries four arguments and must replay unchanged.
+            let source = args.get(4).copied().map(str::trim).unwrap_or("layer");
+            let all_layers = if source.eq_ignore_ascii_case("layer") {
+                false
+            } else if source.eq_ignore_ascii_case("all_layers") {
+                true
+            } else {
+                return Err(format!("bad outline source '{}' (layer, all_layers)", source));
+            };
+            Outline(color(0)?, inside, square, width, all_layers)
         }
         "SetOverscanView" => SetOverscanView(boola(0)?),
         "SetCleanEdge" => SetCleanEdge(boola(0)?),

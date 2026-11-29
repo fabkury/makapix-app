@@ -212,8 +212,9 @@ enum RepeatOp {
     /// A Replace color (2026-09-04 rider of ADR 0026): from, to, scope, and tolerance frozen; the
     /// target (layer/frame/frames, the selection) is live like every Repeat.
     ReplaceColor { from: Rgba8, to: Rgba8, scope: ReplaceScope, tolerance: u8 },
-    /// An Outline (2026-09-04 rider): color, side, corners, and width frozen; the layer is live.
-    Outline { color: Rgba8, inside: bool, square: bool, width: u8 },
+    /// An Outline (2026-09-04 rider): color, side, corners, width, and the All-layers source
+    /// (2026-11-28) frozen; the layer is live.
+    Outline { color: Rgba8, inside: bool, square: bool, width: u8, all_layers: bool },
     /// A mask stamp (ADR 0040): the mask, its CANVAS position, and the primary color at the
     /// commit. Symmetry, the pattern, and the selection are deliberately NOT frozen — a repeated
     /// stamp takes the ones in force at Repeat time (user decision).
@@ -3152,7 +3153,7 @@ impl Session {
                 self.commit_edit(before);
             }
             RepeatOp::ReplaceColor { from, to, scope, tolerance } => self.replace_color(from, to, scope, tolerance),
-            RepeatOp::Outline { color, inside, square, width } => self.outline(color, inside, square, width),
+            RepeatOp::Outline { color, inside, square, width, all_layers } => self.outline(color, inside, square, width, all_layers),
             RepeatOp::Mask { mask, pos, color } => {
                 if !self.active_editable() {
                     return;
@@ -3619,8 +3620,17 @@ impl Session {
     /// ring is clipped at the canvas edge and an inside ring follows it. The ring is a plain
     /// Replace write clipped by the selection and the canvas — never pattern-gated, never
     /// mirrored. One undo step; a locked or hidden layer is a no-op. Arms Repeat.
-    pub fn outline(&mut self, color: Rgba8, inside: bool, square: bool, width: u8) {
-        self.repeat_record = Some(RepeatOp::Outline { color, inside, square, width });
+    ///
+    /// `all_layers` (2026-11-28) changes what is READ, never what is written: the content is
+    /// then the union of the opaque pixels of every visible layer of the active frame (a pixel
+    /// counts when its stored alpha is above zero; layer opacity and blend mode play no part,
+    /// hidden layers are skipped, locked ones are read), and the ring still lands on the active
+    /// layer alone. This is the Bucket's "All layers" meaning, not the write-every-layer Frame
+    /// scope of the Eraser or the adjustments. An outside ring is then empty on every visible
+    /// layer, so nothing covers it and it overwrites nothing; an inside ring lies under whatever
+    /// the layers above the active one draw there.
+    pub fn outline(&mut self, color: Rgba8, inside: bool, square: bool, width: u8, all_layers: bool) {
+        self.repeat_record = Some(RepeatOp::Outline { color, inside, square, width, all_layers });
         if !self.active_editable() {
             return;
         }
@@ -3631,12 +3641,21 @@ impl Session {
         let (w, h) = (clip.w as i32, clip.h as i32);
         let idx = |x: i32, y: i32| ((y - clip.y) * w + (x - clip.x)) as usize;
         let inside_clip = |x: i32, y: i32| x >= clip.x && y >= clip.y && x < clip.right() && y < clip.bottom();
-        let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
         let mut mask = vec![false; (w * h) as usize];
-        for y in clip.y..clip.bottom() {
-            for x in clip.x..clip.right() {
-                if sel.as_ref().is_none_or(|m| m.get(x, y)) && buf.get(x, y).a > 0 {
-                    mask[idx(x, y)] = true;
+        {
+            let frame = self.doc.active_frame();
+            let active = frame.active_layer;
+            for (i, layer) in frame.layers.iter().enumerate() {
+                let read = if all_layers { layer.visible } else { i == active };
+                if !read {
+                    continue;
+                }
+                for y in clip.y..clip.bottom() {
+                    for x in clip.x..clip.right() {
+                        if sel.as_ref().is_none_or(|m| m.get(x, y)) && layer.pixels.get(x, y).a > 0 {
+                            mask[idx(x, y)] = true;
+                        }
+                    }
                 }
             }
         }
@@ -3673,6 +3692,7 @@ impl Session {
         for _ in 0..width {
             grown = step(&grown, !inside);
         }
+        let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
         for y in clip.y..clip.bottom() {
             for x in clip.x..clip.right() {
                 let i = idx(x, y);
