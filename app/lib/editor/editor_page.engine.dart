@@ -1067,6 +1067,8 @@ extension _EditorEngine on _EditorPageState {
     _send('SetEyedropSource(${_eyedropLayer ? 'Layer' : 'Frame'})');
     _send('SetSelectColorSource(${_selColorLayer ? 'Layer' : 'Frame'})');
     _send('SetCopySource(${_copyLayer ? 'Layer' : 'Frame'})');
+    // Eraser scope (ADR 0043), on its own line: an old app's replay drops only this verb.
+    _send('SetEraseScope(${_eraseFrame ? 'Frame' : 'Layer'})');
     _send('SetCleanEdge($_cleanEdge); SetCleanEdgeWidth(${(_cleanEdgeWidth * 1000).round()})');
     _send('SetScaleCleanEdge($_resizeCleanEdge); SetScaleCleanEdgeWidth(${(_resizeCleanEdgeWidth * 1000).round()})');
   }

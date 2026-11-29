@@ -326,6 +326,18 @@ extension _EditorControls on _EditorPageState {
     // pixel/paint tools, the airbrush spray radius, and dodge/burn. The figure tools (Line/Rect/
     // Ellipse) ignore brush_size (they use line_width + fill), so they're deliberately excluded.
     // (_kBrushSizeTools is hoisted to editor_page.dart — the [ / ] keyboard Commands share it.)
+    if (_tool == 'Eraser') {
+      // Eraser scope (ADR 0043), leading the row like the Copy and Move toggles: Layer = the
+      // active layer (default); Frame = every visible, unlocked layer of the frame, whatever
+      // the active layer is. Session-only.
+      children.add(KeyedSubtree(
+        key: const ValueKey('erase-scope-toggle'),
+        child: _toggle([l10n.optFrame, l10n.optLayer], _eraseFrame ? 0 : 1, (i) {
+          setState(() => _eraseFrame = i == 0);
+          _send('SetEraseScope(${_eraseFrame ? 'Frame' : 'Layer'})');
+        }),
+      ));
+    }
     const sizeTools = _kBrushSizeTools;
     // Stamp SHAPE (Round/Square): only tools that stamp a footprint of `brush_shape`. The airbrush
     // always sprays a disc (no shape), and figures don't stamp — both are excluded.
