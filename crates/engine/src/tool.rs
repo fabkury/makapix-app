@@ -875,6 +875,9 @@ pub struct ToolSettings {
     /// of the frame instead of the active layer alone (the default). Frozen at stroke start
     /// into the coat's layer list, like every other paint setting.
     pub erase_frame: bool,
+    /// Stroke Draft (ADR 0046): when true, a single-coat stroke opens (or joins) a Draft instead
+    /// of committing at lift, so several strokes lay ONE coat. Off by default.
+    pub stroke_draft: bool,
 }
 impl Default for ToolSettings {
     fn default() -> Self {
@@ -913,6 +916,7 @@ impl Default for ToolSettings {
             select_color_layer: false,
             copy_layer: true,
             erase_frame: false,
+            stroke_draft: false,
         }
     }
 }

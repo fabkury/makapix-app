@@ -192,6 +192,7 @@ impl Session {
             && self.move_draft.is_none()
             && self.rotate_draft.is_none()
             && self.scale_draft.is_none()
+            && self.coat_draft.is_none() // a Stroke Draft (ADR 0046); in-flight ones ride stroke/pen_segment
     }
 
     /// The Repeat-record bytes charged to checkpoint `id` (ADR 0044), for the billing test.
@@ -282,6 +283,8 @@ impl Session {
         self.move_draft = None;
         self.rotate_draft = None;
         self.scale_draft = None;
+        self.coat_draft = None;
+        self.coat_draft_steps.clear();
         self.move_sel_before = None;
         // Memory model: recalibrate exactly (the adopt_loaded_doc precedent).
         // mem_refusals / mem_last_refusal are NOT touched — monotonic telemetry.

@@ -142,6 +142,12 @@ pub enum Action {
     SetSelectColorSource(bool), // true = Layer (active layer's raw pixels), false = Frame (composited)
     SetCopySource(bool), // true = Layer (active layer's raw pixels, the default), false = Frame (composited)
     SetEraseScope(bool), // true = Frame (every visible, unlocked layer), false = Layer (the active layer, the default) — ADR 0043
+    /// Stroke Draft (ADR 0046): `SetStrokeDraft(true)` makes single-coat strokes join a Draft
+    /// instead of committing at lift; `SetStrokeDraft(false)` commits the open one.
+    SetStrokeDraft(bool),
+    StrokeDraftCommit, // the whole Draft lands as ONE coat and one undo step
+    StrokeDraftCancel, // drop the Draft; the document was never touched
+    StrokeDraftUndo,   // take back the Draft's latest stroke (the first one closes the Draft)
     PointerDown(i32, i32),
     PointerMove(i32, i32),
     PointerUp,
@@ -402,6 +408,10 @@ impl Session {
             SetSelectColorSource(b) => self.settings.select_color_layer = b,
             SetCopySource(b) => self.settings.copy_layer = b,
             SetEraseScope(b) => self.settings.erase_frame = b,
+            SetStrokeDraft(b) => self.set_stroke_draft(b),
+            StrokeDraftCommit => self.stroke_draft_commit(),
+            StrokeDraftCancel => self.stroke_draft_cancel(),
+            StrokeDraftUndo => self.stroke_draft_undo(),
             SetCleanEdge(b) => self.set_clean_edge(b),
             SetCleanEdgeWidth(w) => self.set_clean_edge_width(w),
             SetScaleCleanEdge(b) => self.set_scale_clean_edge(b),
@@ -532,6 +542,8 @@ impl Session {
         if self.doc.storage() != storage_before {
             self.cancel_transform_drafts();
         }
+        // An idle Stroke Draft follows the live color and dies with its context (ADR 0046).
+        self.stroke_draft_sync();
     }
 }
 
@@ -978,6 +990,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
             "Layer" => false,
             o => return Err(format!("bad erase scope '{}'", o)),
         }),
+        "SetStrokeDraft" => SetStrokeDraft(boola(0)?),
+        "StrokeDraftCommit" => StrokeDraftCommit,
+        "StrokeDraftCancel" => StrokeDraftCancel,
+        "StrokeDraftUndo" => StrokeDraftUndo,
         "PointerDown" => PointerDown(i32a(0)?, i32a(1)?),
         "PointerMove" => PointerMove(i32a(0)?, i32a(1)?),
         "PointerUp" => PointerUp,

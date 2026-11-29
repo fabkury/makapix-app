@@ -423,6 +423,38 @@ impl StrokeCoat {
         }
         coat
     }
+
+    /// Put the coverage back exactly as `shape` recorded it from THIS coat (`None` = nothing
+    /// covered): how a Stroke Draft takes its latest stroke back (ADR 0046). Written verbatim —
+    /// neither the selection nor the pattern gate is asked again, because the recorded coverage
+    /// already passed the ones in force when it was laid.
+    pub fn restore(&mut self, shape: Option<&CoatShape>) {
+        self.cover.fill(0);
+        self.bbox = None;
+        let Some(shape) = shape else { return };
+        let (w, h) = (shape.w as usize, shape.h as usize);
+        let stride = if shape.bits { w.div_ceil(8) } else { w };
+        let raw = unpack_runs(&shape.packed, stride * h);
+        let (ox, oy) = (self.rect.x + shape.x, self.rect.y + shape.y);
+        for j in 0..h {
+            for i in 0..w {
+                let v = if shape.bits {
+                    if raw[j * stride + i / 8] >> (i % 8) & 1 == 1 {
+                        255
+                    } else {
+                        0
+                    }
+                } else {
+                    raw[j * stride + i]
+                };
+                if let Some(k) = self.index(ox + i as i32, oy + j as i32) {
+                    self.cover[k] = v;
+                }
+            }
+        }
+        // The recorded bounds were this coat's own dirty bounds, so they fit its rect.
+        self.bbox = Some(IRect::new(ox, oy, shape.w, shape.h));
+    }
 }
 
 /// A finished coat's coverage, cropped to its bounds and packed (see [`StrokeCoat::shape`]).

@@ -74,6 +74,9 @@ struct Stroke {
     /// stays pristine while the stroke is live; the compositor previews this coat and
     /// `pointer_up` resolves it into the layer once. Dies with the `Stroke` on cancel/restore.
     coat: Option<StrokeCoat>,
+    /// The coat belongs to a Stroke Draft (ADR 0046): at lift it goes back to
+    /// `Session::coat_draft` instead of landing in the layer. Frozen at stroke start.
+    drafted: bool,
     /// A Repeat record armed by the press (a Bucket tap fills at press) but promoted to
     /// `Session::repeat_record` only when the stroke COMMITS (ADR 0017: snapshot at commit): a
     /// canceled tap — a two-finger gesture that began as a fill — reverts its pixels and must
@@ -87,6 +90,8 @@ struct PenSegment {
     /// Single-coat coverage when the frozen tool is a coat family (ADR 0007; Eraser included
     /// since ADR 0008); `None` for the Pencil, whose pen segments keep painting directly.
     coat: Option<StrokeCoat>,
+    /// The coat belongs to a Stroke Draft (see `Stroke::drafted`).
+    drafted: bool,
 }
 
 /// One layer's lifted content within a [`MoveDraft`], re-blitted at `anchor + offset`.
@@ -483,6 +488,16 @@ pub struct Session {
     play_total: u64,
     play_cache_dirty: bool,
     stroke: Option<Stroke>,
+    /// The open Stroke Draft's coat while no stroke is in flight (ADR 0046): several strokes
+    /// max-combine into this ONE coat, previewed like a live stroke and resolved into the
+    /// layer only by `stroke_draft_commit`. While a stroke of the Draft is in flight the coat
+    /// rides `stroke`/`pen_segment` (so every mid-stroke path is the ADR 0007 one) and this
+    /// is `None`; `coat_draft_steps` is what says a Draft exists either way.
+    coat_draft: Option<StrokeCoat>,
+    /// One entry per stroke of the open Draft: the coat's coverage as it stood BEFORE that
+    /// stroke (`None` = nothing covered yet), so `stroke_draft_undo` and a canceled stroke
+    /// can take exactly one stroke back. Empty when no Draft is open.
+    coat_draft_steps: Vec<Option<CoatShape>>,
     /// Uncommitted figure (Line/Rectangle/Ellipse) being previewed and fine-tuned: its two
     /// defining endpoints in canvas pixels. The active tool decides how it renders. `None` when
     /// no draft is pending. Committed (rasterized) only on an explicit `shape_commit()`.
@@ -573,6 +588,8 @@ impl Session {
             play_total: 0,
             play_cache_dirty: true,
             stroke: None,
+            coat_draft: None,
+            coat_draft_steps: Vec::new(),
             shape_draft: None,
             shape_rotation: 0.0,
             triangle_tip: 0.0,
@@ -1276,7 +1293,7 @@ impl Session {
         let st = self.doc.storage();
         let og = self.doc.origin();
         let extra = format!(
-            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"symmetry\":\"{}\"",
+            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"symmetry\":\"{}\"",
             self.clipboard.is_some(),
             self.clipboard_gen,
             match self.clipboard_size() {
@@ -1288,6 +1305,7 @@ impl Session {
             rotate_draft,
             scale_draft,
             rect(self.mask_draft_rect()),
+            self.coat_draft_steps.len(), // strokes in the open Stroke Draft; 0 = none (ADR 0046)
             st.w,
             st.h,
             og.x,
@@ -1764,6 +1782,7 @@ impl Session {
         let mut floating = None;
         // Single-coat coverage for the Brush/Airbrush/Dodge/Burn families (ADR 0007).
         let mut coat = None;
+        let mut drafted = false; // the coat joined a Stroke Draft (ADR 0046)
         // Pixel-perfect Pencil: seeds the corner-double filter with the first painted pixel (captured
         // with its pre-stroke color so a later removal restores it). Empty for every other case.
         let mut pp = Vec::new();
@@ -1787,10 +1806,11 @@ impl Session {
                 }
                 ToolKind::Pencil => self.stamp_active(p, PaintMode::Replace, self.settings.primary),
                 t if StrokeCoat::tool_uses_coat(t) => {
-                    let mut c = self.open_coat(t);
+                    let (mut c, d) = self.begin_coat(t);
                     let sel = self.selection_arc(); // [C-2]
                     c.dab(sel.as_deref(), p);
                     coat = Some(c);
+                    drafted = d;
                 }
                 ToolKind::Bucket => {
                     self.flood_fill_at(p);
@@ -1851,7 +1871,7 @@ impl Session {
             });
         }
         self.stroke =
-            Some(Stroke { before, tool: self.tool, start: p, last: p, path: vec![p], floating, pp, coat, repeat });
+            Some(Stroke { before, tool: self.tool, start: p, last: p, path: vec![p], floating, pp, coat, drafted, repeat });
     }
 
     /// Freeze the paint settings into a fresh coat for a single-coat stroke of `tool` (ADR 0007:
@@ -1863,6 +1883,12 @@ impl Session {
         } else {
             0
         };
+        StrokeCoat::new(self.doc.canvas_rect(), self.paint_ctx(tool, seed))
+    }
+
+    /// The paint settings in force right now, as a coat's ctx for `tool` on the active
+    /// frame/layer. Draws nothing from the RNG: the caller owns `seed`.
+    fn paint_ctx(&self, tool: ToolKind, seed: u64) -> PaintCtx {
         let dv = match tool {
             ToolKind::Dodge => self.dodge_dv(true),
             ToolKind::Burn => self.dodge_dv(false),
@@ -1879,7 +1905,7 @@ impl Session {
             && matches!(self.settings.brush_shape, BrushShape::Round)
             && self.settings.brush_size > 1;
         let f = self.doc.active_frame();
-        let ctx = PaintCtx {
+        PaintCtx {
             tool,
             color: self.settings.primary,
             size: self.settings.brush_size,
@@ -1893,8 +1919,143 @@ impl Session {
             fid: f.id,
             lid: f.active_layer().id,
             frame_lids: (tool == ToolKind::Eraser && self.settings.erase_frame).then(|| self.erase_frame_lids()),
+        }
+    }
+
+    // ---- Stroke Draft (ADR 0046): several strokes, one coat ----
+
+    /// Most strokes one Draft remembers for `stroke_draft_undo`. Past it the oldest snapshot
+    /// is dropped: the Draft keeps every stroke, Undo just cannot reach behind the window.
+    const STROKE_DRAFT_STEPS: usize = 128;
+
+    /// The coat a single-coat stroke of `tool` starting now paints into, and whether it
+    /// belongs to a Stroke Draft. Draft off: a fresh coat (ADR 0007, unchanged). Draft on: the
+    /// open Draft's coat when it was laid by this tool on this target — with the per-stroke
+    /// settings (size, shape, AA, pattern, symmetry, intensity) refreshed, the speckle seed
+    /// kept so the Draft is one field — else a fresh coat that opens a new Draft.
+    fn begin_coat(&mut self, tool: ToolKind) -> (StrokeCoat, bool) {
+        if !self.settings.stroke_draft {
+            return (self.open_coat(tool), false);
+        }
+        let coat = match self.coat_draft.take() {
+            Some(mut c) if self.coat_draft_fits(&c, tool) => {
+                c.ctx = self.paint_ctx(tool, c.ctx.seed);
+                c
+            }
+            _ => {
+                self.coat_draft_steps.clear();
+                self.open_coat(tool)
+            }
         };
-        StrokeCoat::new(self.doc.canvas_rect(), ctx)
+        if self.coat_draft_steps.len() == Self::STROKE_DRAFT_STEPS {
+            self.coat_draft_steps.remove(0);
+        }
+        self.coat_draft_steps.push(coat.shape());
+        (coat, true)
+    }
+
+    /// A stroke's coat is done painting: a drafted one goes back to the Draft, any other
+    /// resolves into its layer (the caller's `commit_edit` records it).
+    fn end_coat(&mut self, coat: StrokeCoat, drafted: bool) {
+        if drafted {
+            self.coat_draft = Some(coat);
+        } else {
+            self.flatten_coat(&coat);
+            self.arm_erase_repeat(&coat);
+        }
+    }
+
+    /// A drafted stroke is canceled mid-flight (a second finger landed): the Draft's coat
+    /// returns to what it was before that stroke, and a Draft that held nothing else closes.
+    fn abort_drafted_coat(&mut self, mut coat: StrokeCoat) {
+        let Some(snap) = self.coat_draft_steps.pop() else { return };
+        if self.coat_draft_steps.is_empty() {
+            return; // the canceled stroke was the Draft's first
+        }
+        coat.restore(snap.as_ref());
+        self.coat_draft = Some(coat);
+    }
+
+    /// Whether the open Draft's coat can take a stroke of `tool` now: same tool, same frame,
+    /// and the same layer (a frame-scope erase follows the frame, not one layer). ADR 0011:
+    /// a Draft dies when its context changes.
+    fn coat_draft_fits(&self, c: &StrokeCoat, tool: ToolKind) -> bool {
+        let f = self.doc.active_frame();
+        c.ctx.tool == tool
+            && c.ctx.fid == f.id
+            && ((tool == ToolKind::Eraser && self.settings.erase_frame) || c.ctx.lid == f.active_layer().id)
+    }
+
+    /// Keep the idle Draft honest after any verb: it is dropped once the tool, frame, or
+    /// layer it was drawn with is no longer the active one (ADR 0011, enforced here so no
+    /// caller can forget), and otherwise it takes the live whole-Draft settings — the color,
+    /// the Dodge/Burn strength, and the Eraser scope — which is why changing the color
+    /// recolors an open Draft. The per-stroke settings were frozen stroke by stroke.
+    pub(super) fn stroke_draft_sync(&mut self) {
+        let Some(tool) = self.coat_draft.as_ref().map(|c| c.ctx.tool) else { return };
+        if !self.coat_draft.as_ref().is_some_and(|c| self.coat_draft_fits(c, self.tool)) {
+            self.stroke_draft_cancel();
+            return;
+        }
+        let live = self.paint_ctx(tool, 0);
+        if let Some(c) = self.coat_draft.as_mut() {
+            c.ctx.color = live.color;
+            c.ctx.dv = live.dv;
+            c.ctx.lid = live.lid;
+            c.ctx.frame_lids = live.frame_lids;
+        }
+    }
+
+    /// `SetStrokeDraft`: turning Draft off commits the open one (nothing is lost by a toggle).
+    pub fn set_stroke_draft(&mut self, on: bool) {
+        if !on {
+            self.stroke_draft_commit();
+        }
+        self.settings.stroke_draft = on;
+    }
+
+    /// Commit the Stroke Draft: the coat resolves into its layer ONCE — one coat, one undo
+    /// step — exactly as a single stroke's does at lift. A stroke still in flight joins first.
+    pub fn stroke_draft_commit(&mut self) {
+        self.settle_open_edits(); // an in-flight stroke hands its coat back to the Draft
+        self.stroke_draft_sync(); // a Draft whose context is gone is dropped, never landed elsewhere
+        self.coat_draft_steps.clear();
+        let Some(coat) = self.coat_draft.take() else { return };
+        if !self.paint_start_editable() {
+            return; // the layer was locked or hidden under the Draft: nothing to write on
+        }
+        let before = self.begin_paint_edit();
+        self.flatten_coat(&coat);
+        self.arm_erase_repeat(&coat);
+        self.commit_edit(before);
+    }
+
+    /// Cancel the Stroke Draft, strokes in flight included. The document was never touched.
+    pub fn stroke_draft_cancel(&mut self) {
+        if self.stroke.as_ref().is_some_and(|s| s.drafted) {
+            self.stroke = None;
+        }
+        if self.pen_segment.as_ref().is_some_and(|s| s.drafted) {
+            self.pen_segment = None;
+        }
+        self.coat_draft = None;
+        self.coat_draft_steps.clear();
+    }
+
+    /// Take back the Draft's latest stroke; taking back its first closes the Draft.
+    pub fn stroke_draft_undo(&mut self) {
+        self.settle_open_edits(); // an in-flight stroke is the latest one
+        let Some(snap) = self.coat_draft_steps.pop() else { return };
+        if self.coat_draft_steps.is_empty() {
+            self.coat_draft = None;
+        } else if let Some(c) = self.coat_draft.as_mut() {
+            c.restore(snap.as_ref());
+        }
+    }
+
+    /// Strokes in the open Stroke Draft (0 = no Draft).
+    pub fn stroke_draft_len(&self) -> usize {
+        self.coat_draft_steps.len()
     }
 
     /// The pattern gate (ADR 0025) that applies to a write by `tool` right now: the global pattern
@@ -1924,6 +2085,7 @@ impl Session {
             .as_ref()
             .and_then(|s| s.coat.as_ref())
             .or_else(|| self.pen_segment.as_ref().and_then(|s| s.coat.as_ref()))
+            .or(self.coat_draft.as_ref()) // an idle Stroke Draft previews the same way (ADR 0046)
     }
 
     /// Resolve `coat` into its own frame/layer (by id [F-29]), clipped to the CURRENT canvas
@@ -2179,8 +2341,9 @@ impl Session {
         // The coat's presence also gates the commit: `self.tool` may have been switched by a
         // journaled mid-stroke `SelectTool`, but the stroke still owes its one undo record.
         if let Some(coat) = stroke.coat.take() {
-            self.flatten_coat(&coat);
-            self.arm_erase_repeat(&coat);
+            // A drafted stroke hands its coat back to the Draft; the layer is still pristine,
+            // so the commit below records nothing (ADR 0046).
+            self.end_coat(coat, stroke.drafted);
             self.commit_edit(stroke.before);
             return;
         }
@@ -2248,8 +2411,7 @@ impl Session {
                 // A dropped `floating` is a clean cancel: a selection move touches no pixels
                 // until pointer_up, so there is nothing to commit or restore.
                 if let Some(coat) = stroke.coat.take() {
-                    self.flatten_coat(&coat);
-                    self.arm_erase_repeat(&coat);
+                    self.end_coat(coat, stroke.drafted);
                 }
                 self.promote_stroke_repeat(stroke.repeat.take()); // a force-committed Bucket tap still counts
                 self.commit_edit(stroke.before);
@@ -2278,11 +2440,17 @@ impl Session {
             return;
         }
         // Normal stroke: restore the pre-stroke pixels of the stroke's OWN layer (by id). [F-29]
-        if let Some(stroke) = self.stroke.take() {
+        if let Some(mut stroke) = self.stroke.take() {
             self.restore_edit(&stroke.before);
+            if let (true, Some(coat)) = (stroke.drafted, stroke.coat.take()) {
+                self.abort_drafted_coat(coat); // only this stroke leaves the Draft (ADR 0046)
+            }
         }
         // Precision pen line in progress (the segment's coat, if any, dies with it).
-        if let Some(seg) = self.pen_segment.take() {
+        if let Some(mut seg) = self.pen_segment.take() {
+            if let (true, Some(coat)) = (seg.drafted, seg.coat.take()) {
+                self.abort_drafted_coat(coat);
+            }
             self.restore_edit(&seg.before);
             self.pen_pp.clear(); // the painted pixels were reverted; the tail is stale
         }
@@ -2607,11 +2775,10 @@ impl Session {
         } else if StrokeCoat::tool_uses_coat(self.tool) {
             // The Hold dab is its own one-dab single-coat stroke (ADR 0007): coat, dab,
             // flatten, and let the commit below record it as one step — same as always.
-            let mut c = self.open_coat(self.tool);
+            let (mut c, drafted) = self.begin_coat(self.tool);
             let sel = self.selection_arc(); // [C-2]
             c.dab(sel.as_deref(), p);
-            self.flatten_coat(&c);
-            self.arm_erase_repeat(&c);
+            self.end_coat(c, drafted);
         } else if let Some((mode, color)) = self.cursor_paint() {
             self.stamp_active(p, mode, color);
         }
@@ -2628,8 +2795,13 @@ impl Session {
         let before = self.begin_paint_edit();
         // A fresh segment is a fresh single-coat stroke for the coat families (fresh frozen
         // ctx + fresh scatter seed) — the pen path's "lift and stroke again".
-        let coat = StrokeCoat::tool_uses_coat(self.tool).then(|| self.open_coat(self.tool));
-        self.pen_segment = Some(PenSegment { before, coat });
+        let (coat, drafted) = if StrokeCoat::tool_uses_coat(self.tool) {
+            let (c, d) = self.begin_coat(self.tool);
+            (Some(c), d)
+        } else {
+            (None, false)
+        };
+        self.pen_segment = Some(PenSegment { before, coat, drafted });
         self.pen_pp.clear();
         if self.tool == ToolKind::Pencil && self.pixel_perfect_active() {
             // Seed the corner filter with the reticle pixel — already painted by the Hold dab or
@@ -2645,8 +2817,7 @@ impl Session {
     pub fn cursor_stroke_end(&mut self) {
         if let Some(seg) = self.pen_segment.take() {
             if let Some(c) = seg.coat {
-                self.flatten_coat(&c);
-                self.arm_erase_repeat(&c);
+                self.end_coat(c, seg.drafted);
             }
             self.commit_edit(seg.before);
         }
@@ -2659,8 +2830,7 @@ impl Session {
     pub fn cursor_pen_up(&mut self) {
         if let Some(seg) = self.pen_segment.take() {
             if let Some(c) = seg.coat {
-                self.flatten_coat(&c);
-                self.arm_erase_repeat(&c);
+                self.end_coat(c, seg.drafted);
             }
             self.commit_edit(seg.before);
         }
@@ -2686,10 +2856,14 @@ impl Session {
         // A non-airbrush active tool sprays Dots — the pre-coat default (`airbrush_active`'s
         // fallback arm), preserved for journal compatibility.
         let tool = if self.tool.is_airbrush() { self.tool } else { ToolKind::Airbrush };
-        let mut c = self.open_coat(tool);
+        let (mut c, drafted) = self.begin_coat(tool);
         let sel = self.selection_arc(); // [C-2]
         c.dab(sel.as_deref(), p);
-        self.flatten_coat(&c);
+        if drafted {
+            self.coat_draft = Some(c);
+        } else {
+            self.flatten_coat(&c); // (never arms Repeat: this dab is not an Eraser stroke)
+        }
         self.commit_edit(before);
     }
 
@@ -4382,6 +4556,9 @@ impl Session {
         self.scale_draft = None;
         self.paste_draft = None;
         self.mask_draft = None;
+        // A Stroke Draft's coat is laid out over the old canvas rect (ADR 0046).
+        self.coat_draft = None;
+        self.coat_draft_steps.clear();
     }
 
     /// The move draft's bounding rect at its current offset (top-left + size), if one is open — for
@@ -7537,6 +7714,193 @@ AddLayer()")).unwrap();
         for x in 0..32 {
             assert_eq!(s.pixel(0, 0, x, 0).a, 128, "uniform single coat at x={x}");
         }
+    }
+
+    // ---- Stroke Draft (ADR 0046) ----
+
+    /// A 16×16 session with a half-transparent red size-1 Brush and Draft on.
+    fn draft_session() -> Session {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Brush); SetBrushSize(1); SetPrimaryColor(#FF000080); SetStrokeDraft(true)").unwrap();
+        s
+    }
+
+    #[test]
+    fn stroke_draft_lays_one_coat_across_strokes() {
+        // Without Draft, two crossing strokes are two coats: the crossing deepens.
+        let mut plain = Session::new(16, 16);
+        plain.run_script("SelectTool(Brush); SetBrushSize(1); SetPrimaryColor(#FF000080)").unwrap();
+        plain.run_script("Stroke([(0,8),(15,8)]); Stroke([(8,0),(8,15)])").unwrap();
+        assert!(plain.pixel(0, 0, 8, 8).a > 128);
+
+        let mut s = draft_session();
+        let pristine = s.hash_hex_active_layer();
+        s.run_script("Stroke([(0,8),(15,8)]); Stroke([(8,0),(8,15)])").unwrap();
+        assert_eq!(s.stroke_draft_len(), 2);
+        assert!(s.state_json().contains("\"stroke_draft\":2"));
+        assert_eq!(s.hash_hex_active_layer(), pristine, "the layer stays pristine while the Draft is open");
+        assert!(!s.is_quiescent(), "an open Draft is not a checkpoint moment");
+        let preview = s.composite_active_bytes();
+        s.run_script("StrokeDraftCommit()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 0);
+        assert_eq!(s.pixel(0, 0, 8, 8).a, 128, "the crossing is ONE coat");
+        assert_eq!(s.pixel(0, 0, 0, 8).a, 128);
+        assert_eq!(s.pixel(0, 0, 8, 15).a, 128);
+        assert_eq!(s.composite_active_bytes(), preview, "the commit lands exactly what the Draft showed");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), pristine, "the whole Draft is one undo step");
+    }
+
+    #[test]
+    fn stroke_draft_undo_takes_back_one_stroke_and_the_first_closes_it() {
+        let mut s = draft_session();
+        s.run_script("Stroke([(0,8),(15,8)])").unwrap();
+        let one = s.composite_active_bytes();
+        s.run_script("Stroke([(8,0),(8,15)])").unwrap();
+        assert_ne!(s.composite_active_bytes(), one);
+        s.run_script("StrokeDraftUndo()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 1);
+        assert_eq!(s.composite_active_bytes(), one, "back to the Draft after its first stroke");
+        s.run_script("StrokeDraftUndo()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 0);
+        assert!(s.live_coat().is_none());
+        assert!(s.is_quiescent());
+        s.run_script("StrokeDraftUndo(); StrokeDraftCommit(); StrokeDraftCancel()").unwrap(); // all no-ops
+        assert!(!s.state_json().contains("\"can_undo\":true"), "nothing was ever recorded");
+    }
+
+    #[test]
+    fn stroke_draft_cancel_leaves_the_document_untouched() {
+        let mut s = draft_session();
+        let pristine = s.hash_hex_active_layer();
+        let blank = s.composite_active_bytes();
+        s.run_script("Stroke([(0,8),(15,8)]); PointerDown(8,0); PointerMove(8,9); StrokeDraftCancel()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 0);
+        assert!(s.is_quiescent(), "the in-flight stroke went with the Draft");
+        assert_eq!(s.composite_active_bytes(), blank);
+        assert_eq!(s.hash_hex_active_layer(), pristine);
+    }
+
+    #[test]
+    fn stroke_draft_color_is_live_and_size_applies_onward() {
+        let mut s = draft_session();
+        s.run_script("Stroke([(0,2),(15,2)]); SetPrimaryColor(#0000FFFF); SetBrushSize(3); SetBrushShape(Square)").unwrap();
+        s.run_script("Stroke([(0,10),(15,10)]); StrokeDraftCommit()").unwrap();
+        // The first stroke kept its 1-px width but took the new color; the second is 3 px.
+        assert_eq!(s.pixel(0, 0, 4, 2), Rgba8::new(0, 0, 255, 255));
+        assert_eq!(s.pixel(0, 0, 4, 1).a, 0);
+        assert_eq!(s.pixel(0, 0, 4, 3).a, 0);
+        for y in 9..=11 {
+            assert_eq!(s.pixel(0, 0, 4, y), Rgba8::new(0, 0, 255, 255));
+        }
+    }
+
+    #[test]
+    fn stroke_draft_dies_with_its_context() {
+        // ADR 0011, enforced by the engine: tool, layer, and frame changes drop the Draft.
+        for leave in ["SelectTool(Pencil)", "AddLayer()", "AddFrame()", "ResizeCanvas(8,8)"] {
+            let mut s = draft_session();
+            let pristine = s.doc.frames[0].layers[0].pixels.snapshot();
+            s.run_script("Stroke([(0,8),(15,8)])").unwrap();
+            s.run_script(leave).unwrap();
+            assert_eq!(s.stroke_draft_len(), 0, "{leave} cancels the Draft");
+            assert!(s.live_coat().is_none());
+            if leave != "ResizeCanvas(8,8)" {
+                assert!(s.doc.frames[0].layers[0].pixels.diff_from(&pristine).is_empty(), "{leave}: nothing landed");
+            }
+        }
+        // A setting that is not a context change leaves it open.
+        let mut s = draft_session();
+        s.run_script("Stroke([(0,8),(15,8)]); SetBrushSize(5); SetAA(true); SelectTool(Brush)").unwrap();
+        assert_eq!(s.stroke_draft_len(), 1);
+    }
+
+    #[test]
+    fn stroke_draft_off_commits_the_open_draft() {
+        let mut s = draft_session();
+        s.run_script("Stroke([(0,8),(15,8)]); Stroke([(8,0),(8,15)]); SetStrokeDraft(false)").unwrap();
+        assert_eq!(s.stroke_draft_len(), 0);
+        assert_eq!(s.pixel(0, 0, 8, 8).a, 128);
+        // And strokes commit at lift again.
+        s.run_script("Stroke([(0,3),(15,3)])").unwrap();
+        assert_eq!(s.stroke_draft_len(), 0);
+        assert_eq!(s.pixel(0, 0, 5, 3).a, 128);
+    }
+
+    #[test]
+    fn stroke_draft_canceled_stroke_leaves_the_earlier_ones() {
+        let mut s = draft_session();
+        s.run_script("Stroke([(0,8),(15,8)])").unwrap();
+        let one = s.composite_active_bytes();
+        s.run_script("PointerDown(8,0); PointerMove(8,15); CancelStroke()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 1);
+        assert_eq!(s.composite_active_bytes(), one);
+        // A canceled FIRST stroke closes the Draft it opened.
+        let mut s = draft_session();
+        s.run_script("PointerDown(8,0); PointerMove(8,15); CancelStroke()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 0);
+        assert!(s.is_quiescent());
+    }
+
+    #[test]
+    fn stroke_draft_takes_the_precision_pen_and_the_spray_dab() {
+        let mut s = draft_session();
+        let pristine = s.hash_hex_active_layer();
+        s.run_script("SetCursor(2,8); CursorPenDown(); CursorStrokeBegin(); MoveCursor(10,0); CursorStrokeEnd()").unwrap();
+        s.run_script("SetCursor(8,2); CursorStrokeBegin(); MoveCursor(0,10); CursorStrokeEnd(); CursorPenUp()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 3, "the Hold dab and each segment");
+        assert_eq!(s.hash_hex_active_layer(), pristine);
+        s.run_script("StrokeDraftCommit()").unwrap();
+        assert_eq!(s.pixel(0, 0, 8, 8).a, 128, "one coat at the crossing");
+        assert_eq!(s.pixel(0, 0, 2, 8).a, 128, "the Hold dab");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), pristine);
+
+        let mut s = Session::new(32, 32);
+        s.run_script("SelectTool(AirbrushSoft); SetBrushSize(4); SetIntensity(100); SetStrokeDraft(true)").unwrap();
+        s.run_script("SetCursor(10,10); AirbrushCursor(); AirbrushCursor(); SetCursor(12,10); AirbrushCursor()").unwrap();
+        assert_eq!(s.stroke_draft_len(), 3);
+        s.run_script("StrokeDraftCommit()").unwrap();
+        assert_eq!(s.pixel(0, 0, 10, 10).a, 100, "three dabs, one coat: the peak is Intensity");
+    }
+
+    #[test]
+    fn stroke_draft_eraser_commits_one_step_and_arms_repeat() {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#00FF00FF); Stroke([(0,0),(15,15)])")
+            .unwrap();
+        s.run_script("SelectTool(Eraser); SetBrushSize(1); SetStrokeDraft(true)").unwrap();
+        s.run_script("Stroke([(0,4),(15,4)]); Stroke([(0,9),(15,9)])").unwrap();
+        assert_eq!(s.pixel(0, 0, 3, 4).a, 255, "nothing erased before the commit");
+        assert_ne!(s.repeat_label(), Some("Erase"));
+        s.run_script("StrokeDraftCommit()").unwrap();
+        assert_eq!(s.pixel(0, 0, 3, 4).a, 0);
+        assert_eq!(s.pixel(0, 0, 3, 9).a, 0);
+        assert_eq!(s.repeat_label(), Some("Erase"), "the committed Draft is the Repeat record");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.pixel(0, 0, 3, 4).a, 255);
+        assert_eq!(s.pixel(0, 0, 3, 9).a, 255, "both strokes were one step");
+    }
+
+    #[test]
+    fn stroke_draft_scatter_is_one_field_and_replays_identically() {
+        let run = || {
+            let mut s = Session::new(48, 48);
+            s.run_script("SetSeed(7); SelectTool(AirbrushMist); SetBrushSize(8); SetIntensity(200); SetStrokeDraft(true)")
+                .unwrap();
+            s.run_script("Stroke([(8,8),(40,8)]); Stroke([(8,8),(40,8)]); Stroke([(8,20),(40,30)])").unwrap();
+            let once = {
+                let mut t = Session::new(48, 48);
+                t.run_script("SetSeed(7); SelectTool(AirbrushMist); SetBrushSize(8); SetIntensity(200); SetStrokeDraft(true)")
+                    .unwrap();
+                t.run_script("Stroke([(8,8),(40,8)]); Stroke([(8,20),(40,30)]); StrokeDraftCommit()").unwrap();
+                t.hash_hex_active_layer()
+            };
+            s.run_script("StrokeDraftCommit()").unwrap();
+            assert_eq!(s.hash_hex_active_layer(), once, "re-stroking the same path inside a Draft adds nothing");
+            s.hash_hex_active_layer()
+        };
+        assert_eq!(run(), run());
     }
 
     #[test]

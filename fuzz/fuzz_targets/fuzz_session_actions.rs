@@ -353,6 +353,11 @@ enum SettingAct {
     SetSeed(u64),
     /// ADR 0043. Appended last so the existing corpus keeps decoding to the same variants.
     SetEraseScope(bool),
+    /// ADR 0046 (Stroke Draft), mode and verbs together. Appended last, as above.
+    SetStrokeDraft(bool),
+    StrokeDraftCommit,
+    StrokeDraftCancel,
+    StrokeDraftUndo,
 }
 
 #[derive(Arbitrary, Debug)]
@@ -838,6 +843,10 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             SettingAct::SetEraseScope(f) => {
                 l(format!("SetEraseScope({})", if *f { "Frame" } else { "Layer" }))
             }
+            SettingAct::SetStrokeDraft(b) => l(format!("SetStrokeDraft({})", b)),
+            SettingAct::StrokeDraftCommit => l("StrokeDraftCommit()".into()),
+            SettingAct::StrokeDraftCancel => l("StrokeDraftCancel()".into()),
+            SettingAct::StrokeDraftUndo => l("StrokeDraftUndo()".into()),
         },
         Act::Edit(a) => match a {
             EditAct::ApplyLevels => l("ApplyLevels()".into()),
@@ -1018,7 +1027,8 @@ fuzz_target!(|input: Input| {
     // Mid-sequence Undo still explores the unsettled class under the crash oracle.
     let _ = sess.run_script(
         "PointerUp()\nShapeCancel()\nPasteCancel()\nMoveDraftCancel()\n\
-         RotateDraftCancel()\nScaleDraftCancel()\nMoveSelectionCommit()\nCursorPenUp()",
+         RotateDraftCancel()\nScaleDraftCancel()\nMoveSelectionCommit()\nCursorPenUp()\n\
+         StrokeDraftCancel()",
     );
 
     // Oracle 2 — undo coherence. Driven through the DSL itself so no private API is
