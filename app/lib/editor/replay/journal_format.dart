@@ -33,9 +33,11 @@ import 'dart:typed_data';
 /// a pre-fix journal's even-size Pencil/Brush/Eraser/Dodge/Burn strokes replay one pixel
 /// narrower than they were recorded. Epoch 5 (ADR 0042): a Move tool commit arms the Repeat
 /// record, so a `Repeat()` that follows a move moves again rather than re-running the earlier op.
+/// Epoch 6 (ADR 0044): an Eraser step arms the Repeat record, so a `Repeat()` that follows an
+/// erase erases that shape again rather than re-running the earlier op.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 5;
+const int kJournalEpoch = 6;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.
