@@ -65,6 +65,10 @@ struct Entry {
     hist_bytes_abs: usize,
     /// Deep palette bytes (palettes never COW-share).
     palette_bytes: usize,
+    /// Bytes the Repeat record retains (an Eraser's packed shape, ADR 0044). Charged in full
+    /// to every entry that carries the record although entries share it: an over-count, so
+    /// evicting a neighbor needs no recompute and the store can only be under its budget.
+    repeat_bytes: usize,
 }
 
 impl Entry {
@@ -72,6 +76,7 @@ impl Entry {
         self.doc_delta_bytes
             + self.hist_bytes_abs.saturating_sub(prev_hist_abs)
             + self.palette_bytes
+            + self.repeat_bytes
             + ENTRY_OVERHEAD
     }
 }
@@ -189,6 +194,12 @@ impl Session {
             && self.scale_draft.is_none()
     }
 
+    /// The Repeat-record bytes charged to checkpoint `id` (ADR 0044), for the billing test.
+    #[cfg(test)]
+    pub(super) fn checkpoint_repeat_bytes(&self, id: u32) -> Option<usize> {
+        self.checkpoints.entries.iter().find(|e| e.id == id).map(|e| e.repeat_bytes)
+    }
+
     /// Capture a checkpoint of the current (quiescent) state. Returns the checkpoint's
     /// STABLE id, or `None` when a gesture/draft is open (the caller retries at the next
     /// journal line). May evict older checkpoints to the byte budget — never the newest.
@@ -219,6 +230,7 @@ impl Session {
             id: self.checkpoints.next_id,
             hist_bytes_abs: cp.doc.history.retained_bytes(),
             palette_bytes: palette_bytes(&cp.doc),
+            repeat_bytes: cp.repeat_record.as_ref().map_or(0, RepeatOp::retained_bytes),
             doc_delta_bytes: doc_delta,
             cp,
         };

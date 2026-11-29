@@ -361,6 +361,158 @@ impl StrokeCoat {
             }
         }
     }
+
+    /// The coverage this coat holds, cropped to its dirty bounds and packed: what a Repeat
+    /// record keeps of an Eraser stroke (ADR 0044). `None` for a coat that covered nothing.
+    pub fn shape(&self) -> Option<CoatShape> {
+        let b = self.bbox?;
+        let (w, h) = (b.w as usize, b.h as usize);
+        let row = |j: usize| {
+            let start = ((b.y - self.rect.y) as usize + j) * self.rect.w as usize + (b.x - self.rect.x) as usize;
+            &self.cover[start..start + w]
+        };
+        // A hard stroke only ever holds 0 and 255: one bit per pixel, rows byte-aligned so a
+        // pattern-gated stroke (a repeating bit pattern per row) still packs into runs.
+        let bits = (0..h).all(|j| row(j).iter().all(|&v| v == 0 || v == 255));
+        let raw = if bits {
+            let stride = w.div_ceil(8);
+            let mut raw = vec![0u8; stride * h];
+            for j in 0..h {
+                for (i, &v) in row(j).iter().enumerate() {
+                    if v != 0 {
+                        raw[j * stride + i / 8] |= 1 << (i % 8);
+                    }
+                }
+            }
+            raw
+        } else {
+            (0..h).flat_map(|j| row(j).iter().copied()).collect()
+        };
+        Some(CoatShape {
+            x: b.x - self.rect.x,
+            y: b.y - self.rect.y,
+            w: b.w,
+            h: b.h,
+            bits,
+            packed: pack_runs(&raw).into_boxed_slice(),
+        })
+    }
+
+    /// A coat over `canvas_rect` holding `shape` again, at the same CANVAS pixels it was drawn
+    /// on, under `ctx`. `sel` clips it like a live stroke's dabs; whatever falls outside the
+    /// rect (the canvas shrank since) is dropped.
+    pub fn from_shape(canvas_rect: IRect, ctx: PaintCtx, shape: &CoatShape, sel: Option<&Mask>) -> Self {
+        let mut coat = StrokeCoat::new(canvas_rect, ctx);
+        let (w, h) = (shape.w as usize, shape.h as usize);
+        let stride = if shape.bits { w.div_ceil(8) } else { w };
+        let raw = unpack_runs(&shape.packed, stride * h);
+        let (ox, oy) = (canvas_rect.x + shape.x, canvas_rect.y + shape.y);
+        for j in 0..h {
+            for i in 0..w {
+                let v = if shape.bits {
+                    if raw[j * stride + i / 8] >> (i % 8) & 1 == 1 {
+                        255
+                    } else {
+                        0
+                    }
+                } else {
+                    raw[j * stride + i]
+                };
+                coat.raise(sel, ox + i as i32, oy + j as i32, v);
+            }
+        }
+        coat
+    }
+}
+
+/// A finished coat's coverage, cropped to its bounds and packed (see [`StrokeCoat::shape`]).
+/// The position is CANVAS-relative: storage coordinates hang off the gutter origin, which a
+/// canvas resize moves. A hard stroke costs one bit per pixel before the run packing, so a
+/// typical record is a few hundred bytes and the worst case (a pattern-gated stroke over a
+/// whole 512×512 canvas) about 33 KiB; an anti-aliased one is byte-per-pixel only along its rim.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CoatShape {
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    /// `true`: one bit per pixel, rows byte-aligned, coverage 0 or 255. `false`: one byte each.
+    bits: bool,
+    packed: Box<[u8]>,
+}
+
+impl CoatShape {
+    /// Heap + inline bytes this shape retains, for the checkpoint byte budget.
+    pub fn retained_bytes(&self) -> usize {
+        self.packed.len() + std::mem::size_of::<CoatShape>()
+    }
+}
+
+/// Run-pack `raw`. Tokens: `0x00..=0x7F` = that many + 1 literal bytes follow; `0x80..=0xFE`
+/// = the next byte repeated (token − 0x80 + 3) times, 3..=129; `0xFF` = a u32 LE count, then
+/// the byte to repeat. Never more than `raw.len() * 129 / 128 + 1` bytes.
+fn pack_runs(raw: &[u8]) -> Vec<u8> {
+    fn flush(out: &mut Vec<u8>, lit: &[u8]) {
+        for chunk in lit.chunks(128) {
+            out.push((chunk.len() - 1) as u8);
+            out.extend_from_slice(chunk);
+        }
+    }
+    let mut out = Vec::new();
+    let (mut lit, mut i) = (0usize, 0usize);
+    while i < raw.len() {
+        let v = raw[i];
+        let mut j = i + 1;
+        while j < raw.len() && raw[j] == v {
+            j += 1;
+        }
+        let run = j - i;
+        if run >= 3 {
+            flush(&mut out, &raw[lit..i]);
+            if run <= 129 {
+                out.push(0x80 + (run - 3) as u8);
+            } else {
+                out.push(0xFF);
+                out.extend_from_slice(&(run as u32).to_le_bytes());
+            }
+            out.push(v);
+            lit = j;
+        }
+        i = j;
+    }
+    flush(&mut out, &raw[lit..]);
+    out
+}
+
+/// Inverse of [`pack_runs`], to exactly `n` bytes. Total on any input: a short or malformed
+/// stream yields zeros (no coverage) for what it does not describe, never a panic.
+fn unpack_runs(packed: &[u8], n: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(n);
+    let mut i = 0usize;
+    while i < packed.len() && out.len() < n {
+        let t = packed[i];
+        i += 1;
+        if t < 0x80 {
+            let end = (i + t as usize + 1).min(packed.len());
+            let take = (end - i).min(n - out.len());
+            out.extend_from_slice(&packed[i..i + take]);
+            i = end;
+        } else {
+            let run = if t == 0xFF {
+                let Some(b) = packed.get(i..i + 4) else { break };
+                i += 4;
+                u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize
+            } else {
+                t as usize - 0x80 + 3
+            };
+            let Some(&v) = packed.get(i) else { break };
+            i += 1;
+            let len = out.len() + run.min(n - out.len());
+            out.resize(len, v);
+        }
+    }
+    out.resize(n, 0);
+    out
 }
 
 /// Hermite smoothstep of t ∈ [0, 1] — polynomial only, deterministic on every platform.
@@ -611,5 +763,85 @@ mod tests {
                 assert_eq!(buf.get(x, y), preview[(y * 32 + x) as usize], "at ({x},{y})");
             }
         }
+    }
+
+    // ---- CoatShape: the packed coverage a Repeat record keeps (ADR 0044) ----
+
+    fn cover_of(c: &StrokeCoat) -> Vec<u8> {
+        (0..32 * 32).map(|i| c.cover_at(i % 32, i / 32)).collect()
+    }
+
+    #[test]
+    fn run_packing_round_trips_and_stays_near_raw_at_worst() {
+        let cases: Vec<Vec<u8>> = vec![
+            vec![],
+            vec![7],
+            vec![1, 2, 3, 4, 5],
+            vec![9; 3],
+            vec![9; 129],
+            vec![9; 130],
+            vec![0; 300_000],
+            (0..1000u32).map(|i| (i * 37 % 251) as u8).collect(), // no runs at all
+            [vec![1, 2], vec![5; 40], vec![3], vec![0; 500], vec![8, 8]].concat(),
+        ];
+        for raw in cases {
+            let packed = pack_runs(&raw);
+            assert_eq!(unpack_runs(&packed, raw.len()), raw);
+            assert!(packed.len() <= raw.len() + raw.len() / 128 + 1, "{} -> {}", raw.len(), packed.len());
+        }
+        assert_eq!(pack_runs(&vec![0; 300_000]).len(), 6, "one long run is one token");
+        // Malformed or short input is total: zeros for the rest, never a panic.
+        assert_eq!(unpack_runs(&[0x05, 1, 2], 4), vec![1, 2, 0, 0]);
+        assert_eq!(unpack_runs(&[0xFF, 1], 3), vec![0, 0, 0]);
+        assert_eq!(unpack_runs(&[0x80], 3), vec![0, 0, 0]);
+    }
+
+    #[test]
+    fn shape_round_trips_a_hard_and_an_aa_stroke_exactly() {
+        for aa in [false, true] {
+            let mut k = ctx(ToolKind::Eraser);
+            k.size = 7;
+            k.aa = aa;
+            let mut c = StrokeCoat::new(rect(), k.clone());
+            c.segment(None, Point::new(6, 9), Point::new(22, 20));
+            let shape = c.shape().expect("the stroke covered pixels");
+            assert_eq!(shape.bits, !aa, "a hard stroke packs as bits, an AA one as bytes");
+            let back = StrokeCoat::from_shape(rect(), k, &shape, None);
+            assert_eq!(cover_of(&back), cover_of(&c));
+            assert_eq!(back.bbox(), c.bbox());
+        }
+        assert!(StrokeCoat::new(rect(), ctx(ToolKind::Eraser)).shape().is_none(), "nothing covered, nothing kept");
+    }
+
+    #[test]
+    fn shape_is_small_and_canvas_relative() {
+        // A hard size-8 stroke across a 512-wide canvas: a few hundred bytes, not 256 KiB.
+        let big = IRect::new(512, 512, 512, 512); // the canvas window inside its gutter
+        let mut k = ctx(ToolKind::Eraser);
+        k.size = 8;
+        let mut c = StrokeCoat::new(big, k.clone());
+        c.segment(None, Point::new(522, 700), Point::new(1000, 700));
+        let shape = c.shape().unwrap();
+        assert!(shape.retained_bytes() < 512, "got {}", shape.retained_bytes());
+        assert_eq!((shape.x, shape.y), (7, 185), "canvas pixels, not storage ones");
+        // Re-applied on a canvas whose gutter origin moved, it lands on the same canvas pixels;
+        // on a smaller canvas the part past the edge is dropped.
+        let moved = StrokeCoat::from_shape(IRect::new(100, 100, 512, 512), k.clone(), &shape, None);
+        assert_eq!(moved.cover_at(110, 288), 255);
+        assert_eq!(moved.cover_at(522, 700), 0);
+        let small = StrokeCoat::from_shape(IRect::new(0, 0, 64, 512), k, &shape, None);
+        assert_eq!(small.cover_at(20, 188), 255);
+        assert_eq!(small.bbox().unwrap().right(), 64);
+    }
+
+    #[test]
+    fn from_shape_honors_the_selection() {
+        let mut c = StrokeCoat::new(rect(), ctx(ToolKind::Eraser));
+        c.segment(None, Point::new(4, 8), Point::new(20, 8));
+        let shape = c.shape().unwrap();
+        let sel = Mask::from_plot(32, 32, |plot| crate::raster::rect_filled(Point::new(0, 0), Point::new(9, 31), plot));
+        let clipped = StrokeCoat::from_shape(rect(), ctx(ToolKind::Eraser), &shape, Some(&sel));
+        assert_eq!(clipped.cover_at(6, 8), 255);
+        assert_eq!(clipped.cover_at(12, 8), 0, "outside the live selection");
     }
 }

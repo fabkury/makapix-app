@@ -4,7 +4,7 @@
 //! probes.
 
 use crate::buffer::RgbaBuffer;
-use crate::coat::{PaintCtx, StrokeCoat};
+use crate::coat::{CoatShape, PaintCtx, StrokeCoat};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, Document, Frame, LoopMode};
 use crate::geom::{IRect, Point, PointF};
@@ -223,6 +223,13 @@ enum RepeatOp {
     /// Move group, the locks, and the selection WHERE IT IS at Repeat time (after a selection
     /// move that is the moved marquee, so a repeat on the same frame carries the same pixels on).
     Move { off: Point, frame_scope: bool, wrap: bool },
+    /// An Eraser step (ADR 0044): the coverage the stroke ended with, packed and
+    /// canvas-relative. That is the whole record: Size, Shape, AA, the pattern, and symmetry
+    /// are already in the coverage, as is the selection the stroke was drawn under. Live at
+    /// Repeat time: the frame and layer, the Frame · Layer scope toggle (user decision, unlike
+    /// the Move scope), and the selection, which clips the shape once more. Shared, never
+    /// copied, by the replay checkpoints that carry it.
+    Erase { shape: Arc<CoatShape> },
 }
 
 /// The scope of a `ReplaceColor`: the active layer, every editable layer of the active frame, or
@@ -273,6 +280,16 @@ impl RepeatOp {
             RepeatOp::Outline { .. } => "Outline",
             RepeatOp::Mask { .. } => "Stamp",
             RepeatOp::Move { .. } => "Move",
+            RepeatOp::Erase { .. } => "Erase",
+        }
+    }
+
+    /// Bytes this record retains beyond its inline size, for the checkpoint byte budget. Only
+    /// the Eraser's shape is billed (ADR 0044); the older records predate the billing.
+    fn retained_bytes(&self) -> usize {
+        match self {
+            RepeatOp::Erase { shape } => shape.retained_bytes(),
+            _ => 0,
         }
     }
 }
@@ -2162,6 +2179,7 @@ impl Session {
         // journaled mid-stroke `SelectTool`, but the stroke still owes its one undo record.
         if let Some(coat) = stroke.coat.take() {
             self.flatten_coat(&coat);
+            self.arm_erase_repeat(&coat);
             self.commit_edit(stroke.before);
             return;
         }
@@ -2181,6 +2199,20 @@ impl Session {
     fn promote_stroke_repeat(&mut self, armed: Option<RepeatOp>) {
         if let Some(r) = armed {
             self.repeat_record = Some(r);
+        }
+    }
+
+    /// An Eraser coat commits: its coverage becomes THE Repeat record (ADR 0044). Called from
+    /// every funnel that resolves a coat into the document (a pointer stroke, a forced settle,
+    /// the precision pen's Hold dab and drag segments), never from a cancel. The record is the
+    /// shape, not its diff, so an erase over empty pixels arms too (the Bucket rule, ADR 0024);
+    /// a coat that covered nothing has no shape and leaves the record alone.
+    fn arm_erase_repeat(&mut self, coat: &StrokeCoat) {
+        if coat.ctx.tool != ToolKind::Eraser {
+            return;
+        }
+        if let Some(shape) = coat.shape() {
+            self.repeat_record = Some(RepeatOp::Erase { shape: Arc::new(shape) });
         }
     }
 
@@ -2216,6 +2248,7 @@ impl Session {
                 // until pointer_up, so there is nothing to commit or restore.
                 if let Some(coat) = stroke.coat.take() {
                     self.flatten_coat(&coat);
+                    self.arm_erase_repeat(&coat);
                 }
                 self.promote_stroke_repeat(stroke.repeat.take()); // a force-committed Bucket tap still counts
                 self.commit_edit(stroke.before);
@@ -2577,6 +2610,7 @@ impl Session {
             let sel = self.selection_arc(); // [C-2]
             c.dab(sel.as_deref(), p);
             self.flatten_coat(&c);
+            self.arm_erase_repeat(&c);
         } else if let Some((mode, color)) = self.cursor_paint() {
             self.stamp_active(p, mode, color);
         }
@@ -2611,6 +2645,7 @@ impl Session {
         if let Some(seg) = self.pen_segment.take() {
             if let Some(c) = seg.coat {
                 self.flatten_coat(&c);
+                self.arm_erase_repeat(&c);
             }
             self.commit_edit(seg.before);
         }
@@ -2624,6 +2659,7 @@ impl Session {
         if let Some(seg) = self.pen_segment.take() {
             if let Some(c) = seg.coat {
                 self.flatten_coat(&c);
+                self.arm_erase_repeat(&c);
             }
             self.commit_edit(seg.before);
         }
@@ -3136,7 +3172,49 @@ impl Session {
                 }
                 self.move_draft_commit_with(wrap); // re-records the identical op
             }
+            RepeatOp::Erase { shape } => self.repeat_erase(&shape),
         }
+    }
+
+    /// Erase the recorded shape again, on the live target (ADR 0044): the active layer, or
+    /// every visible, unlocked layer of the active frame when the Eraser's scope toggle says
+    /// Frame at this moment, whatever tool is selected. The live selection clips the shape. One
+    /// undo step through the same coat path a stroke commits by; the record is left as it is.
+    fn repeat_erase(&mut self, shape: &CoatShape) {
+        let frame_lids = self.settings.erase_frame.then(|| self.erase_frame_lids());
+        let editable = match &frame_lids {
+            Some(lids) => !lids.is_empty(),
+            None => self.active_editable(),
+        };
+        if !editable {
+            return;
+        }
+        let mut before = self.begin_edit();
+        if frame_lids.is_some() {
+            before.frame_before = Some(self.doc.active_frame().clone()); // Arc-cheap
+        }
+        let f = self.doc.active_frame();
+        // Only the tool, the target ids, and the layer list matter: the coverage is final, so
+        // nothing below dabs and the stamp settings are never read.
+        let ctx = PaintCtx {
+            tool: ToolKind::Eraser,
+            color: Rgba8::TRANSPARENT,
+            size: 1,
+            shape: BrushShape::Round,
+            intensity: 255,
+            aa: false,
+            pattern: None,
+            mirror: Mirror::NONE,
+            dv: 0.0,
+            seed: 0,
+            fid: f.id,
+            lid: f.active_layer().id,
+            frame_lids,
+        };
+        let sel = self.selection_arc();
+        let coat = StrokeCoat::from_shape(self.doc.canvas_rect(), ctx, shape, sel.as_deref());
+        self.flatten_coat(&coat);
+        self.commit_edit(before);
     }
 
     /// Whether a repeatable op is recorded (the shell's Repeat tile + `Repeat()` gate).
@@ -8957,6 +9035,181 @@ SortPalette()");
         assert_eq!(s.repeat_label(), Some("Move"));
         s.run_script("Repeat()").unwrap();
         assert_eq!(layer_px(&s, 0, 5, 3).a, 255);
+    }
+
+    // ---- Repeat: Eraser (ADR 0044) ----
+
+    /// `three_filled_layers` with a second, identical frame; frame 0 and its top layer active.
+    fn two_filled_frames() -> Session {
+        let mut s = three_filled_layers();
+        s.run_script("DuplicateFrame(0); SetActiveFrame(0); SetActiveLayer(2)").unwrap();
+        s
+    }
+
+    #[test]
+    fn repeat_erase_lands_the_same_shape_on_another_frame_and_layer() {
+        let mut s = two_filled_frames();
+        s.run_script("PointerDown(4,4); PointerMove(8,4); PointerUp()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Erase"));
+        assert_eq!(layer_px(&s, 2, 6, 4).a, 0);
+        // Drift every stamp setting: the record is the erased shape, not the settings.
+        s.run_script("SetBrushSize(1); SetBrushShape(Round); SelectTool(Pencil)").unwrap();
+        s.run_script("SetActiveFrame(1); SetActiveLayer(2); Repeat()").unwrap();
+        for (x, y) in [(3, 3), (6, 4), (9, 5)] {
+            assert_eq!(layer_px(&s, 2, x, y).a, 0, "the 3-high square stroke, at ({x},{y})");
+        }
+        assert_eq!(layer_px(&s, 2, 10, 4).a, 255, "nothing past the stroke's end");
+        assert_eq!(layer_px(&s, 2, 6, 6).a, 255);
+        assert_eq!(layer_px(&s, 1, 6, 4).a, 255, "Layer scope: only the active layer");
+        // Another layer; each repeat is its own undo step and leaves the record standing.
+        s.run_script("SetActiveLayer(1); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 1, 6, 4).a, 0);
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 1, 6, 4).a, 255);
+        assert_eq!(layer_px(&s, 2, 6, 4).a, 0, "the earlier repeat stands");
+        assert_eq!(s.repeat_label(), Some("Erase"));
+    }
+
+    #[test]
+    fn repeat_erase_reproduces_an_aa_mirrored_stroke_bit_for_bit() {
+        let mut s = two_filled_frames();
+        s.run_script("SetBrushShape(Round); SetBrushSize(7); SetAA(true); SetSymmetry(h,c,c)").unwrap();
+        s.run_script("PointerDown(3,3); PointerMove(6,11); PointerUp()").unwrap();
+        let drawn = s.doc.frames[0].layers[2].pixels.content_hash();
+        assert_ne!(drawn, s.doc.frames[1].layers[2].pixels.content_hash());
+        // Symmetry, AA, and size are in the coverage: turning them off changes nothing.
+        s.run_script("SetSymmetry(off); SetAA(false); SetBrushSize(2); SetActiveFrame(1); SetActiveLayer(2); Repeat()")
+            .unwrap();
+        assert_eq!(s.doc.frames[1].layers[2].pixels.content_hash(), drawn, "the fractional rim and the mirror image too");
+    }
+
+    #[test]
+    fn repeat_erase_reads_the_scope_toggle_at_repeat_time() {
+        // A Layer stroke repeated under Frame scope takes every erasable layer, whatever tool
+        // is selected by then.
+        let mut s = two_filled_frames();
+        s.run_script("PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 1, 4, 4).a, 255);
+        s.run_script("SetEraseScope(Frame); SelectTool(Pencil); SetActiveFrame(1)").unwrap();
+        s.doc.active_frame_mut().layers[0].locked = true;
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 0);
+        assert_eq!(layer_px(&s, 1, 4, 4).a, 0);
+        assert_eq!(layer_px(&s, 0, 4, 4).a, 255, "the lock is read live");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 255, "a Frame repeat is one undo step");
+        assert_eq!(layer_px(&s, 1, 4, 4).a, 255);
+        // And the reverse: a Frame stroke repeated under Layer scope takes the active layer only.
+        let mut s = two_filled_frames();
+        s.run_script("SetEraseScope(Frame); PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 0, 4, 4).a, 0);
+        s.run_script("SetEraseScope(Layer); SetActiveFrame(1); SetActiveLayer(1); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 1, 4, 4).a, 0);
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 255);
+        assert_eq!(layer_px(&s, 0, 4, 4).a, 255);
+    }
+
+    #[test]
+    fn repeat_erase_is_clipped_by_the_live_selection() {
+        let mut s = two_filled_frames();
+        s.run_script("PointerDown(4,4); PointerMove(8,4); PointerUp()").unwrap();
+        s.run_script("SelectTool(SelectRect); Stroke([(0,0),(5,15)]); SetActiveFrame(1); SetActiveLayer(2); Repeat()")
+            .unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 0);
+        assert_eq!(layer_px(&s, 2, 8, 4).a, 255, "outside the selection in force at Repeat time");
+        // The record itself was not narrowed: without the selection the whole shape lands.
+        s.run_script("SelectNone(); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 8, 4).a, 0);
+    }
+
+    #[test]
+    fn repeat_erase_arms_on_commit_only_and_only_for_the_eraser() {
+        let mut s = two_filled_frames();
+        s.run_script("FlipH()").unwrap();
+        s.run_script("PointerDown(4,4); PointerMove(8,4); CancelStroke()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"), "a canceled stroke never committed");
+        s.run_script("SelectTool(Brush); PointerDown(4,4); PointerUp()").unwrap();
+        s.run_script("SelectTool(Airbrush); PointerDown(4,4); PointerUp()").unwrap();
+        s.run_script("SelectTool(Pencil); PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"), "Brush, Airbrush, and Pencil strokes stay out (ADR 0044)");
+        // A stroke wholly outside the selection covered nothing: no shape, no record.
+        s.run_script("SelectTool(SelectRect); Stroke([(0,0),(1,1)]); SelectTool(Eraser); PointerDown(10,10); PointerUp()")
+            .unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"));
+        // An erase over empty pixels changed nothing but still arms: the record is the shape.
+        s.run_script("SelectNone(); AddLayer(); PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Erase"));
+        // A stroke force-committed by another verb arms as well.
+        s.run_script("FlipH(); SetActiveLayer(2); PointerDown(4,4); FlipV()").unwrap();
+        s.run_script("PointerUp(); FlipH(); PointerDown(12,12); Undo()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Erase"), "the settle that Undo forces commits the stroke");
+    }
+
+    #[test]
+    fn repeat_erase_arms_from_every_precision_pen_step() {
+        let mut s = two_filled_frames();
+        s.run_script("FlipH(); SetCursor(4,4); CursorPenDown()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Erase"), "the Hold dab is an undo step of its own");
+        s.run_script("SetActiveFrame(1); SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 0);
+        assert_eq!(layer_px(&s, 2, 7, 4).a, 255, "only the dab");
+        // A drag segment replaces the record with its own shape.
+        s.run_script("CursorPenUp(); SetActiveFrame(0); SetActiveLayer(2); SetCursor(4,10); CursorPenDown()").unwrap();
+        s.run_script("CursorStrokeBegin(); MoveCursor(4,0); CursorStrokeEnd(); CursorPenUp()").unwrap();
+        s.run_script("SetActiveFrame(1); SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 8, 10).a, 0, "the segment's far end");
+        assert_eq!(layer_px(&s, 2, 8, 4).a, 255);
+    }
+
+    #[test]
+    fn repeat_erase_on_a_locked_or_hidden_target_is_a_clean_no_op() {
+        let mut s = two_filled_frames();
+        s.run_script("PointerDown(4,4); PointerUp(); SetActiveFrame(1); SetActiveLayer(2)").unwrap();
+        s.doc.active_frame_mut().layers[2].locked = true;
+        let (before, state) = (s.doc.active_frame().content_hash(), s.state_json());
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before);
+        assert_eq!(s.state_json(), state, "nothing recorded");
+        // Frame scope with no erasable layer at all: the same silence.
+        for l in s.doc.active_frame_mut().layers.iter_mut() {
+            l.visible = false;
+        }
+        s.run_script("SetEraseScope(Frame)").unwrap();
+        let before = s.doc.active_frame().content_hash();
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before);
+    }
+
+    #[test]
+    fn repeat_erase_follows_the_canvas_pixel_across_a_resize() {
+        let mut s = two_filled_frames();
+        s.run_script("PointerDown(12,12); PointerUp()").unwrap();
+        // Grow the canvas anchored bottom-right: the content shifts by +8,+8 in canvas terms and
+        // the gutter origin moves too. The shape is CANVAS pixels (the Bucket seed's rule, ADR
+        // 0024), so the repeat erases what now sits at canvas (12,12), not the shifted hole.
+        s.run_script("ResizeCanvas(24, 24, BottomRight)").unwrap();
+        assert_eq!(layer_px(&s, 2, 20, 20).a, 0, "frame 0's hole moved with its content");
+        assert_eq!(layer_px(&s, 2, 12, 12).a, 255);
+        s.run_script("SetActiveFrame(1); SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 12, 12).a, 0, "erased at the canvas pixels of the stroke");
+        assert_eq!(layer_px(&s, 2, 20, 20).a, 255);
+    }
+
+    #[test]
+    fn repeat_erase_rides_replay_checkpoints_and_bills_its_bytes() {
+        let mut s = two_filled_frames();
+        let plain = s.take_checkpoint().expect("quiescent");
+        s.run_script("PointerDown(4,4); PointerMove(8,4); PointerUp()").unwrap();
+        let id = s.take_checkpoint().expect("quiescent");
+        let weight = |s: &Session, id: u32| s.checkpoint_repeat_bytes(id).unwrap();
+        assert_eq!(weight(&s, plain), 0);
+        let bytes = weight(&s, id);
+        assert!(bytes > 0 && bytes < 128, "a small hard stroke packs to a few dozen bytes, got {bytes}");
+        s.run_script("FlipH()").unwrap();
+        assert!(s.restore_checkpoint(id));
+        assert_eq!(s.repeat_label(), Some("Erase"));
+        s.run_script("SetActiveFrame(1); SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 6, 4).a, 0);
     }
 
     #[test]
