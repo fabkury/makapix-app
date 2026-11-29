@@ -1,9 +1,3 @@
-Nouveautés de l’éditeur :
-• Déplacer : le mode Image déplace tous les calques à la fois.
-• Gomme : la portée Image efface à travers tous les calques.
-• Dégradé : modes Réfléchi, Losange et Conique.
-• Contour peut lire tous les calques.
-• Page Durée de l’image : réglez la durée en millisecondes ou en images par seconde.
-• Répéter fonctionne après un déplacement ou un coup de gomme.
-• Taille et Épaisseur se saisissent jusqu’à 255.
+Nouveautés de l’éditeur :
+• Nouvelle option Ébauche pour Pinceau, Aérographe, Gomme, Éclaircir et Assombrir : activez-la et vos traits restent en attente, à l’état d’ébauche. Levez le doigt, reprenez, repassez sur vos propres traits : cela ne fait toujours qu’une seule couche de peinture. Validez quand le résultat vous plaît.
 Et quelques finitions.

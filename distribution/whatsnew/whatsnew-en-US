@@ -1,9 +1,3 @@
 New in the editor:
-• Move: Frame mode moves every layer at once.
-• Eraser: Frame scope erases through all layers.
-• Gradient: Reflected, Diamond and Conical modes.
-• Outline can read all layers.
-• Frame duration page: set timing in milliseconds or frames per second.
-• Repeat works after a move or an eraser step.
-• Size and Width can be typed up to 255.
+• Draft chip on Brush, Airbrush, Eraser, Dodge and Burn: turn it on and your strokes wait as a draft. Lift, stroke again, cross your own lines, and it is still one coat of paint. Commit when it looks right.
 Plus polishes.

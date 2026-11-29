@@ -1,9 +1,3 @@
 Neu im Editor:
-• Verschieben: Der Modus „Frame“ bewegt alle Ebenen zugleich.
-• Radierer: Der Bereich „Frame“ radiert durch alle Ebenen.
-• Farbverlauf: die Modi Gespiegelt, Raute und Konisch.
-• Kontur kann alle Ebenen berücksichtigen.
-• Seite „Frame-Dauer“: Dauer in Millisekunden oder Frames pro Sekunde festlegen.
-• „Erneut anwenden“ funktioniert nach einem Verschieben oder einem Radierschritt.
-• Größe und Stärke lassen sich bis 255 eingeben.
+• Chip „Entwurf“ bei Pinsel, Airbrush, Radierer, Aufhellen und Abdunkeln: Ist er an, bleiben deine Striche zunächst ein Entwurf. Absetzen, weitermalen, eigene Linien kreuzen: Es bleibt ein einziger Farbauftrag. Übernimm ihn, wenn alles passt.
 Dazu kleine Verbesserungen.
