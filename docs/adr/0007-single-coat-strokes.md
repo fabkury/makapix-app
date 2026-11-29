@@ -62,3 +62,7 @@ accepted — the release waits on the feel pass, with no architectural retreat.
 
 Vocabulary (Single-coat stroke, Stroke, the Soft/Mist/Dots rewrites, "pass" = whole stroke) is
 in `CONTEXT.md`.
+
+**Extended by ADR 0046 (2026-11-29):** with the Draft chip on, the coat unit is a Stroke Draft
+(every stroke until the commit) instead of one stroke. With it off, everything above holds as
+written.

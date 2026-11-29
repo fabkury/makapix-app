@@ -73,8 +73,16 @@ _Avoid_: gesture, drag (as nouns for it)
 **Single-coat stroke**:
 The paint model (decided 2026-08-15): within one stroke, repainting the same spot never
 deepens it — a stroke lays one coat, capped by the tool's settings, and lifting to stroke
-again lays another. A "pass" always means a whole stroke.
+again lays another. A "pass" always means a whole stroke. With the Draft chip on, the unit is
+the Stroke Draft instead: every stroke until the commit shares one coat.
 _Avoid_: non-accumulating (engineering docs only), one-pass
+
+**Stroke Draft**:
+The strokes drawn with the Draft chip on and not yet committed (ADR 0046). They share one
+coat: lifting and stroking again does not deepen what is already there. Its color follows the
+current color until commit; Undo takes back its latest stroke. Offered by the single-coat
+tools only (Brush, Airbrush, Eraser, Dodge, Burn).
+_Avoid_: stroke group, multi-stroke, paint session
 
 **Anti-alias (AA)**:
 A single app-wide toggle (default off) that gives the round Brush, the shape tools (Line,
@@ -95,7 +103,8 @@ _Avoid_: drag, interaction, input event
 
 **Draft**:
 Editor state the artist can see but has not committed: a shape or gradient figure, a
-Move/Rotate/Scale transform, an HSV/brightness-contrast/Levels preview, or a pending paste. A
+Move/Rotate/Scale transform, an HSV/brightness-contrast/Levels preview, a pending paste, or a
+Stroke Draft. A
 Draft belongs to the context it was made in and dies when that context changes (ADR 0011); adding a
 blank layer is not such a change for the figure, paste, and marquee families (ADR 0016).
 _Avoid_: preview (that is what a Draft shows), pending edit, uncommitted change

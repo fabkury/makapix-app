@@ -57,3 +57,7 @@ a point fix.
 preparation for a commit, not a context change — figure, paste, and Select-marquee Drafts survive
 it and commit onto the new layer; transform and adjust Drafts, which are bound to the old layer's
 content, still cancel. `DuplicateLayer` and every other structural verb remain context changes.
+
+**Extended by ADR 0046 (2026-11-29):** the Stroke Draft is a Draft under this lifecycle. It is
+pinned to its layer, so a blank-layer insert cancels it, and the engine itself drops it when
+its tool, frame, or layer stops being the active one.
