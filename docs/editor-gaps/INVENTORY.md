@@ -37,7 +37,7 @@ anything that feeds *external bytes* into the document needs a journal chapter c
 
 Read `STATUS.md` §"Tools & editing" for the full table. The short version, so this document stands
 alone: Pencil (pixel-perfect) · Brush · Airbrush ×3 · Eraser · Bucket (threshold, contiguous, all
-layers) · Gradient (linear/radial, 2–8 colors, smoothstep) · Line · Shape (rect/ellipse/triangle,
+layers) · Gradient (linear/reflected/radial/diamond/conical, 2–8 colors, smoothstep) · Line · Shape (rect/ellipse/triangle,
 fill/outline, ratio lock) · Ruler (length + angle) · Dodge/Burn · Eyedropper (frame/layer source) ·
 Move (layer/pixels/selection, wrap) · Copy/Paste with clipboard swatch · Select
 (rect/oval/lasso, add/sub/intersect) · Select by color · Select layer alpha · HSV · Brightness/
