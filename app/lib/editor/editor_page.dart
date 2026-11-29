@@ -155,6 +155,14 @@ const _precisionTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Bucket', 'Dod
 const _kBrushSizeTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
 // Per-tool starting sizes where 1px is the wrong default; every other size tool starts at 1.
 const _kDefaultBrushSize = {'Airbrush': 8, 'Eraser': 6};
+// Size / Width ranges (2026-11-28). The sliders cover the everyday range; the tappable label
+// types up to [_kTypedSizeMax], and the [ / ] keys step across that whole range. These are shell
+// limits only: the engine takes any u16 size or width and clamps an Outline at 64.
+const double _kSizeSliderMax = 64; // Pencil, Brush, Airbrush, Eraser, Dodge, Burn
+const double _kLineWidthSliderMax = 32; // Line, and Shape in Outline mode
+const double _kTypedSizeMax = 255;
+const int _kOutlineStepMax = 8; // the Outline tool's − / + stepper
+const double _kOutlineTypedMax = 64; // the Outline tool's typed width
 // The tools a pattern gates (ADR 0025). The Gradient has its own Bayer dither instead and never
 // reads the pattern; every other tool paints ungated.
 // Text joined with the Text tool (ADR 0039): its mask stamp reads the pattern too.

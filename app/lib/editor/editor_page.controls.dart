@@ -343,10 +343,10 @@ extension _EditorControls on _EditorPageState {
     // always sprays a disc (no shape), and figures don't stamp — both are excluded.
     const shapeTools = {'Pencil', 'Brush', 'Eraser', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
     if (sizeTools.contains(_tool)) {
-      _labeledSlider(children, l10n.optSize, _brushSize.toDouble(), 1, 32, (v) {
+      _labeledSlider(children, l10n.optSize, _brushSize.toDouble(), 1, _kSizeSliderMax, (v) {
         setState(() => _brushSize = v.round());
         _send('SetBrushSize($_brushSize)');
-      });
+      }, typedMax: _kTypedSizeMax, gearRatio: _kSizeSliderGearRatio);
     }
     if (shapeTools.contains(_tool)) {
       label(l10n.optShape);
@@ -498,11 +498,11 @@ extension _EditorControls on _EditorPageState {
     }
     // Stroke width for figures that have one: Line always, Rect/Ellipse only in Outline mode.
     void addWidth() {
-      _labeledSlider(children, l10n.optWidth, _lineWidth.toDouble(), 1, 16, (v) {
+      _labeledSlider(children, l10n.optWidth, _lineWidth.toDouble(), 1, _kLineWidthSliderMax, (v) {
         setState(() => _lineWidth = v.round());
         _send('SetLineWidth($_lineWidth)');
         if (_hasShapeDraft) _redraw(); // the pending preview reflects the new width live
-      });
+      }, typedMax: _kTypedSizeMax, gearRatio: _kSizeSliderGearRatio);
     }
 
     if (_tool == 'Line') {
@@ -868,11 +868,25 @@ extension _EditorControls on _EditorPageState {
             ),
           );
       children.add(step('−', _outlineWidth > 1 ? () => setState(() => _outlineWidth--) : null));
-      children.add(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Text('$_outlineWidth px', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)), // l10n-ignore: unit
+      // The stepper walks 1–8; tapping the number types up to 64 (the engine's own clamp).
+      // Above 8 the − button still steps down from the typed value.
+      children.add(InkWell(
+        key: const ValueKey('outline-width-value'),
+        onTap: () => _editSliderValue(l10n.optWidth, _outlineWidth.toDouble(), 1, _kOutlineTypedMax,
+            (v) => setState(() => _outlineWidth = v.round()),
+            integer: true),
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          child: Text('$_outlineWidth px', // l10n-ignore: unit
+              style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white24)),
+        ),
       ));
-      children.add(step('+', _outlineWidth < 4 ? () => setState(() => _outlineWidth++) : null));
+      children.add(step('+', _outlineWidth < _kOutlineStepMax ? () => setState(() => _outlineWidth++) : null));
       children.add(_miniBtn(
           l10n.commonApply,
           () => _act(

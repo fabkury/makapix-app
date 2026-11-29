@@ -326,7 +326,7 @@ extension _EditorToolgrid on _EditorPageState {
   }
 
   Widget _slider(double v, double min, double max, ValueChanged<double> onChanged,
-      {VoidCallback? onChangeEnd}) {
+      {VoidCallback? onChangeEnd, double gearRatio = _kSliderGearRatio}) {
     return SizedBox(
       width: 120,
       // ADR 0010: every row-1 control drag is an in-flight Gesture. The first tick latches it
@@ -337,6 +337,7 @@ extension _EditorToolgrid on _EditorPageState {
         value: v,
         min: min,
         max: max,
+        gearRatio: gearRatio,
         onChanged: (nv) {
           if (_controlDragDead) return;
           _beginControlDrag(v, onChanged);
@@ -353,12 +354,20 @@ extension _EditorToolgrid on _EditorPageState {
   // A row-1 slider with a tappable label: tapping the "Name value" label opens a numeric
   // text-entry dialog so the exact value can be typed instead of dragged. The text path and
   // the drag path share the same [onChanged], keeping behavior identical.
+  //
+  // [typedMax] (2026-11-28) lets the typed path reach past the slider: Size and Width drag
+  // across their everyday range and type up to 255. A value above [max] pins the thumb at the
+  // right end and stays put until a drag to the left, which resumes from [max].
   void _labeledSlider(List<Widget> children, String name, double value, double min, double max,
       ValueChanged<double> onChanged,
-      {bool integer = true, int decimals = 1, VoidCallback? onChangeEnd}) {
+      {bool integer = true,
+      int decimals = 1,
+      VoidCallback? onChangeEnd,
+      double? typedMax,
+      double gearRatio = _kSliderGearRatio}) {
     final shown = integer ? value.round().toString() : fmtFixed(value, decimals);
     children.add(InkWell(
-      onTap: () => _editSliderValue(name, value, min, max, onChanged,
+      onTap: () => _editSliderValue(name, value, min, typedMax ?? max, onChanged,
           integer: integer, decimals: decimals, onChangeEnd: onChangeEnd),
       borderRadius: BorderRadius.circular(4),
       child: Padding(
@@ -371,7 +380,7 @@ extension _EditorToolgrid on _EditorPageState {
                 decorationColor: Colors.white24)),
       ),
     ));
-    children.add(_slider(value, min, max, onChanged, onChangeEnd: onChangeEnd));
+    children.add(_slider(value, min, max, onChanged, onChangeEnd: onChangeEnd, gearRatio: gearRatio));
   }
 
   // Like _labeledSlider, but the slider position is LOGARITHMIC across [min,max], so the geometric
@@ -647,16 +656,23 @@ class _NewDocumentDialogState extends State<_NewDocumentDialog> {
 // on an exact number. Deliberately not user-configurable — adjust here on tester feedback.
 const double _kSliderGearRatio = 6.0;
 
-// A Slider whose drag is geared down by [_kSliderGearRatio]: pointer travel is divided by the
-// ratio before moving the thumb, so exact values are easy to hit. Pressing the track never jumps
+// The brush Size and figure Width sliders (2026-11-28): their ranges doubled (1–64, 1–32), so
+// they are geared 50% heavier to keep single steps easy to land on.
+const double _kSizeSliderGearRatio = 9.0;
+
+// A Slider whose drag is geared down by [gearRatio] (the house [_kSliderGearRatio] unless a
+// slider asks for its own): pointer travel is divided by the ratio before moving the thumb, so
+// exact values are easy to hit. A [value] outside [min]..[max] (a typed over-range Size) shows
+// the thumb pinned at that end. Pressing the track never jumps
 // the thumb — only dragging moves it (the tappable "Name value" label covers typed exact values).
 class _GearedSlider extends StatefulWidget {
   final double value, min, max;
   final ValueChanged<double> onChanged;
   final VoidCallback? onChangeEnd; // fired once when the drag ends/cancels [battery F5]
+  final double gearRatio; // pointer px per thumb px
   const _GearedSlider(
       {required this.value, required this.min, required this.max, required this.onChanged,
-      this.onChangeEnd});
+      this.onChangeEnd, this.gearRatio = _kSliderGearRatio});
 
   @override
   State<_GearedSlider> createState() => _GearedSliderState();
@@ -677,10 +693,16 @@ class _GearedSliderState extends State<_GearedSlider> {
       onHorizontalDragUpdate: (d) {
         // Material insets the track by the 24px thumb-overlay radius on each side.
         final trackWidth = math.max(1.0, (context.size?.width ?? 120) - 48);
-        final dv = d.delta.dx / _kSliderGearRatio / trackWidth * (widget.max - widget.min);
+        final dv = d.delta.dx / widget.gearRatio / trackWidth * (widget.max - widget.min);
         // Clamp the accumulator itself so reversing at an end responds immediately.
-        setState(() => _dragValue = ((_dragValue ?? v) + dv).clamp(widget.min, widget.max));
-        widget.onChanged(_dragValue!);
+        final prev = _dragValue ?? v;
+        final next = (prev + dv).clamp(widget.min, widget.max).toDouble();
+        // A typed value past the slider's range keeps the thumb pinned at that end: pushing
+        // further out must not pull the value back into range. Only a drag inward does.
+        final outside = widget.value > widget.max || widget.value < widget.min;
+        if (outside && next == prev) return;
+        setState(() => _dragValue = next);
+        widget.onChanged(next);
       },
       onHorizontalDragEnd: (_) {
         setState(() => _dragValue = null);

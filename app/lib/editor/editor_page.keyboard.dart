@@ -200,7 +200,7 @@ extension _EditorKeyboardOps on _EditorPageState {
   // Brush size for the tools that stamp a footprint (same clamp as the row-1 slider).
   void _brushSizeBy(int delta) {
     if (!_kBrushSizeTools.contains(_tool)) return;
-    final v = (_brushSize + delta).clamp(1, 32);
+    final v = (_brushSize + delta).clamp(1, _kTypedSizeMax.toInt());
     if (v == _brushSize) return;
     setState(() => _brushSize = v);
     _send('SetBrushSize($_brushSize)');

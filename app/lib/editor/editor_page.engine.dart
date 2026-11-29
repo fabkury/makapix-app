@@ -303,62 +303,61 @@ extension _EditorEngine on _EditorPageState {
   // within N/2 - 1/4 of the window's center (a pixel corner) — in doubled units u = 2dx - (lo+hi),
   // u² + v² <= N² - N. The mirrored ghosts reflect these cells, which is exactly the engine's
   // flipped footprint.
-  Set<int> _footprintCells(int ex, int ey, {required bool airbrush}) {
+  //
+  // Returns the boundary segments (canvas-corner coords, with a marching-ants phase `t`) around
+  // that footprint. The cells live in a byte mask over the footprint's canvas-clipped bounding
+  // box, not a hash set: Size reaches 255 since 2026-11-28 (a 65k-cell stamp, a 200k-cell spray
+  // disc) and this runs on every eraser move and cursor rebuild.
+  List<List<int>> _footprintEdges(int ex, int ey, {required bool airbrush}) {
     final w = engine.width, h = engine.height;
     final size = _brushSize < 1 ? 1 : _brushSize;
-    final covered = <int>{};
-    void add(int x, int y) {
-      if (x < 0 || y < 0 || x >= w || y >= h) return;
-      covered.add(y * w + x);
-    }
+    // The window lo..=hi around the anchor, and the test a window cell must pass.
+    int lo, hi;
+    bool Function(int dx, int dy) inside;
     if (_tool == 'Eyedropper' || _tool == 'SelectByColor') {
-      add(ex, ey); // samples/seeds exactly the reticle pixel (ignores brush size)
-      return covered;
-    }
-    if (airbrush) {
+      lo = hi = 0; // samples/seeds exactly the reticle pixel (ignores brush size)
+      inside = (_, _) => true;
+    } else if (airbrush) {
       final r = size; // engine airbrush_dab sprays within radius == size
-      for (var dy = -r; dy <= r; dy++) {
-        for (var dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy <= r * r) add(ex + dx, ey + dy);
-        }
-      }
+      lo = -r;
+      hi = r;
+      inside = (dx, dy) => dx * dx + dy * dy <= r * r;
     } else {
-      final lo = -((size - 1) ~/ 2), hi = size ~/ 2, o = lo + hi;
-      if (!_round) {
-        for (var dy = lo; dy <= hi; dy++) {
-          for (var dx = lo; dx <= hi; dx++) {
-            add(ex + dx, ey + dy);
-          }
-        }
-      } else if (size <= 1) {
-        add(ex, ey);
+      lo = -((size - 1) ~/ 2);
+      hi = size ~/ 2;
+      if (!_round || size <= 1) {
+        inside = (_, _) => true;
       } else {
+        final o = lo + hi;
         final limit = size.isOdd ? (size - 1) * (size - 1) : size * size - size;
-        for (var dy = lo; dy <= hi; dy++) {
-          final v = 2 * dy - o;
-          for (var dx = lo; dx <= hi; dx++) {
-            final u = 2 * dx - o;
-            if (u * u + v * v <= limit) add(ex + dx, ey + dy);
-          }
-        }
+        inside = (dx, dy) {
+          final u = 2 * dx - o, v = 2 * dy - o;
+          return u * u + v * v <= limit;
+        };
       }
     }
-    return covered;
-  }
-
-  // Boundary segments (canvas-corner coords, with a marching-ants phase `t`) around a footprint.
-  List<List<int>> _footprintEdges(int ex, int ey, {required bool airbrush}) {
-    final w = engine.width;
-    final covered = _footprintCells(ex, ey, airbrush: airbrush);
+    final x0 = math.max(0, ex + lo), x1 = math.min(w - 1, ex + hi);
+    final y0 = math.max(0, ey + lo), y1 = math.min(h - 1, ey + hi);
     final edges = <List<int>>[];
-    bool cov(int x, int y) => covered.contains(y * w + x);
-    for (final key in covered) {
-      final x = key % w, y = key ~/ w;
-      final t = x + y;
-      if (!cov(x - 1, y)) edges.add([x, y, x, y + 1, t]);
-      if (!cov(x + 1, y)) edges.add([x + 1, y, x + 1, y + 1, t]);
-      if (!cov(x, y - 1)) edges.add([x, y, x + 1, y, t]);
-      if (!cov(x, y + 1)) edges.add([x, y + 1, x + 1, y + 1, t]);
+    if (x0 > x1 || y0 > y1) return edges; // wholly off the canvas
+    final bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    final mask = Uint8List(bw * bh);
+    for (var y = y0; y <= y1; y++) {
+      final row = (y - y0) * bw;
+      for (var x = x0; x <= x1; x++) {
+        if (inside(x - ex, y - ey)) mask[row + x - x0] = 1;
+      }
+    }
+    bool cov(int x, int y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && mask[(y - y0) * bw + x - x0] != 0;
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        if (mask[(y - y0) * bw + x - x0] == 0) continue;
+        final t = x + y;
+        if (!cov(x - 1, y)) edges.add([x, y, x, y + 1, t]);
+        if (!cov(x + 1, y)) edges.add([x + 1, y, x + 1, y + 1, t]);
+        if (!cov(x, y - 1)) edges.add([x, y, x + 1, y, t]);
+        if (!cov(x, y + 1)) edges.add([x, y + 1, x + 1, y + 1, t]);
+      }
     }
     return edges;
   }
