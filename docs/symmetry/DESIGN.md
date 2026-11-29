@@ -45,7 +45,9 @@ half-pixel steps. One journal verb, no `.mkpx` change, no FFI change.
 the frame, or all frames. It lives in the row-2 swatch's long-press sheet as "Replace in artwork…".
 
 **Outline** draws a 1–4 px ring (1–8 on the stepper and up to 64 typed since 2026-11-28) outside or inside the opaque pixels of the active layer in the
-primary color. It is a tool tile with row-1 chips and an **Apply** button.
+primary color. It is a tool tile with row-1 chips and an **Apply** button. Since 2026-11-28 an
+**All layers** chip makes the ring go around what every visible layer of the frame draws together;
+it is still written to the active layer alone.
 
 ## Decisions (2026-09-04)
 
@@ -95,6 +97,9 @@ primary color. It is a tool tile with row-1 chips and an **Apply** button.
 | Row 1 | **Side** Outside/Inside · **Corners** Round/Square · **Width** stepper `− N +` (1–4; since 2026-11-28 the stepper walks 1–8 and the number is tappable to type up to 64) · **Apply** button; the canvas is inert (as under Flip/Invert) |
 | Color | The primary |
 | Scope | The **current frame's active layer**; a selection **clips the ring** (source alpha = the selected pixels); no All-frames in v1 |
+| All layers (2026-11-28) | An optional fifth verb argument, **`layer`** (default) · **`all_layers`**, and a row-1 **All layers** chip (off by default, session-only). It changes what is **read**, never what is written: the content is the union of the opaque pixels of every visible layer of the frame, and the ring lands on the **active layer only**. Named after the Bucket's chip because it means the same thing; it is deliberately **not** called Frame, which in the Eraser and the adjustments means "write every layer" |
+| All layers: what counts | A pixel counts when its **stored alpha is above zero** on a **visible** layer. Layer opacity and blend mode play no part; hidden layers are skipped; locked layers are read. The active layer must still be editable |
+| All layers + Inside | **Allowed** (user decision). The ring replaces the active layer's pixels under the union's rim, so layers above the active one can cover it. On the top layer it is exactly what it looks like |
 | Gate / mirror | **Not pattern-gated** (like Line/Shape), **not mirrored** |
 | Locked or hidden layer | No-op in the engine, the shell toasts (assumption, matching other refused writes) |
 | Undo / Repeat | **One record**; **repeatable** with side, corners, width, color frozen |
@@ -175,6 +180,16 @@ mode. Tile-local, deterministic, no gate, no mirror. One record. `RepeatOp::Outl
 corners, width }`. A content verb: a visible replay step. Neither rider adds a Rust `ToolKind`
 (Flip and Invert set the precedent: shell-named tools driving verbs).
 
+**Outline, All layers (2026-11-28).** `Outline(color, side, corners, width, all_layers)` builds
+`mask` from every visible layer of the active frame instead of the active layer alone (alpha > 0
+on any of them, ∩ selection); the morphology and the write are the same code, and the write still
+targets the active layer. The fifth argument is optional and defaults to `layer`, so every journal
+recorded before it replays unchanged and the journal epoch does not move. `RepeatOp::Outline`
+freezes `all_layers` with the other settings (the Bucket's rule for its own All-layers chip); the
+layer and the selection stay live. An outside ring is empty on every visible layer by
+construction: nothing covers it and it overwrites nothing, which is what makes "add a layer, then
+outline onto it" work.
+
 ## Shell
 
 **State.** `_symMode`, `_symAx`, `_symAy` on `EditorPage` (`editor_page.controls.dart`), sent as
@@ -216,7 +231,10 @@ button disabled while from == to. Sends one `ReplaceColor(...)`.
 `tools.dart` (the hidden-tools sheet picks it up in catalog order). Row 1: Side and Corners as
 two-state chips, the Width `− N +` stepper (the Gradient count stepper's pattern), and an **Apply**
 `_miniBtn` that sends `Outline(primary, side, corners, width)`. The canvas is inert under Outline,
-like Flip and Invert. Refused writes (locked or hidden layer) toast.
+like Flip and Invert. Refused writes (locked or hidden layer) toast. The **All layers** chip
+(2026-11-28) is the Bucket's `FilterChip` with the same string; while it is on the row label reads
+"Outline all layers" and Apply appends `,all_layers` to the verb (off sends the four-argument verb,
+byte-identical to before).
 
 ## Edge-case policy (all decided; listed so nobody re-litigates them mid-implementation)
 
@@ -245,6 +263,10 @@ like Flip and Invert. Refused writes (locked or hidden layer) toast.
   **Inside** with a width ≥ the content thickness recolors the whole shape; expected.
 - **Outline under a tight selection**: the ring is clipped by the mask, so an Outside ring needs a
   selection with room. Consistent with every other write.
+- **Outline, All layers, on a layer under others**: an Inside ring can be hidden by the layers
+  above, and the ring always lands on whichever layer is active. Both accepted (2026-11-28).
+- **Outline, All layers, with a faint or blended layer**: it still counts in full; the source is
+  stored alpha, not the composite.
 
 ## Out of scope for v1 (documented follow-ups)
 

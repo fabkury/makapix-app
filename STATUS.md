@@ -197,7 +197,11 @@ store listings, slides and release notes in every language, and the flip (`kTran
    released in 1.10.0** (ADR 0026, `docs/symmetry/DESIGN.md`): H · V · Both through a half-pixel axis on
    Pencil/Brush/Eraser/Airbrush/Dodge/Burn/Bucket/Line/Shape, the row-1 Mirror chip (J), Move-axis
    mode, ghost cursor (the axis lines show only while a mirroring tool is active — 2026-09-16); plus
-   the riders **Replace color** (swatch sheet) and the **Outline** tool (Q).
+   the riders **Replace color** (swatch sheet) and the **Outline** tool (Q). **Outline, All layers
+   (2026-11-28, unreleased):** a row-1 chip makes the ring go around what every visible layer of the
+   frame draws together (stored alpha above zero; opacity and blend ignored; hidden layers skipped),
+   still written to the active layer only, so an outline can live on its own layer. Engine: an
+   optional fifth `Outline` argument, `layer` (default) · `all_layers`; old journals replay unchanged.
 2. **APNG export** (a §26.4 *must-have*) — the codec decodes APNG but has no encoder; the export dialog
    offers PNG/GIF/WebP only (animated WebP, the nice-to-have, *is* done).
 3. **Sprite-sheet export UI** — supported in `crates/codec`, not wired into the export dialog.
