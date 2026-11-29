@@ -8,12 +8,13 @@
 //! Preview and commit share one integer path — [`StrokeCoat::resolve`] — so what the artist sees
 //! mid-stroke is bit-identical to what lands in the layer.
 
+use crate::buffer::RgbaBuffer;
 use crate::color::{self, Rgba8};
 use crate::geom::{IRect, Point};
 use crate::raster;
 use crate::selection::Mask;
 use crate::tool::{BrushShape, Footprint, Mirror, PatternGate, ToolKind};
-use crate::util::hash_xy;
+use crate::util::{hash_xy, Hash};
 
 /// Mist speck alpha band (pre-color-alpha). Each pixel draws its own depth from the hash: alpha
 /// ranges from `MIST_ALPHA_FLOOR` up to a per-pixel ceiling that scales with the local density
@@ -75,6 +76,10 @@ pub struct StrokeCoat {
     cover: Vec<u8>,
     /// Dirty bounds in storage coordinates (`None` until the first covered pixel).
     bbox: Option<IRect>,
+    /// The Blur tool's source (ADR 0047): a blurred copy of the stroke's layer, which `resolve`
+    /// mixes toward. `None` for every other tool, and for a Blur coat not primed yet (it then
+    /// resolves to identity).
+    blur: Option<BlurField>,
     pub ctx: PaintCtx,
 }
 
@@ -84,6 +89,7 @@ impl StrokeCoat {
             rect: canvas_rect,
             cover: vec![0; (canvas_rect.w * canvas_rect.h) as usize],
             bbox: None,
+            blur: None,
             ctx,
         }
     }
@@ -92,7 +98,8 @@ impl StrokeCoat {
     /// ADR 0008 (pixel-identical for hard erase — erasing is idempotent — and the substrate AA
     /// fractional erase needs); Pencil is the one remaining continuous direct-write tool.
     pub fn tool_uses_coat(tool: ToolKind) -> bool {
-        matches!(tool, ToolKind::Brush | ToolKind::Eraser | ToolKind::Dodge | ToolKind::Burn) || tool.is_airbrush()
+        matches!(tool, ToolKind::Brush | ToolKind::Eraser | ToolKind::Dodge | ToolKind::Burn | ToolKind::Blur)
+            || tool.is_airbrush()
     }
 
     /// Whether this coat applies to layer `lid` of frame `fid`: its own layer, or any layer
@@ -171,7 +178,7 @@ impl StrokeCoat {
         match self.ctx.tool {
             // Brush, Eraser, and Dodge/Burn share the stamp footprint convention (exactly `size`
             // wide, ADR 0036; shape honored); their coverage is binary — the swept union.
-            ToolKind::Brush | ToolKind::Eraser | ToolKind::Dodge | ToolKind::Burn => {
+            ToolKind::Brush | ToolKind::Eraser | ToolKind::Dodge | ToolKind::Burn | ToolKind::Blur => {
                 match self.ctx.shape {
                     BrushShape::Round => {
                         if size <= 1 {
@@ -271,6 +278,32 @@ impl StrokeCoat {
         hash_xy(cx, cy, self.ctx.seed)
     }
 
+    /// Make sure a Blur coat holds the blurred copy of `layer` its frozen Intensity asks for
+    /// (ADR 0047). The layer stays pristine while the coat is live, so this is computed once
+    /// per stroke; it is rebuilt only when the layer's content or the Intensity changed under
+    /// the coat (a Stroke Draft reads Intensity live, and a journal can edit the layer
+    /// mid-stroke). `canvas` is the CURRENT canvas rect: the kernel reads the canvas window
+    /// only, so pixels parked in the gutter never bleed in. No-op for every other tool.
+    pub fn prime_blur(&mut self, layer: &RgbaBuffer, canvas: IRect) {
+        if self.ctx.tool != ToolKind::Blur {
+            return;
+        }
+        let x0 = self.rect.x.max(canvas.x);
+        let y0 = self.rect.y.max(canvas.y);
+        let x1 = self.rect.right().min(canvas.right());
+        let y1 = self.rect.bottom().min(canvas.bottom());
+        if x0 >= x1 || y0 >= y1 {
+            self.blur = None;
+            return;
+        }
+        let rect = IRect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32);
+        let key = (layer.content_hash(), self.ctx.intensity, rect);
+        if self.blur.as_ref().is_some_and(|f| f.key == key) {
+            return;
+        }
+        self.blur = Some(BlurField { key, px: blur_layer(layer, rect, self.ctx.intensity) });
+    }
+
     /// THE shared preview/commit path: the layer pixel at (x, y) after this coat applies to
     /// `under`. Identity where the coat has no effect. The compositor calls this per pixel to
     /// preview; `commit_into` calls it to flatten — bit-identical by construction.
@@ -280,6 +313,21 @@ impl StrokeCoat {
             return under;
         }
         match self.ctx.tool {
+            // Blur: mix the pixel toward the blurred copy of its layer by the coverage (255 in
+            // the body of the stroke, fractional on an AA rim). The copy was taken from the
+            // pristine layer, so scrubbing never deepens and preview equals commit.
+            ToolKind::Blur => match &self.blur {
+                Some(f) => {
+                    let r = f.key.2;
+                    if r.contains(Point::new(x, y)) {
+                        let i = ((y - r.y) as u32 * r.w + (x - r.x) as u32) as usize;
+                        mix_pm(under, f.px[i], c)
+                    } else {
+                        under
+                    }
+                }
+                None => under,
+            },
             ToolKind::Dodge | ToolKind::Burn => {
                 if under.a == 0 {
                     under
@@ -454,6 +502,140 @@ impl StrokeCoat {
         }
         // The recorded bounds were this coat's own dirty bounds, so they fit its rect.
         self.bbox = Some(IRect::new(ox, oy, shape.w, shape.h));
+    }
+}
+
+/// A Blur coat's source: the stroke's layer, blurred, over the canvas window (ADR 0047).
+struct BlurField {
+    /// What the pixels were computed from: the layer's content hash, the Intensity, and the
+    /// rect (storage coordinates) they cover.
+    key: (Hash, u8, IRect),
+    /// Row-major straight RGBA over `key.2`.
+    px: Vec<Rgba8>,
+}
+
+/// The largest tent radius the Blur tool reaches, at Intensity 255.
+pub const BLUR_MAX_RADIUS: u32 = 8;
+
+/// Mix two straight-alpha colors in premultiplied space: `t` = 0 gives `u`, 255 gives `v`.
+/// Integer-exact, and exactly `u` when the two are equal, so a blur over a flat area writes
+/// nothing. Color is weighted by alpha, so a transparent pixel's stored RGB never bleeds.
+fn mix_pm(u: Rgba8, v: Rgba8, t: u8) -> Rgba8 {
+    if t == 0 || u == v {
+        return u;
+    }
+    if t == 255 {
+        return v;
+    }
+    let (wu, wv) = (u.a as u32 * (255 - t as u32), v.a as u32 * t as u32);
+    let den = wu + wv;
+    let a = (den + 127) / 255;
+    if a == 0 {
+        return Rgba8::TRANSPARENT;
+    }
+    let ch = |x: u8, y: u8| ((x as u32 * wu + y as u32 * wv + den / 2) / den) as u8;
+    Rgba8::new(ch(u.r, v.r), ch(u.g, v.g), ch(u.b, v.b), a as u8)
+}
+
+/// `layer` blurred over `rect` (storage coordinates) at `intensity`, row-major. Intensity maps
+/// linearly onto a tent radius of 0..=`BLUR_MAX_RADIUS`; a radius between two integers mixes
+/// the two neighboring tents, so every Intensity step is a distinct, slightly stronger blur.
+/// Only pixels inside `rect` are read, and the edge pixel repeats past it.
+fn blur_layer(layer: &RgbaBuffer, rect: IRect, intensity: u8) -> Vec<Rgba8> {
+    let (w, h) = (rect.w as usize, rect.h as usize);
+    let src: Vec<Rgba8> = (0..w * h).map(|i| layer.get(rect.x + (i % w) as i32, rect.y + (i / w) as i32)).collect();
+    let level = intensity as u32 * BLUR_MAX_RADIUS; // radius in 1/255ths
+    let (r, frac) = (level / 255, (level % 255) as u8);
+    let lo = if r == 0 { src.clone() } else { tent_blur(&src, w, h, r as usize) };
+    if frac == 0 {
+        return lo;
+    }
+    let hi = tent_blur(&src, w, h, r as usize + 1);
+    lo.iter().zip(&hi).map(|(&a, &b)| mix_pm(a, b, frac)).collect()
+}
+
+/// Separable tent blur of radius `r` (weights `r + 1 - |d|` for `|d| <= r` on each axis) with
+/// edge replication, in premultiplied integers: alpha is the weighted mean, color the
+/// alpha-weighted mean. A flat area comes back byte-identical. Each axis is two running box
+/// sums of width `r + 1`, so the cost does not grow with the radius.
+fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
+    // Planes: [a, a*r, a*g, a*b]. Peak sums: (r+1)^4 * 255 * 255 < 2^32 for r <= 8.
+    let mut plane: Vec<[u32; 4]> = src
+        .iter()
+        .map(|c| {
+            let a = c.a as u32;
+            [a, a * c.r as u32, a * c.g as u32, a * c.b as u32]
+        })
+        .collect();
+    let mut line = vec![[0u32; 4]; w.max(h)];
+    for y in 0..h {
+        line[..w].copy_from_slice(&plane[y * w..(y + 1) * w]);
+        tent_line(&mut line[..w], r);
+        plane[y * w..(y + 1) * w].copy_from_slice(&line[..w]);
+    }
+    for x in 0..w {
+        for y in 0..h {
+            line[y] = plane[y * w + x];
+        }
+        tent_line(&mut line[..h], r);
+        for y in 0..h {
+            plane[y * w + x] = line[y];
+        }
+    }
+    let total = ((r + 1) as u64).pow(4);
+    plane
+        .iter()
+        .map(|p| {
+            let asum = p[0] as u64;
+            let a = (asum + total / 2) / total;
+            if a == 0 {
+                return Rgba8::TRANSPARENT;
+            }
+            let ch = |s: u32| ((s as u64 + asum / 2) / asum) as u8;
+            Rgba8::new(ch(p[1]), ch(p[2]), ch(p[3]), a as u8)
+        })
+        .collect()
+}
+
+/// One line of [`tent_blur`], in place: `out[i] = sum over |d| <= r of (r + 1 - |d|) *
+/// in[clamp(i + d)]`, as a box of width `r + 1` applied twice (once leaning each way).
+fn tent_line(v: &mut [[u32; 4]], r: usize) {
+    let n = v.len();
+    if n == 0 || r == 0 {
+        return;
+    }
+    let at = |v: &[[u32; 4]], t: isize| v[t.clamp(0, n as isize - 1) as usize];
+    // b[u + r] = in[u] + ... + in[u + r] for u in -r..n (the forward-leaning box).
+    let mut b = vec![[0u32; 4]; n + r];
+    let mut acc = [0u32; 4];
+    for j in 0..=r as isize {
+        let e = at(v, j - r as isize);
+        for k in 0..4 {
+            acc[k] += e[k];
+        }
+    }
+    b[0] = acc;
+    for (u, slot) in b.iter_mut().enumerate().skip(1) {
+        let t = u as isize - r as isize; // the window now starts at t
+        let (gone, come) = (at(v, t - 1), at(v, t + r as isize));
+        for k in 0..4 {
+            acc[k] = acc[k] + come[k] - gone[k];
+        }
+        *slot = acc;
+    }
+    // out[i] = b[i] + ... + b[i + r] in the shifted index (the backward-leaning box).
+    let mut acc = [0u32; 4];
+    for e in &b[..=r] {
+        for k in 0..4 {
+            acc[k] += e[k];
+        }
+    }
+    v[0] = acc;
+    for i in 1..n {
+        for k in 0..4 {
+            acc[k] = acc[k] + b[i + r][k] - b[i - 1][k];
+        }
+        v[i] = acc;
     }
 }
 
@@ -795,6 +977,183 @@ mod tests {
                 assert_eq!(buf.get(x, y), preview[(y * 32 + x) as usize], "at ({x},{y})");
             }
         }
+    }
+
+    // ---- Blur (ADR 0047) ----
+
+    fn blur_coat(layer: &RgbaBuffer, intensity: u8, aa: bool) -> StrokeCoat {
+        let mut k = ctx(ToolKind::Blur);
+        k.intensity = intensity;
+        k.aa = aa;
+        k.size = 9;
+        let mut c = StrokeCoat::new(rect(), k);
+        c.prime_blur(layer, rect());
+        c
+    }
+
+    #[test]
+    fn tent_line_matches_the_direct_sum() {
+        let mut rng = crate::util::SeededRng::new(0xB1u64);
+        for r in 1..=BLUR_MAX_RADIUS as usize {
+            for n in [1usize, 2, 3, 7, 16, 33] {
+                let src: Vec<[u32; 4]> = (0..n).map(|_| [0u32; 4].map(|_| (rng.next_u64() % 65026) as u32)).collect();
+                let mut got = src.clone();
+                tent_line(&mut got, r);
+                for i in 0..n as isize {
+                    let mut want = [0u32; 4];
+                    for d in -(r as isize)..=r as isize {
+                        let e = src[(i + d).clamp(0, n as isize - 1) as usize];
+                        for k in 0..4 {
+                            want[k] += (r as u32 + 1 - d.unsigned_abs() as u32) * e[k];
+                        }
+                    }
+                    assert_eq!(got[i as usize], want, "r={r} n={n} i={i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn blur_leaves_a_flat_area_byte_identical() {
+        let mut buf = RgbaBuffer::new(32, 32);
+        buf.fill_all(Rgba8::new(13, 77, 201, 190));
+        for intensity in [1u8, 40, 128, 255] {
+            let mut c = blur_coat(&buf, intensity, false);
+            c.segment(None, Point::new(2, 2), Point::new(29, 29));
+            for (x, y) in [(2, 2), (16, 16), (0, 0), (31, 31)] {
+                assert_eq!(c.resolve(x, y, buf.get(x, y)), buf.get(x, y), "intensity {intensity} at ({x},{y})");
+            }
+        }
+    }
+
+    #[test]
+    fn blur_softens_an_edge_and_keeps_color_out_of_transparency() {
+        // Left half opaque red, right half transparent (stored RGB is black).
+        let mut buf = RgbaBuffer::new(32, 32);
+        buf.fill_rect(IRect::new(0, 0, 16, 32), Rgba8::rgb(255, 0, 0));
+        let mut c = blur_coat(&buf, 255, false);
+        c.segment(None, Point::new(4, 16), Point::new(28, 16));
+        let alphas: Vec<u8> = (8..24).map(|x| c.resolve(x, 16, buf.get(x, 16)).a).collect();
+        for w in alphas.windows(2) {
+            assert!(w[0] >= w[1], "alpha falls monotonically across the edge: {alphas:?}");
+        }
+        assert!(alphas[7] < 255 && alphas[8] > 0, "the edge itself is softened: {alphas:?}");
+        for x in 8..24 {
+            let p = c.resolve(x, 16, buf.get(x, 16));
+            if p.a > 0 {
+                assert_eq!((p.r, p.g, p.b), (255, 0, 0), "no dark fringe at x={x}");
+            }
+        }
+        // Intensity 0 is the identity, and so is a pixel the stroke never covered.
+        let mut c0 = blur_coat(&buf, 0, false);
+        c0.segment(None, Point::new(4, 16), Point::new(28, 16));
+        assert_eq!(c0.resolve(15, 16, buf.get(15, 16)), buf.get(15, 16));
+        assert_eq!(c.resolve(15, 2, buf.get(15, 2)), buf.get(15, 2));
+    }
+
+    #[test]
+    fn blur_grows_with_intensity_and_an_aa_rim_blurs_less() {
+        let mut buf = RgbaBuffer::new(32, 32);
+        buf.fill_rect(IRect::new(0, 0, 16, 32), Rgba8::WHITE);
+        buf.fill_rect(IRect::new(16, 0, 16, 32), Rgba8::BLACK);
+        let at = |intensity: u8| {
+            let mut c = blur_coat(&buf, intensity, false);
+            c.dab(None, Point::new(16, 16));
+            c.resolve(15, 16, buf.get(15, 16)).r
+        };
+        let steps: Vec<u8> = [0u8, 16, 32, 64, 128, 255].iter().map(|&i| at(i)).collect();
+        assert_eq!(steps[0], 255);
+        for w in steps.windows(2) {
+            assert!(w[0] > w[1], "each step blurs the edge pixel further: {steps:?}");
+        }
+        // AA: the rim carries fractional coverage, so it moves only part of the way.
+        let mut hard = blur_coat(&buf, 255, false);
+        hard.dab(None, Point::new(16, 16));
+        let mut soft = blur_coat(&buf, 255, true);
+        soft.dab(None, Point::new(16, 16));
+        let fractional = |c: &StrokeCoat| {
+            (0..32 * 32).filter(|i| !matches!(c.cover_at(i % 32, i / 32), 0 | 255)).map(|i| (i % 32, i / 32)).collect::<Vec<_>>()
+        };
+        assert!(fractional(&hard).is_empty(), "a hard dab is all-or-nothing");
+        let rim = fractional(&soft);
+        assert!(!rim.is_empty(), "an AA dab has a fractional rim");
+        // A rim pixel on the black side, next to the edge: it lightens, but less than a
+        // fully covered pixel there would.
+        let (x, y) = *rim.iter().find(|&&(x, _)| x == 16 || x == 17).expect("a rim pixel near the edge");
+        let part = soft.resolve(x, y, Rgba8::BLACK).r;
+        let mut full = blur_coat(&buf, 255, false);
+        full.raise_for_test(x, y, 255);
+        let whole = full.resolve(x, y, Rgba8::BLACK).r;
+        assert!(part > 0 && part < whole, "rim {part} vs full {whole} at ({x},{y})");
+    }
+
+    #[test]
+    fn blur_never_reads_the_gutter() {
+        // The canvas window is the inner 16x16 of a 48x48 buffer; a loud pixel block parked
+        // in the gutter right beside the window must not bleed in.
+        let canvas = IRect::new(16, 16, 16, 16);
+        let mut buf = RgbaBuffer::new(48, 48);
+        buf.fill_rect(canvas, Rgba8::rgb(10, 20, 30));
+        let clean = {
+            let mut k = ctx(ToolKind::Blur);
+            k.intensity = 255;
+            let mut c = StrokeCoat::new(canvas, k);
+            c.prime_blur(&buf, canvas);
+            c.segment(None, Point::new(16, 20), Point::new(31, 20));
+            c.resolve(16, 20, buf.get(16, 20))
+        };
+        buf.fill_rect(IRect::new(0, 0, 16, 48), Rgba8::rgb(255, 255, 255));
+        let mut k = ctx(ToolKind::Blur);
+        k.intensity = 255;
+        let mut c = StrokeCoat::new(canvas, k);
+        c.prime_blur(&buf, canvas);
+        c.segment(None, Point::new(16, 20), Point::new(31, 20));
+        assert_eq!(c.resolve(16, 20, buf.get(16, 20)), clean);
+        assert_eq!(clean, Rgba8::rgb(10, 20, 30), "the edge pixel repeats past the canvas");
+    }
+
+    #[test]
+    fn blur_commit_matches_resolve_bit_for_bit() {
+        let mut rng = crate::util::SeededRng::new(0xB10B);
+        let mut buf = RgbaBuffer::new(32, 32);
+        for i in 0..32 * 32 {
+            let v = rng.next_u64();
+            let a = if v & 3 == 0 { 0 } else { (v >> 24) as u8 };
+            buf.set(i % 32, i / 32, Rgba8::new(v as u8, (v >> 8) as u8, (v >> 16) as u8, a));
+        }
+        for aa in [false, true] {
+            let mut c = blur_coat(&buf, 170, aa);
+            c.segment(None, Point::new(6, 6), Point::new(26, 24));
+            let mut out = buf.clone();
+            let preview: Vec<Rgba8> = (0..32 * 32).map(|i| c.resolve(i % 32, i / 32, buf.get(i % 32, i / 32))).collect();
+            c.commit_into(&mut out, rect());
+            let mut changed = 0;
+            for y in 0..32 {
+                for x in 0..32 {
+                    assert_eq!(out.get(x, y), preview[(y * 32 + x) as usize], "at ({x},{y}) aa={aa}");
+                    changed += (out.get(x, y) != buf.get(x, y)) as u32;
+                }
+            }
+            assert!(changed > 50, "the stroke blurred noise: {changed} pixels changed");
+        }
+    }
+
+    #[test]
+    fn blur_source_is_rebuilt_only_when_its_inputs_change() {
+        let mut buf = RgbaBuffer::new(32, 32);
+        buf.fill_rect(IRect::new(0, 0, 16, 32), Rgba8::WHITE);
+        let mut c = blur_coat(&buf, 255, false);
+        c.dab(None, Point::new(16, 16));
+        let before = c.resolve(17, 16, buf.get(17, 16));
+        assert!(before.a > 0, "white spread into the transparent side");
+        c.prime_blur(&buf, rect()); // same layer, same Intensity: kept
+        assert_eq!(c.resolve(17, 16, buf.get(17, 16)), before);
+        c.ctx.intensity = 30;
+        c.prime_blur(&buf, rect());
+        assert!(c.resolve(17, 16, buf.get(17, 16)).a < before.a, "a lower Intensity spreads less");
+        buf.clear();
+        c.prime_blur(&buf, rect());
+        assert_eq!(c.resolve(17, 16, buf.get(17, 16)), Rgba8::TRANSPARENT, "the source follows the layer");
     }
 
     // ---- CoatShape: the packed coverage a Repeat record keeps (ADR 0044) ----

@@ -544,6 +544,7 @@ impl Session {
         }
         // An idle Stroke Draft follows the live color and dies with its context (ADR 0046).
         self.stroke_draft_sync();
+        self.blur_sync(); // a live Blur coat follows its layer and the Intensity (ADR 0047)
     }
 }
 
@@ -587,6 +588,7 @@ fn parse_tool(s: &str) -> Result<ToolKind, String> {
         "Gradient" => Gradient,
         "Dodge" => Dodge,
         "Burn" => Burn,
+        "Blur" => Blur,
         "Move" => Move,
         // Legacy alias: MoveLayer merged into Move (Move now moves the layer when nothing is selected).
         "MoveLayer" => Move,

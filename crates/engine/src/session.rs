@@ -1886,6 +1886,32 @@ impl Session {
         StrokeCoat::new(self.doc.canvas_rect(), self.paint_ctx(tool, seed))
     }
 
+    /// Give a Blur coat the blurred copy of its layer (ADR 0047); a no-op for any other coat.
+    fn prime_blur(doc: &Document, coat: &mut StrokeCoat) {
+        if coat.ctx.tool != ToolKind::Blur {
+            return;
+        }
+        let layer = doc
+            .frame_index_by_id(coat.ctx.fid)
+            .and_then(|fi| doc.frames[fi].layer_index_by_id(coat.ctx.lid).map(|li| &doc.frames[fi].layers[li].pixels));
+        if let Some(px) = layer {
+            coat.prime_blur(px, doc.canvas_rect());
+        }
+    }
+
+    /// Keep the live Blur coat's source current after any verb: a Stroke Draft reads Intensity
+    /// live, and a journaled verb can edit the layer under an open coat.
+    pub(super) fn blur_sync(&mut self) {
+        let coat = match (self.stroke.as_mut(), self.pen_segment.as_mut()) {
+            (Some(s), _) if s.coat.is_some() => s.coat.as_mut(),
+            (_, Some(s)) if s.coat.is_some() => s.coat.as_mut(),
+            _ => self.coat_draft.as_mut(),
+        };
+        if let Some(c) = coat {
+            Self::prime_blur(&self.doc, c);
+        }
+    }
+
     /// The paint settings in force right now, as a coat's ctx for `tool` on the active
     /// frame/layer. Draws nothing from the RNG: the caller owns `seed`.
     fn paint_ctx(&self, tool: ToolKind, seed: u64) -> PaintCtx {
@@ -1894,14 +1920,14 @@ impl Session {
             ToolKind::Burn => self.dodge_dv(false),
             _ => 0.0,
         };
-        // AA (ADR 0008) applies to the round Brush and Eraser only — never the airbrushes or
-        // Dodge/Burn — and a size-1 or Square brush stays hard.
+        // AA (ADR 0008) applies to the round Brush, Eraser and Blur only — never the airbrushes
+        // or Dodge/Burn — and a size-1 or Square brush stays hard.
         // AA is inert while a pattern is on (ADR 0025): fractional coverage through a dither
         // is meaningless, and a hard edge is what the artist asked for.
         let pattern = self.pattern_gate(tool);
         let aa = self.settings.aa
             && pattern.is_none()
-            && matches!(tool, ToolKind::Brush | ToolKind::Eraser)
+            && matches!(tool, ToolKind::Brush | ToolKind::Eraser | ToolKind::Blur)
             && matches!(self.settings.brush_shape, BrushShape::Round)
             && self.settings.brush_size > 1;
         let f = self.doc.active_frame();
@@ -1935,9 +1961,11 @@ impl Session {
     /// kept so the Draft is one field — else a fresh coat that opens a new Draft.
     fn begin_coat(&mut self, tool: ToolKind) -> (StrokeCoat, bool) {
         if !self.settings.stroke_draft {
-            return (self.open_coat(tool), false);
+            let mut coat = self.open_coat(tool);
+            Self::prime_blur(&self.doc, &mut coat);
+            return (coat, false);
         }
-        let coat = match self.coat_draft.take() {
+        let mut coat = match self.coat_draft.take() {
             Some(mut c) if self.coat_draft_fits(&c, tool) => {
                 c.ctx = self.paint_ctx(tool, c.ctx.seed);
                 c
@@ -1951,6 +1979,7 @@ impl Session {
             self.coat_draft_steps.remove(0);
         }
         self.coat_draft_steps.push(coat.shape());
+        Self::prime_blur(&self.doc, &mut coat);
         (coat, true)
     }
 
@@ -2001,6 +2030,9 @@ impl Session {
         if let Some(c) = self.coat_draft.as_mut() {
             c.ctx.color = live.color;
             c.ctx.dv = live.dv;
+            if tool == ToolKind::Blur {
+                c.ctx.intensity = live.intensity; // the blur radius belongs to the Draft (ADR 0047)
+            }
             c.ctx.lid = live.lid;
             c.ctx.frame_lids = live.frame_lids;
         }
@@ -7723,6 +7755,84 @@ AddLayer()")).unwrap();
         let mut s = Session::new(16, 16);
         s.run_script("SelectTool(Brush); SetBrushSize(1); SetPrimaryColor(#FF000080); SetStrokeDraft(true)").unwrap();
         s
+    }
+
+    /// A 16x16 canvas, left half white and right half black, with the Blur tool selected.
+    fn blur_session() -> Session {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Pencil); SetBrushSize(1); SetPrimaryColor(#FFFFFFFF)").unwrap();
+        for x in 0..16 {
+            let c = if x < 8 { "#FFFFFFFF" } else { "#000000FF" };
+            s.run_script(&format!("SetPrimaryColor({c}); Stroke([({x},0),({x},15)])")).unwrap();
+        }
+        s.run_script("SelectTool(Blur); SetBrushSize(5); SetIntensity(128)").unwrap();
+        s
+    }
+
+    #[test]
+    fn blur_stroke_is_one_coat_and_one_undo_step() {
+        let mut s = blur_session();
+        let pristine = s.hash_hex_active_layer();
+        // A scrub back over the same path must not blur twice (ADR 0007).
+        let mut once = blur_session();
+        once.run_script("Stroke([(2,8),(13,8)])").unwrap();
+        s.run_script("PointerDown(2,8); PointerMove(13,8)").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), pristine, "the layer stays pristine mid-stroke");
+        let preview = s.composite_active_bytes();
+        s.run_script("PointerMove(2,8); PointerUp()").unwrap();
+        assert_eq!(s.composite_active_bytes(), preview, "the commit lands what the preview showed");
+        assert_eq!(s.hash_hex_active_layer(), once.hash_hex_active_layer());
+        let edge = s.pixel(0, 0, 7, 8).r;
+        assert!(edge < 255 && edge > 0, "the white side of the edge turned gray: {edge}");
+        assert_eq!(s.pixel(0, 0, 7, 0), Rgba8::WHITE, "pixels the stroke never covered are untouched");
+        assert_eq!(s.pixel(0, 0, 0, 8), Rgba8::WHITE, "a covered pixel in a flat area is unchanged");
+        // A second stroke is a second coat: it blurs the blurred pixels further.
+        s.run_script("Stroke([(2,8),(13,8)])").unwrap();
+        assert!(s.pixel(0, 0, 7, 8).r < edge);
+        s.run_script("Undo(); Undo()").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), pristine);
+    }
+
+    #[test]
+    fn blur_draft_shares_one_coat_and_reads_intensity_live() {
+        let mut one = blur_session();
+        one.run_script("Stroke([(2,8),(13,8)])").unwrap();
+        let mut s = blur_session();
+        let pristine = s.hash_hex_active_layer();
+        s.run_script("SetStrokeDraft(true); Stroke([(2,8),(13,8)]); Stroke([(13,8),(2,8)]); Stroke([(7,2),(7,13)])").unwrap();
+        assert_eq!(s.stroke_draft_len(), 3);
+        assert_eq!(s.hash_hex_active_layer(), pristine);
+        assert_eq!(s.pixel(0, 0, 7, 8), Rgba8::WHITE, "the layer itself is still pristine");
+        // Intensity belongs to the Draft: turning it up re-blurs every stroke drawn so far.
+        let mid = s.composite_active_bytes();
+        s.run_script("SetIntensity(255)").unwrap();
+        let strong = s.composite_active_bytes();
+        assert_ne!(strong, mid);
+        s.run_script("SetIntensity(128)").unwrap();
+        assert_eq!(s.composite_active_bytes(), mid);
+        s.run_script("StrokeDraftUndo()").unwrap(); // the vertical stroke goes
+        s.run_script("StrokeDraftCommit()").unwrap();
+        assert_eq!(
+            s.hash_hex_active_layer(),
+            one.hash_hex_active_layer(),
+            "strokes over the same path in one Draft blur exactly once"
+        );
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), pristine, "the whole Draft is one undo step");
+    }
+
+    #[test]
+    fn blur_respects_the_selection_and_the_precision_dab() {
+        let mut s = blur_session();
+        s.run_script("SelectTool(SelectRect); Stroke([(0,0),(7,15)]); SelectTool(Blur); Stroke([(2,8),(13,8)])").unwrap();
+        assert!(s.pixel(0, 0, 7, 8).r < 255, "inside the selection: blurred, reading the black beyond it");
+        assert_eq!(s.pixel(0, 0, 8, 8), Rgba8::BLACK, "outside the selection: untouched");
+        // The precision Hold dab is a one-dab Blur stroke.
+        let mut p = blur_session();
+        p.set_cursor(8, 3);
+        p.plot_cursor();
+        assert!(p.pixel(0, 0, 8, 3).r > 0, "the dab blurred the black side of the edge");
+        assert_eq!(p.pixel(0, 0, 8, 12), Rgba8::BLACK);
     }
 
     #[test]

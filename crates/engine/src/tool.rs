@@ -26,6 +26,9 @@ pub enum ToolKind {
     Gradient,
     Dodge,
     Burn,
+    /// Blur: a single-coat brush that softens the pixels already on the layer (ADR 0047).
+    /// Intensity is the blur radius; the coat mixes the layer toward a blurred copy of itself.
+    Blur,
     Move,
     Eyedropper,
     Line,
@@ -80,6 +83,7 @@ impl ToolKind {
                 | ToolKind::Bucket
                 | ToolKind::Dodge
                 | ToolKind::Burn
+                | ToolKind::Blur
                 | ToolKind::Gradient
                 | ToolKind::Line
                 | ToolKind::Rectangle

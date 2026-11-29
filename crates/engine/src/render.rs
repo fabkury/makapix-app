@@ -273,6 +273,7 @@ mod tests {
             ToolKind::AirbrushSoft,
             ToolKind::Eraser,
             ToolKind::Dodge,
+            ToolKind::Blur,
         ];
         for trial in 0..40u32 {
             let w = 1 + (rng.next_u64() % 48) as u16;
@@ -337,6 +338,7 @@ mod tests {
             let a = Point::new(o.x + (rng.next_u64() % w as u64) as i32, o.y + (rng.next_u64() % h as u64) as i32);
             let b = Point::new(o.x + (rng.next_u64() % w as u64) as i32, o.y + (rng.next_u64() % h as u64) as i32);
             coat.segment(None, a, b);
+            coat.prime_blur(&frame.layers[li].pixels, d.canvas_rect()); // no-op unless Blur
             let coat_opt = if trial % 5 == 4 { None } else { Some(&coat) };
 
             let sampler = FrameSampler::new(frame, coat_opt);
