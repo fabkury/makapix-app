@@ -410,6 +410,48 @@ const PINS: &[(&str, &str, &str)] = &[
         "NewDocument(32,32)\nSelectTool(Gradient); SetGradientType(Linear); SetGradientStops(#FF0000FF@0,#0000FFFF@1); SetGradientDither(ign)\nShapeSet(0,0,31,0); ShapeCommit()",
         "7b9758d605668c607260c04442157b18",
     ),
+    (
+        "gradient_reflected_smooth",
+        "NewDocument(32,32)
+SelectTool(Gradient); SetGradientType(Reflected); SetGradientStops(#FF0000FF@0,#0000FFFF@1)
+ShapeSet(12,16,24,21); ShapeCommit()",
+        "0c74d32c428ef3b8372d7dfff4963144",
+    ),
+    (
+        "gradient_reflected_bayer4",
+        "NewDocument(32,32)
+SelectTool(Gradient); SetGradientType(Reflected); SetGradientStops(#FFFFFFFF@0,#000000FF@1); SetGradientDither(4)
+ShapeSet(16,16,26,16); ShapeCommit()",
+        "52975b0b5c0985f8cb03bc456adc7fbc",
+    ),
+    (
+        "gradient_diamond_3stops",
+        "NewDocument(32,32)
+SelectTool(Gradient); SetGradientType(Diamond); SetGradientStops(#FF0000FF@0,#00FF00FF@0.5,#0000FFFF@1)
+ShapeSet(16,16,27,20); ShapeCommit()",
+        "4e2b7b04ba6bf670114c86d0aa7bc2a8",
+    ),
+    (
+        "gradient_diamond_bayer8",
+        "NewDocument(32,32)
+SelectTool(Gradient); SetGradientType(Diamond); SetGradientStops(#FFFFFFFF@0,#000000FF@1); SetGradientDither(8)
+ShapeSet(16,16,28,16); ShapeCommit()",
+        "e98971682e3f8fc85f5a29bf0804f464",
+    ),
+    (
+        "gradient_conical_3stops_smoothstep",
+        "NewDocument(32,32)
+SelectTool(Gradient); SetGradientType(Conical); SetGradientStops(#FF0000FF@0,#00FF00FF@0.5,#0000FFFF@1); SetGradientSmoothstep(true)
+ShapeSet(15,17,22,12); ShapeCommit()",
+        "33c6fdcb7a6075ac099aa52a87c4f18c",
+    ),
+    (
+        "gradient_conical_blue_noise",
+        "NewDocument(32,32)
+SelectTool(Gradient); SetGradientType(Conical); SetGradientStops(#FFFFFFFF@0,#000000FF@1); SetGradientDither(blue)
+ShapeSet(16,16,16,4); ShapeCommit()",
+        "70126fbfd1b69de8b623f7196d4a5394",
+    ),
 ];
 
 #[test]

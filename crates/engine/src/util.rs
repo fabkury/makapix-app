@@ -250,6 +250,47 @@ pub fn det_sincos(x: f64) -> (f64, f64) {
     }
 }
 
+/// Deterministic atan2(y, x) in radians, in (−π, π] — the Conical gradient's angle (ADR 0045).
+/// libm's `atan2` is not correctly rounded and forks per platform, so this uses IEEE-exact
+/// operations only, in a fixed order (same doctrine as `det_log2`). Octant reduction brings the
+/// argument to a = min/max ∈ [0, 1]; above tan(π/8) the identity atan a = π/4 + atan((a−1)/(a+1))
+/// narrows it to |z| ≤ tan(π/8) ≈ 0.4142, where the Taylor series Σ (−1)^k z^(2k+1)/(2k+1),
+/// Horner-truncated after z^39, leaves a remainder < 6e-18. `(0, 0)` returns 0. The axes and the
+/// diagonals are exact multiples of the π/4 literal (their series argument is exactly 0).
+pub fn det_atan2(y: f64, x: f64) -> f64 {
+    debug_assert!(y.is_finite() && x.is_finite());
+    use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+    let (ax, ay) = (x.abs(), y.abs());
+    let (lo, hi) = if ay > ax { (ax, ay) } else { (ay, ax) };
+    if hi <= 0.0 {
+        return 0.0;
+    }
+    let a = lo / hi;
+    const TAN_PI_8: f64 = 0.414_213_562_373_095_03;
+    let (base, z) = if a > TAN_PI_8 { (FRAC_PI_4, (a - 1.0) / (a + 1.0)) } else { (0.0, a) };
+    let z2 = z * z;
+    // atan(z)/z = 1 − z²/3 + z⁴/5 − …, highest term first.
+    let mut s = -1.0 / 39.0;
+    let mut d = 37.0;
+    let mut sign = 1.0;
+    while d >= 1.0 {
+        s = s * z2 + sign / d;
+        sign = -sign;
+        d -= 2.0; // exact for these small integers
+    }
+    let mut r = base + z * s;
+    if ay > ax {
+        r = FRAC_PI_2 - r;
+    }
+    if x < 0.0 {
+        r = PI - r;
+    }
+    if y < 0.0 {
+        r = -r;
+    }
+    r
+}
+
 /// Monotonic id generator for stable frame/layer ids that survive reordering.
 #[derive(Clone, Debug, Default)]
 pub struct IdGen {
@@ -286,6 +327,37 @@ mod tests {
             assert!((c - x.cos()).abs() < 1e-10, "cos({x}) drifted: {c}");
             assert!((s * s + c * c - 1.0).abs() < 1e-9);
             x += 0.0137;
+        }
+    }
+
+    #[test]
+    fn det_atan2_tracks_libm_and_pins_the_octants() {
+        use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+        // Exact on the axes and the diagonals: the series argument is exactly 0 there.
+        assert_eq!(det_atan2(0.0, 0.0), 0.0);
+        assert_eq!(det_atan2(0.0, 5.0), 0.0);
+        assert_eq!(det_atan2(3.0, 3.0), FRAC_PI_4);
+        assert_eq!(det_atan2(7.0, 0.0), FRAC_PI_2);
+        assert_eq!(det_atan2(2.0, -2.0), PI - FRAC_PI_4);
+        assert_eq!(det_atan2(0.0, -1.0), PI);
+        assert_eq!(det_atan2(-4.0, 4.0), -FRAC_PI_4);
+        assert_eq!(det_atan2(-9.0, 0.0), -FRAC_PI_2);
+        // Close to libm over every integer offset a 512-wide canvas plus overscan can produce
+        // (libm is the accuracy referee only; determinism is what det_atan2 adds).
+        let mut worst = 0.0f64;
+        for y in (-1100..=1100).step_by(7) {
+            for x in (-1100..=1100).step_by(11) {
+                if x == 0 && y == 0 {
+                    continue;
+                }
+                let (fy, fx) = (y as f64, x as f64);
+                worst = worst.max((det_atan2(fy, fx) - fy.atan2(fx)).abs());
+            }
+        }
+        assert!(worst < 1e-14, "det_atan2 drifted from libm by {worst}");
+        // Both sides of the reduction threshold tan(pi/8), and a tiny ratio.
+        for a in [0.414_213_562_373_095, 0.414_213_562_373_096, 1e-9, 0.999_999_999] {
+            assert!((det_atan2(a, 1.0) - a.atan()).abs() < 1e-15, "atan({a})");
         }
     }
 
@@ -370,6 +442,10 @@ mod tests {
         assert_eq!(std::f64::consts::LN_2.to_bits(), 0x3FE6_2E42_FEFA_39EF);
         assert_eq!(std::f64::consts::LOG2_E.to_bits(), 0x3FF7_1547_652B_82FE);
         assert_eq!(std::f64::consts::SQRT_2.to_bits(), 0x3FF6_A09E_667F_3BCD);
+        assert_eq!(std::f64::consts::PI.to_bits(), 0x4009_21FB_5444_2D18);
+        assert_eq!(std::f64::consts::FRAC_PI_2.to_bits(), 0x3FF9_21FB_5444_2D18);
+        assert_eq!(std::f64::consts::FRAC_PI_4.to_bits(), 0x3FE9_21FB_5444_2D18);
+        assert_eq!(std::f64::consts::TAU.to_bits(), 0x4019_21FB_5444_2D18);
     }
 
     /// Correctness oracle: agree with libm's `powf` (accurate to ~1 ulp on the test machine) to

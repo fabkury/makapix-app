@@ -320,7 +320,7 @@ enum SettingAct {
     SetContiguous(bool),
     SetDiagonal(bool),
     SetFillAllLayers(bool),
-    SetGradientType(bool),
+    SetGradientType(u8),
     SetGradientStops(Vec<(u32, u8)>),
     SetGradientSmoothstep(bool),
     SetGradientDither(u8),
@@ -762,7 +762,8 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             SettingAct::SetDiagonal(b) => l(format!("SetDiagonal({})", b)),
             SettingAct::SetFillAllLayers(b) => l(format!("SetFillAllLayers({})", b)),
             SettingAct::SetGradientType(r) => {
-                l(format!("SetGradientType({})", if *r { "Radial" } else { "Linear" }))
+                const KINDS: [&str; 5] = ["Linear", "Reflected", "Radial", "Diamond", "Conical"];
+                l(format!("SetGradientType({})", KINDS[*r as usize % KINDS.len()]))
             }
             // t in 0..=1.275 straddles the 0..=1 stop domain.
             SettingAct::SetGradientStops(stops) => {

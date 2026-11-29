@@ -863,11 +863,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "SetContiguous" => SetContiguous(boola(0)?),
         "SetDiagonal" => SetDiagonal(boola(0)?),
         "SetFillAllLayers" => SetFillAllLayers(boola(0)?),
-        "SetGradientType" => SetGradientType(match args.first().copied().unwrap_or("") {
-            "Linear" => GradientKind::Linear,
-            "Radial" => GradientKind::Radial,
-            o => return Err(format!("bad gradient '{}'", o)),
-        }),
+        "SetGradientType" => {
+            let a = args.first().copied().unwrap_or("");
+            SetGradientType(GradientKind::parse(a).ok_or_else(|| format!("bad gradient '{}'", a))?)
+        }
         "SetGradientSmoothstep" => SetGradientSmoothstep(boola(0)?),
         "SetGradientDither" => SetGradientDither(match args.first().and_then(|a| DitherKind::parse(a)) {
             Some(k) => k,

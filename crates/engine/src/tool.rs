@@ -702,8 +702,38 @@ pub struct Dither {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GradientKind {
+    /// First color at the drag start, last at the drag end, in bands perpendicular to the drag.
     Linear,
+    /// Linear mirrored across the drag start: the first color on the line through the start, the
+    /// last one drag-length away on BOTH sides (ADR 0045).
+    Reflected,
+    /// First color at the drag start, last on the circle through the drag end.
     Radial,
+    /// Concentric diamonds around the drag start, with the drag end on a corner — so the diamond
+    /// turns with the drag: a horizontal drag gives an upright diamond, a 45° drag an
+    /// axis-aligned square (ADR 0045).
+    Diamond,
+    /// One full turn around the drag start: the first color along the drag direction, sweeping
+    /// clockwise on screen to the last color, with a hard seam on the drag line (ADR 0045).
+    Conical,
+}
+
+impl GradientKind {
+    /// The DSL token (`SetGradientType(token)`), and its inverse.
+    pub const ALL: [GradientKind; 5] =
+        [GradientKind::Linear, GradientKind::Reflected, GradientKind::Radial, GradientKind::Diamond, GradientKind::Conical];
+    pub fn token(self) -> &'static str {
+        match self {
+            GradientKind::Linear => "Linear",
+            GradientKind::Reflected => "Reflected",
+            GradientKind::Radial => "Radial",
+            GradientKind::Diamond => "Diamond",
+            GradientKind::Conical => "Conical",
+        }
+    }
+    pub fn parse(s: &str) -> Option<GradientKind> {
+        Self::ALL.into_iter().find(|k| k.token() == s)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1099,7 +1129,8 @@ pub fn gradient_color_at(stops: &[Stop], t: f32, smooth: bool) -> Rgba8 {
     gradient_color_at_sorted(&s, t, smooth)
 }
 
-/// Parameter `t` for a pixel under a linear/radial gradient defined by p0→p1.
+/// Parameter `t` for a pixel under a gradient of `kind` defined by the drag p0→p1 (ADR 0045).
+/// A zero-length drag is `t = 0` everywhere (the first color), whatever the kind.
 pub fn gradient_t(kind: GradientKind, p0: Point, p1: Point, x: i32, y: i32) -> f32 {
     match kind {
         GradientKind::Linear => {
@@ -1120,6 +1151,41 @@ pub fn gradient_t(kind: GradientKind, p0: Point, p1: Point, x: i32, y: i32) -> f
             }
             let d = (((x - p0.x).pow(2) + (y - p0.y).pow(2)) as f32).sqrt();
             (d / r).clamp(0.0, 1.0)
+        }
+        GradientKind::Reflected | GradientKind::Diamond => {
+            let dx = (p1.x - p0.x) as f32;
+            let dy = (p1.y - p0.y) as f32;
+            let len2 = dx * dx + dy * dy;
+            if len2 <= 0.0 {
+                return 0.0;
+            }
+            let px = (x - p0.x) as f32;
+            let py = (y - p0.y) as f32;
+            // Along and across the drag, both in drag-lengths.
+            let along = ((px * dx + py * dy) / len2).abs();
+            if kind == GradientKind::Reflected {
+                return along.clamp(0.0, 1.0);
+            }
+            let across = ((py * dx - px * dy) / len2).abs();
+            (along + across).clamp(0.0, 1.0)
+        }
+        GradientKind::Conical => {
+            // Integer-valued f64 operands: the dot and cross products are exact.
+            let dx = (p1.x - p0.x) as f64;
+            let dy = (p1.y - p0.y) as f64;
+            if dx == 0.0 && dy == 0.0 {
+                return 0.0;
+            }
+            let px = (x - p0.x) as f64;
+            let py = (y - p0.y) as f64;
+            // Angle from the drag direction to the pixel. The canvas y axis points down, so a
+            // positive cross product is a clockwise turn on screen.
+            let ang = crate::util::det_atan2(dx * py - dy * px, dx * px + dy * py);
+            let turns = ang / std::f64::consts::TAU;
+            // (−½, ½] → [0, 1): the drag line itself is t = 0, and t never reaches 1 — the last
+            // color is approached from the counterclockwise side of the seam.
+            let t = if turns < 0.0 { turns + 1.0 } else { turns };
+            (t as f32).clamp(0.0, 1.0)
         }
     }
 }
@@ -1756,6 +1822,121 @@ mod tests {
             for x in 0..32 {
                 let expected = gradient_eval(spec.kind, &spec.stops, p0, p1, x, y, spec.smoothstep, None);
                 assert_eq!(b.get(x, y), expected);
+            }
+        }
+    }
+
+    /// `t` for one pixel, drag (16,16)→`p1`.
+    fn t_at(kind: GradientKind, p1: (i32, i32), x: i32, y: i32) -> f32 {
+        gradient_t(kind, Point::new(16, 16), Point::new(p1.0, p1.1), x, y)
+    }
+
+    #[test]
+    fn gradient_kind_tokens_round_trip() {
+        for k in GradientKind::ALL {
+            assert_eq!(GradientKind::parse(k.token()), Some(k));
+        }
+        assert_eq!(GradientKind::parse("radial"), None, "tokens are case-sensitive, like every DSL enum");
+    }
+
+    #[test]
+    fn reflected_mirrors_linear_across_the_start() {
+        use GradientKind::{Linear, Reflected};
+        for y in 0..32 {
+            for x in 0..32 {
+                // Ahead of the start the two agree; behind it Reflected reads the mirror pixel.
+                let (mx, my) = (32 - x, 32 - y);
+                let ahead = t_at(Linear, (24, 20), x, y);
+                let behind = t_at(Linear, (24, 20), mx, my);
+                assert_eq!(t_at(Reflected, (24, 20), x, y), ahead.max(behind), "({x},{y})");
+            }
+        }
+        assert_eq!(t_at(Reflected, (24, 16), 8, 16), 1.0, "the last color sits on both sides");
+        assert_eq!(t_at(Reflected, (24, 16), 16, 3), 0.0, "the line through the start is the first color");
+    }
+
+    #[test]
+    fn diamond_puts_the_drag_end_on_a_corner_and_turns_with_the_drag() {
+        use GradientKind::Diamond;
+        // Horizontal drag of 8: an upright diamond, t = (|dx| + |dy|) / 8.
+        assert_eq!(t_at(Diamond, (24, 16), 16, 16), 0.0);
+        assert_eq!(t_at(Diamond, (24, 16), 24, 16), 1.0);
+        assert_eq!(t_at(Diamond, (24, 16), 16, 8), 1.0);
+        assert_eq!(t_at(Diamond, (24, 16), 20, 12), 1.0, "the edge runs corner to corner");
+        assert_eq!(t_at(Diamond, (24, 16), 18, 15), 0.375);
+        // The four quadrants are mirror images.
+        for (x, y) in [(19, 14), (13, 14), (19, 18), (13, 18)] {
+            assert_eq!(t_at(Diamond, (24, 16), x, y), 0.625);
+        }
+        // 45° drag to (24,24): an axis-aligned square of half-side 8, t = max(|dx|, |dy|) / 8.
+        for y in 4..29 {
+            for x in 4..29 {
+                let cheb = (x - 16i32).abs().max((y - 16i32).abs()) as f32 / 8.0;
+                assert_eq!(t_at(Diamond, (24, 24), x, y), cheb.min(1.0), "({x},{y})");
+            }
+        }
+    }
+
+    #[test]
+    fn conical_sweeps_clockwise_from_the_drag_with_a_hard_seam() {
+        use GradientKind::Conical;
+        // Drag pointing right (+x). The canvas y axis points down, so clockwise is +y first.
+        assert_eq!(t_at(Conical, (24, 16), 16, 16), 0.0, "the center is the first color");
+        assert_eq!(t_at(Conical, (24, 16), 30, 16), 0.0, "the drag line is t = 0, at any distance");
+        assert_eq!(t_at(Conical, (24, 16), 20, 20), 0.125);
+        assert_eq!(t_at(Conical, (24, 16), 16, 20), 0.25, "straight down is a quarter turn");
+        assert_eq!(t_at(Conical, (24, 16), 3, 16), 0.5);
+        assert_eq!(t_at(Conical, (24, 16), 16, 9), 0.75, "straight up is three quarters");
+        assert_eq!(t_at(Conical, (24, 16), 20, 12), 0.875);
+        // The seam: one pixel counterclockwise of the drag line is almost a full turn.
+        let before_seam = t_at(Conical, (24, 16), 30, 15);
+        assert!(before_seam > 0.98 && before_seam < 1.0, "{before_seam}");
+        // The sweep turns with the drag: dragging down makes "left" the quarter turn.
+        assert_eq!(t_at(Conical, (16, 24), 16, 20), 0.0);
+        assert_eq!(t_at(Conical, (16, 24), 9, 16), 0.25);
+        // Only the drag's direction matters, never its length.
+        for y in 0..32 {
+            for x in 0..32 {
+                assert_eq!(t_at(Conical, (17, 18), x, y), t_at(Conical, (22, 28), x, y));
+            }
+        }
+        // Monotonic around a ring, walked clockwise from the drag line.
+        let ring = [(26, 16), (26, 20), (22, 26), (16, 26), (8, 22), (6, 16), (8, 10), (16, 6), (24, 8), (26, 15)];
+        let ts: Vec<f32> = ring.iter().map(|&(x, y)| t_at(Conical, (24, 16), x, y)).collect();
+        assert!(ts.windows(2).all(|w| w[0] < w[1]), "{ts:?}");
+    }
+
+    #[test]
+    fn zero_length_drag_is_the_first_color_for_every_kind() {
+        for k in GradientKind::ALL {
+            assert_eq!(gradient_t(k, Point::new(5, 5), Point::new(5, 5), 9, 2), 0.0, "{k:?}");
+            assert_eq!(gradient_t(k, Point::new(5, 5), Point::new(5, 5), 5, 5), 0.0, "{k:?}");
+        }
+    }
+
+    #[test]
+    fn every_kind_matches_the_oracle_and_stays_in_range() {
+        for k in GradientKind::ALL {
+            let mut b = RgbaBuffer::new(32, 32);
+            let spec = GradientSpec {
+                kind: k,
+                stops: vec![
+                    Stop::new(Rgba8::rgb(255, 0, 0), 0.0),
+                    Stop::new(Rgba8::WHITE, 0.5),
+                    Stop::new(Rgba8::rgb(0, 0, 255), 1.0),
+                ],
+                smoothstep: true,
+                dither: DitherKind::Off,
+            };
+            let (p0, p1) = (Point::new(13, 17), Point::new(22, 9));
+            apply_gradient(&mut b, None, IRect::new(0, 0, 32, 32), &spec, p0, p1, Point::new(0, 0));
+            for y in 0..32 {
+                for x in 0..32 {
+                    let t = gradient_t(k, p0, p1, x, y);
+                    assert!((0.0..=1.0).contains(&t), "{k:?} ({x},{y}) t={t}");
+                    let expected = gradient_eval(k, &spec.stops, p0, p1, x, y, true, None);
+                    assert_eq!(b.get(x, y), expected);
+                }
             }
         }
     }
