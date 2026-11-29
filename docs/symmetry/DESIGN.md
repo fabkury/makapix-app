@@ -44,7 +44,7 @@ half-pixel steps. One journal verb, no `.mkpx` change, no FFI change.
 **Replace color** recolors every pixel within a tolerance of one color to another, over the layer,
 the frame, or all frames. It lives in the row-2 swatch's long-press sheet as "Replace in artwork…".
 
-**Outline** draws a 1–4 px ring outside or inside the opaque pixels of the active layer in the
+**Outline** draws a 1–4 px ring (1–8 on the stepper and up to 64 typed since 2026-11-28) outside or inside the opaque pixels of the active layer in the
 primary color. It is a tool tile with row-1 chips and an **Apply** button.
 
 ## Decisions (2026-09-04)
@@ -92,7 +92,7 @@ primary color. It is a tool tile with row-1 chips and an **Apply** button.
 |---|---|
 | Verb | **`Outline(color, side, corners, width)`**, side ∈ outside · inside, corners ∈ round (4-connected) · square (8-connected), width 1–4 |
 | Surface | **Tool tile** with a **Material icon**, placed **right after Bucket**; a generated painter may replace the icon later |
-| Row 1 | **Side** Outside/Inside · **Corners** Round/Square · **Width** stepper `− N +` (1–4) · **Apply** button; the canvas is inert (as under Flip/Invert) |
+| Row 1 | **Side** Outside/Inside · **Corners** Round/Square · **Width** stepper `− N +` (1–4; since 2026-11-28 the stepper walks 1–8 and the number is tappable to type up to 64) · **Apply** button; the canvas is inert (as under Flip/Invert) |
 | Color | The primary |
 | Scope | The **current frame's active layer**; a selection **clips the ring** (source alpha = the selected pixels); no All-frames in v1 |
 | Gate / mirror | **Not pattern-gated** (like Line/Shape), **not mirrored** |
