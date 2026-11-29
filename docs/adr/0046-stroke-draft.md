@@ -89,3 +89,6 @@ keeps every stroke. Nothing of a Draft is saved: leaving the Editor discards it.
 - A stroke Draft shows in exports and thumbnails taken while it is open (it is a live coat),
   but is not part of the saved drawing until committed.
 - The replay viewer counts each stroke of a Draft as a visible beat and the commit as none.
+
+**Extended by ADR 0047 (2026-11-29):** the Blur tool is a sixth coat tool with the chip. In a
+Blur Draft the Intensity (the blur radius) is read live for the whole Draft.

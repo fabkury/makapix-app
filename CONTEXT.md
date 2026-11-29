@@ -81,13 +81,19 @@ _Avoid_: non-accumulating (engineering docs only), one-pass
 The strokes drawn with the Draft chip on and not yet committed (ADR 0046). They share one
 coat: lifting and stroking again does not deepen what is already there. Its color follows the
 current color until commit; Undo takes back its latest stroke. Offered by the single-coat
-tools only (Brush, Airbrush, Eraser, Dodge, Burn).
+tools only (Brush, Airbrush, Eraser, Dodge, Burn, Blur).
 _Avoid_: stroke group, multi-stroke, paint session
+
+**Blur**:
+The paint tool that softens the pixels already on the layer (ADR 0047). A single-coat brush
+that lays no color: one stroke blurs what it covers once, and its Intensity is how far pixels
+spread. Hidden from the tool grid until the artist shows it.
+_Avoid_: smudge, soften (as tool names), smooth
 
 **Anti-alias (AA)**:
 A single app-wide toggle (default off) that gives the round Brush, the shape tools (Line,
-Rectangle, Ellipse, Triangle), and the round Eraser smooth fractional-coverage edges instead
-of hard pixel steps. Crisp, not fuzzy — the edge is exact, only its boundary pixels are
+Rectangle, Ellipse, Triangle), the round Eraser, and the round Blur brush smooth
+fractional-coverage edges instead of hard pixel steps. Crisp, not fuzzy — the edge is exact, only its boundary pixels are
 partial. Pencil, Bucket, Gradient, and the Square brush always stay hard, and a size-1 brush
 stays a single hard pixel even with AA on.
 _Avoid_: smoothing, feathering, soft (those describe the Airbrush's falloff, not AA's crisp

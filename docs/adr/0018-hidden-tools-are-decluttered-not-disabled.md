@@ -59,3 +59,7 @@ Undo/Redo are the fixed slots and cannot be hidden.
 Deferred, not rejected: reordering inside the same sheet (drag handles, the palette-page idiom).
 The list already mirrors the catalog rather than the order precisely so that a later reorder
 surface is a separate decision.
+
+**Extended by ADR 0047 (2026-11-29):** a tool can ship hidden on installs that already saved a
+hidden set (`kHiddenOnArrivalTools`): it is added to that set once, and the user's later choice
+stands. Blur is the first.
