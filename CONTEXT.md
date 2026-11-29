@@ -102,7 +102,8 @@ _Avoid_: preview (that is what a Draft shows), pending edit, uncommitted change
 
 **Active target**:
 The frame and layer the next Stroke will land on. It moves only when the artist activates it;
-acting on another frame or layer through a sheet never relocates it (ADR 0013).
+acting on another frame or layer through a sheet never relocates it (ADR 0013). An Eraser
+stroke in Frame scope lands on every visible, unlocked layer of the active frame instead (ADR 0043).
 _Avoid_: current layer, current frame, selection (that word belongs to the mask)
 
 **Move group**:
