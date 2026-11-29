@@ -1033,7 +1033,7 @@ extension _EditorEngine on _EditorPageState {
     }
     _pushToolSettings();
     if (t == 'Gradient') {
-      _send('SetGradientType(${_radial ? 'Radial' : 'Linear'})');
+      _send('SetGradientType($_gradKind)');
       _send('SetGradientSmoothstep($_gradSmooth)');
       _send(_gradStopsDsl());
     }

@@ -557,9 +557,11 @@ extension _EditorControls on _EditorPageState {
     }
     if (_tool == 'Gradient') {
       // Changing the gradient (type, color count or any color) updates a pending draft instantly.
-      children.add(_toggle([l10n.optLinear, l10n.optRadial], _radial ? 1 : 0, (i) {
-        setState(() => _radial = i == 1);
-        _send('SetGradientType(${_radial ? 'Radial' : 'Linear'})');
+      children.add(_toggle(
+          [l10n.optLinear, l10n.optReflected, l10n.optRadial, l10n.optDiamond, l10n.optConical],
+          _EditorPageState._gradKinds.indexOf(_gradKind), (i) {
+        setState(() => _gradKind = _EditorPageState._gradKinds[i]);
+        _send('SetGradientType($_gradKind)');
         if (_hasShapeDraft) _redraw();
       }));
       // Smoothstep: ease each color transition (S-curve) instead of a straight linear ramp.

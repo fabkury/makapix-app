@@ -375,7 +375,7 @@ extension _EditorReplay on _EditorPageState {
     _pushToolSettings();
     _send('SetPrimaryColor(${_hex(_primary)})');
     if (_tool == 'Gradient') {
-      _send('SetGradientType(${_radial ? 'Radial' : 'Linear'})');
+      _send('SetGradientType($_gradKind)');
       _send('SetGradientSmoothstep($_gradSmooth)');
       _send(_gradStopsDsl());
     }

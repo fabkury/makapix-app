@@ -381,7 +381,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // _act → _refreshState, so these are always current — the view-transform helpers and the
   // redraw path read them instead of making scalar FFI crossings per pointer event. [battery F20]
   int _dispW = 0, _dispH = 0;
-  bool _radial = false;
+  // Gradient mode, as its `SetGradientType` token; `_gradKinds` is the options-row order
+  // (line-based, then distance-from-center, then angular; ADR 0045).
+  // l10n-ignore: engine DSL tokens, never shown
+  static const _gradKinds = ['Linear', 'Reflected', 'Radial', 'Diamond', 'Conical'];
+  String _gradKind = 'Linear'; // l10n-ignore: engine DSL token
   bool _gradSmooth = false; // Gradient: ease each color transition with the smoothstep curve
   // Per-tool starting points for the Intensity slider (until the user moves it): a 50 spray reads
   // as a gentle airbrush; Dodge/Burn open at the 128 midpoint so the first stroke visibly
