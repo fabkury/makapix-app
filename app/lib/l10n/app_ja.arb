@@ -1046,6 +1046,7 @@
   "optHighInput": "入力（明部）",
   "optOutlineSelection": "選択範囲を縁取り",
   "optOutlineLayer": "レイヤーを縁取り",
+  "optOutlineAllLayers": "全レイヤーを縁取り",
   "optOutside": "外側",
   "optInside": "内側",
   "optFlipFrame": "フレームを反転",

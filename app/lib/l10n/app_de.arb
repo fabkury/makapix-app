@@ -1046,6 +1046,7 @@
   "optHighInput": "Eingabe Lichter",
   "optOutlineSelection": "Kontur der Auswahl",
   "optOutlineLayer": "Kontur der Ebene",
+  "optOutlineAllLayers": "Kontur aller Ebenen",
   "optOutside": "Außen",
   "optInside": "Innen",
   "optFlipFrame": "Frame spiegeln",

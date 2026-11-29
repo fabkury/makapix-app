@@ -2,6 +2,8 @@
 // spans 1–64 and the figure Width slider 1–32, both geared 9× and both typing up to 255; a typed
 // value above the slider pins the thumb at its right end; the Outline stepper walks 1–8 and its
 // number types up to 64.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -131,5 +133,47 @@ void main() {
     expect(shown(), '64 px');
 
     await closeEditor(tester);
+  });
+
+  testWidgets('the Outline All layers chip changes the label and the verb Apply sends', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: {
+      'tool_hidden_v1': <String>['SelectLayer'],
+    });
+    await _select(tester, 'Outline');
+
+    final chip = find.byKey(const ValueKey('outline-all-layers'));
+    final apply = find.text('Apply');
+    Future<void> tapApply() async {
+      await tester.ensureVisible(apply);
+      await tester.pump();
+      await tester.tap(apply);
+      await settleReal(tester, rounds: 2);
+    }
+
+    List<String> outlines() => [
+          for (final f in dir.listSync(recursive: true))
+            if (f is File && f.path.endsWith('journal.mkpxj'))
+              ...f.readAsLinesSync().where((l) => l.startsWith('+') && l.contains('Outline(')),
+        ];
+
+    expect(tester.widget<FilterChip>(chip).selected, isFalse, reason: 'Layer is the default');
+    expect(find.text('Outline layer'), findsOneWidget);
+    await tapApply();
+
+    await tester.ensureVisible(chip);
+    await tester.pump();
+    await tester.tap(chip);
+    await tester.pump();
+    expect(tester.widget<FilterChip>(chip).selected, isTrue);
+    expect(find.text('Outline all layers'), findsOneWidget);
+    expect(find.text('Outline layer'), findsNothing);
+
+    await tapApply();
+    // The journal reaches disk when the editor closes.
+    await closeEditor(tester);
+    final sent = outlines();
+    expect(sent, hasLength(2), reason: '$sent');
+    expect(sent[0], endsWith(',1)'), reason: 'the Layer source keeps the four-argument verb');
+    expect(sent[1], endsWith(',1,all_layers)'));
   });
 }

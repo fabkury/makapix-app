@@ -852,7 +852,21 @@ extension _EditorControls on _EditorPageState {
       // Outline (2026-09-04 rider of the Symmetry release): a ring around the active layer's
       // opaque pixels (the selection's, when one exists) in the primary color. Apply commits one
       // undo step and arms Repeat; the canvas is inert (an action group, like Flip).
-      label(_outlineEdges.isNotEmpty ? l10n.optOutlineSelection : l10n.optOutlineLayer);
+      // All layers (2026-11-28) is the Bucket chip's meaning: the ring goes around what every
+      // visible layer draws together, and still lands on the active layer alone.
+      label(_outlineEdges.isNotEmpty
+          ? l10n.optOutlineSelection
+          : (_outlineAllLayers ? l10n.optOutlineAllLayers : l10n.optOutlineLayer));
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('outline-all-layers'),
+          selected: _outlineAllLayers,
+          label: Text(l10n.optAllLayers),
+          selectedColor: const Color(0xFF30A050),
+          onSelected: (v) => setState(() => _outlineAllLayers = v),
+        ),
+      ));
       children.add(_toggle([l10n.optOutside, l10n.optInside], _outlineInside ? 1 : 0, (i) => setState(() => _outlineInside = i == 1)));
       children.add(_toggle([l10n.optRound, l10n.optSquare], _outlineSquare ? 1 : 0, (i) => setState(() => _outlineSquare = i == 1)));
       Widget step(String s, VoidCallback? onTap) => Padding(
@@ -890,7 +904,8 @@ extension _EditorControls on _EditorPageState {
       children.add(_miniBtn(
           l10n.commonApply,
           () => _act(
-              'Outline(${_hex(_primary)},${_outlineInside ? 'inside' : 'outside'},${_outlineSquare ? 'square' : 'round'},$_outlineWidth)')));
+              'Outline(${_hex(_primary)},${_outlineInside ? 'inside' : 'outside'},${_outlineSquare ? 'square' : 'round'},$_outlineWidth'
+              '${_outlineAllLayers ? ',all_layers' : ''})')));
     }
     if (_tool == 'Flip') {
       label(_flipFrame ? l10n.optFlipFrame : (_outlineEdges.isNotEmpty ? l10n.optFlipSelection : l10n.optFlipLayer));

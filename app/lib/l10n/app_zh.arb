@@ -1046,6 +1046,7 @@
   "optHighInput": "输入白场",
   "optOutlineSelection": "描边选区",
   "optOutlineLayer": "描边图层",
+  "optOutlineAllLayers": "描边所有图层",
   "optOutside": "外侧",
   "optInside": "内侧",
   "optFlipFrame": "翻转帧",

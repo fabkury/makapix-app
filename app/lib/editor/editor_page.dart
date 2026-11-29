@@ -437,6 +437,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Outline tool (2026-09-04 rider): Side (outside/inside), Corners (round = 4-connected,
   // square = 8-connected), Width 1–4. Session-only, like the other row-1 action options.
   bool _outlineInside = false, _outlineSquare = false;
+  bool _outlineAllLayers = false; // Outline: read every visible layer, still write the active one; session-only
   int _outlineWidth = 1;
   // Rotate tool cleanEdge resampling (SetCleanEdge/SetCleanEdgeWidth): free-angle rotations
   // sample the edge-aware cleanEdge reconstruction instead of nearest-neighbor. On by default

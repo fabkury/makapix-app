@@ -1046,6 +1046,7 @@
   "optHighInput": "Entrada máxima",
   "optOutlineSelection": "Contorno da seleção",
   "optOutlineLayer": "Contorno da camada",
+  "optOutlineAllLayers": "Contorno de todas as camadas",
   "optOutside": "Externo",
   "optInside": "Interno",
   "optFlipFrame": "Espelhar quadro",

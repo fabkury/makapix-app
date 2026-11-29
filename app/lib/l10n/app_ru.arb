@@ -1046,6 +1046,7 @@
   "optHighInput": "Вход: света",
   "optOutlineSelection": "Контур выделения",
   "optOutlineLayer": "Контур слоя",
+  "optOutlineAllLayers": "Контур всех слоёв",
   "optOutside": "Снаружи",
   "optInside": "Внутри",
   "optFlipFrame": "Отразить кадр",

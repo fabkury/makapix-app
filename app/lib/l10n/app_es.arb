@@ -1046,6 +1046,7 @@
   "optHighInput": "Entrada máxima",
   "optOutlineSelection": "Contorno de la selección",
   "optOutlineLayer": "Contorno de la capa",
+  "optOutlineAllLayers": "Contorno de todas las capas",
   "optOutside": "Exterior",
   "optInside": "Interior",
   "optFlipFrame": "Voltear fotograma",

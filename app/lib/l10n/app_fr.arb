@@ -1046,6 +1046,7 @@
   "optHighInput": "Entrée haute",
   "optOutlineSelection": "Contour de la sélection",
   "optOutlineLayer": "Contour du calque",
+  "optOutlineAllLayers": "Contour de tous les calques",
   "optOutside": "Extérieur",
   "optInside": "Intérieur",
   "optFlipFrame": "Retourner l'image",
