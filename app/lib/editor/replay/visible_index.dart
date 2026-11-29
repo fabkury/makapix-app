@@ -130,7 +130,7 @@ const Set<String> _kStreamVerbs = {'CursorPenDown', 'PlotCursor', 'AirbrushCurso
 
 /// Engine tools whose pointer contact paints immediately (down + every move visible).
 const Set<String> _kStampTools = {
-  'Pencil', 'Brush', 'Airbrush', 'AirbrushSoft', 'AirbrushMist', 'Eraser', 'Bucket', 'Dodge', 'Burn', 'Move',
+  'Pencil', 'Brush', 'Airbrush', 'AirbrushSoft', 'AirbrushMist', 'Eraser', 'Bucket', 'Dodge', 'Burn', 'Blur', 'Move',
 };
 
 /// Stamp tools whose every contact is a whole-region change (a fill), not a stroke step.

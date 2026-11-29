@@ -49,6 +49,9 @@ const tools = <ToolDef>[
   ToolDef('Text', Icons.text_fields),
   ToolDef('Dodge', Icons.light_mode),
   ToolDef('Burn', Icons.dark_mode),
+  // Blur (ADR 0047): a single-coat brush that softens what is already drawn. Hidden from the
+  // grid until the user shows it (kDefaultHiddenTools / kHiddenOnArrivalTools).
+  ToolDef('Blur', Icons.blur_on),
   ToolDef.custom('Eyedropper', MpxIcons.pick),
   ToolDef('Move', Icons.open_with),
   ToolDef('CopyPaste', Icons.content_copy),
@@ -127,7 +130,19 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// new user is least likely to want in the grid. An install with no saved hidden set — fresh or
 /// never having opened Show/hide tools — gets exactly this set; any saved set (even an empty
 /// one from "Show all") wins over it. Stored as hidden names, so the default only ever removes.
-const Set<String> kDefaultHiddenTools = {'Outline', 'SelectLayer'};
+const Set<String> kDefaultHiddenTools = {'Outline', 'SelectLayer', 'Blur'};
+
+/// Tools that ship hidden even on an install that already saved its own hidden set (ADR 0047):
+/// "new tools are visible by construction" would otherwise put them in every existing grid.
+/// Each is added to the saved set ONCE, the first time the app sees it; after that the user's
+/// choice stands, so showing the tool is never undone. Fresh installs get them through
+/// [kDefaultHiddenTools], which must contain every name here.
+const Set<String> kHiddenOnArrivalTools = {'Blur'};
+
+/// The [kHiddenOnArrivalTools] this install has not been through yet, given the names it
+/// already recorded ([arrivedSaved], `null` = none).
+Set<String> toolsArrivingHidden(Iterable<String>? arrivedSaved) =>
+    kHiddenOnArrivalTools.difference({...?arrivedSaved});
 
 /// Reconcile a persisted hidden-tool set against the [catalog] (ADR 0018): a never-saved set
 /// (`null`) is the [kDefaultHiddenTools] default, unknown dsl names (a tool removed from the

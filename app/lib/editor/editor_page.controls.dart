@@ -348,7 +348,7 @@ extension _EditorControls on _EditorPageState {
     const sizeTools = _kBrushSizeTools;
     // Stamp SHAPE (Round/Square): only tools that stamp a footprint of `brush_shape`. The airbrush
     // always sprays a disc (no shape), and figures don't stamp — both are excluded.
-    const shapeTools = {'Pencil', 'Brush', 'Eraser', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
+    const shapeTools = {'Pencil', 'Brush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
     if (sizeTools.contains(_tool)) {
       _labeledSlider(children, l10n.optSize, _brushSize.toDouble(), 1, _kSizeSliderMax, (v) {
         setState(() => _brushSize = v.round());
@@ -407,11 +407,11 @@ extension _EditorControls on _EditorPageState {
         ),
       ));
     }
-    if (_tool == 'Airbrush' || _tool == 'Dodge' || _tool == 'Burn') {
+    if (_tool == 'Airbrush' || _tool == 'Dodge' || _tool == 'Burn' || _tool == 'Blur') {
       _labeledSlider(children, l10n.optIntensity, _intensity.toDouble(), 1, 255, (v) {
         setState(() => _intensity = v.round());
         _send('SetIntensity($_intensity)');
-        if (_hasStrokeDraft) _redraw(); // an open Dodge/Burn Draft follows the strength (ADR 0046)
+        if (_hasStrokeDraft) _redraw(); // an open Dodge/Burn/Blur Draft follows the strength (ADR 0046, 0047)
       });
     }
     // The shared AA (anti-alias) chip (ADR 0008): shape tools always; Brush/Eraser only in Round
@@ -445,7 +445,7 @@ extension _EditorControls on _EditorPageState {
       ));
     }
 
-    if (_aaCapable && (_tool == 'Brush' || _tool == 'Eraser')) {
+    if (_aaCapable && (_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur')) {
       addAaChip();
     }
     // (Spacing is gone: strokes are single-coat — ADR 0007 — so there is no stamp metering

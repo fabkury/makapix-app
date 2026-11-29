@@ -25,6 +25,7 @@ const Map<String, (_Msg short, _Msg name)> _names = {
   'Text': (_textShort, _text),
   'Dodge': (_dodgeShort, _dodge),
   'Burn': (_burnShort, _burn),
+  'Blur': (_blurShort, _blur),
   'Eyedropper': (_pickShort, _pick),
   'Move': (_moveShort, _move),
   'CopyPaste': (_copyPasteShort, _copyPaste),
@@ -62,6 +63,7 @@ const Map<String, _Msg> _tips = {
   'Text': _tipText,
   'Dodge': _tipDodge,
   'Burn': _tipBurn,
+  'Blur': _tipBlur,
   'Eyedropper': _tipEyedropper,
   'Move': _tipMove,
   'CopyPaste': _tipCopyPaste,
@@ -92,6 +94,7 @@ String _tipShape(AppLocalizations l) => l.tipShape;
 String _tipRuler(AppLocalizations l) => l.tipRuler;
 String _tipText(AppLocalizations l) => l.tipText;
 String _tipDodge(AppLocalizations l) => l.tipDodge;
+String _tipBlur(AppLocalizations l) => l.tipBlur;
 String _tipBurn(AppLocalizations l) => l.tipBurn;
 String _tipEyedropper(AppLocalizations l) => l.tipEyedropper;
 String _tipMove(AppLocalizations l) => l.tipMove;
@@ -150,6 +153,8 @@ String _text(AppLocalizations l) => l.toolText;
 String _textShort(AppLocalizations l) => l.toolTextShort;
 String _rulerShort(AppLocalizations l) => l.toolRulerShort;
 String _dodge(AppLocalizations l) => l.toolDodge;
+String _blur(AppLocalizations l) => l.toolBlur;
+String _blurShort(AppLocalizations l) => l.toolBlurShort;
 String _dodgeShort(AppLocalizations l) => l.toolDodgeShort;
 String _burn(AppLocalizations l) => l.toolBurn;
 String _burnShort(AppLocalizations l) => l.toolBurnShort;

@@ -115,6 +115,7 @@ const double _kWheelZoomStep = 1.2, _kWheelNotchDelta = 60.0;
 const _prefsKey = 'tool_order_v1';
 const _prefs3RowKey = 'toolbar_3row_v1'; // ☰ → View → 3-row toolbar (row-3 grid in 3 rows, Play pinned)
 const _prefsPinnedThirdKey = 'toolbar_pinned3_v1'; // 3-row mode: which tool is pinned in the 3rd slot (long-press to change)
+const _prefsHiddenArrivedKey = 'tool_hidden_arrived_v1'; // hide-on-arrival tools already applied (ADR 0047)
 const _prefsHiddenKey = 'tool_hidden_v1'; // ☰ → View → Show/hide tools: dsl names hidden from the row-3 grid (ADR 0018)
 const _kFramesColumnsPref = 'editor.framesColumns_v1'; // the Frames page's grid density (ADR 0031), editor-wide
 const _kLayersRoomyRowsPref = 'editor.layersRoomyRows_v1'; // the Layers page's row density (ADR 0033), editor-wide
@@ -149,10 +150,10 @@ const _transformTools = {'Flip', 'Rotate', 'Resize', 'Invert', 'Outline'}; // l1
 const _actionTools = {'Onion'}; // l10n-ignore: tool ids
 // Tools that support a "Precision" mode (off-finger reticle + act-by-button). Precision is
 // a per-tool toggle, remembered independently per tool — see [_precisionTools].
-const _precisionTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Bucket', 'Dodge', 'Burn', 'Eyedropper', 'SelectByColor'}; // l10n-ignore: tool ids
+const _precisionTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Bucket', 'Dodge', 'Burn', 'Blur', 'Eyedropper', 'SelectByColor'}; // l10n-ignore: tool ids
 // Tools whose mark is a stamp/spray of `brush_size` — the row-1 Size slider's audience and the
 // [ / ] keyboard Commands' enablement (the figure tools use line_width + fill instead).
-const _kBrushSizeTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
+const _kBrushSizeTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
 // Per-tool starting sizes where 1px is the wrong default; every other size tool starts at 1.
 const _kDefaultBrushSize = {'Airbrush': 8, 'Eraser': 6};
 // Size / Width ranges (2026-11-28). The sliders cover the everyday range; the tappable label
@@ -176,8 +177,8 @@ const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Shape', 
 // never mirror (design decision 2026-09-04).
 // A committed text mirrors as well (ADR 0039, user decision 2026-11-19).
 // The single-coat tools (ADR 0007): the ones a Stroke Draft applies to (ADR 0046).
-const _kCoatTools = {'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
-const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Bucket', 'Line', 'Shape', 'Text'}; // l10n-ignore: tool ids
+const _kCoatTools = {'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
+const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Blur', 'Bucket', 'Line', 'Shape', 'Text'}; // l10n-ignore: tool ids
 
 class EditorPage extends ConsumerStatefulWidget {
   const EditorPage({super.key});
@@ -391,9 +392,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _gradSmooth = false; // Gradient: ease each color transition with the smoothstep curve
   // Per-tool starting points for the Intensity slider (until the user moves it): a 50 spray reads
   // as a gentle airbrush; Dodge/Burn open at the 128 midpoint so the first stroke visibly
-  // lightens/darkens; anything else keeps 25.
+  // lightens/darkens, and Blur opens there too (a tent radius of about 4); anything else keeps 25.
   int get _intensity =>
-      _intensityByTool[_tool] ?? switch (_tool) { 'Airbrush' => 50, 'Dodge' || 'Burn' => 128, _ => 25 };
+      _intensityByTool[_tool] ?? switch (_tool) { 'Airbrush' => 50, 'Dodge' || 'Burn' || 'Blur' => 128, _ => 25 };
   set _intensity(int v) => _intensityByTool[_tool] = v;
   String _selMode = 'Replace'; // l10n-ignore: engine mode
   int _alphaCutoff = 0; // Sel Lyr: alpha cutoff (0..254); pixels with alpha > this (opaque) are "selected"
@@ -656,7 +657,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool get _precisionCapable => _precisionTools.contains(_tool);
   // Whether the current tool offers the AA toggle: the shape tools always; Brush and Eraser
   // only in Round mode (the engine ignores AA for Square, so the chip hides with it).
-  bool get _aaCapable => _tool == 'Line' || _tool == 'Shape' || ((_tool == 'Brush' || _tool == 'Eraser') && _round);
+  bool get _aaCapable => _tool == 'Line' || _tool == 'Shape' || ((_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur') && _round);
   // Whether the current tool paints through the pattern right now (ADR 0025).
   bool get _patternActive => _kPatternTools.contains(_tool) && (_patternOn[_tool] ?? false) && _pattern != null;
   // The pattern line the engine needs for the current tool — what _pushToolSettings emits.

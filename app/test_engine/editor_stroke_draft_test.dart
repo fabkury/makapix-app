@@ -1,5 +1,5 @@
 // The Draft chip of the single-coat tools on the REAL editor (ADR 0046, user request
-// 2026-11-29): it ends the tool-options row of Brush, Airbrush, Eraser, Dodge and Burn, is off
+// 2026-11-29): it ends the tool-options row of Brush, Airbrush, Eraser, Dodge, Burn and Blur, is off
 // by default, and while it is on, strokes collect in a Stroke Draft that the commit pill lands
 // as one step. Undo takes back the Draft's latest stroke.
 import 'dart:io';
@@ -44,10 +44,14 @@ List<String> _journalActions(Directory dir) => [
     ];
 
 void main() {
-  testWidgets('the Draft chip ends the row of the five single-coat tools, off by default', (tester) async {
-    await pumpEditor(tester, const Locale('en'));
+  testWidgets('the Draft chip ends the row of the single-coat tools, off by default', (tester) async {
+    // Blur ships hidden (ADR 0047); show every tool for this walk.
+    await pumpEditor(tester, const Locale('en'), prefs: {
+      'tool_hidden_v1': <String>[],
+      'tool_hidden_arrived_v1': <String>['Blur'],
+    });
 
-    for (final tool in ['Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn']) {
+    for (final tool in ['Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn', 'Blur']) {
       await _select(tester, tool);
       expect(_chip, findsOneWidget, reason: tool);
       expect(tester.widget<FilterChip>(_chip).selected, isFalse, reason: '$tool: off by default');

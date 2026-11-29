@@ -79,6 +79,7 @@ const toolCommandIds = <String, String>{
   'Text': 'tool.text',
   'Dodge': 'tool.dodge',
   'Burn': 'tool.burn',
+  'Blur': 'tool.blur',
   'Eyedropper': 'tool.pick',
   'Move': 'tool.move',
   'CopyPaste': 'tool.copyPaste',

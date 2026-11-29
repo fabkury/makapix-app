@@ -32,8 +32,12 @@ void main() {
   for (final locale in allLocales) {
     for (final size in _sizes.entries) {
       testWidgets('tool options — $locale @ ${size.key}', (tester) async {
-        // Every tool in the grid, including the two hidden by default.
-        await pumpEditor(tester, locale, size: size.value, prefs: {'tool_hidden_v1': <String>[]});
+        // Every tool in the grid, including the ones hidden by default (Blur is hidden on
+        // arrival, ADR 0047: the second key says this install has been through that).
+        await pumpEditor(tester, locale, size: size.value, prefs: {
+          'tool_hidden_v1': <String>[],
+          'tool_hidden_arrived_v1': kHiddenOnArrivalTools.toList(),
+        });
         final l = l10nFor(locale);
         final lang = locale.languageCode;
         final problems = <String>[];

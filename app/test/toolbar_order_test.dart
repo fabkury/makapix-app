@@ -135,6 +135,16 @@ void main() {
       expect(reconcileHiddenTools(const <String>[], full), isEmpty, reason: '"Show all" persists as []');
     });
 
+    test('hide-on-arrival tools: each is due once, and the default hides them too (ADR 0047)', () {
+      expect(toolsArrivingHidden(null), kHiddenOnArrivalTools);
+      expect(toolsArrivingHidden(const <String>[]), kHiddenOnArrivalTools);
+      expect(toolsArrivingHidden(kHiddenOnArrivalTools), isEmpty);
+      expect(toolsArrivingHidden(['Blur', 'Zed']), isEmpty);
+      expect(kDefaultHiddenTools.containsAll(kHiddenOnArrivalTools), isTrue,
+          reason: 'a fresh install hides them through the default');
+      expect(kHiddenOnArrivalTools, contains('Blur'));
+    });
+
     test('unknown dsl names are dropped, duplicates collapse, order is irrelevant', () {
       expect(reconcileHiddenTools(['C', 'Zed', 'A', 'C'], catalog), {'A', 'C'});
     });

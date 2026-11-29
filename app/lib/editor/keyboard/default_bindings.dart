@@ -47,6 +47,7 @@ BindingTable defaultBindings() {
     'tool.text': [s(LogicalKeyboardKey.keyA)],
     'tool.dodge': [c(LogicalKeyboardKey.keyO)],
     'tool.burn': [s(LogicalKeyboardKey.keyO)],
+    'tool.blur': [s(LogicalKeyboardKey.keyB)], // pairs with B = Brush (ADR 0047)
     'tool.pick': [c(LogicalKeyboardKey.keyI)],
     'tool.move': [c(LogicalKeyboardKey.keyV)],
     'tool.copyPaste': [c(LogicalKeyboardKey.keyC)],

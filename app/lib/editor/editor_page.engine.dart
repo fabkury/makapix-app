@@ -16,7 +16,17 @@ extension _EditorEngine on _EditorPageState {
       final saved = prefs.getStringList(_prefsKey);
       final threeRow = prefs.getBool(_prefs3RowKey); // null = never chosen → 2-row default
       final pinned3 = prefs.getString(_prefsPinnedThirdKey);
-      final hiddenSaved = prefs.getStringList(_prefsHiddenKey);
+      var hiddenSaved = prefs.getStringList(_prefsHiddenKey);
+      // Hide-on-arrival tools (ADR 0047): a tool that ships hidden joins an already-saved
+      // hidden set once; a never-saved set gets it through the default.
+      final arriving = toolsArrivingHidden(prefs.getStringList(_prefsHiddenArrivedKey));
+      if (arriving.isNotEmpty) {
+        if (hiddenSaved != null) {
+          hiddenSaved = {...hiddenSaved, ...arriving}.toList();
+          await prefs.setStringList(_prefsHiddenKey, hiddenSaved);
+        }
+        await prefs.setStringList(_prefsHiddenArrivedKey, kHiddenOnArrivalTools.toList());
+      }
       final aa = prefs.getBool(_kAaPref) ?? false;
       final pickReturn = prefs.getBool(_kPickReturnPref) ?? true;
       final gradSaved = prefs.getStringList(_kGradExtraPref);
