@@ -41,6 +41,8 @@ coverage, not the layer it lands on.
   the single-layer pixel patch. The preview equals the commit by construction: both go through
   `StrokeCoat::resolve` per layer.
 - An Eraser stroke is still not repeatable (ADR 0017: strokes are out of the Repeat set).
+  Superseded the same day by ADR 0044: an Eraser step arms Repeat, and a repeat reads this
+  toggle as it stands at Repeat time.
 - No journal epoch bump: the verb is new, so an older build skips its line on replay and erases
   the active layer only. Journals recorded before this change carry no `SetEraseScope` and replay
   in Layer scope, as they were drawn.
