@@ -45,23 +45,21 @@ pub fn composite_frame(frame: &Frame, src: IRect) -> RgbaBuffer {
 /// [`composite_frame`] with a live single-coat stroke previewed at its layer's position in the
 /// stack — under that layer's blend mode and opacity (ADR 0007). The coat is matched to `frame`
 /// and to its layer **by id**, so a mid-stroke frame/layer reorder or deletion degrades to a
-/// plain composite instead of painting the wrong layer [audit F-29].
+/// plain composite instead of painting the wrong layer [audit F-29]. A frame-scope erase
+/// (ADR 0043) previews on every layer of its frozen list, each through the same `resolve`.
 pub fn composite_frame_ov(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>) -> RgbaBuffer {
-    // Resolve the coat's layer index within THIS frame; a foreign frame gets no preview.
-    let coat_layer: Option<usize> = coat
-        .filter(|c| c.ctx.fid == frame.id)
-        .and_then(|c| frame.layer_index_by_id(c.ctx.lid));
     let mut out = RgbaBuffer::new(src.w, src.h);
-    for (li, layer) in frame.layers.iter().enumerate() {
+    for layer in frame.layers.iter() {
         if !layer.visible || layer.opacity == 0 {
             continue;
         }
         let px = &layer.pixels;
-        // The coat's dirty bbox (clipped to src), when this is the stroke's layer. Pixels inside
-        // it take the dense pass below; the fast tile walk skips them so no pixel composites
-        // twice. Outside the bbox the coat has no coverage and the fast path is untouched.
-        let bbox = match (coat, coat_layer) {
-            (Some(c), Some(cli)) if cli == li => c.bbox().and_then(|b| {
+        // The coat's dirty bbox (clipped to src), when this is a layer the stroke applies to
+        // (a foreign frame gets no preview). Pixels inside it take the dense pass below; the
+        // fast tile walk skips them so no pixel composites twice. Outside the bbox the coat
+        // has no coverage and the fast path is untouched.
+        let bbox = match coat {
+            Some(c) if c.covers_layer(frame.id, layer.id) => c.bbox().and_then(|b| {
                 let x0 = b.x.max(src.x);
                 let y0 = b.y.max(src.y);
                 let x1 = b.right().min(src.right());
@@ -112,34 +110,33 @@ pub fn composite_frame_ov(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>) 
 /// `sampler_matches_full_composite_on_random_documents`.
 pub struct FrameSampler<'a> {
     frame: &'a Frame,
+    /// The coat, when it applies to `frame` at all (matched by frame id; the layers it covers
+    /// are matched by id per sample, as the full path does).
     coat: Option<&'a StrokeCoat>,
-    /// The coat's layer index within `frame` (matched by frame AND layer id, as the full path).
-    coat_layer: Option<usize>,
     /// The coat's dirty bounds — the only pixels where `resolve` can differ from the layer.
     bbox: Option<IRect>,
 }
 
 impl<'a> FrameSampler<'a> {
     pub fn new(frame: &'a Frame, coat: Option<&'a StrokeCoat>) -> Self {
-        let coat_layer = coat.filter(|c| c.ctx.fid == frame.id).and_then(|c| frame.layer_index_by_id(c.ctx.lid));
-        let bbox = match (coat, coat_layer) {
-            (Some(c), Some(_)) => c.bbox(),
-            _ => None,
-        };
-        FrameSampler { frame, coat, coat_layer, bbox }
+        let coat = coat.filter(|c| c.ctx.fid == frame.id);
+        let bbox = coat.and_then(|c| c.bbox());
+        FrameSampler { frame, coat, bbox }
     }
 
     /// The composite at storage `(sx, sy)`; transparent outside every layer's buffer.
     pub fn sample(&self, sx: i32, sy: i32) -> Rgba8 {
         let p = Point::new(sx, sy);
         let mut out = Rgba8::TRANSPARENT;
-        for (li, layer) in self.frame.layers.iter().enumerate() {
+        for layer in self.frame.layers.iter() {
             if !layer.visible || layer.opacity == 0 {
                 continue;
             }
             let under = layer.pixels.get(sx, sy);
-            let s = match (self.coat, self.coat_layer, self.bbox) {
-                (Some(c), Some(cli), Some(b)) if cli == li && b.contains(p) => c.resolve(sx, sy, under),
+            let s = match (self.coat, self.bbox) {
+                (Some(c), Some(b)) if b.contains(p) && c.covers_layer(self.frame.id, layer.id) => {
+                    c.resolve(sx, sy, under)
+                }
                 _ => under,
             };
             if s.a == 0 {
@@ -332,6 +329,8 @@ mod tests {
                 seed: rng.next_u64(),
                 fid: if foreign { frame.id + 1000 } else { frame.id },
                 lid: frame.layers[li].id,
+                // Every third trial is a frame-scope coat over the even-indexed layers (ADR 0043).
+                frame_lids: (trial % 3 == 0).then(|| frame.layers.iter().step_by(2).map(|l| l.id).collect()),
             };
             let o = d.origin();
             let mut coat = crate::coat::StrokeCoat::new(d.canvas_rect(), ctx);
@@ -399,6 +398,7 @@ mod tests {
             seed: 9,
             fid,
             lid,
+            frame_lids: None,
         };
         let mut coat = crate::coat::StrokeCoat::new(d.canvas_rect(), ctx);
         coat.segment(None, Point::new(o.x + 1, o.y + 2), Point::new(o.x + 13, o.y + 11));
@@ -447,6 +447,7 @@ mod tests {
             seed: 0,
             fid,
             lid,
+            frame_lids: None,
         };
         let mut coat = crate::coat::StrokeCoat::new(d.canvas_rect(), ctx);
         coat.segment(None, Point::new(o.x + 2, o.y + 2), Point::new(o.x + 6, o.y + 6));
@@ -488,6 +489,7 @@ mod tests {
                 seed: 0,
                 fid,
                 lid,
+                frame_lids: None,
             };
             let mut c = crate::coat::StrokeCoat::new(d.canvas_rect(), ctx);
             c.dab(None, Point::new(o.x + 3, o.y + 3));

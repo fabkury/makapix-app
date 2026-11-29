@@ -58,6 +58,12 @@ pub struct PaintCtx {
     /// The stroke's frame/layer, pinned by id [audit F-29].
     pub fid: u32,
     pub lid: u32,
+    /// Frame-scope Eraser (ADR 0043): the layers of `fid`, by id, this coat applies to — the
+    /// frame's visible, unlocked layers as they stood at stroke start. `None` for every other
+    /// coat, which applies to `lid` alone. One coverage buffer serves all of them: `resolve`
+    /// is a pure function of the pixel under it, so each layer previews and commits through
+    /// the same path.
+    pub frame_lids: Option<Vec<u32>>,
 }
 
 /// The per-stroke coverage buffer. `cover` is pre-color-alpha coverage over the canvas rect that
@@ -87,6 +93,16 @@ impl StrokeCoat {
     /// fractional erase needs); Pencil is the one remaining continuous direct-write tool.
     pub fn tool_uses_coat(tool: ToolKind) -> bool {
         matches!(tool, ToolKind::Brush | ToolKind::Eraser | ToolKind::Dodge | ToolKind::Burn) || tool.is_airbrush()
+    }
+
+    /// Whether this coat applies to layer `lid` of frame `fid`: its own layer, or any layer
+    /// of a frame-scope erase's frozen list (ADR 0043).
+    pub fn covers_layer(&self, fid: u32, lid: u32) -> bool {
+        self.ctx.fid == fid
+            && match &self.ctx.frame_lids {
+                Some(lids) => lids.contains(&lid),
+                None => self.ctx.lid == lid,
+            }
     }
 
     #[inline]
@@ -371,6 +387,7 @@ mod tests {
             seed: 42,
             fid: 0,
             lid: 0,
+            frame_lids: None,
         }
     }
     fn rect() -> IRect {

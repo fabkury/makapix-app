@@ -47,6 +47,10 @@ struct EditScope {
     /// Selection at the moment the edit began. Recorded as the "before" side so an op that moves
     /// pixels *and* the mask together (Move drag) undoes/redoes both as one step. [F-29]
     sel_before: Option<Arc<Mask>>,
+    /// The whole frame as the edit began, for a frame-scope Eraser stroke (ADR 0043): it
+    /// writes several layers, so it commits as ONE frame-content record instead of the
+    /// single-layer pixel patch. `None` for every other edit.
+    frame_before: Option<crate::document::Frame>,
 }
 
 /// In-progress gesture state.
@@ -1470,13 +1474,72 @@ impl Session {
             lid: l.id,
             before: l.pixels.snapshot(),
             sel_before: self.doc.selection.clone(),
+            frame_before: None,
         }
+    }
+
+    /// Whether a paint gesture starting now is a frame-scope erase (ADR 0043).
+    fn erase_frame_active(&self) -> bool {
+        self.tool == ToolKind::Eraser && self.settings.erase_frame
+    }
+
+    /// The layers a frame-scope erase starting now takes: the active frame's visible, unlocked
+    /// ones, by id. Hidden layers are left alone (nothing of theirs is on screen to aim at) and
+    /// a lock guards pixels (ADR 0043).
+    fn erase_frame_lids(&self) -> Vec<u32> {
+        self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked).map(|l| l.id).collect()
+    }
+
+    /// Whether a paint gesture starting now has anything to write on: the active layer, or —
+    /// for a frame-scope erase, which never asks about the active layer — any erasable layer.
+    fn paint_start_editable(&self) -> bool {
+        if self.erase_frame_active() {
+            !self.erase_frame_lids().is_empty()
+        } else {
+            self.active_editable()
+        }
+    }
+
+    /// `begin_edit` for a paint gesture: a frame-scope erase also snapshots the whole frame, so
+    /// its commit records every layer it wrote as one step (ADR 0043).
+    fn begin_paint_edit(&mut self) -> EditScope {
+        let mut scope = self.begin_edit();
+        if self.erase_frame_active() {
+            scope.frame_before = Some(self.doc.active_frame().clone()); // Arc-cheap
+        }
+        scope
+    }
+
+    /// Commit a frame-scope edit: one frame-content record over every layer it wrote. Gated on
+    /// CONTENT like every commit; resolved by frame id like `commit_edit`.
+    fn commit_frame_edit(&mut self, fid: u32, before: crate::document::Frame, sel_before: Option<Arc<Mask>>) {
+        let Some(fi) = self.doc.frame_index_by_id(fid) else { return };
+        if self.doc.frames[fi].content_hash() == before.content_hash() {
+            if !sel_eq(&sel_before, &self.doc.selection) {
+                self.doc.record_selection(sel_before);
+            }
+            return;
+        }
+        // Memory budget, as `edit_frame`: a fractional erase can de-share tiles on many layers.
+        if self.mem_over_hard_after_structural() {
+            self.doc.frames[fi] = before;
+            self.doc.selection = sel_before;
+            self.mem_recalibrate();
+            self.mem_refuse("edit exceeds the document memory budget");
+            return;
+        }
+        let after = self.doc.frames[fi].clone();
+        self.doc.record_frame_content(fid, before, after, sel_before);
     }
 
     fn commit_edit(&mut self, scope: EditScope) {
         // Resolve the snapshot's OWN frame/layer by id — not the current active one, which the DSL
         // may have changed mid-stroke — so the recorded patch always matches `before`. [audit F-29]
-        let EditScope { fid, lid, before, sel_before } = scope;
+        let EditScope { fid, lid, before, sel_before, frame_before } = scope;
+        if let Some(frame) = frame_before {
+            self.commit_frame_edit(fid, frame, sel_before);
+            return;
+        }
         let (fi, li) = match self
             .doc
             .frame_index_by_id(fid)
@@ -1514,6 +1577,16 @@ impl Session {
     /// Restore a captured snapshot to the exact frame/layer it came from (mirrors `commit_edit`'s
     /// id resolution), used when a stroke is canceled. [audit F-29]
     fn restore_edit(&mut self, scope: &EditScope) {
+        // A frame-scope edit restores the pixels of every layer it snapshotted, by id. (Its
+        // strokes ride a coat and never write before commit, so this is a safety net.)
+        if let (Some(before), Some(fi)) = (&scope.frame_before, self.doc.frame_index_by_id(scope.fid)) {
+            for l in &before.layers {
+                if let Some(li) = self.doc.frames[fi].layer_index_by_id(l.id) {
+                    self.doc.frames[fi].layers[li].pixels = l.pixels.clone();
+                }
+            }
+            return;
+        }
         if let Some(fi) = self.doc.frame_index_by_id(scope.fid) {
             if let Some(li) = self.doc.frames[fi].layer_index_by_id(scope.lid) {
                 self.doc.frames[fi].layers[li].pixels.restore_snapshot(&scope.before);
@@ -1564,6 +1637,10 @@ impl Session {
     /// Editability of the layer live painting targets: the frozen stroke/segment layer when
     /// one is open, the active layer otherwise. [fuzz FZ-1]
     fn paint_target_editable(&self) -> bool {
+        // A frame-scope erase froze its own layer list and never asks about one layer (ADR 0043).
+        if self.live_coat().is_some_and(|c| c.ctx.frame_lids.is_some()) {
+            return true;
+        }
         match self.frozen_paint_ids() {
             Some((fid, lid)) => self.layer_editable_by_ids(fid, lid),
             None => self.active_editable(),
@@ -1665,7 +1742,7 @@ impl Session {
             }
             _ => {}
         }
-        let before = self.begin_edit();
+        let before = self.begin_paint_edit();
         let mut floating = None;
         // Single-coat coverage for the Brush/Airbrush/Dodge/Burn families (ADR 0007).
         let mut coat = None;
@@ -1677,7 +1754,7 @@ impl Session {
         // The single Move tool moves the selected pixels when there's a selection, else the layer.
         let has_sel = self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some();
         // Paint-immediately tools.
-        if self.active_editable() {
+        if self.paint_start_editable() {
             match self.tool {
                 ToolKind::Pencil if self.pixel_perfect_active() => {
                     // Plot the first pixel ourselves so we can record its pre-stroke color as the
@@ -1797,6 +1874,7 @@ impl Session {
             seed,
             fid: f.id,
             lid: f.active_layer().id,
+            frame_lids: (tool == ToolKind::Eraser && self.settings.erase_frame).then(|| self.erase_frame_lids()),
         };
         StrokeCoat::new(self.doc.canvas_rect(), ctx)
     }
@@ -1835,8 +1913,13 @@ impl Session {
     fn flatten_coat(&mut self, coat: &StrokeCoat) {
         let clip = self.doc.canvas_rect();
         if let Some(fi) = self.doc.frame_index_by_id(coat.ctx.fid) {
-            if let Some(li) = self.doc.frames[fi].layer_index_by_id(coat.ctx.lid) {
-                coat.commit_into(&mut self.doc.frames[fi].layers[li].pixels, clip);
+            // A frame-scope erase (ADR 0043) lands on every layer of its frozen list that
+            // still exists; every other coat on its one layer.
+            let lids = coat.ctx.frame_lids.as_deref().unwrap_or(std::slice::from_ref(&coat.ctx.lid));
+            for &lid in lids {
+                if let Some(li) = self.doc.frames[fi].layer_index_by_id(lid) {
+                    coat.commit_into(&mut self.doc.frames[fi].layers[li].pixels, clip);
+                }
             }
         }
     }
@@ -2434,7 +2517,8 @@ impl Session {
     pub fn move_cursor(&mut self, dx: i32, dy: i32) {
         let old = self.cursor;
         self.cursor = self.clamp_cursor(Point::new(old.x + dx, old.y + dy));
-        if self.pen_segment.is_some() && self.active_editable() && self.cursor != old {
+        let frame_erase = self.live_coat().is_some_and(|c| c.ctx.frame_lids.is_some()); // ADR 0043
+        if self.pen_segment.is_some() && (frame_erase || self.active_editable()) && self.cursor != old {
             // Translate the reticle path to storage coordinates for the paint helpers.
             let o = self.doc.origin();
             let os = Point::new(old.x + o.x, old.y + o.y);
@@ -2469,11 +2553,11 @@ impl Session {
     /// that dab as its own undo step IMMEDIATELY — subsequent drag segments each record their own
     /// step (`cursor_stroke_begin`/`cursor_stroke_end`), so Undo mid-Hold reverts the last drag.
     pub fn cursor_pen_down(&mut self) {
-        if self.pen_held || self.pen_segment.is_some() || !self.active_editable() {
+        if self.pen_held || self.pen_segment.is_some() || !self.paint_start_editable() {
             return;
         }
         self.pen_held = true;
-        let before = self.begin_edit();
+        let before = self.begin_paint_edit();
         self.pen_pp.clear(); // fresh pen line → reset the pixel-perfect corner-filter tail
         let p = self.cursor_storage();
         if self.tool == ToolKind::Pencil && self.pixel_perfect_active() {
@@ -2503,10 +2587,10 @@ impl Session {
     /// the segment's `move_cursor` calls paint into; `cursor_stroke_end` commits it as ONE step.
     /// No-op unless the pen is held (a plain reticle drag paints nothing).
     pub fn cursor_stroke_begin(&mut self) {
-        if !self.pen_held || self.pen_segment.is_some() || !self.active_editable() {
+        if !self.pen_held || self.pen_segment.is_some() || !self.paint_start_editable() {
             return;
         }
-        let before = self.begin_edit();
+        let before = self.begin_paint_edit();
         // A fresh segment is a fresh single-coat stroke for the coat families (fresh frozen
         // ctx + fresh scatter seed) — the pen path's "lift and stroke again".
         let coat = StrokeCoat::tool_uses_coat(self.tool).then(|| self.open_coat(self.tool));
@@ -8573,6 +8657,105 @@ SortPalette()");
     fn layer_px(s: &Session, li: usize, x: i32, y: i32) -> Rgba8 {
         let o = s.doc.origin();
         s.doc.active_frame().layers[li].pixels.get(x + o.x, y + o.y)
+    }
+
+    // ---- frame-scope Eraser (ADR 0043) ----
+
+    /// Three layers, each filled solid over the whole canvas; the top one is active.
+    fn three_filled_layers() -> Session {
+        let mut s = Session::new(16, 16);
+        s.run_script("AddLayer(); AddLayer()").unwrap();
+        let cr = s.doc.canvas_rect();
+        for (li, c) in [Rgba8::rgb(200, 0, 0), Rgba8::rgb(0, 200, 0), Rgba8::rgb(0, 0, 200)].into_iter().enumerate() {
+            for y in cr.y..cr.bottom() {
+                for x in cr.x..cr.right() {
+                    s.doc.active_frame_mut().layers[li].pixels.set(x, y, c);
+                }
+            }
+        }
+        s.run_script("SelectTool(Eraser); SetBrushSize(3); SetBrushShape(Square)").unwrap();
+        s
+    }
+
+    #[test]
+    fn eraser_defaults_to_the_active_layer() {
+        let mut s = three_filled_layers();
+        s.run_script("PointerDown(4,4); PointerMove(8,4); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 2, 6, 4).a, 0, "active layer erased");
+        assert_eq!(layer_px(&s, 1, 6, 4).a, 255);
+        assert_eq!(layer_px(&s, 0, 6, 4).a, 255);
+        // Back to Layer after Frame behaves the same.
+        s.run_script("SetEraseScope(Frame); SetEraseScope(Layer); PointerDown(4,10); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 10).a, 0);
+        assert_eq!(layer_px(&s, 1, 4, 10).a, 255);
+        assert!(s.run_script("SetEraseScope(Canvas)").is_err());
+    }
+
+    #[test]
+    fn frame_eraser_erases_every_layer_in_one_undo_step() {
+        let mut s = three_filled_layers();
+        let before = s.doc.active_frame().content_hash();
+        s.run_script("SetEraseScope(Frame); PointerDown(4,4); PointerMove(8,4)").unwrap();
+        // Single-coat: the layers stay pristine mid-stroke, and the preview already shows the hole.
+        assert_eq!(s.doc.active_frame().content_hash(), before, "layers untouched until pointer up");
+        let preview = render::composite_frame_ov(s.doc.active_frame(), s.doc.canvas_rect(), s.live_coat());
+        assert_eq!(preview.get(6, 4), Rgba8::TRANSPARENT, "the preview punches through every layer");
+        s.run_script("PointerUp()").unwrap();
+        for li in 0..3 {
+            assert_eq!(layer_px(&s, li, 6, 4).a, 0, "layer {li} erased");
+            assert_eq!(layer_px(&s, li, 6, 9).a, 255, "layer {li} untouched off the stroke");
+        }
+        let committed = render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect());
+        assert_eq!(preview.content_hash(), committed.content_hash(), "preview equals commit");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), before, "one undo restores every layer");
+        s.run_script("Redo()").unwrap();
+        assert_eq!(layer_px(&s, 0, 6, 4).a, 0);
+    }
+
+    #[test]
+    fn frame_eraser_skips_hidden_and_locked_layers_and_ignores_the_active_one() {
+        let mut s = three_filled_layers();
+        s.doc.active_frame_mut().layers[0].locked = true;
+        s.doc.active_frame_mut().layers[1].visible = false;
+        // The ACTIVE layer being locked does not stop the stroke.
+        s.run_script("SetActiveLayer(0); SetEraseScope(Frame); PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 0, 4, 4).a, 255, "locked layer keeps its pixels");
+        assert_eq!(layer_px(&s, 1, 4, 4).a, 255, "hidden layer keeps its pixels");
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 0, "the visible, unlocked layer is erased");
+        // Nothing erasable: no stroke and no undo step (a new record would drop the redo).
+        s.run_script("Undo()").unwrap();
+        assert!(s.doc.can_redo());
+        s.doc.active_frame_mut().layers[2].locked = true;
+        let hash = s.doc.active_frame().content_hash();
+        s.run_script("PointerDown(9,9); PointerMove(12,9); PointerUp()").unwrap();
+        assert_eq!(s.doc.active_frame().content_hash(), hash);
+        assert!(s.doc.can_redo(), "a stroke with nothing to erase records nothing");
+    }
+
+    #[test]
+    fn frame_eraser_honors_the_selection_and_the_precision_pen() {
+        let mut s = three_filled_layers();
+        s.run_script("SelectTool(SelectRect); Stroke([(0,0),(5,15)]); SelectTool(Eraser); SetEraseScope(Frame)").unwrap();
+        s.run_script("PointerDown(2,4); PointerMove(12,4); PointerUp()").unwrap();
+        for li in 0..3 {
+            assert_eq!(layer_px(&s, li, 3, 4).a, 0, "inside the selection, layer {li}");
+            assert_eq!(layer_px(&s, li, 9, 4).a, 255, "outside the selection, layer {li}");
+        }
+        // Precision pen: the Hold dab and a drag segment each erase every layer.
+        s.run_script("SelectNone()").unwrap();
+        s.set_cursor(8, 10);
+        s.cursor_pen_down();
+        for li in 0..3 {
+            assert_eq!(layer_px(&s, li, 8, 10).a, 0, "hold dab, layer {li}");
+        }
+        s.cursor_stroke_begin();
+        s.move_cursor(5, 0);
+        s.cursor_stroke_end();
+        s.cursor_pen_up();
+        for li in 0..3 {
+            assert_eq!(layer_px(&s, li, 13, 10).a, 0, "pen segment, layer {li}");
+        }
     }
 
     #[test]

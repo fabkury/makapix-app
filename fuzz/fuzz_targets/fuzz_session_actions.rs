@@ -351,6 +351,8 @@ enum SettingAct {
     SetLevels(u8, i8, u8),
     SetLevelsScope(bool),
     SetSeed(u64),
+    /// ADR 0043. Appended last so the existing corpus keeps decoding to the same variants.
+    SetEraseScope(bool),
 }
 
 #[derive(Arbitrary, Debug)]
@@ -832,6 +834,9 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 l(format!("SetLevelsScope({})", if *f { "frame" } else { "layer" }))
             }
             SettingAct::SetSeed(s) => l(format!("SetSeed({})", s)),
+            SettingAct::SetEraseScope(f) => {
+                l(format!("SetEraseScope({})", if *f { "Frame" } else { "Layer" }))
+            }
         },
         Act::Edit(a) => match a {
             EditAct::ApplyLevels => l("ApplyLevels()".into()),

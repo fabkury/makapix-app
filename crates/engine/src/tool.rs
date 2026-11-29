@@ -841,6 +841,10 @@ pub struct ToolSettings {
     /// their opacity and blend modes, what the canvas shows — so a paste stamps the artwork as
     /// seen, not one layer of it. The Cut erase always touches only the active layer.
     pub copy_layer: bool,
+    /// Eraser scope (ADR 0043): when true, an Eraser stroke erases every visible, unlocked layer
+    /// of the frame instead of the active layer alone (the default). Frozen at stroke start
+    /// into the coat's layer list, like every other paint setting.
+    pub erase_frame: bool,
 }
 impl Default for ToolSettings {
     fn default() -> Self {
@@ -878,6 +882,7 @@ impl Default for ToolSettings {
             eyedrop_layer: false,
             select_color_layer: false,
             copy_layer: true,
+            erase_frame: false,
         }
     }
 }

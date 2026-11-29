@@ -139,6 +139,7 @@ pub enum Action {
     SetEyedropSource(bool), // true = Layer (active layer's raw pixel), false = Frame (composited)
     SetSelectColorSource(bool), // true = Layer (active layer's raw pixels), false = Frame (composited)
     SetCopySource(bool), // true = Layer (active layer's raw pixels, the default), false = Frame (composited)
+    SetEraseScope(bool), // true = Frame (every visible, unlocked layer), false = Layer (the active layer, the default) — ADR 0043
     PointerDown(i32, i32),
     PointerMove(i32, i32),
     PointerUp,
@@ -398,6 +399,7 @@ impl Session {
             SetEyedropSource(b) => self.settings.eyedrop_layer = b,
             SetSelectColorSource(b) => self.settings.select_color_layer = b,
             SetCopySource(b) => self.settings.copy_layer = b,
+            SetEraseScope(b) => self.settings.erase_frame = b,
             SetCleanEdge(b) => self.set_clean_edge(b),
             SetCleanEdgeWidth(w) => self.set_clean_edge_width(w),
             SetScaleCleanEdge(b) => self.set_scale_clean_edge(b),
@@ -959,6 +961,11 @@ fn parse_line(line: &str) -> Result<Action, String> {
             "Frame" => false,
             "Layer" => true,
             o => return Err(format!("bad copy source '{}'", o)),
+        }),
+        "SetEraseScope" => SetEraseScope(match args.first().copied().unwrap_or("") {
+            "Frame" => true,
+            "Layer" => false,
+            o => return Err(format!("bad erase scope '{}'", o)),
         }),
         "PointerDown" => PointerDown(i32a(0)?, i32a(1)?),
         "PointerMove" => PointerMove(i32a(0)?, i32a(1)?),
