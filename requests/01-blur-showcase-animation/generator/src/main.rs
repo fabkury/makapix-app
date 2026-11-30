@@ -4,9 +4,9 @@
 //!
 //! Decodes <image>, imports it 1:1 onto a canvas of its own size (the same decode + import path
 //! as the app's `mkpx_import`), then drives the engine with an action script (the same DSL the
-//! app sends through `mkpx_run`): 22 frames, each blurred frame one `BlurLayer()` coat over the
-//! ORIGINAL image at its own Intensity. The engine caps a frame at 1000 ms, so each 3 s hold is
-//! three identical 1000 ms frames. Saves the `.mkpx` and the lossless animated WebP, and
+//! app sends through `mkpx_run`): 20 frames, each blurred frame one `BlurLayer()` coat over the
+//! ORIGINAL image at its own Intensity. The engine caps a frame at 1000 ms, so each 2 s hold is
+//! two identical 1000 ms frames. Saves the `.mkpx` and the lossless animated WebP, and
 //! writes the script it ran next to them.
 
 use makapix_engine::import::{Anchor, ImportConfig, ScaleMode};
@@ -14,7 +14,7 @@ use makapix_engine::Session;
 use std::fmt::Write as _;
 
 const HOLD_MS: u32 = 1000; // the engine's maximum frame duration (MAX_DURATION_US)
-const HOLD_FRAMES: usize = 3; // 3 x 1000 ms = the 3 s hold, sharp and fully blurred
+const HOLD_FRAMES: usize = 2; // 2 x 1000 ms = the 2 s hold, sharp and fully blurred
 const RAMP_MS: u32 = 375; // 8 ramp frames x 375 ms = 3 s
 const RAMP: u32 = 8; // frames per ramp
 const PEAK: u32 = 255; // Intensity of the fully blurred frame (a 32 px radius, ADR 0047)

@@ -65,3 +65,10 @@ hold for 3 seconds: the first run came out with 1 s holds. How should the two ho
 
 **A.** 3 identical frames each. This supersedes "the two holds are 3000 ms" above: the document
 has 22 frames (3 + 8 + 3 + 8).
+
+## Follow-up (2026-11-30, after delivery)
+
+**User:** "Make the still-image holds (blurred and unblurred) be 2 seconds, reducing frame count
+to 20."
+
+Each hold is now two identical 1000 ms frames: 20 frames (2 + 8 + 2 + 8), a 10 s loop.
