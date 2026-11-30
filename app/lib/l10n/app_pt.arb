@@ -999,6 +999,7 @@
   "optSlowTip": "Reduz o arrasto para que o rascunho se mova menos que o seu dedo, para posicionar com exatidão",
   "optDraft": "Rascunho",
   "optDraftTip": "Os traços ficam como rascunho até você confirmar: vários traços contam como uma só demão",
+  "optBlurLayerTip": "Desfocar a camada inteira",
   "optLength": "Comprimento",
   "optAngle": "Ângulo",
   "optPin": "Fixar",

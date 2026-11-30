@@ -49,6 +49,13 @@ wrote.
   set once (`tool_hidden_arrived_v1` records that it happened). After that the user's choice
   stands: showing Blur is never undone.
 - **Shift+B selects it** (pairs with B = Brush). **The tile is `Icons.blur_on`.**
+- **A whole-layer button leads the options row** (added 2026-11-30). An icon-only button
+  (`Icons.image`) lays one coat of Blur over every pixel of the active layer, exactly as if a
+  stroke had covered the canvas: verb `BlurLayer()`. The selection clips it like a stroke. With
+  Draft on it joins the Stroke Draft as one stroke, so the Intensity stays live and Undo takes it
+  back; with Draft off it is one undo step at once. Declined: the literal picture emoji (it
+  renders differently per platform); an icon with a word; always applying at once; ignoring the
+  selection; a place after Intensity or before Draft.
 
 **Engine rules.**
 
@@ -68,7 +75,10 @@ wrote.
   buffer either way.
 - **No pattern gate, no Repeat.** Like Dodge and Burn. Strokes stay out of the Repeat set
   (ADR 0017).
-- **Journal.** `SelectTool(Blur)` is a new token, so the journal epoch does not move. An older app
+- **`BlurLayer()` from another tool commits at once.** A Draft opened by it would not survive
+  the engine's Draft sync (the tool does not match), so only the Blur tool can draft it. It is
+  not a Repeat operation.
+- **Journal.** `SelectTool(Blur)` and `BlurLayer()` are new tokens, so the journal epoch does not move. An older app
   replaying such a journal skips that line and draws the strokes with the tool selected before it.
 
 **Memory.** The blur source is four bytes per canvas pixel, at most 1 MiB at 512×512, plus about

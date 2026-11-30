@@ -246,6 +246,16 @@ impl StrokeCoat {
         }
     }
 
+    /// Full coverage over the whole canvas rect, as if the stroke had passed everywhere: the
+    /// Blur tool's whole-layer button (ADR 0047). The selection clips it like any dab.
+    pub fn cover_all(&mut self, sel: Option<&Mask>) {
+        for y in self.rect.y..self.rect.bottom() {
+            for x in self.rect.x..self.rect.right() {
+                self.raise(sel, x, y, 255);
+            }
+        }
+    }
+
     /// Test-only fractional raise (the AA brush is the production writer of partial coverage;
     /// invariant tests in render.rs need one before it exists on a given path).
     #[cfg(test)]

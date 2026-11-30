@@ -999,6 +999,7 @@
   "optSlowTip": "Démultiplie le geste : l'ébauche se déplace moins que votre doigt, pour un placement précis",
   "optDraft": "Ébauche",
   "optDraftTip": "Les traits restent à l'état d'ébauche jusqu'à validation : plusieurs traits ne déposent qu'une seule couche de peinture",
+  "optBlurLayerTip": "Flouter tout le calque",
   "optLength": "Longueur",
   "optAngle": "Angle",
   "optPin": "Épingler",

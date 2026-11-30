@@ -999,6 +999,7 @@
   "optSlowTip": "减慢拖动，让草稿的移动幅度小于手指，便于精确定位",
   "optDraft": "草稿模式",
   "optDraftTip": "笔画在确认前保持为草稿，多次下笔只算涂一遍",
+  "optBlurLayerTip": "模糊整个图层",
   "optLength": "长度",
   "optAngle": "角度",
   "optPin": "固定",

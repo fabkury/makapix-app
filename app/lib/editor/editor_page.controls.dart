@@ -126,6 +126,26 @@ extension _EditorControls on _EditorPageState {
         padding: const EdgeInsets.only(left: 8, right: 4),
         child: Text(s, style: const TextStyle(fontSize: 11, color: Colors.white60))));
 
+    if (_tool == 'Blur') {
+      // Whole-layer blur (ADR 0047), first in the row: one coat over every pixel of the layer,
+      // as if a stroke had covered the canvas. With Draft on it joins the Stroke Draft.
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Tooltip(
+          message: l10n.optBlurLayerTip,
+          child: ElevatedButton(
+            key: const ValueKey('blur-layer-button'),
+            style: ElevatedButton.styleFrom(
+                minimumSize: const Size(44, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                backgroundColor: const Color(0xFF4080C0)),
+            onPressed: () { _send('BlurLayer()'); _refreshState(); _redraw(); },
+            child: Icon(Icons.image, size: 18, semanticLabel: l10n.optBlurLayerTip),
+          ),
+        ),
+      ));
+    }
+
     // NOTE: no per-tool Commit/Cancel buttons here — a pending draft (shape/gradient figure,
     // selection-shape draft, floating paste, move draft, free-angle rotate) is resolved via the
     // floating commit-menu pill over the canvas's bottom-left corner (see _commitMenu).

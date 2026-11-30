@@ -1,7 +1,7 @@
 // The Blur tool on the REAL editor (ADR 0047, user request 2026-11-29): a single-coat brush
 // that softens existing pixels. It ships hidden from the row-3 grid, on fresh installs and on
 // installs that already saved their own hidden set; once shown, its options row carries Size,
-// Shape, Intensity, the AA chip, Mirror and the Draft chip.
+// Shape, Intensity, the AA chip, Mirror and the Draft chip, led by the whole-layer button.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,6 +15,7 @@ import 'editor_harness.dart';
 Finder _tile(String dsl) => find.byWidgetPredicate((w) => w is ToolTile && w.tool.dsl == dsl);
 final _row = find.byKey(const ValueKey('editor-options-row'));
 final _draftChip = find.byKey(const ValueKey('stroke-draft-chip'));
+final _blurLayer = find.byKey(const ValueKey('blur-layer-button'));
 final _commit = find.byTooltip('Commit');
 Finder _inRow(Finder f) => find.descendant(of: _row, matching: f);
 
@@ -84,6 +85,11 @@ void main() {
     expect(_inRow(find.textContaining('Intensity')), findsWidgets);
     expect(_inRow(find.widgetWithText(FilterChip, 'AA')), findsOneWidget);
     expect(_draftChip, findsOneWidget);
+    // The whole-layer button leads the row.
+    expect(_blurLayer, findsOneWidget);
+    expect(find.byTooltip('Blur the whole layer'), findsOneWidget);
+    expect(tester.getTopLeft(_blurLayer).dx,
+        lessThan(tester.getTopLeft(_inRow(find.textContaining('Size')).first).dx));
 
     // AA belongs to the round brush: the chip leaves with Square, as on Brush and Eraser.
     await tester.tap(_inRow(find.byIcon(Icons.square)).first);
@@ -106,9 +112,28 @@ void main() {
     await settleReal(tester, rounds: 2);
     expect(_commit, findsNothing);
 
+    // The whole-layer button joins a Draft like a stroke; with Draft off it applies at once.
+    await tester.ensureVisible(_blurLayer);
+    await tester.pump();
+    await tester.tap(_blurLayer);
+    await settleReal(tester, rounds: 2);
+    expect(_commit, findsOneWidget, reason: 'with Draft on, the whole-layer blur opens a Draft');
+    await tester.tap(_commit);
+    await settleReal(tester, rounds: 2);
+    await tester.ensureVisible(_draftChip);
+    await tester.pump();
+    await tester.tap(_draftChip);
+    await settleReal(tester, rounds: 2);
+    await tester.ensureVisible(_blurLayer);
+    await tester.pump();
+    await tester.tap(_blurLayer);
+    await settleReal(tester, rounds: 2);
+    expect(_commit, findsNothing, reason: 'with Draft off there is nothing to commit');
+
     await closeEditor(tester);
     final actions = _journalActions(dir).join('\n');
     expect(actions, contains('SelectTool(Blur)'));
     expect(actions, contains('StrokeDraftCommit()'));
+    expect('BlurLayer()'.allMatches(actions).length, 2);
   });
 }

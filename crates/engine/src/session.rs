@@ -1899,6 +1899,30 @@ impl Session {
         }
     }
 
+    /// `BlurLayer`: one coat of Blur over every pixel of the active layer, exactly as if a Blur
+    /// stroke had passed over the whole canvas (ADR 0047). The selection clips it; Intensity is
+    /// the live setting. With the Blur tool active and Draft on it joins the Stroke Draft as
+    /// one stroke; otherwise it commits at once as one undo step.
+    pub fn blur_layer(&mut self) {
+        self.settle_open_edits(); // a stroke in flight finishes first
+        if !self.paint_start_editable() {
+            return;
+        }
+        let before = self.begin_paint_edit();
+        let (mut coat, drafted) = if self.tool == ToolKind::Blur {
+            self.begin_coat(ToolKind::Blur)
+        } else {
+            // Another tool is active: a Draft would not survive the sync, so commit directly.
+            let mut c = self.open_coat(ToolKind::Blur);
+            Self::prime_blur(&self.doc, &mut c);
+            (c, false)
+        };
+        let sel = self.selection_arc(); // [C-2]
+        coat.cover_all(sel.as_deref());
+        self.end_coat(coat, drafted);
+        self.commit_edit(before);
+    }
+
     /// Keep the live Blur coat's source current after any verb: a Stroke Draft reads Intensity
     /// live, and a journaled verb can edit the layer under an open coat.
     pub(super) fn blur_sync(&mut self) {
@@ -7819,6 +7843,49 @@ AddLayer()")).unwrap();
         );
         s.run_script("Undo()").unwrap();
         assert_eq!(s.hash_hex_active_layer(), pristine, "the whole Draft is one undo step");
+    }
+
+    #[test]
+    fn blur_layer_is_one_coat_over_everything() {
+        // The same pixels as a Blur stroke wide enough to cover the canvas.
+        let mut stroked = blur_session();
+        stroked.run_script("SetBrushShape(Square); SetBrushSize(64); Stroke([(8,8),(8,8)])").unwrap();
+        let mut s = blur_session();
+        let pristine = s.hash_hex_active_layer();
+        s.run_script("BlurLayer()").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), stroked.hash_hex_active_layer());
+        assert!(s.pixel(0, 0, 7, 0).r < 255 && s.pixel(0, 0, 8, 15).r > 0, "the edge blurred top to bottom");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.hash_hex_active_layer(), pristine, "one undo step");
+
+        // The selection clips it.
+        s.run_script("SelectTool(SelectRect); Stroke([(0,0),(7,15)]); SelectTool(Blur); BlurLayer()").unwrap();
+        assert!(s.pixel(0, 0, 7, 3).r < 255);
+        assert_eq!(s.pixel(0, 0, 8, 3), Rgba8::BLACK, "outside the selection: untouched");
+
+        // With Draft on it joins the Draft as one stroke, and Intensity stays live.
+        let mut d = blur_session();
+        d.run_script("SetStrokeDraft(true); BlurLayer()").unwrap();
+        assert_eq!(d.stroke_draft_len(), 1);
+        assert_eq!(d.hash_hex_active_layer(), pristine, "the layer is pristine while the Draft is open");
+        let preview = d.composite_active_bytes();
+        d.run_script("BlurLayer()").unwrap();
+        assert_eq!(d.stroke_draft_len(), 2);
+        assert_eq!(d.composite_active_bytes(), preview, "pressing twice in one Draft is still one coat");
+        d.run_script("StrokeDraftCommit()").unwrap();
+        assert_eq!(d.composite_active_bytes(), preview);
+        assert_eq!(d.hash_hex_active_layer(), stroked.hash_hex_active_layer());
+
+        // From another tool it commits at once, whatever the Draft chip says.
+        let mut o = blur_session();
+        o.run_script("SetStrokeDraft(true); SelectTool(Brush); BlurLayer()").unwrap();
+        assert_eq!(o.stroke_draft_len(), 0);
+        assert_eq!(o.hash_hex_active_layer(), stroked.hash_hex_active_layer());
+
+        // A locked layer refuses it.
+        let mut l = blur_session();
+        l.run_script("SetLayerLocked(0,true); BlurLayer()").unwrap();
+        assert_eq!(l.hash_hex_active_layer(), pristine);
     }
 
     #[test]

@@ -999,6 +999,7 @@
   "optSlowTip": "Verlangsamt das Ziehen: Der Entwurf bewegt sich weniger als dein Finger, für genaues Platzieren",
   "optDraft": "Entwurf",
   "optDraftTip": "Striche bleiben ein Entwurf, bis du sie übernimmst: Mehrere Striche ergeben einen einzigen Farbauftrag",
+  "optBlurLayerTip": "Ganze Ebene weichzeichnen",
   "optLength": "Länge",
   "optAngle": "Winkel",
   "optPin": "Anheften",
