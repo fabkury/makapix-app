@@ -53,3 +53,15 @@ saves). How should the file be produced?
   Total loop: 12 s.
 - The ramp down mirrors the ramp up (Intensity 227 down to 28), so the loop closes back onto the
   unmodified frame.
+
+## 5. The 3 s holds (second round, asked after the first run)
+
+**Q.** The engine caps a frame's duration at 1000 ms (`MAX_DURATION_US`), so a single frame cannot
+hold for 3 seconds: the first run came out with 1 s holds. How should the two holds be built?
+
+- **3 identical frames each (recommended)**: exact timing (12 s loop), 22 frames instead of 18.
+- Keep 18 frames, 1 s holds (8 s loop).
+- 18 frames, 1 s holds, ramp frames 125 ms (4 s loop).
+
+**A.** 3 identical frames each. This supersedes "the two holds are 3000 ms" above: the document
+has 22 frames (3 + 8 + 3 + 8).

@@ -1,0 +1,12 @@
+# Standalone generator for request 01 (not a member of the repo workspace).
+[package]
+name = "blur-showcase"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+makapix-engine = { path = "../../../crates/engine" }
+makapix-codec = { path = "../../../crates/codec" }
