@@ -515,7 +515,7 @@ struct BlurField {
 }
 
 /// The largest tent radius the Blur tool reaches, at Intensity 255.
-pub const BLUR_MAX_RADIUS: u32 = 8;
+pub const BLUR_MAX_RADIUS: u32 = 32;
 
 /// Mix two straight-alpha colors in premultiplied space: `t` = 0 gives `u`, 255 gives `v`.
 /// Integer-exact, and exactly `u` when the two are equal, so a blur over a flat area writes
@@ -538,13 +538,14 @@ fn mix_pm(u: Rgba8, v: Rgba8, t: u8) -> Rgba8 {
 }
 
 /// `layer` blurred over `rect` (storage coordinates) at `intensity`, row-major. Intensity maps
-/// linearly onto a tent radius of 0..=`BLUR_MAX_RADIUS`; a radius between two integers mixes
-/// the two neighboring tents, so every Intensity step is a distinct, slightly stronger blur.
+/// onto a tent radius of 0..=`BLUR_MAX_RADIUS` through its square (`blur_level`), so the low
+/// half of the slider stays fine-grained over gentle blurs; a radius between two integers
+/// mixes the two neighboring tents, so every Intensity step is a distinct, stronger blur.
 /// Only pixels inside `rect` are read, and the edge pixel repeats past it.
 fn blur_layer(layer: &RgbaBuffer, rect: IRect, intensity: u8) -> Vec<Rgba8> {
     let (w, h) = (rect.w as usize, rect.h as usize);
     let src: Vec<Rgba8> = (0..w * h).map(|i| layer.get(rect.x + (i % w) as i32, rect.y + (i / w) as i32)).collect();
-    let level = intensity as u32 * BLUR_MAX_RADIUS; // radius in 1/255ths
+    let level = blur_level(intensity);
     let (r, frac) = (level / 255, (level % 255) as u8);
     let lo = if r == 0 { src.clone() } else { tent_blur(&src, w, h, r as usize) };
     if frac == 0 {
@@ -554,20 +555,29 @@ fn blur_layer(layer: &RgbaBuffer, rect: IRect, intensity: u8) -> Vec<Rgba8> {
     lo.iter().zip(&hi).map(|(&a, &b)| mix_pm(a, b, frac)).collect()
 }
 
+/// The tent radius an Intensity asks for, in 1/255ths of a pixel: `BLUR_MAX_RADIUS * (i/255)^2`,
+/// rounded up so Intensity 1 already blurs a little. 0 at 0, the full radius at 255, and
+/// never decreasing in between (steps 1 and 2 share the smallest level).
+fn blur_level(intensity: u8) -> u32 {
+    let i = intensity as u32;
+    (i * i * BLUR_MAX_RADIUS).div_ceil(255)
+}
+
 /// Separable tent blur of radius `r` (weights `r + 1 - |d|` for `|d| <= r` on each axis) with
 /// edge replication, in premultiplied integers: alpha is the weighted mean, color the
 /// alpha-weighted mean. A flat area comes back byte-identical. Each axis is two running box
 /// sums of width `r + 1`, so the cost does not grow with the radius.
 fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
-    // Planes: [a, a*r, a*g, a*b]. Peak sums: (r+1)^4 * 255 * 255 < 2^32 for r <= 8.
-    let mut plane: Vec<[u32; 4]> = src
+    // Planes: [a, a*r, a*g, a*b]. Peak sums are (r+1)^4 * 255 * 255, about 7.7e10 at r = 32:
+    // past u32, far inside u64.
+    let mut plane: Vec<[u64; 4]> = src
         .iter()
         .map(|c| {
-            let a = c.a as u32;
-            [a, a * c.r as u32, a * c.g as u32, a * c.b as u32]
+            let a = c.a as u64;
+            [a, a * c.r as u64, a * c.g as u64, a * c.b as u64]
         })
         .collect();
-    let mut line = vec![[0u32; 4]; w.max(h)];
+    let mut line = vec![[0u64; 4]; w.max(h)];
     for y in 0..h {
         line[..w].copy_from_slice(&plane[y * w..(y + 1) * w]);
         tent_line(&mut line[..w], r);
@@ -586,12 +596,12 @@ fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
     plane
         .iter()
         .map(|p| {
-            let asum = p[0] as u64;
+            let asum = p[0];
             let a = (asum + total / 2) / total;
             if a == 0 {
                 return Rgba8::TRANSPARENT;
             }
-            let ch = |s: u32| ((s as u64 + asum / 2) / asum) as u8;
+            let ch = |s: u64| ((s + asum / 2) / asum) as u8;
             Rgba8::new(ch(p[1]), ch(p[2]), ch(p[3]), a as u8)
         })
         .collect()
@@ -599,15 +609,15 @@ fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
 
 /// One line of [`tent_blur`], in place: `out[i] = sum over |d| <= r of (r + 1 - |d|) *
 /// in[clamp(i + d)]`, as a box of width `r + 1` applied twice (once leaning each way).
-fn tent_line(v: &mut [[u32; 4]], r: usize) {
+fn tent_line(v: &mut [[u64; 4]], r: usize) {
     let n = v.len();
     if n == 0 || r == 0 {
         return;
     }
-    let at = |v: &[[u32; 4]], t: isize| v[t.clamp(0, n as isize - 1) as usize];
+    let at = |v: &[[u64; 4]], t: isize| v[t.clamp(0, n as isize - 1) as usize];
     // b[u + r] = in[u] + ... + in[u + r] for u in -r..n (the forward-leaning box).
-    let mut b = vec![[0u32; 4]; n + r];
-    let mut acc = [0u32; 4];
+    let mut b = vec![[0u64; 4]; n + r];
+    let mut acc = [0u64; 4];
     for j in 0..=r as isize {
         let e = at(v, j - r as isize);
         for k in 0..4 {
@@ -624,7 +634,7 @@ fn tent_line(v: &mut [[u32; 4]], r: usize) {
         *slot = acc;
     }
     // out[i] = b[i] + ... + b[i + r] in the shifted index (the backward-leaning box).
-    let mut acc = [0u32; 4];
+    let mut acc = [0u64; 4];
     for e in &b[..=r] {
         for k in 0..4 {
             acc[k] += e[k];
@@ -996,21 +1006,44 @@ mod tests {
         let mut rng = crate::util::SeededRng::new(0xB1u64);
         for r in 1..=BLUR_MAX_RADIUS as usize {
             for n in [1usize, 2, 3, 7, 16, 33] {
-                let src: Vec<[u32; 4]> = (0..n).map(|_| [0u32; 4].map(|_| (rng.next_u64() % 65026) as u32)).collect();
+                let src: Vec<[u64; 4]> = (0..n).map(|_| [0u64; 4].map(|_| rng.next_u64() % 65026)).collect();
                 let mut got = src.clone();
                 tent_line(&mut got, r);
                 for i in 0..n as isize {
-                    let mut want = [0u32; 4];
+                    let mut want = [0u64; 4];
                     for d in -(r as isize)..=r as isize {
                         let e = src[(i + d).clamp(0, n as isize - 1) as usize];
                         for k in 0..4 {
-                            want[k] += (r as u32 + 1 - d.unsigned_abs() as u32) * e[k];
+                            want[k] += (r as u64 + 1 - d.unsigned_abs() as u64) * e[k];
                         }
                     }
                     assert_eq!(got[i as usize], want, "r={r} n={n} i={i}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn blur_intensity_eases_onto_the_radius() {
+        assert_eq!(blur_level(0), 0);
+        assert!(blur_level(1) > 0, "the lowest slider step already blurs");
+        assert_eq!(blur_level(255), 255 * BLUR_MAX_RADIUS, "the full radius at the top");
+        for i in 1..=255u8 {
+            assert!(blur_level(i) >= blur_level(i - 1), "never decreasing at {i}");
+            assert!(i < 3 || blur_level(i) > blur_level(i - 1), "strictly increasing from 3 up, at {i}");
+        }
+        // Eased: the lower half of the slider covers only the first quarter of the radius.
+        assert!(blur_level(128) <= 255 * BLUR_MAX_RADIUS / 4 + 255);
+        // The shell opens the slider at 90, which is a radius of about 4.
+        assert_eq!((blur_level(90) + 127) / 255, 4);
+    }
+
+    #[test]
+    fn blur_at_full_radius_is_exact_on_a_large_canvas() {
+        // The widest sums the kernel ever holds: full radius over opaque white, 512 wide.
+        let src = vec![Rgba8::WHITE; 512 * 64];
+        let out = tent_blur(&src, 512, 64, BLUR_MAX_RADIUS as usize);
+        assert!(out.iter().all(|&c| c == Rgba8::WHITE));
     }
 
     #[test]

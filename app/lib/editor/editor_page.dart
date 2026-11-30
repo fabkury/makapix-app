@@ -392,9 +392,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _gradSmooth = false; // Gradient: ease each color transition with the smoothstep curve
   // Per-tool starting points for the Intensity slider (until the user moves it): a 50 spray reads
   // as a gentle airbrush; Dodge/Burn open at the 128 midpoint so the first stroke visibly
-  // lightens/darkens, and Blur opens there too (a tent radius of about 4); anything else keeps 25.
+  // lightens/darkens; Blur opens at 90, a radius of about 4 on its eased curve (ADR 0047);
+  // anything else keeps 25.
   int get _intensity =>
-      _intensityByTool[_tool] ?? switch (_tool) { 'Airbrush' => 50, 'Dodge' || 'Burn' || 'Blur' => 128, _ => 25 };
+      _intensityByTool[_tool] ?? switch (_tool) { 'Airbrush' => 50, 'Dodge' || 'Burn' => 128, 'Blur' => 90, _ => 25 };
   set _intensity(int v) => _intensityByTool[_tool] = v;
   String _selMode = 'Replace'; // l10n-ignore: engine mode
   int _alphaCutoff = 0; // Sel Lyr: alpha cutoff (0..254); pixels with alpha > this (opaque) are "selected"

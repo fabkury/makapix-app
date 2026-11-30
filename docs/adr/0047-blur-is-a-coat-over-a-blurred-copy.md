@@ -26,9 +26,13 @@ wrote.
 
 **Decisions (user, 2026-11-29).**
 
-- **Intensity is the blur radius.** It maps linearly onto a tent radius of 0 to 8 pixels; a radius
-  between two integers mixes the two neighboring tents, so every slider step is a slightly stronger
-  blur. Declined: a fixed small kernel with Intensity as the mix amount (a Draft could never exceed
+- **Intensity is the blur radius.** It maps onto a tent radius of 0 to 32 pixels through its
+  square (radius = 32 x (Intensity / 255)^2), so the low half of the slider stays fine-grained over
+  gentle blurs and the strong radii sit near the top. A radius between two integers mixes the two
+  neighboring tents, so every slider step is a slightly stronger blur. The slider opens at 90, a
+  radius of about 4. (Revised 2026-11-30, user decisions: the first build was linear up to 8 px,
+  opening at 128, and read as too weak. Declined: 12, 16 and 24 px maxima; a linear curve; keeping
+  the opening at 128.) Declined: a fixed small kernel with Intensity as the mix amount (a Draft could never exceed
   one light pass).
 - **Alpha blurs with color.** Silhouettes soften and color spreads into transparent pixels, which
   leaves semi-transparent pixels at edges. Declined: colors only (every pixel keeps its alpha); a
@@ -68,7 +72,7 @@ wrote.
   replaying such a journal skips that line and draws the strokes with the tool selected before it.
 
 **Memory.** The blur source is four bytes per canvas pixel, at most 1 MiB at 512×512, plus about
-4 MiB of scratch while it is built. It lives with the coat, is never saved, and an open Draft is
+12 MiB of scratch while it is built (64-bit sums: the full radius overflows 32 bits). It lives with the coat, is never saved, and an open Draft is
 already not a checkpoint moment.
 
 **Accepted limits.**
@@ -78,4 +82,4 @@ already not a checkpoint moment.
 - The blur is computed in sRGB space, like every other operation in the engine.
 - Only the active layer is read and written. A frame-wide Blur (the Eraser's Frame scope) would
   need one blur source per layer and was left out.
-- The device feel of the Intensity curve was not tuned beyond the first choice of radius 8.
+- At full Intensity a small canvas turns nearly uniform: 32 px is wider than many drawings.

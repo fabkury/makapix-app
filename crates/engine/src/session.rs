@@ -7765,7 +7765,7 @@ AddLayer()")).unwrap();
             let c = if x < 8 { "#FFFFFFFF" } else { "#000000FF" };
             s.run_script(&format!("SetPrimaryColor({c}); Stroke([({x},0),({x},15)])")).unwrap();
         }
-        s.run_script("SelectTool(Blur); SetBrushSize(5); SetIntensity(128)").unwrap();
+        s.run_script("SelectTool(Blur); SetBrushSize(5); SetIntensity(64)").unwrap();
         s
     }
 
@@ -7808,7 +7808,7 @@ AddLayer()")).unwrap();
         s.run_script("SetIntensity(255)").unwrap();
         let strong = s.composite_active_bytes();
         assert_ne!(strong, mid);
-        s.run_script("SetIntensity(128)").unwrap();
+        s.run_script("SetIntensity(64)").unwrap();
         assert_eq!(s.composite_active_bytes(), mid);
         s.run_script("StrokeDraftUndo()").unwrap(); // the vertical stroke goes
         s.run_script("StrokeDraftCommit()").unwrap();
