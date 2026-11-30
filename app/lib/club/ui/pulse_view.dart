@@ -156,8 +156,11 @@ class _FilterChips extends ConsumerWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
           final f = PulseFilter.values[i];
+          // A filter wears the chip of its kind (Artworks: of new posts); "All" wears none.
+          final kind = f.kinds.isEmpty ? null : f.kinds.first;
           return Center(
             child: ChoiceChip(
+              avatar: kind == null ? null : Icon(kind.icon, size: 16, color: kind.color),
               label: Text(label(f)),
               selected: f == selected,
               showCheckmark: false,
@@ -171,26 +174,85 @@ class _FilterChips extends ConsumerWidget {
   }
 }
 
-/// One card of the timeline: who, what, when, and the kind's own content under it.
+/// How a kind of card is told apart before it is read: the color and the icon of its chip.
+/// The colors are the website's (messages/0008-pulse/0005 §3), so both read as one page; the
+/// lightning is the Club's symbol for reactions (0006).
+extension PulseKindLook on PulseKind {
+  Color get color => switch (this) {
+        PulseKind.posts => const Color(0xFFB44EFF),
+        PulseKind.remixes => const Color(0xFF4E9FFF),
+        PulseKind.promoted => const Color(0xFFF0BF68),
+        PulseKind.likes => const Color(0xFFFF6EB4),
+        PulseKind.comments => const Color(0xFF00D4FF),
+        PulseKind.badge => const Color(0xFF57C690),
+        PulseKind.reputation => const Color(0xFF7FDBDA),
+        PulseKind.player => const Color(0xFFA0A0B8),
+      };
+
+  IconData get icon => switch (this) {
+        PulseKind.posts => Icons.image,
+        PulseKind.remixes => Icons.alt_route,
+        PulseKind.promoted => Icons.star,
+        PulseKind.likes => Icons.bolt,
+        PulseKind.comments => Icons.chat_bubble,
+        PulseKind.badge => Icons.military_tech,
+        PulseKind.reputation => Icons.trending_up,
+        PulseKind.player => Icons.cast,
+      };
+}
+
+/// The round chip of a card's kind, worn on the corner of the member's avatar.
+class PulseKindChip extends StatelessWidget {
+  final PulseKind kind;
+  const PulseKindChip({super.key, required this.kind});
+
+  static const double size = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: kind.color,
+        shape: BoxShape.circle,
+        // A ring in the card's own color parts the chip from the avatar under it.
+        border: Border.all(
+            color: theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow,
+            width: 1.5,
+            strokeAlign: BorderSide.strokeAlignOutside),
+      ),
+      child: Icon(kind.icon, size: 12, color: kArtworkBackdrop),
+    );
+  }
+}
+
+/// One card of the timeline: who, what, when, and the kind's own content under it. Each kind
+/// has its chip and its own body, so a card is recognized before it is read.
 class PulseCardTile extends StatelessWidget {
   final PulseCard card;
   final void Function(String sqid) onProfile;
   final void Function(Post post, List<Post> among) onPost;
   const PulseCardTile({super.key, required this.card, required this.onProfile, required this.onPost});
 
-  static const double _thumb = 72;
-
   String _sentence(AppLocalizations l10n) {
     // notifActor adds the honorific where the language wants one (Japanese さん).
     final who = l10n.notifActor(card.actor.handle);
+    final model = card.playerModel ?? '';
+    final total = card.reputationTotal;
+    final delta = compactCount(card.reputationDelta);
     return switch (card.kind) {
       PulseKind.likes => l10n.pulseLikes(card.count, who),
       PulseKind.posts => l10n.pulsePosts(card.count, who),
       PulseKind.remixes => l10n.pulseRemixes(card.count, who),
       PulseKind.comments => l10n.pulseComments(card.count, who),
-      PulseKind.player => l10n.pulsePlayer(who),
+      // The device's model, when it reports one (the name its owner typed is not public).
+      PulseKind.player => model.isEmpty ? l10n.pulsePlayer(who) : l10n.pulsePlayerModel(who, model),
       PulseKind.badge => l10n.pulseBadges(card.count, who),
-      PulseKind.reputation => l10n.pulseReputation(who),
+      PulseKind.reputation => total == null
+          ? l10n.pulseReputationGainOnly(who, delta)
+          : l10n.pulseReputationGain(who, delta, compactCount(total)),
       PulseKind.promoted => l10n.pulsePromoted(card.count, who),
     };
   }
@@ -212,8 +274,11 @@ class PulseCardTile extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                HandleAvatar(url: card.actor.avatarUrl, handle: card.actor.handle, radius: 16),
-                const SizedBox(width: 10),
+                Stack(clipBehavior: Clip.none, children: [
+                  HandleAvatar(url: card.actor.avatarUrl, handle: card.actor.handle, radius: 16),
+                  Positioned(right: -5, bottom: -5, child: PulseKindChip(kind: card.kind)),
+                ]),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -230,31 +295,58 @@ class PulseCardTile extends StatelessWidget {
               ]),
             ),
           ),
-          if (body != null) ...[const SizedBox(height: 10), body],
+          if (body != null) ...[const SizedBox(height: 12), body],
         ]),
       ),
     );
   }
 
-  Widget? _body(BuildContext context) => switch (card.kind) {
-        PulseKind.likes || PulseKind.posts || PulseKind.remixes || PulseKind.promoted => _thumbRow(context),
-        PulseKind.comments => _commentList(context),
-        PulseKind.player => _playerLine(context),
-        PulseKind.badge => _badgeWrap(context),
-        PulseKind.reputation => _reputationLine(context),
-      };
+  // Reputation and player cards are one line: their sentence says it all.
+  Widget? _body(BuildContext context) {
+    final big = isTabletish(context);
+    const plain = BorderRadius.all(Radius.circular(4));
+    return switch (card.kind) {
+      // New artworks: large tiles.
+      PulseKind.posts => _tileRow(context, size: big ? 144 : 104, radius: plain),
+      // Remixes: large tiles, a thin outline and two rounder corners.
+      PulseKind.remixes => _tileRow(
+          context,
+          size: big ? 144 : 104,
+          radius: const BorderRadius.only(
+            topLeft: Radius.circular(14),
+            topRight: Radius.circular(4),
+            bottomLeft: Radius.circular(4),
+            bottomRight: Radius.circular(14),
+          ),
+          border: Border.all(color: card.kind.color, width: 1.5),
+        ),
+      // Recommended: mid-size tiles in a frame.
+      PulseKind.promoted => _tileRow(
+          context,
+          size: big ? 112 : 88,
+          radius: plain,
+          border: Border.all(color: card.kind.color, width: 2),
+        ),
+      // Reactions: small tiles, each with the member's emoji on it.
+      PulseKind.likes => _tileRow(context, size: 72, radius: plain),
+      PulseKind.comments => _commentList(context),
+      PulseKind.badge => _badgeWrap(context),
+      PulseKind.player || PulseKind.reputation => null,
+    };
+  }
 
   /// "+N more", for the events a card counts but does not carry.
   Widget _more(BuildContext context) => Text(context.l10n.pulseMore(card.more),
       style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant));
 
-  // One row of square thumbnails that scrolls sideways; "+N more" closes it and leads to the
+  // One row of square tiles that scrolls sideways; "+N more" closes it and leads to the
   // member's profile, where the rest can be found.
-  Widget _thumbRow(BuildContext context) {
+  Widget _tileRow(BuildContext context,
+      {required double size, required BorderRadius radius, BoxBorder? border}) {
     final posts = card.posts;
     final more = card.more;
     return SizedBox(
-      height: _thumb,
+      height: size,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -265,7 +357,7 @@ class PulseCardTile extends StatelessWidget {
             return InkWell(
               onTap: () => onProfile(card.actor.sqid),
               child: Container(
-                constraints: const BoxConstraints(minWidth: _thumb),
+                constraints: const BoxConstraints(minWidth: 72),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.center,
                 child: _more(ctx),
@@ -273,16 +365,26 @@ class PulseCardTile extends StatelessWidget {
             );
           }
           final p = posts[i];
+          final emojis = card.reactions[p.id] ?? const <String>[];
           return GestureDetector(
             onTap: () => onPost(p, posts),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Container(
-                width: _thumb,
-                height: _thumb,
-                color: kArtworkBackdrop,
-                child: PixelArtImage(
-                    url: p.artUrl, frameCount: p.frameCount, width: p.width, height: p.height),
+            child: Container(
+              width: size,
+              height: size,
+              // The frame is painted over the artwork's edge, inside the tile's own size.
+              foregroundDecoration:
+                  border == null ? null : BoxDecoration(border: border, borderRadius: radius),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Stack(fit: StackFit.expand, children: [
+                  ColoredBox(
+                    color: kArtworkBackdrop,
+                    child: PixelArtImage(
+                        url: p.artUrl, frameCount: p.frameCount, width: p.width, height: p.height),
+                  ),
+                  if (emojis.isNotEmpty)
+                    Positioned(top: 2, right: 3, child: PulseEmojiStack(emojis: emojis)),
+                ]),
               ),
             ),
           );
@@ -291,7 +393,7 @@ class PulseCardTile extends StatelessWidget {
     );
   }
 
-  // Up to three comments: the artwork each is on, and what was said.
+  // Up to three comments: the artwork each is on, and what was said, in a speech bubble.
   Widget _commentList(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -314,16 +416,34 @@ class PulseCardTile extends StatelessWidget {
                       height: c.post.height),
                 ),
               ),
-              const SizedBox(width: 10),
-              if (c.isReply) ...[
-                Icon(Icons.subdirectory_arrow_right, size: 14, color: cs.onSurfaceVariant),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: Text(c.preview,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+              const SizedBox(width: 8),
+              // The bubble hugs short comments; its sharp corner points at the artwork.
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest,
+                    border: Border.all(color: card.kind.color.withValues(alpha: 0.35)),
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(12),
+                      topRight: Radius.circular(12),
+                      bottomLeft: Radius.circular(2),
+                      bottomRight: Radius.circular(12),
+                    ),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (c.isReply) ...[
+                      Icon(Icons.subdirectory_arrow_right, size: 14, color: cs.onSurfaceVariant),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(c.preview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, height: 1.25, color: cs.onSurface)),
+                    ),
+                  ]),
+                ),
               ),
             ]),
           ),
@@ -333,60 +453,62 @@ class PulseCardTile extends StatelessWidget {
     ]);
   }
 
-  // The device's model, when it reports one (the name its owner typed is not public).
-  Widget? _playerLine(BuildContext context) {
-    final model = card.playerModel;
-    if (model == null || model.isEmpty) return null;
-    final cs = Theme.of(context).colorScheme;
+  // The badge art, large and centered, its name under it.
+  Widget _badgeWrap(BuildContext context) {
+    const double art = 64;
+    const fallback = Icon(Icons.shield_outlined, size: art);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(children: [
-        Icon(Icons.cast, size: 18, color: cs.onSurfaceVariant),
-        const SizedBox(width: 8),
-        Expanded(child: Text(model, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant))),
-      ]),
-    );
-  }
-
-  Widget _badgeWrap(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Wrap(spacing: 14, runSpacing: 8, children: [
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(alignment: WrapAlignment.center, spacing: 16, runSpacing: 10, children: [
           for (final b in card.badges)
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              if (b.iconUrl64.isEmpty)
-                const Icon(Icons.shield_outlined, size: 32)
-              else
-                SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: CachedNetworkImage(
-                      imageUrl: resolveClubUrl(b.iconUrl64),
-                      filterQuality: FilterQuality.none,
-                      errorWidget: (_, _, _) => const Icon(Icons.shield_outlined, size: 32)),
-                ),
-              const SizedBox(width: 8),
-              Flexible(child: Text(badgeLabel(b.badge, b.label), style: const TextStyle(fontSize: 13))),
-            ]),
+            SizedBox(
+              width: 112,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (b.iconUrl64.isEmpty)
+                  fallback
+                else
+                  SizedBox(
+                    width: art,
+                    height: art,
+                    child: CachedNetworkImage(
+                        imageUrl: resolveClubUrl(b.iconUrl64),
+                        filterQuality: FilterQuality.none,
+                        fit: BoxFit.contain,
+                        errorWidget: (_, _, _) => fallback),
+                  ),
+                const SizedBox(height: 6),
+                Text(badgeLabel(b.badge, b.label),
+                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
+              ]),
+            ),
         ]),
-      );
-
-  Widget _reputationLine(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final total = card.reputationTotal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        // A signed number reads the same in every language.
-        Text('+${compactCount(card.reputationDelta)}', // l10n-ignore: a number
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: cs.primary)),
-        if (total != null) ...[
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(context.l10n.pulseReputationTotal(compactCount(total)),
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          ),
-        ],
-      ]),
+      ),
     );
   }
+}
+
+/// The emoji a member has on one artwork of a reactions card: stacked from the tile's top
+/// right corner down, oldest first (messages/0008-pulse/0005 §2). A dark shadow, and no
+/// plate, keeps them readable on any artwork. Five fit a 72 px tile.
+class PulseEmojiStack extends StatelessWidget {
+  final List<String> emojis;
+  const PulseEmojiStack({super.key, required this.emojis});
+
+  static const TextStyle _style = TextStyle(
+    fontSize: 12,
+    height: 1.1,
+    shadows: [
+      Shadow(color: Colors.black, blurRadius: 3),
+      Shadow(color: Colors.black, blurRadius: 1, offset: Offset(0, 1)),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [for (final e in emojis) Text(e, style: _style)],
+      );
 }

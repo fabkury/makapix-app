@@ -68,6 +68,37 @@ void main() {
       expect(card.updatedAt, DateTime.utc(2026, 11, 25, 14, 2, 11));
     });
 
+    test('a likes card says which emoji, matched by post id and not by position', () {
+      final card = PulseCard.fromJson(_card('likes', extra: {
+        'count': 3,
+        'posts': [fixturePostJson(1), fixturePostJson(2), fixturePostJson(3)],
+        'reactions': [
+          {'post_id': 2, 'emojis': ['❤️']},
+          {'post_id': 1, 'emojis': ['👍', '🔥', '💎', '😊', '❤️', '👀']}, // a sixth: dropped
+          {'post_id': 'x', 'emojis': ['👍']}, // malformed: dropped
+          {'post_id': 9}, // malformed: dropped
+        ],
+      }))!;
+      expect(card.reactions[1], ['👍', '🔥', '💎', '😊', '❤️']);
+      expect(card.reactions[2], ['❤️']);
+      expect(card.reactions.containsKey(3), isFalse);
+      expect(card.reactions, hasLength(2));
+    });
+
+    test('reactions are read on likes cards only, and a server before them still parses', () {
+      final posts = PulseCard.fromJson(_card('posts', extra: {
+        'posts': [fixturePostJson(1)],
+        'reactions': [
+          {'post_id': 1, 'emojis': ['👍']},
+        ],
+      }))!;
+      expect(posts.reactions, isEmpty);
+      final old = PulseCard.fromJson(_card('likes', extra: {
+        'posts': [fixturePostJson(1)],
+      }))!;
+      expect(old.reactions, isEmpty);
+    });
+
     test('a comments card carries previews and their posts', () {
       final card = PulseCard.fromJson(_card('comments', extra: {
         'count': 5,
@@ -154,6 +185,106 @@ void main() {
     final covered = [for (final f in PulseFilter.values) ...f.kinds];
     expect(covered.toSet(), PulseKind.values.toSet());
     expect(covered, hasLength(PulseKind.values.length));
+  });
+
+  group('the look of a card', () {
+    Future<void> pumpCard(WidgetTester tester, Map<String, dynamic> json) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: clubOverrides(backend: fixtureBackend()),
+        child: MaterialApp(
+          home: Scaffold(
+            body: PulseCardTile(
+                card: PulseCard.fromJson(json)!, onProfile: (_) {}, onPost: (_, _) {}),
+          ),
+        ),
+      ));
+      await tester.pump();
+    }
+
+    test('every kind has its own chip color, and reactions wear the lightning', () {
+      expect({for (final k in PulseKind.values) k.color}, hasLength(PulseKind.values.length));
+      expect({for (final k in PulseKind.values) k.icon}, hasLength(PulseKind.values.length));
+      expect(PulseKind.likes.icon, Icons.bolt);
+    });
+
+    testWidgets('a reactions card stacks the member\'s emoji on each artwork, in order',
+        (tester) async {
+      await pumpCard(tester, _card('likes', extra: {
+        'count': 2,
+        'posts': [fixturePostJson(1), fixturePostJson(2)],
+        'reactions': [
+          {'post_id': 1, 'emojis': ['👍', '❤️', '🔥', '😊', '💎']},
+          {'post_id': 2, 'emojis': ['🔥']},
+        ],
+      }));
+      expect(tester.widget<PulseKindChip>(find.byType(PulseKindChip)).kind, PulseKind.likes);
+      expect(find.byIcon(Icons.bolt), findsOneWidget);
+      final stacks = tester.widgetList<PulseEmojiStack>(find.byType(PulseEmojiStack)).toList();
+      expect(stacks.map((s) => s.emojis), [
+        ['👍', '❤️', '🔥', '😊', '💎'],
+        ['🔥'],
+      ]);
+      // Five emoji fit the tile's height, from its top right corner down.
+      final tile = tester.getRect(find
+          .ancestor(of: find.byType(PulseEmojiStack).first, matching: find.byType(ClipRRect))
+          .first);
+      final stack = tester.getRect(find.byType(PulseEmojiStack).first);
+      expect(tile.height, 72);
+      expect(stack.top, greaterThanOrEqualTo(tile.top));
+      expect(stack.bottom, lessThanOrEqualTo(tile.bottom));
+      expect(tile.right - stack.right, lessThan(6));
+    });
+
+    testWidgets('an artwork without an entry shows no emoji', (tester) async {
+      await pumpCard(tester, _card('likes', extra: {
+        'posts': [fixturePostJson(1)],
+      }));
+      expect(find.byType(PulseEmojiStack), findsNothing);
+    });
+
+    testWidgets('reputation and player cards are one line that says it all', (tester) async {
+      await pumpCard(tester, _card('reputation', extra: {
+        'reputation': {'delta': 15, 'total': 240},
+      }));
+      expect(find.textContaining('gained +15 reputation (now 240)', findRichText: true),
+          findsOneWidget);
+      final slim = tester.getSize(find.byType(Card)).height;
+
+      await pumpCard(tester, _card('reputation', extra: {
+        'reputation': {'delta': 15, 'total': null},
+      }));
+      expect(find.textContaining('gained +15 reputation', findRichText: true), findsOneWidget);
+      expect(find.textContaining('now', findRichText: true), findsNothing);
+
+      await pumpCard(tester, _card('player', extra: {
+        'player': {'device_model': 'p3a'},
+      }));
+      expect(find.textContaining('registered a p3a player', findRichText: true), findsOneWidget);
+      expect(tester.getSize(find.byType(Card)).height, slim);
+
+      await pumpCard(tester, _card('player', extra: {
+        'player': {'device_model': null},
+      }));
+      expect(find.textContaining('registered a new player', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('new artworks get larger tiles than reactions, and Recommended sits between',
+        (tester) async {
+      double tileHeight() => tester.getSize(find.byType(ClipRRect).first).height;
+      final posts = {
+        'posts': [fixturePostJson(1)],
+      };
+      await pumpCard(tester, _card('posts', extra: posts));
+      final large = tileHeight();
+      await pumpCard(tester, _card('remixes', extra: posts));
+      expect(tileHeight(), large);
+      await pumpCard(tester, _card('promoted', extra: posts));
+      final mid = tileHeight();
+      await pumpCard(tester, _card('likes', extra: posts));
+      final small = tileHeight();
+      expect(large, greaterThan(mid));
+      expect(mid, greaterThan(small));
+    });
   });
 
   group('Club home', () {

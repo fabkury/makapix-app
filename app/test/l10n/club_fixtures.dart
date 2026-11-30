@@ -441,7 +441,15 @@ List<Map<String, dynamic>> fixturePulseJson() {
   List<Map<String, dynamic>> posts(int n, {int from = 1}) =>
       [for (var i = 0; i < n; i++) fixturePostJson(from + i)];
   return [
-    card('likes', const Duration(minutes: 4), count: 12, extra: {'posts': posts(6)}),
+    // The first artwork carries the most emoji a member can put on one; the last has no entry.
+    card('likes', const Duration(minutes: 4), count: 12, extra: {
+      'posts': posts(6),
+      'reactions': [
+        {'post_id': 1, 'emojis': ['👍', '❤️', '🔥', '😊', '💎']},
+        {'post_id': 2, 'emojis': ['🔥', '💎']},
+        for (var id = 3; id <= 5; id++) {'post_id': id, 'emojis': ['❤️']},
+      ],
+    }),
     card('posts', const Duration(minutes: 30), mine: true, extra: {'posts': posts(1, from: 7)}),
     card('comments', const Duration(hours: 2), count: 5, extra: {
       'comments': [

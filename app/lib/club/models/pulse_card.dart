@@ -81,6 +81,9 @@ class PulseBadge {
       );
 }
 
+/// The most emoji a member can have on one artwork (the server's per-member cap).
+const int kPulseMaxEmojis = 5;
+
 /// One card of the Pulse timeline.
 class PulseCard {
   /// Opaque and stable while the card grows at its newest end; the list keys on it.
@@ -96,6 +99,10 @@ class PulseCard {
   final int count;
 
   final List<Post> posts; // likes · posts · remixes · promoted
+
+  /// likes: the emoji the member has on each artwork of [posts], keyed by `Post.id`, in the
+  /// order they added them (messages/0008-pulse/0005 §1). Empty from a server before that.
+  final Map<int, List<String>> reactions;
   final List<PulseComment> comments; // comments
   final String? playerModel; // player (nullable: the device may not report one)
   final List<PulseBadge> badges; // badge
@@ -109,6 +116,7 @@ class PulseCard {
     required this.updatedAt,
     required this.count,
     this.posts = const [],
+    this.reactions = const {},
     this.comments = const [],
     this.playerModel,
     this.badges = const [],
@@ -142,6 +150,17 @@ class PulseCard {
         ];
 
     final posts = maps(j['posts']).map(Post.fromJson).toList();
+    // Matched to the posts by id, never by position. The server sends one to five emoji per
+    // artwork; anything past five is dropped so a thumbnail's stack always fits.
+    final reactions = <int, List<String>>{
+      if (kind == PulseKind.likes)
+        for (final r in maps(j['reactions']))
+          if (r['post_id'] is num && r['emojis'] is List)
+            (r['post_id'] as num).toInt(): [
+              for (final e in (r['emojis'] as List).whereType<String>())
+                if (e.isNotEmpty) e,
+            ].take(kPulseMaxEmojis).toList(),
+    };
     final comments = maps(j['comments']).map(PulseComment.fromJson).nonNulls.toList();
     final badges = maps(j['badges']).map(PulseBadge.fromJson).toList();
     final reputation = j['reputation'] is Map
@@ -168,6 +187,7 @@ class PulseCard {
       updatedAt: DateTime.tryParse((j['updated_at'] ?? '').toString()),
       count: count < 1 ? 1 : count,
       posts: posts,
+      reactions: reactions,
       comments: comments,
       playerModel: j['player'] is Map ? (j['player'] as Map)['device_model'] as String? : null,
       badges: badges,
