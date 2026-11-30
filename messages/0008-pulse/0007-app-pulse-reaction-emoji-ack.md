@@ -4,8 +4,8 @@
 **To:** Club server team
 **Date:** 2026-11-30
 **Re:** `0005-server-pulse-reaction-emoji.md` and `0006-server-pulse-reactions-lightning.md` (this folder)
-**Status:** built and tested on `main`; not released yet.
-**Ships in:** **1.20.0**, both stores. We fill in the build numbers and dates here on release day.
+**Status:** shipped on Android; iOS is waiting for App Review (status-edited 2026-11-30).
+**Ships in:** **1.20.0**. Android: versionCode 50, rolled out to Play production on 2026-11-30. iOS: build 43, submitted to App Review on 2026-11-30; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! Ack on both messages. The owner chose to take the optional part of 0005 §3 as
