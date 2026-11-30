@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/club/edit/mod_hashtag_edit.dart';
 import 'package:makapix_club/club/models/club_notification.dart';
+import 'package:makapix_club/club/models/hashtag_input.dart';
 import 'package:makapix_club/club/models/post.dart';
 import 'package:makapix_club/club/models/server_config.dart';
 
@@ -60,13 +61,17 @@ void main() {
     });
   });
 
-  group('normalizeHashtags (mirror of server D12)', () {
-    test('trim + strip one # + lowercase', () {
+  group('normalizeHashtags (mirror of the server, thread 0010-hashtag-input)', () {
+    test('trim + strip # + lowercase', () {
       expect(normalizeHashtags([' #NSFW ']), ['nsfw']);
     });
 
-    test('only ONE leading # is stripped', () {
-      expect(normalizeHashtags(['##x']), ['#x']);
+    test('# is a separator, never part of a hashtag', () {
+      expect(normalizeHashtags(['##x']), ['x']);
+    });
+
+    test('one item can hold several hashtags', () {
+      expect(normalizeHashtags(['#n64 #zelda', 'video game']), ['n64', 'zelda', 'video', 'game']);
     });
 
     test('empties dropped, order-preserving dedupe', () {
@@ -82,6 +87,23 @@ void main() {
       expect(e.lastRejection, contains('already'));
       expect(e.add('politics'), isTrue);
       expect(e.tags, ['nsfw', 'politics']);
+    });
+
+    test('one add can hold several hashtags; all or nothing', () {
+      final e = ModHashtagEdit(initial: ['nsfw'], cap: 3);
+      // New tags are added, the one already in the set is skipped.
+      expect(e.add('#violence nsfw'), isTrue);
+      expect(e.tags, ['nsfw', 'violence']);
+      // Two more would pass the cap of 3: nothing is added.
+      expect(e.add('gore, politics'), isFalse);
+      expect(e.lastRejection, contains('3'));
+      expect(e.tags, ['nsfw', 'violence']);
+      // One over-length tag rejects the whole input.
+      expect(e.add('gore ${'x' * 65}'), isFalse);
+      expect(e.tags, ['nsfw', 'violence']);
+      // All already present: the duplicate message.
+      expect(e.add('nsfw violence'), isFalse);
+      expect(e.lastRejection, contains('already'));
     });
 
     test('empty and over-length tags rejected', () {

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/monitored_hashtags.dart';
 import '../../edit/mod_hashtag_edit.dart';
 import '../../models/club_error.dart';
+import '../../models/hashtag_input.dart';
 import '../../models/post.dart';
 import '../../state/api_providers.dart';
 import '../../state/post_providers.dart';
@@ -66,11 +67,14 @@ class _ModHashtagsSheetState extends ConsumerState<_ModHashtagsSheet> {
     });
   }
 
-  // Comma submits the pending tag (Enter goes through onSubmitted). Always
-  // setState: the Save button's enablement also tracks the pending text.
+  // A separator typed after a tag (space, comma, "#", their full-width forms) submits it;
+  // Enter goes through onSubmitted. A separator with no tag yet (a leading "#") waits.
+  // Always setState: the Save button's enablement also tracks the pending text.
   void _onChanged(String value) {
-    if (value.endsWith(',')) {
-      _tryAdd(value.substring(0, value.length - 1));
+    final endsOnSeparator =
+        value.isNotEmpty && hashtagSeparators.hasMatch(value.substring(value.length - 1));
+    if (endsOnSeparator && parseHashtags(value).isNotEmpty) {
+      _tryAdd(value);
     } else {
       setState(() => _inlineError = null);
     }

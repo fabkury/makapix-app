@@ -692,7 +692,7 @@
   "postDescriptionLabel": "Description",
   "postHashtagsLabel": "Hashtags",
   "postHashtagsHint": "pixelart, animation, fantasy",
-  "postHashtagsHelper": "Séparez par des virgules.",
+  "postHashtagsHelper": "Avec ou sans #. Séparez par des virgules ou des espaces.",
   "editDetailsModTags": "Hashtags ajoutés par un modérateur : ils ne peuvent pas être modifiés.",
   "editDetailsAllowRemixesBody": "D'autres pourront ouvrir cette œuvre dans l'éditeur et publier des remix, en vous créditant dans sa filiation publique. Les remix existants conservent toujours leur lien.",
   "rulesGateTitle": "Règles de la communauté",

@@ -1,22 +1,7 @@
 import 'package:makapix_club/l10n/l10n.dart';
 
 import '../config/monitored_hashtags.dart';
-
-/// Client-side mirror of the server's hashtag normalization (server D12):
-/// trim, strip **one** leading `#`, lowercase, drop empties, order-preserving
-/// dedupe. Preview-only — the PUT response body remains the source of truth.
-List<String> normalizeHashtags(Iterable<String> raw) {
-  final out = <String>[];
-  final seen = <String>{};
-  for (final r in raw) {
-    var t = r.trim();
-    if (t.startsWith('#')) t = t.substring(1);
-    t = t.trim().toLowerCase();
-    if (t.isEmpty) continue;
-    if (seen.add(t)) out.add(t);
-  }
-  return out;
-}
+import '../models/hashtag_input.dart';
 
 /// Working state for the "Edit moderator hashtags" sheet. Pure Dart (no
 /// Flutter imports) so the add/remove/toggle/cap/diff rules are unit-testable
@@ -39,28 +24,31 @@ class ModHashtagEdit {
   /// Why the last [add] was rejected (null after a successful add).
   String? lastRejection;
 
-  /// Normalize [raw] and add it. Returns false (with [lastRejection] set) for
-  /// empty input, an over-length tag, a duplicate, or a full set.
+  /// Parse [raw] by the shared hashtag rule and add what it holds: one tag, or several when
+  /// the moderator typed or pasted `nsfw #violence`. All or nothing: returns false (with
+  /// [lastRejection] set) and adds nothing for empty input, an over-length tag, input whose
+  /// tags are all in the set already, or tags that would push the set past the cap. Tags
+  /// already in the set are otherwise skipped silently beside new ones.
   bool add(String raw) {
-    final normalized = normalizeHashtags([raw]);
-    if (normalized.isEmpty) {
+    final parsed = parseHashtags(raw);
+    if (parsed.isEmpty) {
       lastRejection = appL10n.modTagsEnter;
       return false;
     }
-    final tag = normalized.first;
-    if (tag.length > maxTagLength) {
+    if (parsed.any((t) => t.length > maxTagLength)) {
       lastRejection = appL10n.modTagsTooLong(maxTagLength);
       return false;
     }
-    if (_tags.contains(tag)) {
-      lastRejection = appL10n.modTagsDuplicate(tag);
+    final fresh = parsed.where((t) => !_tags.contains(t)).toList();
+    if (fresh.isEmpty) {
+      lastRejection = appL10n.modTagsDuplicate(parsed.first);
       return false;
     }
-    if (_tags.length >= cap) {
+    if (_tags.length + fresh.length > cap) {
       lastRejection = appL10n.modTagsCap(cap);
       return false;
     }
-    _tags.add(tag);
+    _tags.addAll(fresh);
     lastRejection = null;
     return true;
   }

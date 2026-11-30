@@ -692,7 +692,7 @@
   "postDescriptionLabel": "説明",
   "postHashtagsLabel": "ハッシュタグ",
   "postHashtagsHint": "pixelart, animation, fantasy",
-  "postHashtagsHelper": "カンマで区切ってください。",
+  "postHashtagsHelper": "# はあってもなくてもかまいません。カンマまたはスペースで区切ってください。",
   "editDetailsModTags": "モデレーターが付けたハッシュタグです。これらは編集できません。",
   "editDetailsAllowRemixesBody": "ほかのユーザーがこの作品をエディターで開き、リミックスを投稿できるようになります。公開される系譜に作者として名前が表示されます。既存のリミックスのリンクは常に維持されます。",
   "rulesGateTitle": "コミュニティルール",

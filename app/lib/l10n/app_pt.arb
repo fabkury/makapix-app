@@ -692,7 +692,7 @@
   "postDescriptionLabel": "Descrição",
   "postHashtagsLabel": "Hashtags",
   "postHashtagsHint": "pixelart, animacao, fantasia",
-  "postHashtagsHelper": "Separe com vírgulas.",
+  "postHashtagsHelper": "Com ou sem #. Separe com vírgulas ou espaços.",
   "editDetailsModTags": "Hashtags adicionadas por um moderador: não podem ser editadas.",
   "editDetailsAllowRemixesBody": "Outras pessoas poderão abrir esta arte no editor e publicar remixes, com crédito a você na linhagem pública. Os remixes existentes sempre mantêm o vínculo.",
   "rulesGateTitle": "Regras da comunidade",

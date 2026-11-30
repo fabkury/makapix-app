@@ -1,12 +1,13 @@
 // Website-parity batch (docs/club-gap/INVENTORY.md A1/A2/A3, retired to git history 2026-09-16): pure logic for
 // single-post management, per-post stats, and the follow lists.
-import 'package:flutter/material.dart' show Color;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:makapix_club/club/models/feed_filters.dart';
+import 'package:makapix_club/club/models/hashtag_input.dart';
 import 'package:makapix_club/club/models/post.dart';
 import 'package:makapix_club/club/models/post_stats.dart';
-import 'package:makapix_club/club/ui/edit_post_details_page.dart';
+import 'package:makapix_club/club/ui/widgets/hashtag_preview.dart';
 import 'package:makapix_club/club/ui/widgets/markdown_bio.dart';
 
 void main() {
@@ -74,23 +75,58 @@ void main() {
     });
   });
 
-  group('EditPostDetailsPage.parseHashtags', () {
+  group('parseHashtags (server thread 0010-hashtag-input)', () {
     test('trims, lowercases, strips #, drops empties and duplicates', () {
       expect(
-        EditPostDetailsPage.parseHashtags(' #PixelArt, fantasy ,, FANTASY, #8bit '),
+        parseHashtags(' #PixelArt, fantasy ,, FANTASY, #8bit '),
         ['pixelart', 'fantasy', '8bit'],
       );
     });
 
+    test("the server's table, row by row", () {
+      const want = ['pokemon', 'pikachu'];
+      expect(parseHashtags('pokemon, pikachu'), want);
+      expect(parseHashtags('#pokemon, #pikachu'), want);
+      expect(parseHashtags('#pokemon #pikachu'), want);
+      expect(parseHashtags('pokemon pikachu'), want);
+      expect(parseHashtags('##Pokemon#pikachu,,'), want);
+      expect(parseHashtags('＃pokemon，pikachu'), want);
+      expect(parseHashtags('video game'), ['video', 'game']);
+    });
+
+    test('newlines, tabs and the ideographic space separate too', () {
+      expect(parseHashtags('a\nb\tc　d'), ['a', 'b', 'c', 'd']);
+    });
+
     test('empty input → empty list', () {
-      expect(EditPostDetailsPage.parseHashtags('   '), isEmpty);
+      expect(parseHashtags('   '), isEmpty);
       // Full-width comma and the Japanese list mark separate tags too.
-      expect(EditPostDetailsPage.parseHashtags('像素画，动画、#奇幻'), ['像素画', '动画', '奇幻']);
-      expect(EditPostDetailsPage.parseHashtags(''), isEmpty);
+      expect(parseHashtags('像素画，动画、#奇幻'), ['像素画', '动画', '奇幻']);
+      expect(parseHashtags(''), isEmpty);
     });
 
     test('a lone # is dropped', () {
-      expect(EditPostDetailsPage.parseHashtags('#, #x'), ['x']);
+      expect(parseHashtags('#, #x'), ['x']);
+    });
+  });
+
+  group('HashtagPreview', () {
+    testWidgets('draws the parsed hashtags live, and nothing for an empty field', (tester) async {
+      final c = TextEditingController();
+      addTearDown(c.dispose);
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: HashtagPreview(controller: c))));
+      expect(find.textContaining('#'), findsNothing);
+
+      c.text = '#n64 #Zelda, zora n64';
+      await tester.pump();
+      expect(find.text('#n64'), findsOneWidget);
+      expect(find.text('#zelda'), findsOneWidget);
+      expect(find.text('#zora'), findsOneWidget);
+
+      c.text = ' , # ';
+      await tester.pump();
+      expect(find.textContaining('#'), findsNothing);
     });
   });
 

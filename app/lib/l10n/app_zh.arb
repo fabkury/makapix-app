@@ -692,7 +692,7 @@
   "postDescriptionLabel": "简介",
   "postHashtagsLabel": "话题标签",
   "postHashtagsHint": "像素画，动画，奇幻",
-  "postHashtagsHelper": "用逗号分隔。",
+  "postHashtagsHelper": "带不带 # 都可以，用逗号或空格分隔。",
   "editDetailsModTags": "由管理员添加的话题标签，无法编辑。",
   "editDetailsAllowRemixesBody": "其他人可以在编辑器中打开此作品并发布再创作，公开的创作脉络中会注明你是原作者。已有的再创作始终保留关联。",
   "rulesGateTitle": "社区规则",

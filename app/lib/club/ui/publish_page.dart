@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../models/hashtag_input.dart';
 import '../models/license_option.dart';
 import '../models/mention_markup.dart';
 import '../models/post.dart';
@@ -24,6 +25,7 @@ import 'artwork_detail_page.dart';
 import 'club_account_page.dart';
 import 'rules_gate_page.dart';
 import 'widgets/common.dart';
+import 'widgets/hashtag_preview.dart';
 import 'widgets/mention_field.dart';
 
 /// "Post to Club": conformance gate → metadata/license/visibility → upload.
@@ -214,9 +216,12 @@ class _PublishPageState extends ConsumerState<PublishPage> {
           controller: _tags,
           decoration: InputDecoration(
               labelText: l10n.postHashtagsLabel,
+              hintText: l10n.postHashtagsHint,
               helperText: l10n.postHashtagsHelper,
+              helperMaxLines: 2,
               border: const OutlineInputBorder()),
         ),
+        HashtagPreview(controller: _tags),
         const SizedBox(height: 12),
         _licenseDropdown(),
         _remixableTile(uploading),
@@ -564,8 +569,9 @@ class _PublishPageState extends ConsumerState<PublishPage> {
           filename: d.filename,
           title: _title.text.trim().isEmpty ? context.l10n.untitled : _title.text.trim(),
           description: _mentions.serialized(maxMentions: _maxMentions).trim(),
-          // The server splits on the ASCII comma; Chinese and Japanese keyboards type "，" or "、".
-          hashtags: _tags.text.replaceAll(RegExp('[，、]'), ',').trim(),
+          // Parsed here and sent comma-joined: the previewed hashtags are what is stored, by
+          // a server with the 0010-hashtag-input rule and by one that only splits on commas.
+          hashtags: parseHashtags(_tags.text).join(','),
           hidden: _hidden,
           licenseId: _licenseId,
           mkpxBytes: sendMkpx ? mkpx : null,

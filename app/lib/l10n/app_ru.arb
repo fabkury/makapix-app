@@ -692,7 +692,7 @@
   "postDescriptionLabel": "Описание",
   "postHashtagsLabel": "Хештеги",
   "postHashtagsHint": "pixelart, animation, fantasy",
-  "postHashtagsHelper": "Разделяйте запятыми.",
+  "postHashtagsHelper": "С # или без. Разделяйте запятыми или пробелами.",
   "editDetailsModTags": "Хештеги добавлены модератором — их нельзя изменить.",
   "editDetailsAllowRemixesBody": "Другие смогут открыть эту работу в редакторе и публиковать ремиксы с указанием вашего авторства в публичной истории её происхождения. Существующие ремиксы всегда сохраняют связь.",
   "rulesGateTitle": "Правила сообщества",

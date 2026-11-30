@@ -692,7 +692,7 @@
   "postDescriptionLabel": "Beschreibung",
   "postHashtagsLabel": "Hashtags",
   "postHashtagsHint": "pixelart, animation, fantasy",
-  "postHashtagsHelper": "Mit Kommas trennen.",
+  "postHashtagsHelper": "Mit oder ohne #. Mit Kommas oder Leerzeichen trennen.",
   "editDetailsModTags": "Von einem Moderator hinzugefügte Hashtags – sie können nicht bearbeitet werden.",
   "editDetailsAllowRemixesBody": "Andere können dieses Werk im Editor öffnen und Remixe veröffentlichen; du wirst in der öffentlichen Abstammung genannt. Bestehende Remixe behalten ihre Verknüpfung immer.",
   "rulesGateTitle": "Community-Regeln",

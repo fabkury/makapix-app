@@ -5,6 +5,7 @@ import 'package:makapix_club/ui/layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/club_error.dart';
+import '../models/hashtag_input.dart';
 import '../models/mention_markup.dart';
 import '../models/post.dart';
 import '../state/api_providers.dart';
@@ -13,6 +14,7 @@ import '../state/pmd_providers.dart';
 import '../state/post_providers.dart';
 import '../state/publish_providers.dart';
 import 'widgets/common.dart';
+import 'widgets/hashtag_preview.dart';
 import 'widgets/mention_field.dart';
 
 /// Owner-only metadata editor for an existing post (`PATCH /post/{id}`):
@@ -22,23 +24,6 @@ import 'widgets/mention_field.dart';
 class EditPostDetailsPage extends ConsumerStatefulWidget {
   final Post post;
   const EditPostDetailsPage({super.key, required this.post});
-
-  /// Comma-separated input → normalized tag list, mirroring the website and
-  /// the server's `normalize_hashtags`: trim, lowercase, strip a leading `#`,
-  /// drop empties and duplicates.
-  static List<String> parseHashtags(String raw) {
-    final seen = <String>{};
-    final out = <String>[];
-    // Chinese and Japanese keyboards type the full-width comma "，" or the list mark "、";
-    // both separate tags as the ASCII comma does.
-    for (var t in raw.split(RegExp('[,，、]'))) {
-      t = t.trim().toLowerCase();
-      if (t.startsWith('#')) t = t.substring(1);
-      if (t.isEmpty || !seen.add(t)) continue;
-      out.add(t);
-    }
-    return out;
-  }
 
   @override
   ConsumerState<EditPostDetailsPage> createState() => _EditPostDetailsPageState();
@@ -79,7 +64,9 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
     _baseTitle = p.title;
     _baseDescription = p.description ?? '';
     // Only artist-controlled tags are editable; mod-owned ones stay chips.
-    _baseTags = p.hashtags.where((t) => !p.isModTag(t)).toList();
+    // Normalized by the shared rule, so a tag cached from before the server's repair
+    // (`video game`) does not make the untouched page read as dirty.
+    _baseTags = normalizeHashtags(p.hashtags.where((t) => !p.isModTag(t)));
     _baseRemixable = p.remixable;
     _remixable = p.remixable;
     _title = TextEditingController(text: _baseTitle);
@@ -108,7 +95,7 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
     if (_title.text.trim() != _baseTitle) return true;
     if (_description.text != _baseDescription) return true;
     if (_remixable != _baseRemixable) return true;
-    final tags = EditPostDetailsPage.parseHashtags(_hashtags.text);
+    final tags = parseHashtags(_hashtags.text);
     if (tags.length != _baseTags.length) return true;
     for (var i = 0; i < tags.length; i++) {
       if (tags[i] != _baseTags[i]) return true;
@@ -126,7 +113,7 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
             widget.post.id,
             title: title,
             description: _mentions.serialized(maxMentions: _maxMentions),
-            hashtags: EditPostDetailsPage.parseHashtags(_hashtags.text),
+            hashtags: parseHashtags(_hashtags.text),
             remixable: _remixable == _baseRemixable ? null : _remixable,
           );
       if (!mounted) return;
@@ -217,9 +204,11 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
                 labelText: l10n.postHashtagsLabel,
                 hintText: l10n.postHashtagsHint,
                 helperText: l10n.postHashtagsHelper,
+                helperMaxLines: 2,
                 border: const OutlineInputBorder(),
               ),
             ),
+            HashtagPreview(controller: _hashtags),
             if (modTags.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(spacing: 6, runSpacing: 6, children: [
