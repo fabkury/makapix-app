@@ -9,6 +9,7 @@ import 'package:makapix_club/club/ui/edit_profile_page.dart';
 import 'package:makapix_club/club/ui/follows_page.dart';
 import 'package:makapix_club/club/ui/my_remixes_page.dart';
 import 'package:makapix_club/club/ui/post_stats_page.dart';
+import 'package:makapix_club/club/ui/profile_banner_page.dart';
 import 'package:makapix_club/club/ui/profile_page.dart';
 import 'package:makapix_club/club/ui/reactions_page.dart';
 
@@ -79,6 +80,32 @@ void main() {
     build: () => EditProfilePage(profile: UserProfile.fromJson(fixtureProfileJson(own: true))),
     overrides: (b) => clubOverrides(),
     allowLatin: _fixture,
+  );
+
+  // The fixtures carry no artwork URL (no network in tests), so the preview is the empty box;
+  // the slider, its labels, the hint and the button are what the sweep is for.
+  sweepScreen(
+    'Profile banner, from an artwork',
+    build: () => const ProfileBannerPage(
+        initial: BannerCandidate(postSqid: 'p1', artUrl: '', width: 64, height: 64)),
+    overrides: (b) => clubOverrides(),
+  );
+
+  sweepScreen(
+    'Profile banner, picker with nothing chosen (empty list)',
+    build: () => const ProfileBannerPage(
+        picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5', highlights: [])),
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+  );
+
+  sweepScreen(
+    'Profile banner, picker with a banner (empty list)',
+    build: () => const ProfileBannerPage(
+        initial: BannerCandidate(postSqid: 'p1', artUrl: '', width: 64, height: 64),
+        picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5', highlights: [])),
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
   );
 
   sweepScreen(

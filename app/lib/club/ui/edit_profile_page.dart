@@ -8,10 +8,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../edit/profile_edit.dart';
 import '../models/club_error.dart';
 import '../models/user_profile.dart';
+import '../state/api_providers.dart';
 import '../state/auth_controller.dart';
+import '../state/publish_providers.dart';
+import 'profile_banner_page.dart';
+import 'widgets/banner_art.dart';
 import 'widgets/common.dart';
 
-/// Edit the signed-in user's own profile (`SPEC-CLUB.md` §14): avatar
+/// Edit the signed-in user's own profile (`SPEC-CLUB.md` §14): banner (choose/move/remove,
+/// applied immediately, when the server has profile banners), avatar
 /// (upload/remove, applied immediately) plus tagline and bio (saved together
 /// via one PATCH of only the changed fields). Handle change stays in
 /// Settings → Account; website is not editable in the app yet.
@@ -33,6 +38,11 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
 
   String? _avatarUrl;
   bool _avatarBusy = false;
+
+  // The banner as last read or saved. Never kept beyond this page: the profile page reads
+  // it again on return.
+  ProfileBanner? _banner;
+  bool _bannerBusy = false;
   bool _saving = false;
 
   static const _allowedExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
@@ -46,6 +56,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     _baseTagline = widget.profile.tagline;
     _baseBio = widget.profile.bio;
     _avatarUrl = widget.profile.avatarUrl;
+    _banner = widget.profile.banner;
   }
 
   @override
@@ -134,6 +145,99 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     }
   }
 
+  /// Opens the banner editor with the picker: choose another artwork, or move the current one.
+  Future<void> _changeBanner(int positionMax) async {
+    final l10n = context.l10n;
+    final cur = _banner;
+    final saved = await openProfileBannerPage(context, ref,
+        memberSqid: widget.profile.sqid,
+        initial: cur == null ? null : BannerCandidate.fromBanner(cur),
+        initialPosition: cur?.position ?? positionMax ~/ 2,
+        positionMax: positionMax,
+        picker: BannerPickerSource(
+            userKey: widget.profile.userKey,
+            sqid: widget.profile.sqid,
+            highlights: widget.profile.highlights));
+    if (saved == null || !mounted) return;
+    setState(() => _banner = saved);
+    _toast(l10n.bannerUpdated);
+  }
+
+  /// `DELETE /user/me/banner`. No confirmation: nothing is lost, the artwork can be chosen
+  /// again.
+  Future<void> _removeBanner() async {
+    final l10n = context.l10n;
+    setState(() => _bannerBusy = true);
+    try {
+      await ref.read(profileApiProvider).removeBanner();
+      if (!mounted) return;
+      applyOwnBanner(ref, widget.profile.sqid, null);
+      setState(() {
+        _banner = null;
+        _bannerBusy = false;
+      });
+      _toast(l10n.bannerRemoved);
+    } on ClubError catch (e) {
+      if (!mounted) return;
+      setState(() => _bannerBusy = false);
+      _toast(e.isAuth ? l10n.sessionExpired : e.describe(l10n.bannerRemoveFailed));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _bannerBusy = false);
+      _toast(l10n.bannerRemoveFailed);
+    }
+  }
+
+  /// The banner control: the current banner as a strip (tap to change it), then
+  /// Change / Remove; with no banner, a single Add button.
+  List<Widget> _bannerSection(BuildContext context, bool busy, int positionMax) {
+    final l10n = context.l10n;
+    final b = _banner;
+    return [
+      if (b != null)
+        Semantics(
+          button: true,
+          label: l10n.bannerChange,
+          child: GestureDetector(
+            onTap: busy ? null : () => _changeBanner(positionMax),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                height: 96,
+                child: Stack(fit: StackFit.expand, children: [
+                  const ColoredBox(color: kArtworkBackdrop),
+                  ExcludeSemantics(
+                    child: BannerArt(
+                      url: b.artUrl,
+                      position: b.position,
+                      width: b.width,
+                      height: b.height,
+                      frameCount: b.frameCount,
+                    ),
+                  ),
+                  if (_bannerBusy) const Center(child: CircularProgressIndicator()),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      Wrap(alignment: WrapAlignment.center, children: [
+        TextButton.icon(
+          onPressed: busy ? null : () => _changeBanner(positionMax),
+          icon: const Icon(Icons.panorama_outlined, size: 18),
+          label: Text(b == null ? l10n.bannerAdd : l10n.bannerChange),
+        ),
+        if (b != null)
+          TextButton.icon(
+            onPressed: busy ? null : _removeBanner,
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: Text(l10n.bannerRemove),
+          ),
+      ]),
+      const SizedBox(height: 12),
+    ];
+  }
+
   Future<void> _save() async {
     final l10n = context.l10n;
     final err =
@@ -183,8 +287,10 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final busy = _saving || _avatarBusy;
+    final busy = _saving || _avatarBusy || _bannerBusy;
     final l10n = context.l10n;
+    // Null while the config loads and on a server without profile banners: no control.
+    final bannerMax = ref.watch(serverConfigProvider).valueOrNull?.profileBannerPositionMax;
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -196,6 +302,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
+            if (bannerMax != null && bannerMax > 0) ..._bannerSection(context, busy, bannerMax),
             Center(
               child: Stack(alignment: Alignment.center, children: [
                 HandleAvatar(url: _avatarUrl, handle: widget.profile.handle, radius: 48),

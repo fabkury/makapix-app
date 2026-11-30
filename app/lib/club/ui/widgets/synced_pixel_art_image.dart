@@ -18,10 +18,12 @@ const Widget kArtErrorWidget = ColoredBox(
 
 /// Today's decode-and-paint path: Flutter's built-in codec over the artwork disk cache.
 /// Static posts always render through this.
-Widget cachedNetworkArtImage(String url, BoxFit fit) => CachedNetworkImage(
+Widget cachedNetworkArtImage(String url, BoxFit fit, {Alignment alignment = Alignment.center}) =>
+    CachedNetworkImage(
       imageUrl: url,
       cacheManager: artImageCache,
       fit: fit,
+      alignment: alignment,
       filterQuality: FilterQuality.none,
       // No fades: cached pixel art should pop in crisp, like the old gapless Image.network did.
       fadeInDuration: Duration.zero,
@@ -37,7 +39,9 @@ Widget cachedNetworkArtImage(String url, BoxFit fit) => CachedNetworkImage(
 /// playback; the recorded upgrade is a just-in-time catch-up decoder that keeps even
 /// over-cap posts on the shared clock. Keep the signature stable and route ALL
 /// over-cap paths through here.
-Widget buildUnsyncedAnimatedFallback(String url, BoxFit fit) => cachedNetworkArtImage(url, fit);
+Widget buildUnsyncedAnimatedFallback(String url, BoxFit fit,
+        {Alignment alignment = Alignment.center}) =>
+    cachedNetworkArtImage(url, fit, alignment: alignment);
 
 /// An animated artwork whose displayed frame is a pure function of the wall clock
 /// (see `club/anim/animation_timeline.dart`), so every tile showing loop-compatible
@@ -53,11 +57,15 @@ class SyncedPixelArtImage extends ConsumerStatefulWidget {
     super.key,
     required this.url,
     this.fit = BoxFit.contain,
+    this.alignment = Alignment.center,
     this.playing = true,
   });
 
   final String url;
   final BoxFit fit;
+
+  /// Which part of a cropped artwork shows (a profile banner's vertical focus).
+  final Alignment alignment;
   final bool playing;
 
   @override
@@ -159,7 +167,9 @@ class _SyncedPixelArtImageState extends ConsumerState<SyncedPixelArtImage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_overCap) return buildUnsyncedAnimatedFallback(widget.url, widget.fit);
+    if (_overCap) {
+      return buildUnsyncedAnimatedFallback(widget.url, widget.fit, alignment: widget.alignment);
+    }
     if (_error) return kArtErrorWidget;
     final anim = _anim;
     if (anim == null) return kArtLoadingPlaceholder;
@@ -175,6 +185,7 @@ class _SyncedPixelArtImageState extends ConsumerState<SyncedPixelArtImage> {
     return RawImage(
       image: anim.frames[index],
       fit: widget.fit,
+      alignment: widget.alignment,
       filterQuality: FilterQuality.none,
     );
   }

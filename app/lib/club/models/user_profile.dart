@@ -88,6 +88,62 @@ class ProfileStats {
       );
 }
 
+/// The artwork a member chose as their profile banner (`profile.banner`, server
+/// `messages/0011-profile-banner/`). A live reference, not a copy: the server decides on every
+/// profile read whether it shows, so a banner is never kept beyond the profile payload it came
+/// in.
+class ProfileBanner {
+  /// The artwork's page; tapping the banner opens it.
+  final String postSqid;
+  final String artUrl;
+  final int width;
+  final int height;
+
+  /// More than 1 = animated; the banner plays it.
+  final int frameCount;
+  final String title;
+
+  /// Vertical focus of the cover crop: 0 = top edge, 50 = center, 100 = bottom edge.
+  /// Horizontal is always centered.
+  final int position;
+
+  /// The artwork's author, who may be the profile's own member.
+  final String ownerHandle;
+  final String? ownerSqid;
+
+  const ProfileBanner({
+    required this.postSqid,
+    required this.artUrl,
+    this.width = 0,
+    this.height = 0,
+    this.frameCount = 1,
+    this.title = '',
+    this.position = 50,
+    this.ownerHandle = '',
+    this.ownerSqid,
+  });
+
+  /// Null for anything that cannot be drawn or opened (no artwork URL, no sqid).
+  static ProfileBanner? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, dynamic>();
+    final sqid = (j['post_sqid'] ?? '').toString();
+    final url = (j['art_url'] ?? '').toString();
+    if (sqid.isEmpty || url.isEmpty) return null;
+    return ProfileBanner(
+      postSqid: sqid,
+      artUrl: url,
+      width: (j['width'] as num?)?.toInt() ?? 0,
+      height: (j['height'] as num?)?.toInt() ?? 0,
+      frameCount: (j['frame_count'] as num?)?.toInt() ?? 1,
+      title: (j['title'] ?? '').toString(),
+      position: ((j['position'] as num?)?.toInt() ?? 50).clamp(0, 100),
+      ownerHandle: (j['owner_handle'] ?? '').toString(),
+      ownerSqid: j['owner_public_sqid'] as String?,
+    );
+  }
+}
+
 /// `GET /user/u/{sqid}/profile` (UserProfileEnhanced).
 class UserProfile {
   final String userKey;
@@ -110,6 +166,10 @@ class UserProfile {
   final bool isBlockedByViewer;
   final List<Post> highlights;
 
+  /// The member's chosen banner, or null: none chosen, or the artwork is not showable to this
+  /// viewer right now.
+  final ProfileBanner? banner;
+
   UserProfile({
     required this.userKey,
     required this.sqid,
@@ -126,6 +186,7 @@ class UserProfile {
     required this.isOwnProfile,
     required this.isBlockedByViewer,
     required this.highlights,
+    this.banner,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> j) => UserProfile(
@@ -153,9 +214,21 @@ class UserProfile {
                 ?.map((e) => Post.fromJson((e as Map).cast<String, dynamic>()))
                 .toList() ??
             const [],
+        banner: ProfileBanner.fromJson(j['banner']),
       );
 
+  /// This profile with [banner] in place of its own (null removes it).
+  UserProfile withBanner(ProfileBanner? banner) => _copy(banner: banner, keepBanner: false);
+
   UserProfile copyWith({bool? isFollowing, ProfileStats? stats, bool? isBlockedByViewer}) =>
+      _copy(isFollowing: isFollowing, stats: stats, isBlockedByViewer: isBlockedByViewer);
+
+  UserProfile _copy(
+          {bool? isFollowing,
+          ProfileStats? stats,
+          bool? isBlockedByViewer,
+          ProfileBanner? banner,
+          bool keepBanner = true}) =>
       UserProfile(
         userKey: userKey,
         sqid: sqid,
@@ -172,5 +245,6 @@ class UserProfile {
         isOwnProfile: isOwnProfile,
         isBlockedByViewer: isBlockedByViewer ?? this.isBlockedByViewer,
         highlights: highlights,
+        banner: keepBanner ? this.banner : banner,
       );
 }

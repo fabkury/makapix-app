@@ -37,6 +37,13 @@ class ProfileController extends StateNotifier<AsyncValue<UserProfile>> {
     }
   }
 
+  /// The member just chose, moved or removed (null) their banner: show it without a refetch.
+  /// The next profile read is still the authority on whether it shows.
+  void setBanner(ProfileBanner? banner) {
+    final cur = state.value;
+    if (cur != null) state = AsyncValue.data(cur.withBanner(banner));
+  }
+
   /// Optimistic follow/unfollow; reconciles `follower_count` from the response.
   Future<String?> toggleFollow() async {
     final cur = state.value;

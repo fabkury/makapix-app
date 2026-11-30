@@ -189,6 +189,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         // Content fields are denormalized from the CHILD post (the remix), so
         // contentTitle names the remix and the tile deep-links to it.
         return title != null ? l10n.notifRemixTitled(who, title) : l10n.notifRemix(who);
+      case 'profile_banner':
+        // Content fields name the artwork the actor now shows across their profile
+        // (messages/0011-profile-banner/); the tile opens it.
+        return title != null ? l10n.notifBannerTitled(who, title) : l10n.notifBanner(who);
       case 'post_promoted':
         return withPreview(l10n.notifPromoted, title);
       case 'post_approved':

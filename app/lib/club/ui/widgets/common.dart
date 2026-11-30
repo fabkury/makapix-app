@@ -200,6 +200,9 @@ class PixelArtImage extends ConsumerWidget {
   final String url;
   final BoxFit fit;
 
+  /// Which part of a cropped artwork shows (a profile banner's vertical focus).
+  final Alignment alignment;
+
   /// Server-reported frame count (`Post.frameCount`); 1 = static.
   final int frameCount;
 
@@ -214,6 +217,7 @@ class PixelArtImage extends ConsumerWidget {
     super.key,
     required this.url,
     this.fit = BoxFit.contain,
+    this.alignment = Alignment.center,
     this.frameCount = 1,
     this.width = 0,
     this.height = 0,
@@ -228,15 +232,15 @@ class PixelArtImage extends ConsumerWidget {
         child: Center(child: Icon(Icons.image_not_supported, color: Colors.white24)),
       );
     }
-    if (frameCount <= 1) return cachedNetworkArtImage(url, fit);
+    if (frameCount <= 1) return cachedNetworkArtImage(url, fit, alignment: alignment);
     if (width <= 0 ||
         height <= 0 ||
         !AnimationFrameCache.underPerPostCap(width: width, height: height, frameCount: frameCount)) {
-      return buildUnsyncedAnimatedFallback(url, fit);
+      return buildUnsyncedAnimatedFallback(url, fit, alignment: alignment);
     }
     final autoplay = ref.watch(animationAutoplayProvider);
     final playing = forcePlay || (autoplay && !MediaQuery.disableAnimationsOf(context));
-    return SyncedPixelArtImage(url: url, fit: fit, playing: playing);
+    return SyncedPixelArtImage(url: url, fit: fit, alignment: alignment, playing: playing);
   }
 }
 

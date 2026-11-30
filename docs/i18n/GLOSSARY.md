@@ -97,6 +97,7 @@ label must not be longer than the full name, and no two tools may share one.
 | featured (on the welcome page) | destacados | destaques | à la une | empfohlen | подборка | 注目の作品 | 精选 |
 | reputation | reputación | reputação | réputation | Reputation | репутация | 評価 | 声望 |
 | tagline | lema | frase | devise | Motto | девиз | ひとこと | 个性签名 |
+| profile banner (the artwork a member shows across the top of their profile) | banner de perfil | banner do perfil | bannière de profil | Profilbanner | баннер профиля | プロフィールバナー | 主页横幅 |
 | lineage (originals and remixes of an artwork) | linaje | linhagem | filiation | Abstammung | происхождение | 系譜 | 创作脉络 |
 | layers file (.mkpx) | archivo con capas | arquivo com camadas | fichier avec calques | Ebenendatei | файл со слоями | レイヤーファイル | 图层文件 |
 | promote / demote (moderator; adds to / removes from the Recommended feed) | recomendar / quitar de Recomendados | promover / remover promoção | mettre en avant / retirer | empfehlen / Empfehlung aufheben | добавить в рекомендуемое / убрать из рекомендуемого | おすすめに追加 / 外す | 推荐 / 取消推荐 |

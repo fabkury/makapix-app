@@ -28,6 +28,7 @@ import 'widgets/mention_text.dart';
 import 'lineage_page.dart';
 import 'hashtag_feed_page.dart';
 import 'post_stats_page.dart';
+import 'profile_banner_page.dart';
 import 'profile_page.dart';
 import 'reactions_page.dart';
 import 'report_page.dart';
@@ -614,6 +615,10 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     final showUseAvatar = ref.watch(authControllerProvider).me != null &&
         !post.isPlaylist &&
         post.artUrl.isNotEmpty;
+    // Any signed-in member may show any artwork across their profile header; the server
+    // refuses the ones that cannot be (another member's unapproved artwork, a block). The
+    // entry appears only once the server has the feature (`profile_banner_position_max`).
+    final showUseBanner = showUseAvatar && (cfg?.profileBannerEnabled ?? false);
     // Save-to-device downloads: public `/d/{sqid}*` endpoints, so everyone
     // (signed-out included) gets the entry on artwork posts.
     final showDownload = !post.isPlaylist;
@@ -650,6 +655,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
           if (v == 'mod_approve') _modApprovePublic(context, post);
           if (v == 'mod_delete') _modDeletePermanently(context, post);
           if (v == 'use_avatar') _useAsProfilePhoto(context, post);
+          if (v == 'use_banner') _useAsProfileBanner(context, post);
           if (v == 'report') {
             Navigator.push(context,
                 MaterialPageRoute(builder: (_) => ReportPage(target: ReportTarget.post(post))));
@@ -779,6 +785,15 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                 const Icon(Icons.account_circle_outlined, size: 16),
                 const SizedBox(width: 8),
                 Flexible(child: Text(l10n.artworkMenuUseAvatar)),
+              ]),
+            ),
+          if (showUseBanner)
+            PopupMenuItem(
+              value: 'use_banner',
+              child: Row(children: [
+                const Icon(Icons.panorama_outlined, size: 16),
+                const SizedBox(width: 8),
+                Flexible(child: Text(l10n.artworkMenuUseBanner)),
               ]),
             ),
           if (showReport &&
@@ -1128,6 +1143,22 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.avatarFromPostFailed)));
     }
+  }
+
+  /// Opens the banner preview with this artwork, where the member sets the vertical focus
+  /// and saves (`PUT /user/me/banner`). The page reports its own failures.
+  Future<void> _useAsProfileBanner(BuildContext context, Post post) async {
+    final me = ref.read(authControllerProvider).me;
+    if (me == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    final max = ref.read(serverConfigProvider).valueOrNull?.profileBannerPositionMax ?? 100;
+    final saved = await openProfileBannerPage(context, ref,
+        memberSqid: me.user.sub,
+        initial: BannerCandidate.fromPost(post),
+        initialPosition: max ~/ 2,
+        positionMax: max);
+    if (saved != null) messenger.showSnackBar(SnackBar(content: Text(l10n.bannerUpdated)));
   }
 
   /// Golden-button action: download the post's .mkpx and open it in the editor

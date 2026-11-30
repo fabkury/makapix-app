@@ -81,6 +81,7 @@ ClubMe fixtureModerator() => fixtureMe(roles: const ['moderator']);
 ClubServerConfig fixtureServerConfig() => ClubServerConfig.fromJson({
       'max_mentions_per_text': 5,
       'max_mod_hashtags_per_post': 8,
+      'profile_banner_position_max': 100,
       'upload': {
         'mkpx': {'enabled': true},
       },
@@ -321,6 +322,8 @@ List<Map<String, dynamic>> fixtureNotificationsJson() {
     n('mention', {...titled, 'comment_id': 'c3', 'comment_preview': '32-bit'}),
     n('follow'),
     n('remix', titled),
+    n('profile_banner', titled),
+    n('profile_banner'),
     n('post_promoted', titled),
     n('post_approved', titled),
     n('trust_granted'),
@@ -387,6 +390,7 @@ Map<String, dynamic> fixtureProfileJson({bool own = false, bool blocked = false}
       'is_own_profile': own,
       'is_blocked_by_viewer': blocked,
       'highlights': const [],
+      'banner': null,
     };
 
 Map<String, dynamic> _statsJson() => {

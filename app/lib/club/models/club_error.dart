@@ -183,6 +183,8 @@ class ClubError implements Exception {
         },
       'token_invalid' || 'token_expired' => l.authInvalidCode,
       'handle_taken' => l.srvHandleTaken,
+      // Profile banner (messages/0011-profile-banner/)
+      'banner_post_not_eligible' => l.bannerNotEligible,
       'handle_invalid' => handleReasonMessage(text('reason')),
       'forbidden_role' || 'not_owner' => l.srvNotAllowed,
       // Images, uploads, and storage

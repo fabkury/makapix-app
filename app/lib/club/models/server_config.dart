@@ -126,6 +126,12 @@ class ClubServerConfig {
   /// consult this — a `*_markup` field is rendered whenever one arrives.
   final int? maxMentionsPerText;
 
+  /// The upper end of a profile banner's `position` (0 .. this; 100 today). Nullable **on
+  /// purpose**, the same launch signal as [maxModHashtagsPerPost]: `null` means the server
+  /// has no profile banners, and every way to choose one stays hidden
+  /// (messages/0011-profile-banner/0001). Rendering does not consult this.
+  final int? profileBannerPositionMax;
+
   const ClubServerConfig({
     required this.upload,
     this.maxCommentDepth = 2,
@@ -135,7 +141,12 @@ class ClubServerConfig {
     this.maxModHashtagsPerPost,
     this.moderation,
     this.maxMentionsPerText,
+    this.profileBannerPositionMax,
   });
+
+  /// Whether choosing a profile banner may be offered.
+  bool get profileBannerEnabled =>
+      profileBannerPositionMax != null && profileBannerPositionMax! > 0;
 
   bool get modHashtagsEnabled => maxModHashtagsPerPost != null;
   bool get moderationEnabled => moderation != null;
@@ -155,6 +166,8 @@ class ClubServerConfig {
         moderation: ModerationRules.fromJson((j['moderation'] as Map?)?.cast<String, dynamic>()),
         // No default: absent key must stay null (composer off).
         maxMentionsPerText: (j['max_mentions_per_text'] as num?)?.toInt(),
+        // No default: absent key must stay null (choosing a banner stays hidden).
+        profileBannerPositionMax: (j['profile_banner_position_max'] as num?)?.toInt(),
       );
 
   /// Baked-in fallback (mirrors vault.py) for offline / fetch failure.

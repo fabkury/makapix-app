@@ -14,6 +14,21 @@ class ProfileApi {
         return UserProfile.fromJson((resp.data as Map).cast<String, dynamic>());
       });
 
+  /// `PUT /user/me/banner`: choose the signed-in member's profile banner, or move the current
+  /// one (sending the same artwork again only changes [position], 0 top .. 100 bottom).
+  /// Returns the banner as the server now shows it. 403 `banner_post_not_eligible` when the
+  /// artwork cannot be this member's banner; 429 past 120 changes an hour.
+  Future<ProfileBanner?> setBanner(String postSqid, int position) => client.guard(() async {
+        final resp = await client.dio
+            .put('/user/me/banner', data: {'post_sqid': postSqid, 'position': position});
+        return ProfileBanner.fromJson(resp.data);
+      });
+
+  /// `DELETE /user/me/banner` (204, idempotent).
+  Future<void> removeBanner() => client.guard(() async {
+        await client.dio.delete('/user/me/banner');
+      });
+
   /// Follow → returns the new follower_count (or -1 if absent).
   Future<int> follow(String sqid) => _followCall('post', sqid);
   Future<int> unfollow(String sqid) => _followCall('delete', sqid);

@@ -63,7 +63,7 @@ UserProfile _profile({required bool own}) => UserProfile(
       isFollowing: false,
       isOwnProfile: own,
       isBlockedByViewer: false,
-      highlights: const [], // no highlights → the procedural backdrop (no network)
+      highlights: const [], // no banner, no highlights → nothing fetched
     );
 
 /// A gallery post with an EMPTY art_url, so tiles render the no-image box
@@ -181,18 +181,31 @@ void main() {
       Finder headerStack(double h) => find.byWidgetPredicate(
           (w) => w is SizedBox && w.height == h && w.width == double.infinity);
 
-      // Phone: 120dp backdrop + 56dp name band = 176.
+      // A banner with an empty art URL: the strip is built, nothing is fetched.
+      const banner = ProfileBanner(postSqid: 'k3Xb', artUrl: '');
+      final withBanner = _profile(own: true).withBanner(banner);
+
+      // Phone, with a banner: 120dp strip + 56dp name band = 176.
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(_harness(_profile(own: true)));
+      await tester.pumpWidget(_harness(withBanner));
       await tester.pumpAndSettle();
       expect(headerStack(176), findsOneWidget);
 
-      // Tablet (shortestSide ≥ 600): 180dp backdrop → 236 stack, larger avatar.
-      tester.view.physicalSize = const Size(820, 1180);
+      // Phone, no banner: no strip, only room for the avatar's upper half (36 + 3 + 8) + 56.
+      // A fresh scope: a re-pump would keep the first profile provider.
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_harness(_profile(own: true)));
+      await tester.pumpAndSettle();
+      expect(headerStack(103), findsOneWidget);
+      expect(headerStack(176), findsNothing);
+
+      // Tablet (shortestSide ≥ 600), with a banner: 180dp strip → 236 stack, larger avatar.
+      tester.view.physicalSize = const Size(820, 1180);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_harness(withBanner));
       await tester.pumpAndSettle();
       expect(headerStack(236), findsOneWidget);
       expect(headerStack(176), findsNothing);
@@ -200,6 +213,14 @@ void main() {
         find.byWidgetPredicate((w) => w is HandleAvatar && w.radius == 48),
         findsOneWidget,
       );
+
+      // Tablet, no banner: (48 + 3 + 8) + 56.
+      // A fresh scope: a re-pump would keep the first profile provider.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_harness(_profile(own: true)));
+      await tester.pumpAndSettle();
+      expect(headerStack(115), findsOneWidget);
+      expect(headerStack(236), findsNothing);
     });
 
     testWidgets("scrolling someone else's profile collapses the app bar into the mini-bar",

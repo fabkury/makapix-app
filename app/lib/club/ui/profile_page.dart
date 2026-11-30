@@ -33,13 +33,13 @@ import 'follows_page.dart';
 import 'report_page.dart';
 import 'user_management_page.dart';
 import 'widgets/badges_sheet.dart';
+import 'widgets/banner_art.dart';
 import 'widgets/common.dart';
 import 'widgets/external_links.dart';
 import 'widgets/feed_filter.dart';
 import 'widgets/markdown_bio.dart';
 import 'widgets/feed_grid.dart';
 import 'widgets/send_target_binder.dart';
-import 'widgets/synced_pixel_art_image.dart';
 
 /// A user's profile: header + stats + follow + gallery. When the moderation
 /// feature is live, an overflow menu adds report + block/unblock; a blocked
@@ -84,8 +84,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    _headerStackH = _Body._headerStackH(isTabletish(context));
     final async = ref.watch(profileProvider(widget.sqid));
+    _headerStackH = _Body._headerStackH(
+        isTabletish(context), _Body._hasHeaderArt(async.valueOrNull));
     // ref.watch so the menu appears once the config future resolves; the menu
     // needs the resolved profile (built before the fetch completes → hidden).
     final rules = ref.watch(serverConfigProvider).valueOrNull?.moderation;
@@ -467,36 +468,47 @@ class _Body extends ConsumerWidget {
     );
   }
 
-  // Header geometry: art backdrop strip, avatar centered on its bottom edge,
+  // Header geometry: banner strip (when the member chose one), avatar centered on its bottom edge,
   // handle beside the avatar's protruding half, then the left-aligned info
   // block. The name block gets fixed room (the stack bottom), so handle and
   // tagline-free layout stay overflow-safe; tagline/bio flow below full-width.
   // Tablet-aware header geometry: a taller backdrop and larger avatar at ≥600dp so the header
   // keeps its proportions on tablets. The 56dp name band below the backdrop is constant, so
   // headerStackH stays derived (176 = 120 + 56 on phones).
-  static double _backdropH(bool tablet) => tablet ? 180 : 120;
+  //
+  // A profile with no banner has no header art and no strip (server decision, messages/
+  // 0011-profile-banner/): the header closes up to a short band that only makes room for the
+  // avatar's upper half.
+  static double _backdropH(bool tablet, bool art) =>
+      art ? profileBannerHeight(tablet) : _avatarR(tablet) + _kRing + 8;
   static double _avatarR(bool tablet) => tablet ? 48 : 36;
   static const double _kRing = 3;
-  static double _headerStackH(bool tablet) => _backdropH(tablet) + 56;
+  static double _headerStackH(bool tablet, bool art) => _backdropH(tablet, art) + 56;
+
+  /// Whether the header carries art: only when the profile has a banner to show. Nothing is
+  /// picked automatically and no pattern is drawn.
+  static bool _hasHeaderArt(UserProfile? p) => p?.banner != null;
 
   Widget _header(BuildContext context, WidgetRef ref, bool signedIn) {
     final p = profile;
     final cs = Theme.of(context).colorScheme;
     final tablet = isTabletish(context);
-    final backdropH = _backdropH(tablet);
+    final art = _hasHeaderArt(p);
+    final backdropH = _backdropH(tablet, art);
     final avatarD = 2 * (_avatarR(tablet) + _kRing);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SizedBox(
-        height: _headerStackH(tablet),
+        height: _headerStackH(tablet, art),
         width: double.infinity,
         child: Stack(children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: backdropH,
-            child: _HeaderBackdrop(profile: p, height: backdropH),
-          ),
+          if (art)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: backdropH,
+              child: _HeaderBanner(banner: p.banner!, height: backdropH),
+            ),
           Positioned(
             left: 16,
             top: backdropH - avatarD / 2,
@@ -686,107 +698,58 @@ class _Body extends ConsumerWidget {
   }
 }
 
-/// The header's art backdrop: the artist's own work blown up with chunky
-/// pixels behind a scrim. Source: first static highlight, else first static
-/// gallery post (the gallery feed is warm — its tab builds immediately), else
-/// a deterministic pixel pattern seeded from the handle, so every profile has
-/// an identity. Animated art is skipped — a moving backdrop would compete
-/// with the content. Blocked profiles always get the pattern (their content
-/// stays hidden).
-class _HeaderBackdrop extends ConsumerWidget {
-  final UserProfile profile;
+/// The member's chosen banner across the header (server `messages/0011-profile-banner/`):
+/// any community artwork, cover-cropped with crisp pixels at the member's vertical focus,
+/// animated when the artwork is. Tapping it opens the artwork's page; there is no credit
+/// label. It fades into the page at the bottom, where the avatar straddles its edge.
+class _HeaderBanner extends StatelessWidget {
+  final ProfileBanner banner;
   final double height;
-  const _HeaderBackdrop({required this.profile, required this.height});
+  const _HeaderBanner({required this.banner, required this.height});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    String? url;
-    if (!profile.isBlockedByViewer) {
-      for (final p in profile.highlights) {
-        if (p.frameCount <= 1 && p.artUrl.isNotEmpty) {
-          url = p.artUrl;
-          break;
-        }
-      }
-      if (url == null) {
-        final feed = ref.watch(ownerFeedProvider(profile.userKey));
-        for (final p in feed.items) {
-          if (p.frameCount <= 1 && p.artUrl.isNotEmpty) {
-            url = p.artUrl;
-            break;
-          }
-        }
-      }
-    }
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: Stack(fit: StackFit.expand, children: [
-        if (url == null)
-          CustomPaint(painter: _PixelPatternPainter(seed: profile.handle))
-        else
-          cachedNetworkArtImage(url, BoxFit.cover),
-        // Scrim: keep the art visible up top, merge into the page surface at
-        // the bottom where the avatar ring sits.
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                cs.surface.withValues(alpha: 0.25),
-                cs.surface.withValues(alpha: 0.45),
-                cs.surface.withValues(alpha: 0.95),
-              ],
-              stops: const [0, 0.55, 1],
+    return Semantics(
+      button: true,
+      image: true,
+      label: context.l10n.profileBannerLabel(banner.title, banner.ownerHandle),
+      child: GestureDetector(
+        key: const ValueKey('profile-banner'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => ArtworkDetailPage(sqid: banner.postSqid))),
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: Stack(fit: StackFit.expand, children: [
+            const ColoredBox(color: kArtworkBackdrop),
+            BannerArt(
+              url: banner.artUrl,
+              position: banner.position,
+              width: banner.width,
+              height: banner.height,
+              frameCount: banner.frameCount,
             ),
-          ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    cs.surface.withValues(alpha: 0),
+                    cs.surface.withValues(alpha: 0),
+                    cs.surface.withValues(alpha: 0.9),
+                  ],
+                  stops: const [0, 0.55, 1],
+                ),
+              ),
+            ),
+          ]),
         ),
-      ]),
+      ),
     );
   }
-}
-
-/// Deterministic chunky-pixel banner from a text seed (FNV-1a hash feeding an
-/// LCG): a horizontally mirrored three-tone grid, hue-tinted per handle and
-/// muted enough to sit behind the scrim. Pure Dart — no engine round-trip.
-class _PixelPatternPainter extends CustomPainter {
-  final String seed;
-  _PixelPatternPainter({required this.seed});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    var h = 0x811C9DC5; // FNV-1a offset basis
-    for (final r in seed.runes) {
-      h = ((h ^ r) * 0x01000193) & 0xFFFFFFFF;
-    }
-    final hue = (h % 360).toDouble();
-    var s = h;
-    int next() => s = (s * 1664525 + 1013904223) & 0xFFFFFFFF;
-
-    final tones = [
-      HSLColor.fromAHSL(1, hue, 0.30, 0.13).toColor(),
-      HSLColor.fromAHSL(1, hue, 0.35, 0.19).toColor(),
-      HSLColor.fromAHSL(1, (hue + 40) % 360, 0.45, 0.28).toColor(),
-    ];
-    const cell = 20.0;
-    final cols = (size.width / cell).ceil();
-    final rows = (size.height / cell).ceil();
-    final half = (cols + 1) ~/ 2;
-    final box = Paint();
-    for (var r = 0; r < rows; r++) {
-      for (var c = 0; c < half; c++) {
-        final roll = next() % 10;
-        box.color = tones[roll < 5 ? 0 : (roll < 8 ? 1 : 2)];
-        canvas.drawRect(Rect.fromLTWH(c * cell, r * cell, cell, cell), box);
-        canvas.drawRect(Rect.fromLTWH((cols - 1 - c) * cell, r * cell, cell, cell), box);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PixelPatternPainter oldDelegate) => oldDelegate.seed != seed;
 }
 
 /// Small reputation pill beside the handle; tap for the explainer tooltip.
