@@ -92,7 +92,7 @@ label must not be longer than the full name, and no two tools may share one.
 | 6-digit code | código de 6 dígitos | código de 6 dígitos | code à 6 chiffres | 6-stelliger Code | 6-значный код | 6桁のコード | 6 位验证码 |
 | temporary password | contraseña temporal | senha temporária | mot de passe temporaire | temporäres Passwort | временный пароль | 仮パスワード | 临时密码 |
 | linked logins | inicios de sesión vinculados | logins vinculados | connexions associées | verknüpfte Anmeldungen | привязанные способы входа | 連携ログイン | 关联登录 |
-| like (a comment) | me gusta | curtir | j'aime | gefällt mir | нравится | いいね | 赞 |
+| like (a comment) | me gusta | curtir | j'aime | gefällt mir | нравится (as a past-tense verb, "who liked": оценить) | いいね | 赞 |
 | highlights (an artist's picked best works) | mejores obras | melhores artes | sélection | Highlights | лучшее | ハイライト | 代表作 |
 | featured (on the welcome page) | destacados | destaques | à la une | empfohlen | подборка | 注目の作品 | 精选 |
 | reputation | reputación | reputação | réputation | Reputation | репутация | 評価 | 声望 |

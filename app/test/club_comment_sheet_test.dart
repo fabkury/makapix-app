@@ -102,6 +102,7 @@ void main() {
   testWidgets('tap-and-hold on someone else\'s comment: likers, Copy and Report', (tester) async {
     await pumpThread(tester);
     await hold(tester, reply(0));
+    expect(find.text('Who liked this comment'), findsOneWidget);
     expect(find.text('@pixel_cy'), findsOneWidget);
     expect(find.text('Copy comment'), findsOneWidget);
     expect(find.text('Report'), findsOneWidget);
@@ -194,14 +195,14 @@ void main() {
     await pumpThread(tester, likers: {'items': const [], 'total': 0});
     await hold(tester, reply(0));
     expect(find.text('No likes yet.'), findsNothing);
-    expect(find.text('Could not load who liked this.'), findsNothing);
+    expect(find.text('Could not load who liked this comment.'), findsNothing);
     expect(find.text('Copy comment'), findsOneWidget);
   });
 
   testWidgets('a refused list shows the load text and keeps the actions', (tester) async {
     await pumpThread(tester, likers: const FakeStatus(404, 'comment_not_found'));
     await hold(tester, reply(0));
-    expect(find.text('Could not load who liked this.'), findsOneWidget);
+    expect(find.text('Could not load who liked this comment.'), findsOneWidget);
     expect(find.text('Copy comment'), findsOneWidget);
   });
 

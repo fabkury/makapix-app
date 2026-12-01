@@ -492,7 +492,18 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         data: (users) => users.isEmpty
             // Liked, but every liker is out of the viewer's sight: say nothing.
             ? (c.likeCount > 0 ? const SizedBox.shrink() : note(ctx.l10n.commentsLikesEmpty))
-            : ListView.builder(
+            // The header stays in place while the list scrolls under it.
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(ctx.l10n.commentsLikesTitle,
+                        style: const TextStyle(fontSize: 13, color: Colors.white54)),
+                  ),
+                ),
+                Flexible(
+                    child: ListView.builder(
                 shrinkWrap: true,
                 itemCount: users.length,
                 itemBuilder: (ctx, i) {
@@ -511,7 +522,8 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                         : null,
                   );
                 },
-              ),
+              )),
+              ]),
       );
     });
   }
