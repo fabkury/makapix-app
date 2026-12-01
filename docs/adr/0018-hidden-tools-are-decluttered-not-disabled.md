@@ -53,6 +53,11 @@ that never opened the sheet, which therefore loses the two tiles on upgrade; any
 the empty one "Show all" writes, wins over it. No "Reset to default" row: the default is a
 starting point, and Show all shows everything.
 
+**Amended 2026-12-01.** Select by Color and Invert joined the default, under the same rule: an
+install with no saved set loses the two tiles on upgrade, a saved set is left alone. (Blur, Hand,
+and Echo are in the default too, through ADRs 0047–0049, which also hide them once on installs
+that have a saved set; Select by Color and Invert do not get that treatment.)
+
 **Entry point.** ☰ → View → "Show/hide tools…" only, with the hidden count appended while
 anything is hidden ("… (3 hidden)"). No extra row-3 tile: the feature exists to remove tiles.
 Undo/Redo are the fixed slots and cannot be hidden.

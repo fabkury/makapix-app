@@ -138,7 +138,10 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// new user is least likely to want in the grid. An install with no saved hidden set — fresh or
 /// never having opened Show/hide tools — gets exactly this set; any saved set (even an empty
 /// one from "Show all") wins over it. Stored as hidden names, so the default only ever removes.
-const Set<String> kDefaultHiddenTools = {'Outline', 'SelectLayer', 'Blur', 'Hand', 'Echo'};
+/// Select by Color and Invert joined 2026-12-01.
+const Set<String> kDefaultHiddenTools = {
+  'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo',
+};
 
 /// Tools that ship hidden even on an install that already saved its own hidden set (ADR 0047;
 /// the Hand joined with ADR 0048, Echo with ADR 0049):
