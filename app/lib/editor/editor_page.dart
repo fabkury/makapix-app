@@ -553,6 +553,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // that meaning until it lifts, whatever happens to the tool meanwhile); `_handMoved` says it
   // left the tap slop and became a pan. `_handTapPos`/`_handTapStamp` remember the last tap for
   // the double tap; `_pointerStamp` is the timestamp of the pointer event being handled.
+  // Echo tool (ADR 0049), session-only like the Move mode: the target its swatches apply to
+  // (Frame, or the active layer), whether a tap runs on every frame, and whether a tap then
+  // steps to the next frame.
+  bool _echoFrame = false;
+  bool _echoAllFrames = false;
+  bool _echoAdvance = false;
   Offset? _handDown;
   bool _handMoved = false;
   Offset? _handTapPos;
@@ -729,9 +735,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // engine draw tool, nothing journaled. Its canvas is not inert; it pans and zooms.
   bool get _isHandTool => _tool == 'Hand';
 
+  // The Echo tool (ADR 0049): row-1 holds the strip of recorded operations; a tap on a swatch
+  // re-applies it. A UI-only group like the transform tools: no engine draw tool, inert canvas.
+  bool get _isEchoTool => _tool == 'Echo';
+
   // Tools whose canvas is inert (no drawing on tap/drag): the transform action groups, the Play
   // group, and Sel Lyr (whose alpha→selection actions are triggered from row-1, not the canvas).
-  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _tool == 'SelectLayer';
+  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _tool == 'SelectLayer';
 
   // Freehand selection tools — their drag grows a live marquee preview, so the outline must be
   // re-pulled on every move (unlike paint tools). Excludes the inert SelectLayer. [audit F-9/F-11]

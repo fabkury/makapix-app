@@ -258,6 +258,7 @@ int _classify(String verb, String tool, bool penHeld) {
     'CursorPenUp', 'CursorStrokeBegin', 'CursorStrokeEnd',
     'EyedropCursor', 'SelectColorCursor',
     'AdvanceClock', 'Play', 'Pause', 'ClearHistory',
+    'EchoPin', // pinning a swatch of the Echo strip changes no pixel (ADR 0049)
     'RenameLayer', 'SetLayerLocked', 'SetActiveLayer', 'SetActiveLayers', 'SetMoveGroup',
     'SetFrameDuration', 'SetAllDurations', 'SetLoopMode',
     'NewPalette', 'DeletePalette', 'DuplicatePalette', 'RenamePalette', 'RenamePaletteAt',

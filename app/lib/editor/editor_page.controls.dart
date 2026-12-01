@@ -1153,6 +1153,47 @@ extension _EditorControls on _EditorPageState {
         ));
       }
     }
+    if (_tool == 'Echo') {
+      // Echo (ADR 0049): the target switch, the All-frames and advance chips, then the strip.
+      children.add(KeyedSubtree(
+        key: const ValueKey('echo-scope'),
+        child: _toggle([l10n.optFrame, l10n.optLayer], _echoFrame ? 0 : 1, (i) => setState(() => _echoFrame = i == 0)),
+      ));
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('echo-all-frames'),
+          selected: _echoAllFrames,
+          label: Text(l10n.optAllFrames),
+          selectedColor: const Color(0xFF30A050),
+          onSelected: (v) => setState(() => _echoAllFrames = v),
+        ),
+      ));
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Tooltip(
+          message: l10n.optEchoAdvance,
+          child: FilterChip(
+            key: const ValueKey('echo-advance'),
+            selected: _echoAdvance && !_echoAllFrames,
+            showCheckmark: false,
+            label: Icon(Icons.skip_next, size: 16,
+                color: _echoAdvance && !_echoAllFrames ? Colors.white : Colors.white60,
+                semanticLabel: l10n.optEchoAdvance),
+            labelPadding: EdgeInsets.zero,
+            selectedColor: const Color(0xFF30A050),
+            // Every frame at once leaves no next frame to step to.
+            onSelected: _echoAllFrames ? null : (v) => setState(() => _echoAdvance = v),
+          ),
+        ),
+      ));
+      children.add(const SizedBox(width: 4));
+      final strip = (_state['echo'] as List?) ?? const [];
+      if (strip.isEmpty) label(l10n.optEchoEmpty);
+      for (var i = 0; i < strip.length; i++) {
+        children.add(_echoSwatch(i, strip[i] as Map<String, dynamic>));
+      }
+    }
     if (_tool == 'PlayPause') {
       final n = engine.frameCount;
       final active = engine.activeFrame;
@@ -1315,6 +1356,145 @@ extension _EditorControls on _EditorPageState {
   // Slow (ADR 0020): one shared chip on the Move and CopyPaste rows — the same flag gears the
   // Move / Move-selection / Paste draft drags (drag_gear.dart). Takes effect on the NEXT drag
   // (the divisor is captured at drag begin); a pending draft is untouched. Session-only, UI-only.
+  // The tool a recorded operation came from, by the engine's op token: its icon and its
+  // translated name stand for the operation on an Echo swatch (ADR 0049).
+  // l10n-ignore-start: engine op tokens and tool ids
+  static const Map<String, String> _kEchoOpTools = {
+    'HSV': 'HsvShift',
+    'Brightness/Contrast': 'BrightnessContrast',
+    'Levels': 'Levels',
+    'Flip': 'Flip',
+    'Rotate': 'Rotate',
+    'Scale': 'Resize',
+    'Paste': 'CopyPaste',
+    'Fill': 'Bucket',
+    'Outline': 'Outline',
+    'Stamp': 'Text',
+    'Move': 'Move',
+    'Erase': 'Eraser',
+    'Invert': 'Invert',
+    'Gradient': 'Gradient',
+    'Line': 'Line',
+    'Shape': 'Shape',
+  };
+  // l10n-ignore-end
+
+  // A number as a swatch caption: whole when it is whole, else two decimals at most.
+  static String _echoNum(double v) {
+    if (v == v.roundToDouble()) return v.round().toString();
+    final s = v.toStringAsFixed(2);
+    return s.endsWith('0') ? s.substring(0, s.length - 1) : s; // l10n-ignore: a digit
+  }
+
+  // The caption under a swatch's icon: the one parameter that tells two swatches of the same
+  // operation apart. Arrows, digits and signs only, so it reads the same in every language.
+  // l10n-ignore-start: symbols and digits
+  static String _echoCaption(String op, List<double> n) {
+    switch (op) {
+      case 'Move':
+        if (n.length < 2) return '';
+        final dx = n[0].round(), dy = n[1].round();
+        return [
+          if (dx != 0) '${dx > 0 ? '→' : '←'}${dx.abs()}',
+          if (dy != 0) '${dy > 0 ? '↓' : '↑'}${dy.abs()}',
+        ].join(' ');
+      case 'Rotate':
+        if (n.isEmpty) return '';
+        return '${_echoNum((n[0] * 180 / math.pi * 10).roundToDouble() / 10)}°';
+      case 'Scale':
+        if (n.length < 2) return '';
+        return n[0] == n[1] ? '${_echoNum(n[0])}×' : '${_echoNum(n[0])}×${_echoNum(n[1])}';
+      case 'Flip':
+        return n.isNotEmpty && n[0] != 0 ? '↔' : '↕';
+    }
+    return '';
+  }
+  // l10n-ignore-end
+
+  // One swatch of the Echo strip (ADR 0049): the operation's tool icon over its key parameter
+  // (a caption, or the colors it used). A tap re-applies it; a long-press or right-click pins
+  // it, and a pinned swatch wears a pin and a brighter frame.
+  Widget _echoSwatch(int slot, Map<String, dynamic> e) {
+    final l10n = context.l10n;
+    final op = e['op'] as String? ?? '';
+    final pinned = e['pin'] == true;
+    final nums = [for (final v in (e['n'] as List? ?? const [])) (v as num).toDouble()];
+    final colors = [for (final v in (e['c'] as List? ?? const [])) _parseHex(v as String)];
+    final Widget icon;
+    final String name;
+    if (op == 'Replace color') { // l10n-ignore: engine op token
+      icon = const Icon(Icons.find_replace, size: 17, color: Colors.white);
+      name = l10n.optReplace;
+    } else {
+      final toolId = _kEchoOpTools[op];
+      final def = toolId == null ? null : tools.where((t) => t.dsl == toolId).firstOrNull;
+      // A figure wears its own outline: rectangle, ellipse or triangle.
+      final figure = op == 'Shape' && nums.isNotEmpty // l10n-ignore: engine op token
+          ? switch (nums[0].round()) {
+              1 => Icons.crop_square,
+              2 => Icons.circle_outlined,
+              3 => Icons.change_history,
+              _ => null,
+            }
+          : null;
+      icon = figure != null
+          ? Icon(figure, size: 17, color: Colors.white)
+          : (def?.iconWidget(size: 17, color: Colors.white) ?? const Icon(Icons.replay, size: 17, color: Colors.white));
+      name = def == null ? op : def.name(l10n);
+    }
+    final caption = _echoCaption(op, nums);
+    final Widget detail = colors.isNotEmpty
+        ? Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final c in colors.take(2))
+              Container(
+                width: 9,
+                height: 9,
+                margin: const EdgeInsets.symmetric(horizontal: 1),
+                decoration: BoxDecoration(
+                  color: c,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white54, width: 0.5),
+                ),
+              ),
+          ])
+        : Text(caption, maxLines: 1, style: const TextStyle(fontSize: 9, height: 1.0, color: Colors.white70));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Tooltip(
+        message: caption.isEmpty ? name : '$name $caption', // l10n-ignore: a name and symbols
+        child: Material(
+          color: const Color(0xFF2E3237),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(6),
+            side: BorderSide(color: pinned ? const Color(0xFF30A050) : Colors.white24, width: pinned ? 1.5 : 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: ValueKey('echo-swatch-$slot'),
+            onTap: () => _echoApply(slot),
+            onLongPress: () => _echoTogglePin(slot, pinned),
+            onSecondaryTap: () => _echoTogglePin(slot, pinned),
+            child: SizedBox(
+              width: 44,
+              height: 36,
+              child: Stack(children: [
+                Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    icon,
+                    const SizedBox(height: 2),
+                    SizedBox(height: 10, child: Center(child: detail)),
+                  ]),
+                ),
+                if (pinned)
+                  const Positioned(top: 1, right: 1, child: Icon(Icons.push_pin, size: 9, color: Color(0xFF30A050))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _slowChip() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: FilterChip(

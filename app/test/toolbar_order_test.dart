@@ -139,11 +139,11 @@ void main() {
       expect(toolsArrivingHidden(null), kHiddenOnArrivalTools);
       expect(toolsArrivingHidden(const <String>[]), kHiddenOnArrivalTools);
       expect(toolsArrivingHidden(kHiddenOnArrivalTools), isEmpty);
-      expect(toolsArrivingHidden(['Blur', 'Zed']), {'Hand'}, reason: 'each tool arrives on its own');
-      expect(toolsArrivingHidden(['Blur', 'Hand', 'Zed']), isEmpty);
+      expect(toolsArrivingHidden(['Blur', 'Zed']), {'Hand', 'Echo'}, reason: 'each tool arrives on its own');
+      expect(toolsArrivingHidden(['Blur', 'Hand', 'Echo', 'Zed']), isEmpty);
       expect(kDefaultHiddenTools.containsAll(kHiddenOnArrivalTools), isTrue,
           reason: 'a fresh install hides them through the default');
-      expect(kHiddenOnArrivalTools, containsAll(['Blur', 'Hand']));
+      expect(kHiddenOnArrivalTools, containsAll(['Blur', 'Hand', 'Echo']));
     });
 
     test('unknown dsl names are dropped, duplicates collapse, order is irrelevant', () {

@@ -95,6 +95,7 @@ const toolCommandIds = <String, String>{
   'Invert': 'tool.invert',
   'PlayPause': 'tool.play',
   'Hand': 'tool.hand',
+  'Echo': 'tool.echo',
   'Onion': 'tool.onion',
 };
 

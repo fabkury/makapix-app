@@ -79,6 +79,10 @@ const tools = <ToolDef>[
   // double tap zooms in, row-1 holds the zoom controls; the engine never hears about it.
   // Hidden from the grid until the user shows it (kDefaultHiddenTools / kHiddenOnArrivalTools).
   ToolDef('Hand', Icons.pan_tool),
+  // Echo (ADR 0049): a UI-only action group. Row-1 holds a strip of the last eight recorded
+  // operations; tapping one re-applies it to the frame or the layer, whichever its switch says.
+  // The canvas is inert. Hidden from the grid until the user shows it.
+  ToolDef('Echo', Icons.auto_awesome_motion),
   ToolDef.custom('Onion', MpxIcons.onion),
 ];
 
@@ -134,15 +138,15 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// new user is least likely to want in the grid. An install with no saved hidden set — fresh or
 /// never having opened Show/hide tools — gets exactly this set; any saved set (even an empty
 /// one from "Show all") wins over it. Stored as hidden names, so the default only ever removes.
-const Set<String> kDefaultHiddenTools = {'Outline', 'SelectLayer', 'Blur', 'Hand'};
+const Set<String> kDefaultHiddenTools = {'Outline', 'SelectLayer', 'Blur', 'Hand', 'Echo'};
 
 /// Tools that ship hidden even on an install that already saved its own hidden set (ADR 0047;
-/// the Hand joined with ADR 0048):
+/// the Hand joined with ADR 0048, Echo with ADR 0049):
 /// "new tools are visible by construction" would otherwise put them in every existing grid.
 /// Each is added to the saved set ONCE, the first time the app sees it; after that the user's
 /// choice stands, so showing the tool is never undone. Fresh installs get them through
 /// [kDefaultHiddenTools], which must contain every name here.
-const Set<String> kHiddenOnArrivalTools = {'Blur', 'Hand'};
+const Set<String> kHiddenOnArrivalTools = {'Blur', 'Hand', 'Echo'};
 
 /// The [kHiddenOnArrivalTools] this install has not been through yet, given the names it
 /// already recorded ([arrivedSaved], `null` = none).

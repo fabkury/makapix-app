@@ -1019,7 +1019,7 @@ extension _EditorEngine on _EditorPageState {
     _finishViewGlide(); // entering a tool may park the reticle by the view (ADR 0048)
     if (_kPaintTools.contains(t)) _lastPaintTool = t; // where a color pick returns to
     setState(() => _tool = t);
-    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand') {
+    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo') {
       // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
       // engine has no such ToolKind and the canvas is inert. But if we left Select Layer, move the
       // engine off it (any non-preview tool) and redraw so its cyan overlay clears.
@@ -1095,7 +1095,9 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Ruler' || _tool == 'Text') return null;
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Ruler' || _tool == 'Text') {
+      return null;
+    }
     if (_tool == 'Shape') return _shapeKind;
     if (_tool == 'Airbrush') return _airbrushMode;
     if (_tool == 'SelectShape') return selectShapeEngineTool(_selShapeKind);
@@ -1626,6 +1628,26 @@ extension _EditorEngine on _EditorPageState {
     setState(() => _playing = false);
     _send('Pause()', activity: false);
     _redraw();
+  }
+
+  // Echo (ADR 0049): re-apply swatch [slot] of the strip to the target the row-1 switch names.
+  // With "All frames" the engine runs it on every frame in one undo step; otherwise the
+  // advance chip steps to the next frame afterwards (stopping at the last one, never wrapping,
+  // so a run of taps cannot start the animation over).
+  void _echoApply(int slot) {
+    final scope = _echoFrame ? 'frame' : 'layer';
+    _act(_echoAllFrames ? 'Echo($slot, $scope, all)' : 'Echo($slot, $scope)');
+    if (_echoAdvance && !_echoAllFrames && engine.activeFrame + 1 < engine.frameCount) {
+      _clearLayerGroup(); // the move-group indexed the previous frame's layer stack
+      _act('SetActiveFrame(${engine.activeFrame + 1})');
+      _ensureActiveFrameVisible();
+    }
+  }
+
+  // Pin or unpin a swatch of the Echo strip: a pinned one keeps its slot (ADR 0049).
+  void _echoTogglePin(int slot, bool pinned) {
+    HapticFeedback.selectionClick();
+    _act('EchoPin($slot, ${!pinned})');
   }
 
   // Step to the previous (delta = -1) or next (delta = +1) animation frame, wrapping around the
