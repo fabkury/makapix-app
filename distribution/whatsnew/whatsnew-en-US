@@ -1,7 +1,4 @@
 New:
-• Echo tool: apply any of your last eight operations again, to the layer, the frame, or every frame at once.
-• Hand tool: move the view with one finger, double tap to zoom. Turn both on in View > Show/hide tools.
-• Repeat works after Invert, Gradient and shapes.
-• Profile banners: pick an artwork as the header of your profile.
-• Hashtags are easier to type, with a live preview.
+• Constrain: a new button over the canvas holds a drag to horizontal, vertical or 45°. Tap it to change mode. It works with Move, Line, Gradient, Ruler, Text and pasted pixels.
+• Comments: tap and hold a comment to see who liked it, copy it or report it.
 Plus polishes.

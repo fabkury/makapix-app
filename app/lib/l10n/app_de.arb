@@ -1248,7 +1248,7 @@
   "draftCommit": "Übernehmen",
   "constrainFree": "Einschränken: Frei. Tippen für Gerade",
   "constrainStraight": "Einschränken: Gerade (waagerecht oder senkrecht). Tippen für Diagonal",
-  "constrainDiagonal": "Einschränken: Diagonal (gerade oder 45°). Tippen für Frei",
+  "constrainDiagonal": "Einschränken: Diagonal (waagerecht, senkrecht oder 45°). Tippen für Frei",
   "engineRefused": "Der Editor hat diese Änderung abgelehnt",
   "layerDefaultName": "Ebene {number}",
   "layerCopyName": "{name} (Kopie)",
