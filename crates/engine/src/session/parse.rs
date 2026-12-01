@@ -2,7 +2,7 @@
 //! (SPEC §9). The same DSL drives the CLI harness, unit tests, and recorded sessions.
 
 use super::mask::BitMask;
-use super::{FrameSet, LayerSet, ReplaceScope, Session};
+use super::{EchoSpan, FrameSet, LayerSet, ReplaceScope, Session};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, LoopMode};
 use crate::geom::{MAX_DIM, MIN_DIM};
@@ -205,10 +205,11 @@ pub enum Action {
     ClearSelection,
     /// Re-execute the last repeatable committed op on the live target (ADR 0017).
     Repeat,
-    /// `Echo(slot, frame|layer[, all])` (ADR 0049): re-execute swatch `slot` (0 = the first) of
+    /// `Echo(slot, frame|layer[, all|others])` (ADR 0049): re-execute swatch `slot` (0 = the first) of
     /// the Echo strip on the whole frame or the active layer, whatever scope it was recorded
-    /// with; `all` runs it on every frame. One undo step.
-    Echo(usize, bool, bool),
+    /// with; `all` runs it on every frame, `others` on every frame but the active one. One
+    /// undo step.
+    Echo(usize, bool, EchoSpan),
     /// `EchoPin(slot, bool)` (ADR 0049): pin or unpin a swatch of the Echo strip.
     EchoPin(usize, bool),
     ApplyHsvShift,
@@ -544,7 +545,7 @@ impl Session {
                 self.mem_recalibrate();
             }
             Repeat => self.repeat(),
-            Echo(slot, frame, all) => self.echo(slot, frame, all),
+            Echo(slot, frame, span) => self.echo(slot, frame, span),
             EchoPin(slot, pinned) => self.echo_pin(slot, pinned),
             ClearHistory => self.doc.history = crate::history::History::new(),
             SetMemBudget(soft, hard) => self.set_mem_budgets(soft as usize, hard as usize),
@@ -1144,7 +1145,11 @@ fn parse_line(line: &str) -> Result<Action, String> {
                 "layer" => false,
                 other => return Err(format!("bad echo scope '{}'", other)),
             },
-            args.get(2).is_some_and(|a| *a == "all"),
+            match args.get(2).copied() {
+                Some("all") => EchoSpan::All,
+                Some("others") => EchoSpan::Others,
+                _ => EchoSpan::Current,
+            },
         ),
         "EchoPin" => EchoPin(usza(0)?, boola(1)?),
         "ClearHistory" => ClearHistory,

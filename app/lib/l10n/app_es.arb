@@ -1008,6 +1008,8 @@
   "optAngle": "Ángulo",
   "optPin": "Fijar",
   "optFit": "Ajustar",
+  "optEchoThisFrame": "Este fotograma",
+  "optEchoOtherFrames": "Los demás",
   "optEchoAdvance": "Ir al fotograma siguiente tras cada toque",
   "optEchoEmpty": "Aún no hay nada que repetir",
   "optZoom": "Zoom",

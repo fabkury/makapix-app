@@ -1008,6 +1008,8 @@
   "optAngle": "Угол",
   "optPin": "Закрепить",
   "optFit": "Вписать",
+  "optEchoThisFrame": "Этот кадр",
+  "optEchoOtherFrames": "Остальные",
   "optEchoAdvance": "После каждого касания переходить к следующему кадру",
   "optEchoEmpty": "Пока нечего повторять",
   "optZoom": "Масштаб",

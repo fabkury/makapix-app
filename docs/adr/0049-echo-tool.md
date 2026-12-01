@@ -13,7 +13,8 @@ Echo is close to one word in all eight languages.
 **What.** A new row-3 tool, **Echo**, hidden by default. Its options row holds, left to right:
 
 - a **Frame · Layer** switch, the target of every swatch (Layer by default, session-only);
-- an **All frames** chip: a tap runs on every frame of the animation;
+- a **This frame · Other frames · All frames** switch, the frames a tap runs on (This frame by
+  default, session-only);
 - an **advance** chip (an icon): after each tap, step to the next frame, stopping at the last;
 - the **Echo strip**: up to eight swatches, one per recorded operation, newest first.
 
@@ -45,10 +46,16 @@ pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can to
 - **A pinned swatch keeps its slot.** New operations flow through the unpinned slots around it,
   and the oldest unpinned one falls off a full strip. With eight pins nothing new is taken.
   Declined: pins gathering at the end of the strip.
-- **All frames is a chip, not a third segment.** Layer with All frames is the layer at the active
-  layer's index on each frame that has one; Frame with All frames is everything.
+- **The frames are a three-way switch of their own** (user decision, 2026-12-01, the day the tool
+  shipped; it replaces the first build's All frames chip): **This frame**, **Other frames** (every
+  frame except the current one), **All frames**. The engine verb is
+  `Echo(slot, frame|layer[, all|others])`. Across frames, Layer is the layer at the active
+  layer's index on each frame that has one, and Frame is everything. Other frames on a one-frame
+  animation is a silent no-op with no undo step; the segment stays selectable. Declined: the
+  labels "Frame · All except current · All frames" (Frame would name two different things on one
+  row), and graying the segment out on one frame.
 - **An Echo is one undo step, whatever it spans.** One frame-content record for a per-layer run,
-  one document record for All frames. Every run starts from the selection as it stood, so a move
+  one document record for Other frames or All frames. Every run starts from the selection as it stood, so a move
   with a selection lifts the same region on every frame instead of chasing the moved marquee
   (the ADR 0042 limit applies to Repeat, not to a spanning Echo). The marquee ends where the
   active frame's run left it.
@@ -80,5 +87,7 @@ pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can to
   ignore the selection, Move skips locked layers, Rotate and Scale clear the selection.
 - Symmetry and the selection are read live for a gradient or figure echo, as for the text stamp
   (ADR 0040).
-- Undoing an All-frames Echo returns to the frame it was made from, like every document record.
-- The advance chip is off while All frames is on: there is no next frame to step to.
+- Undoing an Echo that spans frames returns to the frame it was made from, like every document record.
+- The advance chip is off unless the switch says This frame: a tap that spans frames leaves no
+  next frame to step to.
+- Under Other frames the active frame does not run, so the marquee stays where it was.

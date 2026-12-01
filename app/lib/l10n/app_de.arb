@@ -1008,6 +1008,8 @@
   "optAngle": "Winkel",
   "optPin": "Anheften",
   "optFit": "Einpassen",
+  "optEchoThisFrame": "Dieser Frame",
+  "optEchoOtherFrames": "Andere Frames",
   "optEchoAdvance": "Nach jedem Tippen zum nächsten Frame",
   "optEchoEmpty": "Noch nichts zum Wiederholen",
   "optZoom": "Zoom",

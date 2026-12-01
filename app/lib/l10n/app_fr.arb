@@ -1008,6 +1008,8 @@
   "optAngle": "Angle",
   "optPin": "Épingler",
   "optFit": "Ajuster",
+  "optEchoThisFrame": "Cette image",
+  "optEchoOtherFrames": "Les autres",
   "optEchoAdvance": "Passer à l'image suivante après chaque appui",
   "optEchoEmpty": "Rien à répéter pour l'instant",
   "optZoom": "Zoom",

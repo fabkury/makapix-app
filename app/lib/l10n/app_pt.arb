@@ -1008,6 +1008,8 @@
   "optAngle": "Ângulo",
   "optPin": "Fixar",
   "optFit": "Ajustar",
+  "optEchoThisFrame": "Este quadro",
+  "optEchoOtherFrames": "Os outros",
   "optEchoAdvance": "Ir para o próximo quadro após cada toque",
   "optEchoEmpty": "Nada para ecoar ainda",
   "optZoom": "Zoom",

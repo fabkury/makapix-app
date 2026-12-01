@@ -388,7 +388,7 @@ enum EditAct {
     CropCanvas(u8, u8, u8, u8),
     Repeat,
     /// Echo (ADR 0049): slot (kept near the strip's eight), Frame or Layer scope, all frames.
-    Echo(u8, bool, bool),
+    Echo(u8, bool, u8),
     EchoPin(u8, bool),
 }
 
@@ -903,11 +903,15 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 l(format!("CropCanvas({},{},{},{})", x, y, w, h))
             }
             EditAct::Repeat => l("Repeat()".into()),
-            EditAct::Echo(slot, frame, all) => l(format!(
+            EditAct::Echo(slot, frame, span) => l(format!(
                 "Echo({}, {}{})",
                 slot % 10,
                 if *frame { "frame" } else { "layer" },
-                if *all { ", all" } else { "" }
+                match *span % 3 {
+                    1 => ", all",
+                    2 => ", others",
+                    _ => "",
+                }
             )),
             EditAct::EchoPin(slot, on) => l(format!("EchoPin({}, {})", slot % 10, on)),
         },

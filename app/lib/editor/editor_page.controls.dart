@@ -1154,20 +1154,15 @@ extension _EditorControls on _EditorPageState {
       }
     }
     if (_tool == 'Echo') {
-      // Echo (ADR 0049): the target switch, the All-frames and advance chips, then the strip.
+      // Echo (ADR 0049): the target switch, the frame-span switch, the advance chip, then the strip.
       children.add(KeyedSubtree(
         key: const ValueKey('echo-scope'),
         child: _toggle([l10n.optFrame, l10n.optLayer], _echoFrame ? 0 : 1, (i) => setState(() => _echoFrame = i == 0)),
       ));
-      children.add(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: FilterChip(
-          key: const ValueKey('echo-all-frames'),
-          selected: _echoAllFrames,
-          label: Text(l10n.optAllFrames),
-          selectedColor: const Color(0xFF30A050),
-          onSelected: (v) => setState(() => _echoAllFrames = v),
-        ),
+      children.add(KeyedSubtree(
+        key: const ValueKey('echo-span'),
+        child: _toggle([l10n.optEchoThisFrame, l10n.optEchoOtherFrames, l10n.optAllFrames], _echoSpan,
+            (i) => setState(() => _echoSpan = i)),
       ));
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -1175,15 +1170,15 @@ extension _EditorControls on _EditorPageState {
           message: l10n.optEchoAdvance,
           child: FilterChip(
             key: const ValueKey('echo-advance'),
-            selected: _echoAdvance && !_echoAllFrames,
+            selected: _echoAdvance && _echoSpan == 0,
             showCheckmark: false,
             label: Icon(Icons.skip_next, size: 16,
-                color: _echoAdvance && !_echoAllFrames ? Colors.white : Colors.white60,
+                color: _echoAdvance && _echoSpan == 0 ? Colors.white : Colors.white60,
                 semanticLabel: l10n.optEchoAdvance),
             labelPadding: EdgeInsets.zero,
             selectedColor: const Color(0xFF30A050),
-            // Every frame at once leaves no next frame to step to.
-            onSelected: _echoAllFrames ? null : (v) => setState(() => _echoAdvance = v),
+            // A tap that spans frames leaves no next frame to step to.
+            onSelected: _echoSpan != 0 ? null : (v) => setState(() => _echoAdvance = v),
           ),
         ),
       ));

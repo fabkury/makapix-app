@@ -1631,13 +1631,13 @@ extension _EditorEngine on _EditorPageState {
   }
 
   // Echo (ADR 0049): re-apply swatch [slot] of the strip to the target the row-1 switch names.
-  // With "All frames" the engine runs it on every frame in one undo step; otherwise the
+  // With "Other frames" or "All frames" the engine runs the span in one undo step; otherwise the
   // advance chip steps to the next frame afterwards (stopping at the last one, never wrapping,
   // so a run of taps cannot start the animation over).
   void _echoApply(int slot) {
     final scope = _echoFrame ? 'frame' : 'layer';
-    _act(_echoAllFrames ? 'Echo($slot, $scope, all)' : 'Echo($slot, $scope)');
-    if (_echoAdvance && !_echoAllFrames && engine.activeFrame + 1 < engine.frameCount) {
+    _act('Echo($slot, $scope${const ['', ', others', ', all'][_echoSpan]})');
+    if (_echoAdvance && _echoSpan == 0 && engine.activeFrame + 1 < engine.frameCount) {
       _clearLayerGroup(); // the move-group indexed the previous frame's layer stack
       _act('SetActiveFrame(${engine.activeFrame + 1})');
       _ensureActiveFrameVisible();

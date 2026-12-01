@@ -1008,6 +1008,8 @@
   "optAngle": "角度",
   "optPin": "固定",
   "optFit": "适应",
+  "optEchoThisFrame": "此帧",
+  "optEchoOtherFrames": "其他帧",
   "optEchoAdvance": "每次点按后转到下一帧",
   "optEchoEmpty": "还没有可重复的操作",
   "optZoom": "缩放",

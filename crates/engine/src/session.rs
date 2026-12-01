@@ -250,6 +250,15 @@ enum RepeatOp {
 /// How many operations the Echo strip holds (ADR 0049).
 pub const ECHO_SLOTS: usize = 8;
 
+/// Which frames an `Echo` runs on (ADR 0049): the active one, every frame but the active
+/// one, or every frame of the animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EchoSpan {
+    Current,
+    Others,
+    All,
+}
+
 /// One swatch of the Echo strip (ADR 0049): a recorded operation and whether it is pinned.
 #[derive(Clone)]
 struct EchoSlot {
@@ -3687,12 +3696,13 @@ impl Session {
 
     /// Re-execute swatch `slot` of the Echo strip (ADR 0049) with the scope the caller chose,
     /// whatever scope the operation was recorded with: `frame_scope` = the whole frame, else the
-    /// active layer. `all_frames` runs it on every frame of the animation: in Layer scope on
-    /// the layer at the active layer's index in each frame that has one. An operation with no
+    /// active layer. `span` names the frames it runs on: the active one, every other one, or
+    /// all of them; across frames, Layer scope is the layer at the active layer's index in
+    /// each frame that has one. `Others` on a one-frame animation is a no-op. An operation with no
     /// Frame mode of its own runs once per visible, unlocked layer in Frame scope. Whatever it
     /// spans, an Echo is ONE undo step, starts every run from the selection as it stood, and
     /// changes neither the strip nor the Repeat record. Out-of-range slots are a no-op.
-    pub fn echo(&mut self, slot: usize, frame_scope: bool, all_frames: bool) {
+    pub fn echo(&mut self, slot: usize, frame_scope: bool, span: EchoSpan) {
         let op = match self.echo_strip.get(slot) {
             Some(s) => s.op.clone(),
             None => return,
@@ -3701,10 +3711,10 @@ impl Session {
         let saved_record = self.repeat_record.clone();
         self.echo_replaying = true;
         let per_layer = frame_scope && !op.native_frame_scope();
-        if !all_frames && !per_layer {
+        if span == EchoSpan::Current && !per_layer {
             self.run_op(op, Some(frame_scope)); // one run records its own single undo step
         } else {
-            self.echo_spanning(&op, frame_scope, all_frames, per_layer);
+            self.echo_spanning(&op, frame_scope, span, per_layer);
         }
         self.echo_replaying = false;
         self.repeat_record = saved_record;
@@ -3712,14 +3722,18 @@ impl Session {
 
     /// The multi-run Echo: each run records its own history step, then the history is put back
     /// as it stood and the whole span is recorded once, as a frame-content record for one frame
-    /// or a document record for all of them.
-    fn echo_spanning(&mut self, op: &RepeatOp, frame_scope: bool, all_frames: bool, per_layer: bool) {
+    /// or a document record for a span of them.
+    fn echo_spanning(&mut self, op: &RepeatOp, frame_scope: bool, span: EchoSpan, per_layer: bool) {
         let history = self.doc.history.clone(); // shallow: records share their tiles
         let frames_before = self.doc.frames.clone();
         let (active_before, size_before) = (self.doc.active_frame, self.doc.size);
         let sel_before = self.doc.selection.clone();
         let layer_index = self.doc.active_frame().active_layer;
-        let targets: Vec<usize> = if all_frames { (0..self.doc.frames.len()).collect() } else { vec![active_before] };
+        let targets: Vec<usize> = match span {
+            EchoSpan::Current => vec![active_before],
+            EchoSpan::Others => (0..self.doc.frames.len()).filter(|&i| i != active_before).collect(),
+            EchoSpan::All => (0..self.doc.frames.len()).collect(),
+        };
         let mut sel_after = sel_before.clone();
         for &fi in &targets {
             self.doc.active_frame = fi;
@@ -3764,7 +3778,7 @@ impl Session {
             self.mem_refuse("'echo' exceeds the document memory budget");
             return;
         }
-        if all_frames {
+        if span != EchoSpan::Current {
             self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before);
         } else {
             let fid = self.doc.frames[active_before].id;
@@ -10368,6 +10382,24 @@ SortPalette()");
         assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "one undo step takes every frame back");
         s.run_script("SetActiveFrame(0)").unwrap();
         assert_eq!(layer_px(&s, 1, 6, 5).a, 255);
+    }
+
+    #[test]
+    fn echo_others_skips_the_active_frame_and_is_one_step() {
+        let mut s = three_layer_session();
+        s.run_script("DuplicateFrame(0); DuplicateFrame(0); SetActiveFrame(0); SetActiveLayer(1)").unwrap();
+        s.run_script("MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        s.run_script("Echo(0, layer, others)").unwrap();
+        assert_eq!(layer_px(&s, 1, 6, 5).a, 255, "the active frame moved once, by the commit alone");
+        s.run_script("SetActiveFrame(2)").unwrap();
+        assert_eq!(layer_px(&s, 1, 6, 5).a, 255, "the other frames took the echo");
+        s.run_script("Undo(); SetActiveFrame(2)").unwrap();
+        assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "one undo step takes every other frame back");
+        // One frame: nothing to run on, and no undo step.
+        let mut s = three_layer_session();
+        s.run_script("SetActiveLayer(1); MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        s.run_script("Echo(0, layer, others); Undo()").unwrap();
+        assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "the undo took the move back, not an empty echo");
     }
 
     #[test]
