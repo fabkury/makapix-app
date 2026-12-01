@@ -1080,6 +1080,47 @@ extension _EditorControls on _EditorPageState {
       children.add(_toggle(scope, _invertFrame ? 1 : 0, (i) => setState(() => _invertFrame = i == 1)));
       children.add(_miniBtn(l10n.optInvertColors, () => _act(_invertFrame ? 'InvertFrame()' : 'Invert()')));
     }
+    if (_tool == 'Hand') {
+      // Hand (ADR 0048): the zoom controls. The readout is the true scale (100% = one canvas
+      // pixel per screen pixel, where the 1:1 button lands), not the fit-relative _zoom.
+      final box = _lastCanvasBox;
+      final scale = box == null ? _zoom : _fitScale(box) * _zoom;
+      children.add(IconButton(
+        key: const ValueKey('hand-zoom-out'),
+        iconSize: 22,
+        tooltip: l10n.zoomOut,
+        onPressed: _zoom > (box == null ? _kMinZoom : _minZoom(box)) ? () => _zoomStep(1 / _kZoomStep) : null,
+        icon: const Icon(Icons.remove),
+      ));
+      children.add(ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 52),
+        child: Text(
+          l10n.percent((scale * 100).round()),
+          key: const ValueKey('hand-zoom-readout'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: Colors.white70),
+        ),
+      ));
+      children.add(IconButton(
+        key: const ValueKey('hand-zoom-in'),
+        iconSize: 22,
+        tooltip: l10n.zoomIn,
+        onPressed: _zoom < _kMaxZoom ? () => _zoomStep(_kZoomStep) : null,
+        icon: const Icon(Icons.add),
+      ));
+      children.add(const SizedBox(width: 6));
+      children.add(Tooltip(
+        message: l10n.viewFit,
+        child: KeyedSubtree(key: const ValueKey('hand-fit'), child: _miniBtn(l10n.optFit, _fitView)),
+      ));
+      children.add(Tooltip(
+        message: l10n.cmdActualPixels,
+        child: KeyedSubtree(
+          key: const ValueKey('hand-actual'),
+          child: _miniBtn('1:1', _zoomActualPixels), // l10n-ignore: a ratio, the same in every language
+        ),
+      ));
+    }
     if (_tool == 'PlayPause') {
       final n = engine.frameCount;
       final active = engine.activeFrame;

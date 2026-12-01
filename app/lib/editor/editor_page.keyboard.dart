@@ -118,9 +118,9 @@ class _EditorKeyboardHost implements EditorAccess {
   }
 
   @override
-  void zoomIn() => _s._zoomStep(1.5);
+  void zoomIn() => _s._zoomStep(_kZoomStep);
   @override
-  void zoomOut() => _s._zoomStep(1 / 1.5);
+  void zoomOut() => _s._zoomStep(1 / _kZoomStep);
   @override
   void zoomFit() => _s._fitView();
   @override

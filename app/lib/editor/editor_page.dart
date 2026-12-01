@@ -109,6 +109,11 @@ part 'editor_page.layers.dart';
 part 'editor_page.text.dart';
 
 const double _kMinZoom = 0.25, _kMaxZoom = 32.0;
+// One zoom step: the keyboard Commands, the Hand tool's row-1 buttons, and its double tap.
+const double _kZoomStep = 1.5;
+// Hand tool (ADR 0048): a touch that stays within this many screen pixels of where it landed is
+// a tap, not a pan; the view does not move until the finger leaves that radius.
+const double _kHandTapSlop = 6.0;
 // One mouse-wheel notch zooms by this factor. The notch delta is what the Windows embedder
 // delivers per notch (20 logical px per line × the default 3-line wheel setting); high-resolution
 // wheels and free-spinning flicks send other magnitudes, which the exponent scales smoothly.
@@ -541,6 +546,15 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // mid-drag press/release never changes a gesture's meaning under the finger.
   bool _spacePanning = false;
   Offset? _panDragLast; // last screen position of an in-flight hold-Space pan drag
+  // Hand tool (ADR 0048). `_handDown` marks a touch that BEGAN under the Hand tool (so it keeps
+  // that meaning until it lifts, whatever happens to the tool meanwhile); `_handMoved` says it
+  // left the tap slop and became a pan. `_handTapPos`/`_handTapStamp` remember the last tap for
+  // the double tap; `_pointerStamp` is the timestamp of the pointer event being handled.
+  Offset? _handDown;
+  bool _handMoved = false;
+  Offset? _handTapPos;
+  Duration _handTapStamp = Duration.zero;
+  Duration _pointerStamp = Duration.zero;
   // An in-flight Move-axis drag (ADR 0026): screen start, the last screen position, the axis
   // values at the start (half-pixel sums), and the accumulated canvas-px delta not yet applied.
   _AxisDrag? _axisDrag;
@@ -698,6 +712,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The Play tool: a selectable playback group (like the transform tools). Its controls — play/pause,
   // prev/next frame, go to frame — live in row-1, and the canvas is inert while it's active.
   bool get _isPlayTool => _tool == 'PlayPause';
+
+  // The Hand tool (ADR 0048): one finger navigates the view. Shell-only, like the Ruler: no
+  // engine draw tool, nothing journaled. Its canvas is not inert; it pans and zooms.
+  bool get _isHandTool => _tool == 'Hand';
 
   // Tools whose canvas is inert (no drawing on tap/drag): the transform action groups, the Play
   // group, and Sel Lyr (whose alpha→selection actions are triggered from row-1, not the canvas).

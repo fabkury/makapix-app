@@ -1015,10 +1015,11 @@ extension _EditorEngine on _EditorPageState {
     // tool is active — unless pinned, when a simplified echo stays — and reappears on return);
     // clear it with the Ruler's row-1 "Clear" button.
     _rulerDrag = 0;
+    _handTapPos = null; // a double tap never spans a tool switch
     if (_kPaintTools.contains(t)) _lastPaintTool = t; // where a color pick returns to
     setState(() => _tool = t);
-    if (_transformTools.contains(t) || t == 'PlayPause') {
-      // UI-only group (the transform groups and the Play tool): no engine draw-tool change — the
+    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand') {
+      // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
       // engine has no such ToolKind and the canvas is inert. But if we left Select Layer, move the
       // engine off it (any non-preview tool) and redraw so its cyan overlay clears.
       if (leavingSelectLayer) {
@@ -1093,7 +1094,7 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Ruler' || _tool == 'Text') return null;
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Ruler' || _tool == 'Text') return null;
     if (_tool == 'Shape') return _shapeKind;
     if (_tool == 'Airbrush') return _airbrushMode;
     if (_tool == 'SelectShape') return selectShapeEngineTool(_selShapeKind);
@@ -1374,6 +1375,11 @@ extension _EditorEngine on _EditorPageState {
     return sx < sy ? sx : sy;
   }
 
+  // The zoom floor: _kMinZoom, or lower when that is what it takes to reach actual pixels (a
+  // small canvas fits the screen at several screen pixels per canvas pixel, so 1:1 sits below
+  // a quarter of fit). Every clamp uses this, so no gesture snaps back out of a 1:1 view.
+  double _minZoom(Size box) => math.min(_kMinZoom, 1 / _fitScale(box));
+
   // Top-left of the canvas, in screen pixels, if it were centered at scale [s].
   Offset _centeredOffset(Size box, double s) =>
       Offset((box.width - _canvasW * s) / 2, (box.height - _canvasH * s) / 2);
@@ -1429,7 +1435,7 @@ extension _EditorEngine on _EditorPageState {
     final dist = (pts[1] - pts[0]).distance;
     final mid = (pts[0] + pts[1]) / 2;
     final sFit = _fitScale(box);
-    final newZoom = (_pinchStartZoom * (dist / _pinchStartDist)).clamp(_kMinZoom, _kMaxZoom);
+    final newZoom = (_pinchStartZoom * (dist / _pinchStartDist)).clamp(_minZoom(box), _kMaxZoom);
     final (s0, off0) = _view(box, zoom: _pinchStartZoom, pan: _pinchStartPan);
     final c = (_pinchStartMid - off0) / s0; // focal point in canvas space
     final s1 = sFit * newZoom;
@@ -1444,7 +1450,7 @@ extension _EditorEngine on _EditorPageState {
   // [targetZoom] (clamped). The keyboard zoom steps aim at the box center; the mouse wheel and
   // trackpad pinch aim at the cursor. Pan is left unclamped, matching the pinch.
   void _zoomAt(Size box, Offset focalScreen, double targetZoom) {
-    final z = targetZoom.clamp(_kMinZoom, _kMaxZoom).toDouble();
+    final z = targetZoom.clamp(_minZoom(box), _kMaxZoom).toDouble();
     final (s0, off0) = _view(box);
     final c = (focalScreen - off0) / s0; // focal point in canvas space
     final s1 = _fitScale(box) * z;

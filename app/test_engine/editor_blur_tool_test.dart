@@ -64,8 +64,8 @@ void main() {
     expect(_tile('Outline'), findsWidgets, reason: 'the saved set is otherwise respected');
     expect(_tile('Blur'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('tool_hidden_v1'), unorderedEquals(['SelectLayer', 'Blur']));
-    expect(prefs.getStringList('tool_hidden_arrived_v1'), ['Blur']);
+    expect(prefs.getStringList('tool_hidden_v1'), unorderedEquals(['SelectLayer', 'Blur', 'Hand']));
+    expect(prefs.getStringList('tool_hidden_arrived_v1'), unorderedEquals(['Blur', 'Hand']));
     await closeEditor(tester);
 
     // The user showed it afterwards: the next launch leaves that choice alone.

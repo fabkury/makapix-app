@@ -201,6 +201,7 @@ extension _EditorCanvas on _EditorPageState {
               return;
             }
             _touchPos[e.pointer] = e.localPosition;
+            _pointerStamp = e.timeStamp;
             if (_touchPos.length >= 2) {
               // a second finger → pan/zoom; abort any single-finger draw in progress
               if (!_pinching) {
@@ -233,7 +234,10 @@ extension _EditorCanvas on _EditorPageState {
             }
             if (e.pointer == _drawPointer) _continueDraw(e.localPosition, box);
           },
-          onPointerUp: (e) => _endTouch(e.pointer, cancel: false),
+          onPointerUp: (e) {
+            _pointerStamp = e.timeStamp;
+            _endTouch(e.pointer, cancel: false);
+          },
           onPointerCancel: (e) => _endTouch(e.pointer, cancel: true),
           onPointerHover: (e) => _canvasHoverPos = e.localPosition,
           // Bare mouse wheel = zoom around the cursor (pixel-editor convention; the canvas never
@@ -268,7 +272,7 @@ extension _EditorCanvas on _EditorPageState {
           onPointerPanZoomUpdate: (e) {
             if (!_trackpadGesture) return; // began mid-stroke/pinch, or already ended
             if (_drawPointer != null || _pinching) return;
-            final newZoom = (_trackpadStartZoom * e.scale).clamp(_kMinZoom, _kMaxZoom);
+            final newZoom = (_trackpadStartZoom * e.scale).clamp(_minZoom(box), _kMaxZoom);
             final (s0, off0) = _view(box, zoom: _trackpadStartZoom, pan: _trackpadStartPan);
             final c = (_trackpadStartFocal - off0) / s0; // focal point in canvas space
             final s1 = _fitScale(box) * newZoom;
@@ -489,7 +493,33 @@ extension _EditorCanvas on _EditorPageState {
     return drag.step(p, axisLock: _constrainHeld);
   }
 
+  // ---- Hand tool (ADR 0048): one finger pans, a double tap zooms in ----
+
+  // A touch under the Hand tool ended without leaving the tap slop. The second tap of a pair
+  // (within the platform's double-tap window and distance) zooms in one step around itself;
+  // at the zoom ceiling the clamp makes it a no-op.
+  void _handTap(Offset pos) {
+    final last = _handTapPos;
+    if (last != null &&
+        _pointerStamp - _handTapStamp <= kDoubleTapTimeout &&
+        (pos - last).distance <= kDoubleTapSlop) {
+      _handTapPos = null; // a triple tap is a double tap plus the first of a new pair
+      final box = _lastCanvasBox;
+      if (box != null) _zoomAt(box, pos, _zoom * _kZoomStep);
+      return;
+    }
+    _handTapPos = pos;
+    _handTapStamp = _pointerStamp;
+  }
+
   void _beginDraw(Offset pos, Size box) {
+    if (_isHandTool) {
+      // Before every gate below: navigating edits nothing, so it neither waits for the
+      // drawing to be restored (ADR 0014) nor pauses playback (ADR 0012).
+      _handDown = pos;
+      _handMoved = false;
+      return;
+    }
     // ADR 0014 [G-39]: the boot canvas accepts no stroke it cannot journal. Silent by decision.
     if (!_persistenceReady) return;
     // ADR 0012 (playback is a mode): a stroke is editing intent, so it pauses first. Without
@@ -576,6 +606,13 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   void _continueDraw(Offset pos, Size box) {
+    if (_handDown != null && !_handMoved) {
+      if ((pos - _handDown!).distance < _kHandTapSlop) return; // still a tap
+      _handMoved = true;
+      _handTapPos = null;
+      _panDragLast = pos; // pan from here: the view does not jump by the slop
+      return;
+    }
     if (_panDragLast != null) {
       _panBy(pos - _panDragLast!);
       _panDragLast = pos;
@@ -686,6 +723,13 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   void _endDraw() {
+    if (_handDown != null) {
+      final down = _handDown!;
+      _handDown = null;
+      _panDragLast = null;
+      if (!_handMoved) _handTap(down);
+      return;
+    }
     if (_panDragLast != null) {
       _panDragLast = null; // a pan drag ends without touching any tool pathway
       return;
@@ -828,6 +872,12 @@ extension _EditorCanvas on _EditorPageState {
   // Abort an in-progress draw, discarding its marks without an undo step (used when a second finger
   // interrupts a nascent stroke to begin pan/zoom).
   void _cancelDraw() {
+    if (_handDown != null) {
+      _handDown = null; // the second finger's pinch takes over; no tap came of this touch
+      _handTapPos = null;
+      _panDragLast = null;
+      return;
+    }
     if (_panDragLast != null) {
       _panDragLast = null; // the second finger's pinch takes over from the pan drag
       return;
