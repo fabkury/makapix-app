@@ -56,8 +56,7 @@ pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can to
   2026-12-01, after first use). They shipped strip-only for a few hours, to keep figures, which
   are close to strokes, from clobbering the Repeat record; the user found two sets of recordable
   operations a heavier load than the clobbering and may revisit it. The Repeat tile is now
-  always the newest operation of the strip (the first unpinned swatch, unless an Echo-free
-  duplicate was skipped). Declined for now: Brush, Pencil and Airbrush strokes, and saving the
+  always the newest operation of the strip (the first unpinned swatch). Declined for now: Brush, Pencil and Airbrush strokes, and saving the
   strip with the drawing.
 - **A swatch shows the tool's icon over one parameter**: a move's offset as arrows, a rotation's
   angle, a scale's factor, a flip's direction, or the colors of a fill, stamp, outline, figure,
