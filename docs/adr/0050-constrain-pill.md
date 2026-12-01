@@ -19,7 +19,8 @@ no text (user decision: compactness). A tap cycles the mode:
 - **Straight** (a plus): horizontal or vertical only.
 - **Diagonal** (an eight-pointed star): horizontal, vertical, or one of the two 45° diagonals.
 
-The button turns green while a constraint is on. The mode's name is its tooltip only.
+The button turns green while a constraint is on; on Free the whole pill is drawn at 60% opacity
+(user decision), so it recedes until it is in use. The mode's name is its tooltip only.
 
 **What it constrains.**
 

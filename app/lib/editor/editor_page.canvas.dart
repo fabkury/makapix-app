@@ -78,6 +78,16 @@ extension _EditorCanvas on _EditorPageState {
       ConstrainMode.straight => l10n.constrainStraight,
       ConstrainMode.diagonal => l10n.constrainDiagonal,
     };
+    // On Free the whole pill is drawn at 60% opacity (user decision 2026-12-01): present and
+    // tappable, but receding until a constraint is on.
+    return Opacity(
+      key: const ValueKey('constrain-pill-opacity'),
+      opacity: on ? 1.0 : 0.6,
+      child: _constrainPillBody(tip, on),
+    );
+  }
+
+  Widget _constrainPillBody(String tip, bool on) {
     return _canvasPill(key: const ValueKey('constrain-pill'), children: [
       Tooltip(
         message: tip,

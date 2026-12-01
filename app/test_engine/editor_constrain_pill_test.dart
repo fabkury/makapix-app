@@ -99,11 +99,16 @@ void main() {
   testWidgets('a tap cycles Free, Straight, Diagonal; the mode is shared by the tools', (tester) async {
     await pumpEditor(tester, const Locale('en'));
     await _select(tester, 'Move');
+    double opacity() =>
+        tester.widget<Opacity>(find.byKey(const ValueKey('constrain-pill-opacity'))).opacity;
     expect(_mode(ConstrainMode.free), findsOneWidget);
+    expect(opacity(), 0.6, reason: 'on Free the pill recedes');
     await _tapPill(tester);
     expect(_mode(ConstrainMode.straight), findsOneWidget);
+    expect(opacity(), 1.0);
     await _tapPill(tester);
     expect(_mode(ConstrainMode.diagonal), findsOneWidget);
+    expect(opacity(), 1.0);
 
     await _select(tester, 'Line');
     expect(_mode(ConstrainMode.diagonal), findsOneWidget, reason: 'one mode for every tool');
