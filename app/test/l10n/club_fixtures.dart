@@ -490,8 +490,14 @@ FakeBackend fixtureBackend() => FakeBackend()
             'user_handle': 'pixel_bob',
             'user_public_sqid': 'b7',
           },
+          // A day or more old: the row shows the exact date and time.
+          {
+            'created_at': _ago(const Duration(days: 40)),
+            'user_handle': 'pixel_ada',
+            'user_public_sqid': 't5',
+          },
         ],
-        'total': 1,
+        'total': 2,
       })
   ..on('GET', r'/u/[^/]+/player', (_) => {'items': fixturePlayersJson()})
   // The live notification stream: unavailable, so the app stays on its poll fallback.

@@ -4,6 +4,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import 'package:makapix_club/ui/layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../models/comment.dart';
 import '../../models/mention_markup.dart';
@@ -450,6 +451,20 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
     );
   }
 
+  /// When a like was given, as the website shows it (messages/0013-comment-actions/0004):
+  /// relative for the first 24 hours, the exact date and time after that, and the exact
+  /// date and time always on hover or tap-and-hold.
+  Widget? _likeTime(BuildContext ctx, DateTime? at) {
+    if (at == null) return null;
+    final exact = DateFormat.yMMMd(ctx.l10n.localeName).add_jm().format(at.toLocal());
+    final recent = DateTime.now().toUtc().difference(at.toUtc()) < const Duration(hours: 24);
+    return Tooltip(
+      message: exact,
+      child: Text(recent ? timeAgo(at) : exact,
+          style: const TextStyle(fontSize: 11, color: Colors.white38)),
+    );
+  }
+
   Future<void> _copyComment(Comment c) async {
     final copied = context.l10n.commentsCopied;
     await Clipboard.setData(ClipboardData(text: c.body));
@@ -486,8 +501,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                   return ListTile(
                     leading: HandleAvatar(url: u.avatarUrl, handle: u.handle, radius: 16),
                     title: Text('@${u.handle}', style: const TextStyle(fontSize: 14)),
-                    trailing: Text(timeAgo(u.likedAt),
-                        style: const TextStyle(fontSize: 11, color: Colors.white38)),
+                    trailing: _likeTime(ctx, u.likedAt),
                     onTap: canOpen
                         ? () {
                             Navigator.pop(ctx);

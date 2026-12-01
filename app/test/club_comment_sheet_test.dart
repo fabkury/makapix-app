@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:makapix_club/club/models/club_user.dart';
 import 'package:makapix_club/club/ui/widgets/comments_section.dart';
 
@@ -41,6 +43,9 @@ List<Map<String, dynamic>> _thread() => [
 void main() {
   late FakeBackend backend;
   late List<String> calls;
+
+  // The app gets its date symbols from the localization delegates; this bare MaterialApp has none.
+  setUpAll(() => initializeDateFormatting());
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 8; i++) {
@@ -159,6 +164,29 @@ void main() {
     await settle(tester);
     expect(copied, 'hello @pixel_ada');
     expect(find.text('Comment copied.'), findsOneWidget);
+  });
+
+  testWidgets('a like shows relative time for 24 hours, then the exact date and time',
+      (tester) async {
+    String ago(Duration d) => DateTime.now().toUtc().subtract(d).toIso8601String();
+    final old = DateTime.now().subtract(const Duration(days: 9));
+    await pumpThread(tester, likers: {
+      'items': [
+        {'user_handle': 'pixel_cy', 'created_at': ago(const Duration(hours: 3))},
+        {'user_handle': 'pixel_di', 'created_at': ago(const Duration(days: 9))},
+      ],
+      'total': 2,
+    });
+    await hold(tester, reply(0));
+    final exact = DateFormat.yMMMd('en').add_jm().format(old);
+    expect(find.text('3h'), findsOneWidget);
+    expect(find.text(exact), findsOneWidget);
+    // The exact moment of the recent like is its tooltip.
+    final recent = DateFormat.yMMMd('en')
+        .add_jm()
+        .format(DateTime.now().subtract(const Duration(hours: 3)));
+    expect(find.byTooltip(recent), findsOneWidget);
+    expect(find.byTooltip(exact), findsOneWidget);
   });
 
   testWidgets('a list shorter than the count (blocks) is not an error and not "no likes"',
