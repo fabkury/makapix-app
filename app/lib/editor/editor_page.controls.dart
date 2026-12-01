@@ -1143,17 +1143,13 @@ extension _EditorControls on _EditorPageState {
           child: _miniBtn('1:1', _zoomActualPixels), // l10n-ignore: a ratio, the same in every language
         ),
       ));
-      // Double and half size, closing the row: each chip is lit while the view sits at its scale.
+      // Double and half size, closing the row: plain buttons like Fit and 1:1 (user decision).
       for (final pct in const [200, 50]) {
-        children.add(Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: FilterChip(
-            key: ValueKey('hand-zoom-$pct'),
-            selected: (scale * 100 - pct).abs() < 0.5,
-            label: Text(l10n.percent(pct)),
-            selectedColor: const Color(0xFF30A050),
-            onSelected: fit == null ? null : (_) => _zoomTo(pct / 100 / fit, glide: true),
-          ),
+        children.add(KeyedSubtree(
+          key: ValueKey('hand-zoom-$pct'),
+          child: _miniBtn(l10n.percent(pct), () {
+            if (fit != null) _zoomTo(pct / 100 / fit, glide: true);
+          }),
         ));
       }
     }

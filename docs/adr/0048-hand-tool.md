@@ -13,9 +13,9 @@ is awkward one-handed and on small phones, and it gave zoom no visible control a
   At the zoom ceiling it does nothing. A single tap does nothing.
 - **Two fingers still pinch**, exactly as under every other tool. A pinch that interrupts a Hand
   touch takes over from it, and lifting out of a pinch is never a tap.
-- **Row 1 holds the zoom controls:** zoom out, a readout, zoom in, **Fit**, **1:1**, and two chips
-  closing the row, **200%** and **50%** (double and half size; each is lit while the view sits at
-  its scale). The readout is the true scale, where 100% is one canvas pixel per screen pixel (the
+- **Row 1 holds the zoom controls:** zoom out, a readout, zoom in, **Fit**, **1:1**, and two more
+  buttons closing the row, **200%** and **50%** (double and half size; plain buttons like Fit and
+  1:1, not lit chips, by user decision). The readout is the true scale, where 100% is one canvas pixel per screen pixel (the
   1:1 button's target), not the fit-relative factor the shell keeps internally. It taps to type
   an exact percentage, like every number in row 1 (the range is the zoom floor to the ceiling).
 
@@ -25,7 +25,7 @@ Journal). Its touches run ahead of the canvas gates: navigating edits nothing, s
 for the drawing to be restored (ADR 0014) nor pauses playback (ADR 0012).
 
 **The view glide (added the same day, user decision).** A commanded view change does not jump:
-the double tap, the row's zoom out and zoom in buttons, its chips and typed percentage, Fit and
+the double tap, the row's zoom out and zoom in buttons, its 200% and 50% buttons and typed percentage, Fit and
 1:1 (wherever they are invoked, the menu and the keyboard included) glide to their target in 150 ms. The zoom moves geometrically
 and the pan follows the scale, so the focal point holds still on every frame. Rules:
 
@@ -58,7 +58,7 @@ and the pan follows the scale, so the focal point holds still on every frame. Ru
 
 - **The zoom floor moved.** It was a quarter of fit. A small canvas fits the screen at several
   screen pixels per canvas pixel, so 1:1 sat below that floor and the 1:1 button (and the existing
-  "Actual pixels" Command) stopped short of it, and so would the 50% chip. The floor is now a
+  "Actual pixels" Command) stopped short of it, and so would the 50% button. The floor is now a
   quarter of fit or half size, whichever is lower, in every clamp (pinch, wheel, trackpad,
   buttons), so no gesture snaps back out of such a view. Canvases whose fit scale is under 2x are
   unaffected.
