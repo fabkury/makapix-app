@@ -387,6 +387,9 @@ enum EditAct {
     ResizeCanvas(u8, u8, u8),
     CropCanvas(u8, u8, u8, u8),
     Repeat,
+    /// Echo (ADR 0049): slot (kept near the strip's eight), Frame or Layer scope, all frames.
+    Echo(u8, bool, bool),
+    EchoPin(u8, bool),
 }
 
 #[derive(Arbitrary, Debug)]
@@ -900,6 +903,13 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 l(format!("CropCanvas({},{},{},{})", x, y, w, h))
             }
             EditAct::Repeat => l("Repeat()".into()),
+            EditAct::Echo(slot, frame, all) => l(format!(
+                "Echo({}, {}{})",
+                slot % 10,
+                if *frame { "frame" } else { "layer" },
+                if *all { ", all" } else { "" }
+            )),
+            EditAct::EchoPin(slot, on) => l(format!("EchoPin({}, {})", slot % 10, on)),
         },
         Act::Palette(a) => match a {
             PaletteAct::AddPaletteColor(c) => l(format!("AddPaletteColor(#{:08X})", c)),

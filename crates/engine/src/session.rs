@@ -236,13 +236,12 @@ enum RepeatOp {
     /// the Move scope), and the selection, which clips the shape once more. Shared, never
     /// copied, by the replay checkpoints that carry it.
     Erase { shape: Arc<CoatShape> },
-    /// An Invert (ADR 0049, Echo-only: it joins the Echo strip, never the Repeat tile): the
-    /// scope it was made with.
+    /// An Invert (ADR 0049): the scope it was made with.
     Invert { frame: bool },
-    /// A Gradient commit (ADR 0049, Echo-only): the whole spec and both endpoints, in CANVAS
+    /// A Gradient commit (ADR 0049): the whole spec and both endpoints, in CANVAS
     /// coordinates. The selection is live.
     Gradient { spec: tool::GradientSpec, a: Point, b: Point },
-    /// A figure commit (ADR 0049, Echo-only): Line, Rectangle, Ellipse or Triangle with its
+    /// A figure commit (ADR 0049): Line, Rectangle, Ellipse or Triangle with its
     /// endpoints in CANVAS coordinates and every setting that shaped it. Symmetry and the
     /// selection are live, as for the mask stamp.
     Shape { kind: ToolKind, a: Point, b: Point, rot: f32, tip: f32, color: Rgba8, fill: bool, lw: u16, aa: bool },
@@ -2430,7 +2429,7 @@ impl Session {
                         tool::apply_gradient(buf, sel.as_ref(), clip, &spec, start, last, origin);
                         self.last_gradient =
                             Some((spec.kind, spec.stops.clone(), start, last, spec.smoothstep, spec.dither, sfid, slid));
-                        self.arm_echo(RepeatOp::Gradient {
+                        self.arm_repeat(RepeatOp::Gradient {
                             spec,
                             a: Point::new(start.x - origin.x, start.y - origin.y),
                             b: Point::new(last.x - origin.x, last.y - origin.y),
@@ -2449,7 +2448,7 @@ impl Session {
                             buf, sel.as_ref(), clip, mirror, kind, start, last, 0.0, 0.0, color, fill, lw, PaintMode::Over, aa,
                         );
                         let o = self.doc.origin();
-                        self.arm_echo(RepeatOp::Shape {
+                        self.arm_repeat(RepeatOp::Shape {
                             kind,
                             a: Point::new(start.x - o.x, start.y - o.y),
                             b: Point::new(last.x - o.x, last.y - o.y),
@@ -2706,7 +2705,7 @@ impl Session {
             }
             let (fid, lid) = (self.doc.frames[fi].id, self.doc.frames[fi].layers[li].id);
             self.last_gradient = Some((spec.kind, spec.stops.clone(), a, b, spec.smoothstep, spec.dither, fid, lid));
-            self.arm_echo(RepeatOp::Gradient {
+            self.arm_repeat(RepeatOp::Gradient {
                 spec,
                 a: Point::new(a.x - origin.x, a.y - origin.y),
                 b: Point::new(b.x - origin.x, b.y - origin.y),
@@ -2720,7 +2719,7 @@ impl Session {
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
             tool::draw_shape(buf, sel.as_ref(), clip, mirror, kind, a, b, rot, tip, color, fill, lw, PaintMode::Over, aa);
             let o = self.doc.origin();
-            self.arm_echo(RepeatOp::Shape {
+            self.arm_repeat(RepeatOp::Shape {
                 kind,
                 a: Point::new(a.x - o.x, a.y - o.y),
                 b: Point::new(b.x - o.x, b.y - o.y),
@@ -3633,12 +3632,6 @@ impl Session {
     fn arm_repeat(&mut self, op: RepeatOp) {
         self.echo_push(&op);
         self.repeat_record = Some(op);
-    }
-
-    /// Record an Echo-only operation (Invert, Gradient, the figures): it joins the strip and
-    /// leaves the Repeat tile's record alone (ADR 0049).
-    fn arm_echo(&mut self, op: RepeatOp) {
-        self.echo_push(&op);
     }
 
     /// Push a newly committed operation onto the strip. Pinned swatches keep their index; the
@@ -10395,9 +10388,10 @@ SortPalette()");
     #[test]
     fn echo_strip_keeps_pins_in_place_and_drops_the_oldest_unpinned() {
         let mut s = three_layer_session();
-        s.run_script("FlipH(); Invert(); FlipV()").unwrap();
+        s.run_script("FlipH(); Invert()").unwrap();
+        assert_eq!(s.repeat_label(), Some("Invert"), "one list: whatever joins the strip arms Repeat");
+        s.run_script("FlipV()").unwrap();
         assert_eq!((s.echo_label(0), s.echo_label(1), s.echo_label(2)), (Some("Flip"), Some("Invert"), Some("Flip")));
-        assert_eq!(s.repeat_label(), Some("Flip"), "Invert is Echo-only: it never arms Repeat");
         s.run_script("FlipV()").unwrap();
         assert_eq!(s.echo_len(), 3, "the newest swatch is not pushed twice");
         s.run_script("EchoPin(1, true)").unwrap();
@@ -10406,7 +10400,9 @@ SortPalette()");
         }
         assert_eq!(s.echo_len(), ECHO_SLOTS);
         assert_eq!(s.echo_label(1), Some("Invert"), "a pinned swatch keeps its slot");
-        s.run_script("Echo(1, layer); Repeat()").unwrap();
+        s.run_script("Echo(1, layer)").unwrap();
+        assert_eq!(s.repeat_label(), Some("Flip"), "an Echo leaves the Repeat record alone");
+        s.run_script("Repeat()").unwrap();
         assert_eq!(s.echo_len(), ECHO_SLOTS);
         assert_eq!(s.echo_label(1), Some("Invert"));
         assert!(s.state_json().contains("\"echo\":[{\"op\":\"Flip\",\"pin\":false,\"n\":[0],\"c\":[]},{\"op\":\"Invert\",\"pin\":true"));

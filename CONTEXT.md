@@ -101,7 +101,7 @@ The tool that re-applies a recent operation (ADR 0049). Its options row holds th
 up to eight **swatches**, one per recorded operation, newest first. A tap on a swatch applies
 that operation again, to the frame or to the active layer as the row's switch says, whatever
 scope it was made with. A swatch can be pinned. Repeat is the one-operation form of the same
-idea and keeps its own record. Hidden from the tool grid until the artist shows it.
+idea: one list of recordable operations feeds both, and the Repeat tile re-applies the newest. Hidden from the tool grid until the artist shows it.
 _Avoid_: ditto, history (that is Undo), macro, replay (that is the Journal's)
 
 **Anti-alias (AA)**:

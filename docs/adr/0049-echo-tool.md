@@ -22,10 +22,11 @@ pins it. The canvas is inert, as under the transform tools.
 
 **What is recorded.** Every operation of the Repeat set (ADR 0017, 0024, 0040, 0042, 0044: HSV,
 Brightness/Contrast, Levels, Flip, Rotate, Scale, Paste, Fill, Replace color, Outline, the text
-stamp, Move, the Eraser step), through the one funnel that arms Repeat, plus three that join the
-strip only: **Invert**, the **Gradient** commit, and the **figure** commits (Line, Rectangle,
-Ellipse, Triangle). A gradient records its spec and endpoints, a figure its endpoints and every
-setting that shaped it, both in canvas coordinates.
+stamp, Move, the Eraser step), plus three this ADR adds to that set: **Invert**, the **Gradient**
+commit, and the **figure** commits (Line, Rectangle, Ellipse, Triangle). A gradient records its
+spec and endpoints, a figure its endpoints and every setting that shaped it, both in canvas
+coordinates. There is **one list**: everything goes through the one funnel that arms Repeat and
+pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can too.
 
 **Decisions.**
 
@@ -51,11 +52,13 @@ setting that shaped it, both in canvas coordinates.
   with a selection lifts the same region on every frame instead of chasing the moved marquee
   (the ADR 0042 limit applies to Repeat, not to a spanning Echo). The marquee ends where the
   active frame's run left it.
-- **Invert, Gradient, and the figures do not arm the Repeat tile.** They are Echo-only. The Repeat
-  set stays closed (ADR 0024): a figure is close to a stroke, and strokes were kept out of Repeat
-  on 2026-11-28 because they would clobber the record. The first swatch therefore matches the
-  Repeat tile only while the newest operation is a repeatable one. Declined for now: Brush,
-  Pencil and Airbrush strokes in the strip, and saving the strip with the drawing.
+- **One list: Invert, Gradient, and the figures arm the Repeat tile too** (user decision,
+  2026-12-01, after first use). They shipped strip-only for a few hours, to keep figures, which
+  are close to strokes, from clobbering the Repeat record; the user found two sets of recordable
+  operations a heavier load than the clobbering and may revisit it. The Repeat tile is now
+  always the newest operation of the strip (the first unpinned swatch, unless an Echo-free
+  duplicate was skipped). Declined for now: Brush, Pencil and Airbrush strokes, and saving the
+  strip with the drawing.
 - **A swatch shows the tool's icon over one parameter**: a move's offset as arrows, a rotation's
   angle, a scale's factor, a flip's direction, or the colors of a fill, stamp, outline, figure,
   gradient or color replacement. Symbols and digits only, so nothing on a swatch is translated.
@@ -66,9 +69,14 @@ setting that shaped it, both in canvas coordinates.
 - The strip follows the Repeat record's lifetime: it survives Undo and Redo, rides the replay
   checkpoints (a journaled `Echo` after a scrub sees the strip it saw live), and dies with the
   document.
-- **No journal epoch bump.** `Echo` and `EchoPin` are new verbs, and the strip changes what no
-  shipped verb does (the ADR 0040 case). A build without them skips the lines on replay.
-  `EchoPin` is replay-invisible; `Echo` is an event tick.
+- **Replay fork, accepted; the journal epoch is 7.** `Echo` and `EchoPin` are new verbs and fork
+  nothing by themselves. But `Invert`, `ShapeCommit` and `Repeat()` all exist in shipped
+  journals, so a journal holding a repeatable op, then an invert, a gradient or a figure, then
+  `Repeat()` replays differently from today on (the ADR 0024 and 0042 case). Per ADR 0015
+  nothing branches on the epoch and every past epoch stays readable. `EchoPin` is
+  replay-invisible; `Echo` is an event tick.
+- A Repeat of a gradient or a figure lands at the recorded canvas position on the live layer;
+  a Repeat of an Invert keeps the scope it was made with.
 - Under Frame scope the native Frame modes keep their own rules: the adjustments, Flip and Invert
   ignore the selection, Move skips locked layers, Rotate and Scale clear the selection.
 - Symmetry and the selection are read live for a gradient or figure echo, as for the text stamp

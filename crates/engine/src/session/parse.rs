@@ -484,11 +484,11 @@ impl Session {
             FlipCanvasV => self.flip_document(false),
             Invert => {
                 self.map_active(crate::color::invert);
-                self.arm_echo(super::RepeatOp::Invert { frame: false });
+                self.arm_repeat(super::RepeatOp::Invert { frame: false });
             }
             InvertFrame => {
                 self.map_frame(crate::color::invert);
-                self.arm_echo(super::RepeatOp::Invert { frame: true });
+                self.arm_repeat(super::RepeatOp::Invert { frame: true });
             }
             Rotate(q) => self.rotate(q),
             RotateLayer(q) => self.rotate_layer(q),
