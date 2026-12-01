@@ -96,6 +96,14 @@ in, and its options row holds the zoom controls. It never touches the artwork, t
 the Journal. Hidden from the tool grid until the artist shows it.
 _Avoid_: pan tool, navigate tool, grab
 
+**Echo**:
+The tool that re-applies a recent operation (ADR 0049). Its options row holds the **Echo strip**:
+up to eight **swatches**, one per recorded operation, newest first. A tap on a swatch applies
+that operation again, to the frame or to the active layer as the row's switch says, whatever
+scope it was made with. A swatch can be pinned. Repeat is the one-operation form of the same
+idea and keeps its own record. Hidden from the tool grid until the artist shows it.
+_Avoid_: ditto, history (that is Undo), macro, replay (that is the Journal's)
+
 **Anti-alias (AA)**:
 A single app-wide toggle (default off) that gives the round Brush, the shape tools (Line,
 Rectangle, Ellipse, Triangle), the round Eraser, and the round Blur brush smooth
