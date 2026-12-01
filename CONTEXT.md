@@ -90,6 +90,12 @@ that lays no color: one stroke blurs what it covers once, and its Intensity is h
 spread. Hidden from the tool grid until the artist shows it.
 _Avoid_: smudge, soften (as tool names), smooth
 
+**Hand**:
+The tool that navigates the view with one finger (ADR 0048): a drag pans, a double tap zooms
+in, and its options row holds the zoom controls. It never touches the artwork, the engine, or
+the Journal. Hidden from the tool grid until the artist shows it.
+_Avoid_: pan tool, navigate tool, grab
+
 **Anti-alias (AA)**:
 A single app-wide toggle (default off) that gives the round Brush, the shape tools (Line,
 Rectangle, Ellipse, Triangle), the round Eraser, and the round Blur brush smooth
