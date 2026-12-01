@@ -148,7 +148,7 @@ extension _EditorControls on _EditorPageState {
 
     // NOTE: no per-tool Commit/Cancel buttons here — a pending draft (shape/gradient figure,
     // selection-shape draft, floating paste, move draft, free-angle rotate) is resolved via the
-    // floating commit-menu pill over the canvas's bottom-left corner (see _commitMenu).
+    // Commit pill over the canvas's bottom-left corner (see _commitPill).
 
     if (_precisionCapable) {
       // The Precision toggle: turns the active paint tool into its off-finger reticle mode.
@@ -703,7 +703,7 @@ extension _EditorControls on _EditorPageState {
       }
       children.add(const SizedBox(width: 6));
       children.add(_miniBtn(l10n.optAll, () => _act('SelectAll()')));
-      // Select None (and Invert) live on the floating selection-menu over the canvas.
+      // Select None (and Invert) live on the Selection pill over the canvas.
     }
     if (_tool == 'SelectShape') {
       // Which selection mode. Switching Rect↔Oval keeps any pending draft (re-previews it live)
@@ -729,7 +729,7 @@ extension _EditorControls on _EditorPageState {
         _send('SetSelectionMode($_selMode)');
       }));
       children.add(_miniBtn(l10n.optAll, () => _act('SelectAll()')));
-      // Select None / Invert live on the floating selection-menu over the canvas (they act on an
+      // Select None / Invert live on the Selection pill over the canvas (they act on an
       // existing selection, which is exactly when that menu shows). Clipboard ops (Copy/Cut/Paste)
       // and Clear live in the dedicated Copy & Paste tool.
     }
@@ -776,7 +776,7 @@ extension _EditorControls on _EditorPageState {
       // Every slider change syncs the pending shift into the engine, whose display then
       // composites a live preview of the active layer (selection-clipped, or the whole layer
       // with no selection); the document is untouched while the draft is pending. A non-zero
-      // shift IS the tool's draft: the floating commit-menu appears (like the shape/move/rotate
+      // shift IS the tool's draft: the Commit pill appears (like the shape/move/rotate
       // drafts) and its Commit bakes the shift, Cancel zeroes it.
       // Thumb ticks redraw cheaply (no outline refetch, no per-tile-FFI strip rebuilds);
       // the drag end — and any typed exact value — settles with a full redraw via
@@ -803,7 +803,7 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'BrightnessContrast') {
       // The HSV block's twin: slider changes sync the pending adjustment into the engine, whose
       // display composites a live preview per the scope; a non-identity adjustment IS the tool's
-      // draft, resolved by the floating commit-menu (Commit bakes it, Cancel zeroes it).
+      // draft, resolved by the Commit pill (Commit bakes it, Cancel zeroes it).
       // Contrast is a ±100% slider around the engine's 1.0× factor.
       // Same settle pattern as HSV/Levels: cheap per-tick redraw, full redraw on release
       // or typed entry. [battery F5]
@@ -826,7 +826,7 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'Levels') {
       // The HSV/BC blocks' triplet sibling: thumb changes sync the pending (low, γ‰, high) into
       // the engine, whose display composites a live preview per the scope; a non-identity triple
-      // IS the tool's draft, resolved by the floating commit-menu (Commit bakes it, Cancel resets
+      // IS the tool's draft, resolved by the Commit pill (Commit bakes it, Cancel resets
       // to identity). Thumb drags redraw cheaply (no outline refetch); the drag end — and any
       // typed exact value — settles with a full redraw (the Rotate cleanEdge pattern).
       void syncLevels(int lo, int g, int hi, {required bool settle}) {
@@ -985,7 +985,7 @@ extension _EditorControls on _EditorPageState {
       }
 
       if (_hasRotateDraft) {
-        // Free-angle "Angle" mode in progress: the floating commit-menu bakes/discards the draft;
+        // Free-angle "Angle" mode in progress: the Commit pill bakes/discards the draft;
         // the 90°/180° controls hide until it resolves. Row-1 just teaches the gesture.
         label(l10n.optRotateHint);
         cleanEdgeControls();
@@ -1033,7 +1033,7 @@ extension _EditorControls on _EditorPageState {
 
       if (_hasResizeDraft) {
         // Free-scale "Scale" mode in progress: drag the corner knob, or drive the factors from
-        // the X/Y sliders; the floating commit-menu bakes/discards the draft. Both paths write
+        // the X/Y sliders; the Commit pill bakes/discards the draft. Both paths write
         // the same fields and send ScaleDraftSet, so knob and sliders always agree.
         void syncScale(double sx, double sy) {
           setState(() {

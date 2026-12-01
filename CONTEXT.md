@@ -129,6 +129,23 @@ Draft belongs to the context it was made in and dies when that context changes (
 blank layer is not such a change for the figure, paste, and marquee families (ADR 0016).
 _Avoid_: preview (that is what a Draft shows), pending edit, uncommitted change
 
+**Canvas pill**:
+A small rounded group of round buttons floating over a corner of the canvas, shown only while
+it has something to act on. There are three: the **Commit pill** (bottom-left; cancel or commit
+the open Draft), the **Selection pill** (bottom-right; deselect or invert, while a selection
+exists), and the **Constrain pill** (top-left). A pill holds symbols, never text.
+_Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a row-1 toggle
+such as the Draft chip or the Slow chip)
+
+**Constrain**:
+Holding a positioning drag to fixed directions (ADR 0050). Three modes, cycled by a tap on the
+Constrain pill: **Free** (no constraint), **Straight** (horizontal or vertical only), and
+**Diagonal** (horizontal, vertical, or a 45° diagonal). A moving drag is held along its travel
+from where it started; a Line, Gradient, or Ruler endpoint is held around the opposite
+endpoint. On a keyboard, holding Shift constrains for as long as it is held.
+_Avoid_: lock (that word belongs to layers and to Lock Ratio), angle snap, 90-degree lock,
+45-degree lock, ortho
+
 **Active target**:
 The frame and layer the next Stroke will land on. It moves only when the artist activates it;
 acting on another frame or layer through a sheet never relocates it (ADR 0013). An Eraser

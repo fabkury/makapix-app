@@ -908,7 +908,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       (_tool == 'Levels' && _hasLevelsDraft);
 
   // A non-identity pending HSV / Brightness-Contrast / Levels adjustment is that tool's draft: it
-  // exists as a display-only engine preview, and the commit-menu bakes (Commit = the old Apply) or
+  // exists as a display-only engine preview, and the Commit pill bakes (Commit = the old Apply) or
   // resets it to identity.
   bool get _hasHsvDraft => _hsvH != 0 || _hsvS != 0 || _hsvV != 0;
   bool get _hasBcDraft => _bcBright != 0 || _bcContrast != 0;

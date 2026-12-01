@@ -151,7 +151,7 @@ Primary = ⌘ (iPad) / Ctrl (elsewhere). Letters are unmodified logical keys.
 | Color | Swap **X** · Size up **]** · Size down **[** |
 | File | Save **Primary+S** · Export **⇧Primary+E** |
 | Sheets/help | Timeline **T** · Layers **Y** · Keyboard sheet **⇧/** (?) |
-| Held | Pan **Space** · Pick **⌥/Alt** · Constrain **⇧** (fixed grammar) |
+| Held | Pan **Space** · Pick **⌥/Alt** · Constrain **⇧** (fixed grammar; on touch, the Constrain pill, ADR 0050) |
 
 Arrow keys are deliberately **reserved unbound** in v1 (future precision-cursor nudge).
 

@@ -1007,7 +1007,7 @@ extension _EditorEngine on _EditorPageState {
     _cancelTransformDrafts();
     // A pending HSV / Brightness-Contrast / Levels adjustment (a display-only preview, like the
     // drafts above) is likewise canceled when leaving its tool, so returning starts clean instead
-    // of resuming a stale draft — same as the commit-menu's Cancel.
+    // of resuming a stale draft — same as the Commit pill's Cancel.
     if (_tool == 'HsvShift' && t != 'HsvShift' && _hasHsvDraft) _resetHsvDraft();
     if (_tool == 'BrightnessContrast' && t != 'BrightnessContrast' && _hasBcDraft) _resetBcDraft();
     if (_tool == 'Levels' && t != 'Levels' && _hasLevelsDraft) _resetLevelsDraft();
@@ -1116,7 +1116,7 @@ extension _EditorEngine on _EditorPageState {
   // engine consumes the pending settings inside Apply* — its display can never show the adjustment
   // twice, even to a fetch landing before our reset — so on commit the reset's identity re-send is
   // a harmless no-op that just zeroes the slider state. Reset alone is the cancel: it zeroes the
-  // settings so the display-only preview reverts. Both are driven by the floating commit-menu,
+  // settings so the display-only preview reverts. Both are driven by the Commit pill,
   // and Reset also fires on the implicit cancel when switching tools in row-3.
 
   void _commitHsvDraft() {
