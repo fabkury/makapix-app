@@ -1,0 +1,188 @@
+// Typed angle entry on the REAL editor (user request 2026-12-01): the degree chip on the rotate
+// handle (the Shape tool's Draft, the Rotate tool's Angle draft) is a button. A tap on it asks
+// for an angle in degrees, one decimal at most; a drag that starts on it is the drag it always
+// was. No new verb: the journal sees the ordinary SetShapeRotation / RotateDraftSetAngle.
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:makapix_club/editor/widgets/painters.dart';
+import 'package:makapix_club/editor/widgets/tool_tile.dart';
+
+import 'editor_harness.dart';
+
+Finder _tile(String dsl) => find.byWidgetPredicate((w) => w is ToolTile && w.tool.dsl == dsl);
+Finder get _canvas => find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CanvasPainter);
+Finder get _handle =>
+    find.byWidgetPredicate((w) => w is CustomPaint && w.painter is ShapeRotateHandlePainter);
+final _commit = find.byIcon(Icons.check);
+final _field = find.byKey(const ValueKey('angle-entry'));
+
+ShapeRotateHandlePainter _painter(WidgetTester tester) =>
+    tester.widget<CustomPaint>(_handle).painter! as ShapeRotateHandlePainter;
+
+/// The degree chip / the reticle, in global coordinates.
+Offset _chip(WidgetTester tester) => tester.getTopLeft(_handle) + _painter(tester).chipCenter;
+Offset _reticle(WidgetTester tester) => tester.getTopLeft(_handle) + _painter(tester).reticle;
+
+String _readout(WidgetTester tester) {
+  final p = _painter(tester);
+  return angleReadout(p.rotation, typedDeg: p.typedDeg);
+}
+
+Future<void> _select(WidgetTester tester, String dsl) async {
+  await tester.ensureVisible(_tile(dsl).first);
+  await tester.pump();
+  await tester.tap(_tile(dsl).first);
+  await settleReal(tester, rounds: 2);
+}
+
+Future<void> _drag(WidgetTester tester, Offset from, Offset by) async {
+  final g = await tester.startGesture(from);
+  for (var i = 1; i <= 4; i++) {
+    await g.moveTo(from + by * (i / 4));
+    await tester.pump();
+  }
+  await g.up();
+  await settleReal(tester, rounds: 2);
+}
+
+/// The editor accepts no canvas input until its drawing is restored (ADR 0014): retry the
+/// first drag until its Draft opens (the Commit pill shows).
+Future<void> _firstDraft(WidgetTester tester, Offset from, Offset by) async {
+  for (var i = 0; i < 40 && _commit.evaluate().isEmpty; i++) {
+    await _drag(tester, from, by);
+  }
+  expect(_commit, findsOneWidget, reason: 'the drag opens a Draft');
+}
+
+Future<void> _tapChip(WidgetTester tester) async {
+  await tester.tapAt(_chip(tester));
+  await settleReal(tester, rounds: 2);
+}
+
+/// Type [text] into the open angle entry and confirm with OK.
+Future<void> _enter(WidgetTester tester, String text) async {
+  expect(_field, findsOneWidget, reason: 'a tap on the chip opens the entry');
+  await tester.enterText(_field, text);
+  await tester.tap(find.text('OK'));
+  await settleReal(tester); // the dialog's exit animation too
+  expect(_field, findsNothing);
+}
+
+List<String> _journalActions(Directory dir) => [
+      for (final f in dir.listSync(recursive: true))
+        if (f is File && f.path.endsWith('journal.mkpxj'))
+          ...f.readAsLinesSync().where((l) => l.startsWith('+')),
+    ];
+
+/// The integer arguments of every `verb(...)` call in the journal, in order.
+List<List<int>> _calls(Directory dir, String verb) => [
+      for (final l in _journalActions(dir))
+        for (final m in RegExp('$verb[(]([^)]*)[)]').allMatches(l))
+          [for (final a in m.group(1)!.split(',')) int.parse(a.trim())],
+    ];
+
+int _mrad(double deg) => (deg * math.pi / 180 * 1000).round();
+
+void main() {
+  testWidgets('Shape: a tap on the degree chip types the angle, to one decimal', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(40, 30), const Offset(80, 60));
+    expect(_readout(tester), '0', reason: 'a fresh shape starts unrotated');
+
+    await _tapChip(tester);
+    expect(tester.widget<TextField>(_field).controller!.text, '0',
+        reason: 'the field starts on the readout');
+    await _enter(tester, '22.5');
+    expect(_readout(tester), '22.5');
+    expect(_painter(tester).rotation, closeTo(22.5 * math.pi / 180, 1e-9));
+
+    // A whole number shows no decimal; an angle past 180 folds into the signed range.
+    await _tapChip(tester);
+    expect(tester.widget<TextField>(_field).controller!.text, '22.5');
+    await _enter(tester, '270');
+    expect(_readout(tester), '-90');
+
+    // The field refuses a second decimal as it is typed.
+    await _tapChip(tester);
+    await tester.enterText(_field, '12.34');
+    expect(tester.widget<TextField>(_field).controller!.text, isNot('12.34'));
+    await tester.tap(find.text('Cancel'));
+    await settleReal(tester);
+    expect(_readout(tester), '-90', reason: 'Cancel changes nothing');
+
+    // Out of range: nothing is applied.
+    await _tapChip(tester);
+    await _enter(tester, '400');
+    expect(_readout(tester), '-90');
+
+    // Dragging the reticle takes over again: a whole degree, no decimal.
+    await _tapChip(tester);
+    await _enter(tester, '10.5');
+    expect(_readout(tester), '10.5');
+    await _drag(tester, _reticle(tester), const Offset(0, 40));
+    expect(_readout(tester), isNot(contains('.')));
+    expect(_readout(tester), isNot('10'));
+    await closeEditor(tester);
+
+    final rots = _calls(dir, 'SetShapeRotation').map((r) => r[0]).toList();
+    expect(rots, containsAllInOrder([_mrad(22.5), _mrad(-90), _mrad(10.5)]));
+    expect(rots, isNot(contains(_mrad(400))));
+  });
+
+  testWidgets('Shape: a drag that starts on the chip still moves the Draft', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(40, 30), const Offset(80, 60));
+    final before = _painter(tester).center;
+    await _drag(tester, _chip(tester), const Offset(30, 30));
+    expect(_field, findsNothing, reason: 'a drag is not a tap');
+    final after = _painter(tester).center;
+    expect(after.dx, greaterThan(before.dx), reason: 'the Draft went with the drag');
+    expect(after.dy, greaterThan(before.dy));
+    await closeEditor(tester);
+
+    final sets = _calls(dir, 'ShapeSet');
+    final first = sets.firstWhere((s) => s[0] != s[2] && s[1] != s[3]), last = sets.last;
+    expect(last, isNot(first));
+    expect(_calls(dir, 'SetShapeRotation').every((r) => r[0] == 0), isTrue,
+        reason: 'moved, not rotated');
+  });
+
+  testWidgets('Rotate: the Angle draft takes a typed angle', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    // Something to rotate: a committed rectangle.
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(40, 30), const Offset(80, 60));
+    await tester.tap(_commit);
+    await settleReal(tester, rounds: 2);
+
+    await _select(tester, 'Rotate');
+    await tester.tap(find.text('Angle'));
+    await settleReal(tester, rounds: 2);
+    expect(_handle, findsOneWidget, reason: 'the Angle draft shows its handle');
+    expect(_readout(tester), '0');
+
+    await _tapChip(tester);
+    await _enter(tester, '33,3'); // a decimal comma counts too
+    expect(_readout(tester), '33.3');
+    await _tapChip(tester);
+    await _enter(tester, '-90');
+    expect(_readout(tester), '-90');
+
+    // Dragging the reticle takes over again.
+    await _drag(tester, _reticle(tester), const Offset(25, 5));
+    expect(_readout(tester), isNot('-90'));
+    await closeEditor(tester);
+
+    final angles = _calls(dir, 'RotateDraftSetAngle').map((r) => r[0]).toList();
+    expect(angles, containsAllInOrder([_mrad(33.3), _mrad(-90)]));
+  });
+}
