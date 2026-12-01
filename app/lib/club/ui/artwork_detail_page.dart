@@ -500,9 +500,10 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     final native = post.nativeFile;
     final l10n = context.l10n;
     final parts = <String>[
-      // First publication (created_at), in the reader's own date format and time zone.
+      // First publication (created_at): date and time of day, in the app language's own
+      // date format and clock (12- or 24-hour), in the reader's time zone.
       if (post.createdAt != null)
-        DateFormat.yMMMd(l10n.localeName).format(post.createdAt!.toLocal()),
+        DateFormat.yMMMd(l10n.localeName).add_jm().format(post.createdAt!.toLocal()),
       formatFramesAndSize(frameCount: post.frameCount, width: post.width, height: post.height),
       if (post.uniqueColors != null) l10n.artworkColorsPerFrame(post.uniqueColors!),
       if (native != null) '${formatFileSize(native.fileBytes)} ${native.format.toUpperCase()}',
