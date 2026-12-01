@@ -54,6 +54,7 @@ import 'patterns/gradient_dither.dart';
 import 'patterns/pattern_tile.dart';
 import 'patterns/patterns_catalog.dart';
 import 'patterns/patterns_page.dart';
+import 'reticle_park.dart';
 import 'tap_again.dart';
 import 'text/font_picker_page.dart';
 import 'text/pixel_font.dart';

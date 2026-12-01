@@ -1040,9 +1040,10 @@ extension _EditorEngine on _EditorPageState {
     } else if (leavingSelectLayer) {
       _send('SelectTool(Move)'); // Ruler sends no draw tool — clear the Select Layer overlay
     }
-    // Entering a tool that remembers precision-on re-centers the reticle.
+    // Entering a tool that remembers precision-on keeps the reticle where it is while it is on
+    // screen, and brings it into view otherwise.
     if (_precisionOn.contains(t)) {
-      _setCursor(engine.width ~/ 2, engine.height ~/ 2);
+      _parkReticle(keepIfVisible: true);
       _redraw();
     }
     _pushToolSettings();
@@ -1281,8 +1282,28 @@ extension _EditorEngine on _EditorPageState {
         _precisionOn.remove(_tool);
       }
     });
-    if (on) _setCursor(engine.width ~/ 2, engine.height ~/ 2); // park the reticle in the center
+    if (on) _parkReticle(); // park the reticle in the middle of what is being looked at
     _redraw();
+  }
+
+  // Park the reticle at the center of the visible canvas (reticle_park.dart), so it is on screen
+  // however the view is zoomed or panned. With [keepIfVisible] a reticle already on screen stays
+  // put. Before the first layout there is no view to read, so it parks at the canvas center.
+  void _parkReticle({bool keepIfVisible = false}) {
+    final box = _lastCanvasBox;
+    if (box == null) {
+      _setCursor(engine.width ~/ 2, engine.height ~/ 2);
+      return;
+    }
+    final (s, off) = _view(box);
+    if (keepIfVisible &&
+        canvasCellVisible(x: _cursorX, y: _cursorY, box: box, scale: s, canvasTopLeft: off)) {
+      _setCursor(_cursorX, _cursorY); // re-assert: the engine's cursor follows the shell mirror
+      return;
+    }
+    final (x, y) =
+        visibleCanvasCenter(box: box, scale: s, canvasTopLeft: off, canvasW: _canvasW, canvasH: _canvasH);
+    _setCursor(x, y);
   }
 
   void _setPrimary(Color c) {
