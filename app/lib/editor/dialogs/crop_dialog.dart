@@ -1148,8 +1148,15 @@ class _CropPreviewPainter extends CustomPainter {
     final imgRect = Rect.fromLTWH(origin.dx, origin.dy, geo.srcW * scale, geo.srcH * scale);
     if (checker) canvas.drawRect(imgRect, CanvasPainter.checkerPaint);
     final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
-    // Nearest-neighbor so pixel art stays crisp.
-    canvas.drawImageRect(image, src, imgRect, Paint()..filterQuality = FilterQuality.none);
+    // Nearest-neighbor so pixel art stays crisp; non-antialiased so the image covers exactly
+    // the device pixels the checker under it does (see CanvasPainter.checkerPaint).
+    canvas.drawImageRect(
+        image,
+        src,
+        imgRect,
+        Paint()
+          ..filterQuality = FilterQuality.none
+          ..isAntiAlias = false);
 
     final crop = Rect.fromLTWH(
       origin.dx + geo.x * scale,

@@ -71,6 +71,27 @@ void main() {
     expect(pixel(bytes, 40, 15, 5), isNot(const Color(0xFFFF0000)));
   });
 
+  test('no checker shows around fully opaque artwork at fractional offsets', () async {
+    // The view transform is never snapped to device pixels, so the canvas rect usually ends
+    // partway through one. The checker and the artwork must then agree on which boundary
+    // pixels they cover: an antialiased checker under non-antialiased artwork left a thin
+    // band of checker along the canvas edge (seen on a bucket-filled canvas, 2026-12-01).
+    final src = sourceImage(4, 4, red: const Rect.fromLTWH(0, 0, 4, 4));
+    const red = Color(0xFFFF0000);
+    for (final frac in [0.0, 0.2, 0.49, 0.51, 0.8]) {
+      for (final scale in [5.0, 5.3]) {
+        final bytes = await rasterize(src, scale, Offset(5 + frac, 5 + frac), 40, 40);
+        for (var y = 0; y < 40; y++) {
+          for (var x = 0; x < 40; x++) {
+            final p = pixel(bytes, 40, x, y);
+            // Every pixel is either untouched or the artwork — never checker, whole or blended.
+            if (p.a != 0.0) expect(p, red, reason: 'frac $frac scale $scale at ($x, $y)');
+          }
+        }
+      }
+    }
+  });
+
   Future<ByteData> decodeStraightReadback(Uint8List rgba) async {
     final c = Completer<ui.Image>();
     ui.decodeImageFromPixels(rgba, 1, 1, ui.PixelFormat.rgba8888, c.complete);

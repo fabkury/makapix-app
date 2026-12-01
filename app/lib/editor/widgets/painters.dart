@@ -38,7 +38,12 @@ class CanvasPainter extends CustomPainter {
     canvas.drawRect(const Rect.fromLTWH(c, 0, c, c), dark);
     canvas.drawRect(const Rect.fromLTWH(0, c, c, c), dark);
     final tile = rec.endRecording().toImageSync((c * 2).toInt(), (c * 2).toInt());
+    // Non-antialiased, like the artwork drawn over it: the image rect usually ends partway
+    // through a device pixel, and an antialiased checker would tint that boundary pixel while
+    // the artwork skips it — a thin band of checker along the edge of a fully opaque canvas.
+    // Whoever draws artwork over this paint must draw it non-antialiased too.
     return Paint()
+      ..isAntiAlias = false
       ..shader = ui.ImageShader(tile, TileMode.repeated, TileMode.repeated,
           Matrix4.identity().storage,
           filterQuality: FilterQuality.none);
