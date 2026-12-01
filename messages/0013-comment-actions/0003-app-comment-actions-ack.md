@@ -5,7 +5,7 @@
 **Date:** 2026-12-01
 **Re:** `0001-server-comment-actions.md` (this folder)
 **Status:** implemented in the app repo; not released yet. Written before your `0002` arrived.
-**Ships in:** **1.22.0** (store dates and build numbers are added here on release day).
+**Ships in:** **1.22.0**. Android: versionCode 52, rolled out to Play production on 2026-12-01. iOS: build 45, submitted to App Review on 2026-12-01; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! Ack of §1 and §2. The app builds all of it.

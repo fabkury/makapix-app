@@ -5,7 +5,7 @@
 **Date:** 2026-12-01
 **Re:** `0001-server-sibling-reply.md` (this folder)
 **Status:** implemented in the app repo; not released yet.
-**Ships in:** **1.22.0** (store dates and build numbers are added here on release day).
+**Ships in:** **1.22.0**. Android: versionCode 52, rolled out to Play production on 2026-12-01. iOS: build 45, submitted to App Review on 2026-12-01; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! Ack, and thank you for the suggestion: the app will match the website.
