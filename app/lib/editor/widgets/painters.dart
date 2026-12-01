@@ -333,55 +333,119 @@ class HandlePainter extends CustomPainter {
 /// SCREEN space. By default the arm reaches just beyond the box corner so it never sits under the
 /// shape; an explicit [arm] (screen px) overrides that — the Rotate tool's draft uses it to pin the
 /// reticle to the bbox's right border when un-rotated.
+///
+/// The degree readout riding the arm is a button: a tap on it opens typed angle entry (the
+/// shell hit-tests it with [rotateChipCenter] / [kRotateChipTapRadius]).
 class ShapeRotateHandlePainter extends CustomPainter {
   final Offset center, corner; // canvas-pixel coords
   final double rotation; // radians
   final double scale;
   final Offset off;
   final double? arm; // screen-px arm length; null = just beyond the corner (min 56)
-  const ShapeRotateHandlePainter(this.center, this.corner, this.rotation, this.scale, this.off, {this.arm});
+  final double? typedDeg; // the angle as last typed (degrees); see [angleReadout]
+  const ShapeRotateHandlePainter(this.center, this.corner, this.rotation, this.scale, this.off,
+      {this.arm, this.typedDeg});
+
+  // The arm in screen px: from the box center out to the reticle.
+  (Offset, Offset) _armEnds() {
+    Offset sc(Offset c) => Offset(off.dx + (c.dx + 0.5) * scale, off.dy + (c.dy + 0.5) * scale);
+    final cs = sc(center), bs = sc(corner);
+    final auto = (bs - cs).distance + 24.0;
+    return (cs, cs + Offset(math.cos(rotation), math.sin(rotation)) * (arm ?? (auto < 56.0 ? 56.0 : auto)));
+  }
+
+  /// Where the degree chip is drawn, in this painter's own (screen) space.
+  Offset get chipCenter {
+    final (cs, ret) = _armEnds();
+    return rotateChipCenter(cs, ret);
+  }
+
+  /// Where the draggable reticle is drawn, in this painter's own (screen) space.
+  Offset get reticle => _armEnds().$2;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (scale <= 0) return;
-    Offset sc(Offset c) => Offset(off.dx + (c.dx + 0.5) * scale, off.dy + (c.dy + 0.5) * scale);
-    final cs = sc(center), bs = sc(corner);
-    final auto = (bs - cs).distance + 24.0;
-    final ret = cs + Offset(math.cos(rotation), math.sin(rotation)) * (arm ?? (auto < 56.0 ? 56.0 : auto));
+    final (cs, ret) = _armEnds();
     canvas.drawLine(cs, ret, Paint()..color = Colors.black..strokeWidth = 4..isAntiAlias = true);
     canvas.drawLine(cs, ret, Paint()..color = const Color(0xFF4DA3FF)..strokeWidth = 2..isAntiAlias = true);
     canvas.drawCircle(ret, 11, Paint()..color = Colors.black..style = PaintingStyle.stroke..strokeWidth = 4..isAntiAlias = true);
     canvas.drawCircle(ret, 11, Paint()..color = const Color(0xFF4DA3FF)..style = PaintingStyle.stroke..strokeWidth = 2.5..isAntiAlias = true);
     canvas.drawCircle(ret, 2.5, Paint()..color = Colors.white);
-    // A tiny live degree readout, centered just above the connecting arm.
-    final mid = Offset((cs.dx + ret.dx) / 2, (cs.dy + ret.dy) / 2);
-    var perp = Offset(-(ret.dy - cs.dy), ret.dx - cs.dx);
-    if (perp.distance > 0) perp = perp / perp.distance;
-    if (perp.dy > 0) perp = -perp; // keep the label on the upper side of the line
-    _degLabel(canvas, '${_degrees(rotation)}°', mid + perp * 13);
+    // The live degree readout, centered just above the connecting arm. It is a button (tap to
+    // type an angle), so it wears a pill with the handle's blue outline.
+    _degChip(canvas, '${angleReadout(rotation, typedDeg: typedDeg)}°', rotateChipCenter(cs, ret));
   }
 
-  // Normalize radians to a signed whole degree in (-180, 180].
-  int _degrees(double rad) {
-    var d = (rad * 180 / math.pi) % 360;
-    if (d > 180) d -= 360;
-    return d.round();
-  }
-
-  void _degLabel(Canvas canvas, String text, Offset at) {
+  void _degChip(Canvas canvas, String text, Offset at) {
     final tp = TextPainter(
       text: TextSpan(
-        text: ' $text ',
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white, backgroundColor: Color(0xCC000000)),
+        text: text,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+    final pill = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: at, width: tp.width + 14, height: tp.height + 6), const Radius.circular(10));
+    canvas.drawRRect(pill, Paint()..color = const Color(0xE6000000));
+    canvas.drawRRect(
+        pill, Paint()..color = const Color(0xFF4DA3FF)..style = PaintingStyle.stroke..strokeWidth = 1.2..isAntiAlias = true);
     tp.paint(canvas, at - Offset(tp.width / 2, tp.height / 2));
   }
 
   @override
   bool shouldRepaint(ShapeRotateHandlePainter o) =>
-      o.center != center || o.corner != corner || o.rotation != rotation || o.scale != scale || o.off != off || o.arm != arm;
+      o.center != center || o.corner != corner || o.rotation != rotation || o.scale != scale || o.off != off ||
+      o.arm != arm || o.typedDeg != typedDeg;
+}
+
+/// Screen-px center of the rotate handle's degree chip, for an arm from [cs] (the box center)
+/// to [ret] (the reticle): the arm's midpoint, lifted to the upper side of the line. Shared by
+/// the painter and the shell's tap hit-test, so the chip and its hit zone never drift.
+Offset rotateChipCenter(Offset cs, Offset ret) {
+  final mid = Offset((cs.dx + ret.dx) / 2, (cs.dy + ret.dy) / 2);
+  var perp = Offset(-(ret.dy - cs.dy), ret.dx - cs.dx);
+  if (perp.distance > 0) perp = perp / perp.distance;
+  if (perp.dy > 0) perp = -perp; // keep the chip on the upper side of the line
+  return mid + perp * 17;
+}
+
+/// How far from [rotateChipCenter] a tap still counts as a tap on the degree chip (screen px):
+/// the chip is about 40×22, a fingertip is not.
+const double kRotateChipTapRadius = 26.0;
+
+/// [deg] folded into the readout's signed range (-180, 180], clockwise positive.
+double normalizeAngleDeg(double deg) {
+  var d = deg % 360; // Dart's % is non-negative for a positive divisor
+  if (d > 180) d -= 360;
+  return d;
+}
+
+/// What typed angle entry applies for the text [s]: a number in -360..360 (a decimal comma
+/// counts too), rounded to one decimal and folded by [normalizeAngleDeg]. Null when [s] is
+/// not a number or lies outside that range.
+double? parseAngleEntry(String s) {
+  final v = double.tryParse(s.trim().replaceAll(',', '.'));
+  if (v == null || !v.isFinite || v < -360 || v > 360) return null;
+  return normalizeAngleDeg((v * 10).roundToDouble() / 10);
+}
+
+/// The degree readout's digits (no ° sign) for the angle [rad]. A dragged angle reads as a
+/// signed whole degree. A typed one ([typedDeg], still in force only while [rad] is the angle
+/// it produced) keeps its decimal when it has one: "22.5", but "45" for a typed 45.
+String angleReadout(double rad, {double? typedDeg}) {
+  if (typedDeg != null) {
+    // The engine takes whole milliradians, so the angle in force may sit up to half a
+    // milliradian off the typed one; compare around the circle (180 and -180 are one angle).
+    var diff = (rad - typedDeg * math.pi / 180) % (2 * math.pi);
+    if (diff > math.pi) diff -= 2 * math.pi;
+    if (diff.abs() < 0.0006) {
+      final tenths = (typedDeg * 10).round();
+      return tenths % 10 == 0 ? '${tenths ~/ 10}' : fmtFixed(tenths / 10, 1);
+    }
+  }
+  final d = normalizeAngleDeg(rad * 180 / math.pi).round();
+  return '$d'; // an int, so a rounded -0.4 prints "0", never "-0"
 }
 
 /// The Resize tool's scale handle: a dashed outline of the SCALED rect (center ± half-extents ×

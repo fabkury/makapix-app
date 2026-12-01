@@ -350,6 +350,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
   double _shapeRot = 0;
   Offset? _rotOrigA, _rotOrigB;
   double _rotOrigAngle = 0;
+  // Typed angle entry (a tap on the rotate handle's degree chip, Shape tool and Rotate draft).
+  // `_angleTapDown` marks a press that landed on the chip and has not moved yet: lifting it
+  // there opens the entry, dragging past the slop hands the press to the tool as the drag it
+  // always was. `_shapeTypedDeg` / `_rotTypedDeg` hold the last typed angle (degrees) so the
+  // readout can keep its decimal; a stale one is harmless (see angleReadout).
+  Offset? _angleTapDown;
+  double? _shapeTypedDeg, _rotTypedDeg;
   // Triangle apex skew along its top edge, in [-1, 1] (0 = centered isosceles; ±1 = right triangle).
   double _triTip = 0;
   // ---- Select Shape draft (Rectangle/Ellipse): an uncommitted selection the user drafts on the

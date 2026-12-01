@@ -415,7 +415,8 @@ extension _EditorCanvas on _EditorPageState {
                   // rotate handle: drag the reticle to rotate the shape about its center
                   CustomPaint(
                     painter: ShapeRotateHandlePainter(
-                        (_shapeA! + _shapeB!) / 2, _shapeB!, _shapeRot, vScale, vOff),
+                        (_shapeA! + _shapeB!) / 2, _shapeB!, _shapeRot, vScale, vOff,
+                        typedDeg: _shapeTypedDeg),
                     size: Size.infinite,
                   ),
                 if (_hasTipHandle)
@@ -429,7 +430,7 @@ extension _EditorCanvas on _EditorPageState {
                   // _rotDraftReticle, the drag hit-test).
                   CustomPaint(
                     painter: ShapeRotateHandlePainter(_rotDraftCenter, _rotDraftCorner, _rotDraftAngle, vScale, vOff,
-                        arm: _rotDraftArm(vScale)),
+                        arm: _rotDraftArm(vScale), typedDeg: _rotTypedDeg),
                     size: Size.infinite,
                   ),
                 if (_isResizeHandleActive && _resizeDraftRect != null)
@@ -590,6 +591,13 @@ extension _EditorCanvas on _EditorPageState {
       _beginAxisDrag(pos, box); // Move-axis mode (ADR 0026): one finger drags the axis
       return;
     }
+    final chip = _angleChipCenter(box);
+    if (chip != null && (pos - chip).distance <= kRotateChipTapRadius) {
+      // On the degree chip: a tap types the angle. Nothing begins until the finger either
+      // lifts (the tap) or travels (then it is the drag it would have been, from here).
+      _angleTapDown = pos;
+      return;
+    }
     if (_isRotateHandleActive) {
       _beginRotateHandle(pos, box);
       return;
@@ -675,6 +683,17 @@ extension _EditorCanvas on _EditorPageState {
     if (_axisDrag != null) {
       _continueAxisDrag(pos, box);
       return;
+    }
+    if (_angleTapDown != null) {
+      if ((pos - _angleTapDown!).distance < _kHandTapSlop) return; // still a tap
+      // A drag after all: begin the tool's own gesture at the original press, then carry on.
+      final down = _angleTapDown!;
+      _angleTapDown = null;
+      if (_isRotateHandleActive) {
+        _beginRotateHandle(down, box);
+      } else {
+        _beginShape(down, box);
+      }
     }
     if (_isRotateHandleActive) {
       _continueRotateHandle(pos, box);
@@ -790,6 +809,11 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_axisDrag != null) {
       _endAxisDrag(cancel: false);
+      return;
+    }
+    if (_angleTapDown != null) {
+      _angleTapDown = null;
+      _editAngle(); // the press lifted where it landed: a tap on the degree chip
       return;
     }
     if (_isRotateHandleActive) {
@@ -938,6 +962,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_axisDrag != null) {
       _endAxisDrag(cancel: true); // a second finger interrupted; the axis stays where it got to
+      return;
+    }
+    if (_angleTapDown != null) {
+      _angleTapDown = null; // the second finger's pinch takes over; no tap came of this touch
       return;
     }
     if (_isRotateHandleActive) {
@@ -1660,6 +1688,75 @@ extension _EditorCanvas on _EditorPageState {
     final cs = sc(c), bs = sc(_shapeB!);
     final arm = math.max(56.0, (bs - cs).distance + 24.0);
     return cs + Offset(math.cos(_shapeRot), math.sin(_shapeRot)) * arm;
+  }
+
+  // ---- Typed angle entry: a tap on the rotate handle's degree chip ----
+
+  // Screen-px center of the degree chip on show, or null when no rotate handle is up. Built
+  // from the same reticle the painter draws, so the hit zone sits on the chip.
+  Offset? _angleChipCenter(Size box) {
+    final (s, off) = _view(box);
+    Offset sc(Offset c) => Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
+    if (_isRotateHandleActive && _rotDraftRect != null) {
+      return rotateChipCenter(sc(_rotDraftCenter), _rotDraftReticle(box));
+    }
+    if (_tool == 'Shape' && _hasShapeDraft) {
+      return rotateChipCenter(sc((_shapeA! + _shapeB!) / 2), _shapeRotReticle(box));
+    }
+    return null;
+  }
+
+  // Ask for an angle in degrees (one decimal at most) and apply it to whichever draft the
+  // chip belongs to. The field starts on the readout's own digits, selected, so typing
+  // replaces them.
+  Future<void> _editAngle() async {
+    final forRotate = _isRotateHandleActive;
+    final ctrl = TextEditingController(
+        text: forRotate
+            ? angleReadout(_rotDraftAngle, typedDeg: _rotTypedDeg)
+            : angleReadout(_shapeRot, typedDeg: _shapeTypedDeg));
+    ctrl.selection = TextSelection(baseOffset: 0, extentOffset: ctrl.text.length);
+    final deg = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.l10n.optAngle),
+        content: TextField(
+          key: const ValueKey('angle-entry'),
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          // Up to three digits and one decimal (a decimal comma too: the decimal keyboard of
+          // many languages has no point).
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,3}([.,]\d?)?'))],
+          decoration: InputDecoration(labelText: ctx.l10n.sliderValueRange(fmtFixed(-360, 0), fmtFixed(360, 0)), suffixText: '°'),
+          onSubmitted: (s) => Navigator.pop(ctx, parseAngleEntry(s)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(ctx, parseAngleEntry(ctrl.text)), child: Text(ctx.l10n.commonOk)),
+        ],
+      ),
+    );
+    if (deg == null || !mounted) return;
+    final theta = deg * math.pi / 180;
+    if (forRotate) {
+      if (!_isRotateHandleActive) return; // the draft went away under the dialog
+      _rotDraftAngle = theta;
+      _rotTypedDeg = deg;
+      _send('RotateDraftSetAngle(${(theta * 1000).round()})');
+      _redraw(full: false, refetchSelection: true); // a selection rotation moves the marquee too
+    } else {
+      if (_tool != 'Shape' || !_hasShapeDraft) return;
+      // As the handle drag does: both endpoints turn rigidly about the box center.
+      final c = (_shapeA! + _shapeB!) / 2;
+      final d = theta - _shapeRot;
+      _shapeA = _rotateAround(_shapeA!, c, d);
+      _shapeB = _rotateAround(_shapeB!, c, d);
+      _shapeRot = theta;
+      _shapeTypedDeg = deg;
+      _pushShape();
+      _redraw();
+    }
   }
 
   Offset _rotateAround(Offset p, Offset c, double ang) {
