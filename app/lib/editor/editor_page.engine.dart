@@ -1376,10 +1376,11 @@ extension _EditorEngine on _EditorPageState {
     return sx < sy ? sx : sy;
   }
 
-  // The zoom floor: _kMinZoom, or lower when that is what it takes to reach actual pixels (a
-  // small canvas fits the screen at several screen pixels per canvas pixel, so 1:1 sits below
-  // a quarter of fit). Every clamp uses this, so no gesture snaps back out of a 1:1 view.
-  double _minZoom(Size box) => math.min(_kMinZoom, 1 / _fitScale(box));
+  // The zoom floor: _kMinZoom, or lower when that is what it takes to reach half size, the
+  // Hand row's 50% chip (a small canvas fits the screen at several screen pixels per canvas
+  // pixel, so 1:1 and 50% sit below a quarter of fit). Every clamp uses this, so no gesture
+  // snaps back out of such a view.
+  double _minZoom(Size box) => math.min(_kMinZoom, 0.5 / _fitScale(box));
 
   // Top-left of the canvas, in screen pixels, if it were centered at scale [s].
   Offset _centeredOffset(Size box, double s) =>

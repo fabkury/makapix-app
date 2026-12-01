@@ -175,9 +175,9 @@ void main() {
       await _press(tester, _zoomOut);
     }
     expect(tester.widget<IconButton>(_zoomOut).onPressed, isNull);
-    // The floor is a quarter of fit, or actual pixels when that is smaller still: 1:1 is
-    // always within reach, and no gesture snaps back out of it.
-    expect(_view(tester).$1, closeTo(fitScale * 0.25 < 1.0 ? fitScale * 0.25 : 1.0, 1e-6));
+    // The floor is a quarter of fit, or half size when that is smaller still: 1:1 and the 50%
+    // chip are always within reach, and no gesture snaps back out of them.
+    expect(_view(tester).$1, closeTo(fitScale * 0.25 < 0.5 ? fitScale * 0.25 : 0.5, 1e-6));
 
     await closeEditor(tester);
   });

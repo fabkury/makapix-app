@@ -1092,13 +1092,36 @@ extension _EditorControls on _EditorPageState {
         onPressed: _zoom > (box == null ? _kMinZoom : _minZoom(box)) ? () => _zoomStep(1 / _kZoomStep, glide: true) : null,
         icon: const Icon(Icons.remove),
       ));
-      children.add(ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 52),
-        child: Text(
-          l10n.percent((scale * 100).round()),
-          key: const ValueKey('hand-zoom-readout'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: Colors.white70),
+      // The readout taps to type an exact percentage, like every number in this row.
+      final fit = box == null ? null : _fitScale(box);
+      children.add(InkWell(
+        key: const ValueKey('hand-zoom-readout-tap'),
+        borderRadius: BorderRadius.circular(4),
+        onTap: fit == null
+            ? null
+            : () => _editSliderValue(
+                  l10n.optZoom,
+                  scale * 100,
+                  (_minZoom(box!) * fit * 100).ceilToDouble(),
+                  (_kMaxZoom * fit * 100).floorToDouble(),
+                  (pct) => _zoomTo(pct / 100 / fit, glide: true),
+                  integer: true,
+                ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 52, minHeight: 30),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              l10n.percent((scale * 100).round()),
+              key: const ValueKey('hand-zoom-readout'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.white70,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white24),
+            ),
+          ),
         ),
       ));
       children.add(IconButton(
@@ -1120,6 +1143,19 @@ extension _EditorControls on _EditorPageState {
           child: _miniBtn('1:1', _zoomActualPixels), // l10n-ignore: a ratio, the same in every language
         ),
       ));
+      // Double and half size, closing the row: each chip is lit while the view sits at its scale.
+      for (final pct in const [200, 50]) {
+        children.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: FilterChip(
+            key: ValueKey('hand-zoom-$pct'),
+            selected: (scale * 100 - pct).abs() < 0.5,
+            label: Text(l10n.percent(pct)),
+            selectedColor: const Color(0xFF30A050),
+            onSelected: fit == null ? null : (_) => _zoomTo(pct / 100 / fit, glide: true),
+          ),
+        ));
+      }
     }
     if (_tool == 'PlayPause') {
       final n = engine.frameCount;

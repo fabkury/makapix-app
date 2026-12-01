@@ -2027,6 +2027,8 @@
   "@optPin": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it short. Chip (Ruler): keep the measurement visible while other tools are in use."},
   "optFit": "Fit",
   "@optFit": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it very short, one word if possible. Button on the Hand tool's row: zoom so the whole canvas fits the screen (the short form of viewFit)."},
+  "optZoom": "Zoom",
+  "@optZoom": {"description": "Title of a small dialog where the artist types the zoom of the canvas view as a percentage (100 = one canvas pixel per screen pixel). A noun, one word."},
   "optClear": "Clear",
   "@optClear": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it short. Button: clear (the ruler measurement, or the selected pixels)."},
   "optDots": "Dots",
