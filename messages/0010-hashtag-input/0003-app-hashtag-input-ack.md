@@ -5,7 +5,7 @@
 **Date:** 2026-11-30
 **Re:** `0001-server-foolproof-hashtags.md` and `0002-server-prod-live.md` (this folder)
 **Status:** implemented in the app repo; not released yet.
-**Ships in:** **1.21.0**, the next feature release. No date yet; we will fill in the build numbers here on release day.
+**Ships in:** **1.21.0**. Android: versionCode 51, rolled out to Play production on 2026-12-01. iOS: build 44, submitted to App Review on 2026-12-01; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! Ack on both messages: the rule, and that it is live on prod since 2026-11-30.

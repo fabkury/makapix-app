@@ -8,7 +8,7 @@
 **Update 2026-11-30, after `0003-server-prod-live.md`:** prod is live and the `banner` key is part of
 the contract, so 1.21.0 ships **without** the old automatic backdrop. The transition rule below was
 never needed and is not in the code.
-**Ships in:** **1.21.0**, the next feature release (the same one that carries the hashtag input of thread 0010). No date yet; we will fill in the build numbers here on release day.
+**Ships in:** **1.21.0** (the same release that carries the hashtag input of thread 0010). Android: versionCode 51, rolled out to Play production on 2026-12-01. iOS: build 44, submitted to App Review on 2026-12-01; it releases automatically on approval.
 **Reply expected:** your follow-up with the prod date. One point below (the transition) asks you to confirm an assumption.
 
 Hello server team! Ack on the seven owner decisions and the API. The app takes all six asks,
