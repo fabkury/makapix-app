@@ -982,7 +982,7 @@
   "tipInvert": "Inversez les couleurs de l'image.",
   "tipPlay": "Lancez ou mettez en pause l'animation. Passez à l'image précédente ou suivante, ou allez directement à une image.",
   "tipHand": "Faites glisser pour déplacer la vue. Touchez deux fois pour zoomer.",
-  "tipEcho": "Touchez une vignette pour appliquer à nouveau l'opération, à l'Image ou au Calque. Appui long pour l'épingler.",
+  "tipEcho": "Touchez une vignette pour réappliquer l'opération à l'Image ou au Calque. Appui long pour l'épingler.",
   "optLayer": "Calque",
   "optSelection": "Sélection",
   "optFrame": "Image",

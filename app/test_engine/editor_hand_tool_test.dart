@@ -80,8 +80,8 @@ void main() {
     expect(_tile('Blur'), findsWidgets, reason: 'the user had shown Blur; that stands');
     expect(_tile('Hand'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('tool_hidden_v1'), ['Hand']);
-    expect(prefs.getStringList('tool_hidden_arrived_v1'), unorderedEquals(['Blur', 'Hand']));
+    expect(prefs.getStringList('tool_hidden_v1'), unorderedEquals(['Hand', 'Echo']), reason: 'Echo arrives with it (ADR 0049)');
+    expect(prefs.getStringList('tool_hidden_arrived_v1'), unorderedEquals(['Blur', 'Hand', 'Echo']));
     await closeEditor(tester);
 
     // The user showed it afterwards: the next launch leaves that choice alone.

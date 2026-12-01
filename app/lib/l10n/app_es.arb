@@ -982,7 +982,7 @@
   "tipInvert": "Invierte los colores de la imagen.",
   "tipPlay": "Reproduce o pausa la animación. Pasa al fotograma anterior o siguiente, o salta a uno.",
   "tipHand": "Arrastra para mover la vista. Toca dos veces para acercar.",
-  "tipEcho": "Toca una muestra para aplicar esa operación otra vez, al Fotograma o a la Capa. Mantén pulsado para fijarla.",
+  "tipEcho": "Toca una muestra para aplicar esa operación otra vez, al Fotograma o a la Capa. Mantén presionado para fijarla.",
   "optLayer": "Capa",
   "optSelection": "Selección",
   "optFrame": "Fotograma",

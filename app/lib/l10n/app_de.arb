@@ -982,7 +982,7 @@
   "tipInvert": "Kehrt die Farben des Bildes um.",
   "tipPlay": "Spielt die Animation ab oder pausiert sie. Zum vorigen oder nächsten Frame gehen oder zu einem springen.",
   "tipHand": "Ziehen, um die Ansicht zu verschieben. Doppelt tippen zum Vergrößern.",
-  "tipEcho": "Tippe auf ein Feld, um den Vorgang erneut anzuwenden, auf Frame oder Ebene. Halten, um es anzupinnen.",
+  "tipEcho": "Auf ein Feld tippen, um den Vorgang erneut anzuwenden, auf Frame oder Ebene. Halten, um es anzupinnen.",
   "optLayer": "Ebene",
   "optSelection": "Auswahl",
   "optFrame": "Frame",
