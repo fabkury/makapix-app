@@ -166,6 +166,44 @@ Set<String> reconcileHiddenTools(Iterable<String>? saved, List<String> catalog) 
 /// Whether one more tool may be hidden: the floor keeps at least one catalog tool visible.
 bool canHideAnotherTool(Set<String> hidden, List<String> catalog) => hidden.length < catalog.length - 1;
 
+// Accent folding for [toolSortKey]: the letters the shipped Latin and Cyrillic languages use,
+// mapped to their base letter so "Épaisseur" sorts with E and "Ёлка" with Е.
+const _sortFold = <String, String>{
+  'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'æ': 'ae', // l10n-ignore: collation table
+  'ç': 'c', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', // l10n-ignore: collation table
+  'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ñ': 'n', // l10n-ignore: collation table
+  'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'œ': 'oe', // l10n-ignore: collation table
+  'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ý': 'y', 'ÿ': 'y', 'ß': 'ss', // l10n-ignore: collation table
+  'ё': 'е', // l10n-ignore: collation table (Cyrillic yo → ye)
+};
+
+/// The key a tool [name] sorts by in the alphabetical tool lists: lower-cased and accent-folded,
+/// so case and diacritics never decide the order. Flutter ships no locale collator; this covers
+/// the Latin and Cyrillic languages, and Japanese and Chinese names fall through unchanged to
+/// code-point order (kana in roughly gojūon order, kanji after; decided 2026-12-01).
+String toolSortKey(String name) {
+  final out = StringBuffer();
+  for (final r in name.toLowerCase().runes) {
+    final c = String.fromCharCode(r);
+    out.write(_sortFold[c] ?? c);
+  }
+  return out.toString();
+}
+
+/// The catalog [tools] ordered alphabetically by their name in [l]'s language: the order of the
+/// Show/hide tools sheet and the pinned-tool picker. Ties (and names equal after folding) keep
+/// catalog order.
+List<ToolDef> toolsAlphabetical(AppLocalizations l) {
+  final keyed = [
+    for (var i = 0; i < tools.length; i++) (toolSortKey(tools[i].name(l)), i),
+  ];
+  keyed.sort((a, b) {
+    final c = a.$1.compareTo(b.$1);
+    return c != 0 ? c : a.$2.compareTo(b.$2);
+  });
+  return [for (final (_, i) in keyed) tools[i]];
+}
+
 /// The engine ToolKind for a Select-tool mode ('Rectangle' | 'Ellipse' | 'Lasso').
 String selectShapeEngineTool(String kind) => switch (kind) {
       'Ellipse' => 'SelectEllipse',

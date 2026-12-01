@@ -7,7 +7,8 @@
 `.mkpx` change.
 
 Users reported that row 3 — the horizontally scrolling tool grid — needs constant scrolling.
-Reordering already existed; this adds hiding. The sheet lists every catalog tool (catalog order,
+Reordering already existed; this adds hiding. The sheet lists every catalog tool (alphabetical
+in the UI language since 2026-12-01, catalog order before; one list, hidden and visible mixed;
 icon + name), visible tools carry a check, tapping a row toggles it, the grid reflows live behind
 the sheet, and the choice persists editor-wide (`tool_hidden_v1`, a sibling of `tool_order_v1`).
 

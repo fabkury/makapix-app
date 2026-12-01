@@ -170,7 +170,8 @@ extension _EditorToolgrid on _EditorPageState {
     );
   }
 
-  // Long-press the pinned 3rd slot → pick which tool it holds. Lists every tool (Undo/Redo are the
+  // Long-press the pinned 3rd slot → pick which tool it holds. Lists every tool, alphabetical in
+  // the UI language like the Show/hide tools sheet (Undo/Redo are the
   // fixed slots 1&2 and never appear in `tools`); the choice hides the tool from the grid and
   // persists. Leading uses iconWidget (not a raw Icon) because tool icons can be custom MpxIcons.
   void _pinnedThirdConfigSheet() {
@@ -181,7 +182,7 @@ extension _EditorToolgrid on _EditorPageState {
       backgroundColor: const Color(0xFF1A1C1F),
       builder: (ctx) => _sheetScaffold(ctx, [
         _sheetSection(ctx.l10n.pinnedToolTitle),
-        for (final t in tools)
+        for (final t in toolsAlphabetical(ctx.l10n))
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
@@ -201,8 +202,9 @@ extension _EditorToolgrid on _EditorPageState {
     );
   }
 
-  // ☰ → View → Show/hide tools… (ADR 0018). Every catalog tool in catalog order (Undo/Redo are the
-  // fixed slots and never appear in `tools`), a check on the visible ones. Tapping a row toggles it,
+  // ☰ → View → Show/hide tools… (ADR 0018). Every catalog tool, alphabetical in the UI language
+  // (toolsAlphabetical; Undo/Redo are the fixed slots and never appear in `tools`), hidden and
+  // visible mixed in one list so a row never moves when toggled, a check on the visible ones. Tapping a row toggles it,
   // the grid behind reflows at once, and the sheet stays open (StatefulBuilder re-renders the rows
   // from the page state _setToolHidden just changed). Hidden rows are dimmed; the active tool is
   // marked (hiding it is allowed — it stays active); the last visible tool's row is inert (the
@@ -231,7 +233,8 @@ extension _EditorToolgrid on _EditorPageState {
               onTap: n == 0 ? null : () => setSheet(_showAllTools),
             ),
             const Divider(height: 1),
-            for (final t in tools) _showHideToolRow(t, atFloor: atFloor, setSheet: setSheet),
+            for (final t in toolsAlphabetical(ctx.l10n))
+              _showHideToolRow(t, atFloor: atFloor, setSheet: setSheet),
           ]);
         },
       ),
