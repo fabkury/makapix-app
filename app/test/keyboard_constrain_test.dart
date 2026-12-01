@@ -69,4 +69,62 @@ void main() {
       expect(axisLockTotal(Offset.zero), Offset.zero);
     });
   });
+  group('ConstrainMode (ADR 0050)', () {
+    test('the pill cycles Free, Straight, Diagonal and back', () {
+      expect(ConstrainMode.free.next, ConstrainMode.straight);
+      expect(ConstrainMode.straight.next, ConstrainMode.diagonal);
+      expect(ConstrainMode.diagonal.next, ConstrainMode.free);
+    });
+  });
+
+  group('constrainTotal', () {
+    test('Free leaves the total alone', () {
+      expect(constrainTotal(const Offset(9, -4), ConstrainMode.free), const Offset(9, -4));
+    });
+    test('Straight is the axis lock', () {
+      expect(constrainTotal(const Offset(9, -4), ConstrainMode.straight), const Offset(9, 0));
+      expect(constrainTotal(const Offset(3, -14), ConstrainMode.straight), const Offset(0, -14));
+    });
+    test('Straight never lands on a diagonal, however close the drag is to one', () {
+      expect(constrainTotal(const Offset(10, 10), ConstrainMode.straight), const Offset(10, 0));
+      expect(constrainTotal(const Offset(-10, 11), ConstrainMode.straight), const Offset(0, 11));
+    });
+    test('Diagonal keeps an axis drag on its axis', () {
+      final s = constrainTotal(const Offset(40, 3), ConstrainMode.diagonal);
+      expect(s.dy, closeTo(0, 1e-9));
+      expect(s.dx, closeTo(40, 1e-9));
+    });
+    test('Diagonal gives a 45° drag equal components, which round to the same pixel count', () {
+      for (final v in const [Offset(10, 13), Offset(-10, 13), Offset(10, -13), Offset(-10, -13)]) {
+        final s = constrainTotal(v, ConstrainMode.diagonal);
+        expect(s.dx.abs(), closeTo(s.dy.abs(), 1e-9), reason: '$v');
+        expect(s.dx.round().abs(), s.dy.round().abs(), reason: '$v');
+        expect(s.dx.sign, v.dx.sign, reason: '$v');
+        expect(s.dy.sign, v.dy.sign, reason: '$v');
+      }
+    });
+    test('zero stays zero in every mode', () {
+      for (final m in ConstrainMode.values) {
+        expect(constrainTotal(Offset.zero, m), Offset.zero, reason: '$m');
+      }
+    });
+  });
+
+  group('constrainEndpoint', () {
+    const anchor = Offset(5, 9);
+    test('Free returns the endpoint as dragged', () {
+      expect(constrainEndpoint(anchor, const Offset(25, 12), ConstrainMode.free), const Offset(25, 12));
+    });
+    test('Straight levels the endpoint with its anchor', () {
+      expect(constrainEndpoint(anchor, const Offset(25, 12), ConstrainMode.straight), const Offset(25, 9));
+      expect(constrainEndpoint(anchor, const Offset(7, -20), ConstrainMode.straight), const Offset(5, -20));
+    });
+    test('Diagonal is the octant snap around the anchor', () {
+      final s = constrainEndpoint(anchor, const Offset(15, 21), ConstrainMode.diagonal);
+      final o = snapToOctant(anchor, const Offset(15, 21));
+      expect(s.dx, closeTo(o.dx, 1e-9));
+      expect(s.dy, closeTo(o.dy, 1e-9));
+      expect(s.dx - anchor.dx, closeTo(s.dy - anchor.dy, 1e-9));
+    });
+  });
 }

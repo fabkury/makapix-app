@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
+import '../keyboard/constrain.dart' show ConstrainMode;
 import '../levels_math.dart';
 
 class CanvasPainter extends CustomPainter {
@@ -1120,4 +1121,41 @@ class _LevelsSliderPainter extends CustomPainter {
   @override
   bool shouldRepaint(_LevelsSliderPainter o) =>
       o.low != low || o.gammaTh != gammaTh || o.high != high;
+}
+
+/// The Constrain pill's symbol (ADR 0050): the directions a positioning drag may take, drawn
+/// as rays from a center. Free is a ring (any direction), Straight a plus (horizontal or
+/// vertical), Diagonal an eight-pointed star (those and the two 45° diagonals). One symbol
+/// at a time and no text: the pill has to cover as little of the canvas as possible.
+class ConstrainGlyphPainter extends CustomPainter {
+  const ConstrainGlyphPainter(this.mode, this.color);
+
+  final ConstrainMode mode;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide * 0.27; // ray length; ~9 px in the 34 px button
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    if (mode == ConstrainMode.free) {
+      canvas.drawCircle(c, r * 0.8, stroke);
+      canvas.drawCircle(c, 1.5, Paint()..color = color);
+      return;
+    }
+    canvas.drawLine(c - Offset(r, 0), c + Offset(r, 0), stroke);
+    canvas.drawLine(c - Offset(0, r), c + Offset(0, r), stroke);
+    if (mode == ConstrainMode.diagonal) {
+      final d = r * 0.62; // per-axis reach of a diagonal ray: a little shorter than the axes
+      canvas.drawLine(c - Offset(d, d), c + Offset(d, d), stroke);
+      canvas.drawLine(c - Offset(d, -d), c + Offset(d, -d), stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(ConstrainGlyphPainter old) => old.mode != mode || old.color != color;
 }

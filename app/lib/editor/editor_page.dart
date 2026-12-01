@@ -580,6 +580,33 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Held Shift (DESIGN.md §2.4): directional drags snap/lock while true. Fixed gesture
   // grammar, not a Binding; mid-drag changes re-evaluate on the next pointer event.
   bool _constrainHeld = false;
+  // The Constrain pill's mode (ADR 0050): Free, Straight or Diagonal, cycled by a tap on the
+  // pill. One mode for every tool, kept for the session only: it is never persisted, so the
+  // editor always opens on Free. Input-space like the held Shift: no verb, nothing journaled.
+  ConstrainMode _constrainMode = ConstrainMode.free;
+  // The pill wins; on Free a held Shift keeps its historical meaning per drag kind: Straight
+  // for the moving drags, Diagonal for the Line / Gradient / Ruler endpoints.
+  ConstrainMode get _moveConstrain => _constrainMode != ConstrainMode.free
+      ? _constrainMode
+      : (_constrainHeld ? ConstrainMode.straight : ConstrainMode.free);
+  ConstrainMode get _endpointConstrain => _constrainMode != ConstrainMode.free
+      ? _constrainMode
+      : (_constrainHeld ? ConstrainMode.diagonal : ConstrainMode.free);
+  // The pill shows exactly while the next canvas drag is one it constrains: Move, and Line /
+  // Gradient / Ruler, always (their first drag is already a positioning drag); the Paste, Text,
+  // Shape and Select Shape tools only while their Draft exists (only then is there something
+  // to move). Hidden while Move-axis mode owns the canvas drag.
+  bool get _constrainPillVisible {
+    if (_movingAxis) return false;
+    return _tool == 'Move' ||
+        _tool == 'Line' ||
+        _tool == 'Gradient' ||
+        _isRuler ||
+        (_tool == 'Shape' && _hasShapeDraft) ||
+        (_isSelDraftTool && _hasSelDraft) ||
+        (_isCopyPaste && _hasPasteDraft) ||
+        (_isTextTool && _text != null);
+  }
   // Shared by the Move / Move-selection / Paste drags (at most one drag exists at a time):
   // the drag origin in canvas coords, the gear divisor, and the total delta already sent to
   // the engine. The continue handlers send CORRECTIVE deltas toward the (possibly axis-locked,
@@ -864,7 +891,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       _resizeDraftRect!.left + _resizeDraftRect!.width / 2 - 0.5 + _resizeDraftOff.dx,
       _resizeDraftRect!.top + _resizeDraftRect!.height / 2 - 0.5 + _resizeDraftOff.dy);
 
-  // Whether ANY draft is pending — drives the floating commit-menu over the canvas's bottom-left
+  // Whether ANY draft is pending — drives the Commit pill over the canvas's bottom-left
   // corner. Mirrors the per-tool guards in _commitActiveDraft/_cancelActiveDraft; at most one draft
   // can exist at a time because every tool switch cancels the outgoing tool's draft.
   bool get _hasAnyDraft =>
@@ -1135,15 +1162,17 @@ class _EditorPageState extends ConsumerState<EditorPage>
 
   // ClipRect so a zoomed canvas can't paint outside its region (the CustomPaint draws the
   // scaled image past its box otherwise) — it stays behind the film-strip and bottom rows.
-  // Two compact pills float over the canvas area, ABOVE the canvas Listener, so their taps
-  // never fall through and start a draw gesture beneath them: the selection-menu on the
-  // bottom-right and the commit-menu (cancel/commit of the pending draft) on the bottom-left.
+  // The canvas pills (CONTEXT.md) float over the canvas area, ABOVE the canvas Listener, so
+  // their taps never fall through and start a draw gesture beneath them: the Selection pill on
+  // the bottom-right, the Commit pill (cancel/commit of the pending draft) on the bottom-left,
+  // and the Constrain pill (ADR 0050) on the top-left.
   Widget _buildCanvasStack() {
     return ClipRect(
       child: Stack(fit: StackFit.expand, children: [
         _buildCanvas(),
-        if (_selectionEdges.isNotEmpty) Positioned(right: 10, bottom: 10, child: _selectionMenu()),
-        if (_hasAnyDraft) Positioned(left: 10, bottom: 10, child: _commitMenu()),
+        if (_selectionEdges.isNotEmpty) Positioned(right: 10, bottom: 10, child: _selectionPill()),
+        if (_hasAnyDraft) Positioned(left: 10, bottom: 10, child: _commitPill()),
+        if (_constrainPillVisible) Positioned(left: 10, top: 10, child: _constrainPill()),
       ]),
     );
   }

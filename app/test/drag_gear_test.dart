@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:makapix_club/editor/drag_gear.dart';
+import 'package:makapix_club/editor/keyboard/constrain.dart';
 
 void main() {
   group('draftGearDivisor (the zoom-cap curve)', () {
@@ -56,10 +57,10 @@ void main() {
     test('a held Shift axis-locks the TOTAL, with no off-axis drift', () {
       final t = TotalDragTracker(Offset.zero);
       expect(t.step(const Offset(3, 0)), (3, 0));
-      expect(t.step(const Offset(3, 2), axisLock: true), (0, 0));
+      expect(t.step(const Offset(3, 2), constrain: ConstrainMode.straight), (0, 0));
       // Shift landing mid-drag re-targets the whole total: y that was never sent stays 0,
       // and a later dominant-y move pulls x back to 0.
-      expect(t.step(const Offset(2, 9), axisLock: true), (-3, 9));
+      expect(t.step(const Offset(2, 9), constrain: ConstrainMode.straight), (-3, 9));
       expect((t.sentDx, t.sentDy), (0, 9));
     });
   });
@@ -87,8 +88,25 @@ void main() {
 
     test('gearing and axis-lock compose (scaling is linear, so the order is immaterial)', () {
       final t = TotalDragTracker(Offset.zero, divisor: 4.0);
-      expect(t.step(const Offset(40, 12), axisLock: true), (10, 0));
-      expect(t.step(const Offset(40, 100), axisLock: true), (-10, 25));
+      expect(t.step(const Offset(40, 12), constrain: ConstrainMode.straight), (10, 0));
+      expect(t.step(const Offset(40, 100), constrain: ConstrainMode.straight), (-10, 25));
+    });
+
+    test('Diagonal keeps the TOTAL on one of the eight directions (ADR 0050)', () {
+      final t = TotalDragTracker(Offset.zero);
+      // Near the 45° line: both components move together, pixel for pixel.
+      expect(t.step(const Offset(10, 12), constrain: ConstrainMode.diagonal), (11, 11));
+      // Swinging toward the x axis re-targets the whole total: the y already sent comes back.
+      expect(t.step(const Offset(30, 4), constrain: ConstrainMode.diagonal), (19, -11));
+      expect((t.sentDx, t.sentDy), (30, 0));
+      // The other diagonal: the signs differ, the magnitudes do not.
+      expect(t.step(const Offset(-9, 8), constrain: ConstrainMode.diagonal), (-39, 9));
+      expect((t.sentDx, t.sentDy), (-9, 9));
+    });
+
+    test('Free is the unconstrained drag', () {
+      final t = TotalDragTracker(Offset.zero);
+      expect(t.step(const Offset(7, 3), constrain: ConstrainMode.free), (7, 3));
     });
 
     test('a sub-pixel origin is honored (no floor bias)', () {

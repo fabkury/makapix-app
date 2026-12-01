@@ -48,27 +48,77 @@ extension _EditorCanvas on _EditorPageState {
     );
   }
 
-  // ---- selection-menu: the compact floating pill over the canvas's bottom-right corner ----
+  // ---- canvas pills (CONTEXT.md): compact floating button groups over the canvas corners ----
 
-  // Shown only while a selection exists (`_selectionEdges.isNotEmpty`; the engine treats zero
-  // selected pixels as "no selection", so any op that empties the selection — including this
-  // menu's own Select None — hides it). Hosts the two selection-wide actions that apply no matter
-  // which tool is active; they were removed from row-1 of the selection tools in favor of this
-  // single always-visible spot.
-  Widget _selectionMenu() {
+  // The shared pill body: a dark rounded capsule holding one or more round buttons.
+  Widget _canvasPill({required List<Widget> children, Key? key}) {
     return Container(
+      key: key,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: const Color(0xE0141618),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.white24),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        _selMenuButton(Icons.deselect, context.l10n.selectNone, () => _act('SelectNone()')),
-        const SizedBox(width: 3),
-        _selMenuButton(Icons.tonality, context.l10n.selectInvert, () => _act('InvertSelection()')),
-      ]),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
     );
+  }
+
+  // ---- Constrain pill (ADR 0050): top-left, one button, one symbol, no text ----
+
+  // A tap cycles Free → Straight → Diagonal → Free. The button shows the current mode as a
+  // symbol (ConstrainGlyphPainter) and turns green while a constraint is on; the mode's name
+  // is the tooltip only (user decision 2026-12-01: no text on the pill). The mode applies from
+  // the next pointer event, so a tap between two drags of the same Draft is enough.
+  Widget _constrainPill() {
+    final l10n = context.l10n;
+    final on = _constrainMode != ConstrainMode.free;
+    final tip = switch (_constrainMode) {
+      ConstrainMode.free => l10n.constrainFree,
+      ConstrainMode.straight => l10n.constrainStraight,
+      ConstrainMode.diagonal => l10n.constrainDiagonal,
+    };
+    return _canvasPill(key: const ValueKey('constrain-pill'), children: [
+      Tooltip(
+        message: tip,
+        child: Material(
+          color: on ? const Color(0xFF30A050) : const Color(0xFF2A2D33),
+          shape: const CircleBorder(),
+          child: InkWell(
+            key: ValueKey('constrain-pill-${_constrainMode.name}'),
+            customBorder: const CircleBorder(),
+            onTap: _cycleConstrain,
+            child: SizedBox(
+              width: 34,
+              height: 34,
+              child: CustomPaint(
+                painter: ConstrainGlyphPainter(_constrainMode, on ? Colors.white : Colors.white70),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  void _cycleConstrain() {
+    HapticFeedback.selectionClick();
+    setState(() => _constrainMode = _constrainMode.next);
+  }
+
+  // ---- Selection pill: over the canvas's bottom-right corner ----
+
+  // Shown only while a selection exists (`_selectionEdges.isNotEmpty`; the engine treats zero
+  // selected pixels as "no selection", so any op that empties the selection — including this
+  // menu's own Select None — hides it). Hosts the two selection-wide actions that apply no matter
+  // which tool is active; they were removed from row-1 of the selection tools in favor of this
+  // single always-visible spot.
+  Widget _selectionPill() {
+    return _canvasPill(children: [
+      _selMenuButton(Icons.deselect, context.l10n.selectNone, () => _act('SelectNone()')),
+      const SizedBox(width: 3),
+      _selMenuButton(Icons.tonality, context.l10n.selectInvert, () => _act('InvertSelection()')),
+    ]);
   }
 
   // A round icon button sized for the compact pill (deliberately smaller than the usual touch
@@ -93,7 +143,7 @@ extension _EditorCanvas on _EditorPageState {
     );
   }
 
-  // ---- commit-menu: the compact floating pill over the canvas's bottom-left corner ----
+  // ---- Commit pill: over the canvas's bottom-left corner ----
 
   // Shown whenever a draft of any kind is pending (`_hasAnyDraft`: shape/gradient figure,
   // selection-shape draft, floating paste, move draft, free-angle rotate, pending HSV /
@@ -101,27 +151,19 @@ extension _EditorCanvas on _EditorPageState {
   // commit/cancel surface — row-1 no longer carries per-tool Commit/Cancel buttons — and it
   // vanishes with the draft, however it resolves (commit, cancel, or the implicit cancel when
   // switching tools in row-3).
-  Widget _commitMenu() {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: const Color(0xE0141618),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        _selMenuButton(Icons.close, context.l10n.commonCancel, _cancelActiveDraft,
-            color: const Color(0xFFB03A3A), iconColor: Colors.white),
-        const SizedBox(width: 3),
-        Stack(clipBehavior: Clip.none, children: [
-          _selMenuButton(Icons.check, context.l10n.draftCommit, _commitActiveDraft,
-              color: const Color(0xFF30A050), iconColor: Colors.white),
-          // A Text Draft with Missing-glyph markers: committing leaves those characters blank.
-          if (_isTextTool && (_text?.layout.missing.isNotEmpty ?? false))
-            const Positioned(right: 0, top: 0, child: _AmberDot()),
-        ]),
+  Widget _commitPill() {
+    return _canvasPill(children: [
+      _selMenuButton(Icons.close, context.l10n.commonCancel, _cancelActiveDraft,
+          color: const Color(0xFFB03A3A), iconColor: Colors.white),
+      const SizedBox(width: 3),
+      Stack(clipBehavior: Clip.none, children: [
+        _selMenuButton(Icons.check, context.l10n.draftCommit, _commitActiveDraft,
+            color: const Color(0xFF30A050), iconColor: Colors.white),
+        // A Text Draft with Missing-glyph markers: committing leaves those characters blank.
+        if (_isTextTool && (_text?.layout.missing.isNotEmpty ?? false))
+          const Positioned(right: 0, top: 0, child: _AmberDot()),
       ]),
-    );
+    ]);
   }
 
   // Commit / cancel whichever draft is pending. At most one draft can exist at a time (every tool
@@ -472,11 +514,11 @@ extension _EditorCanvas on _EditorPageState {
   // ---- single-pointer draw helpers (driven by the multi-touch state machine above) ----
 
   // The Move / Move-selection / Paste drags are incremental (the engine takes deltas), so a
-  // held Shift can't be a point transform there: these two helpers track the drag's ORIGIN and
-  // the total already sent (TotalDragTracker), and each move sends the corrective delta toward
-  // the (axis-locked, when constrained; geared, when Slow) total — the engine's accumulated
-  // position always equals the intended total, with no off-axis drift and no jump when Shift
-  // lands mid-drag. Slow (ADR 0020) gears the drag by draftGearDivisor at the view scale
+  // constraint (the Constrain pill, or a held Shift; ADR 0050) can't be a point transform there:
+  // these two helpers track the drag's ORIGIN and the total already sent (TotalDragTracker), and
+  // each move sends the corrective delta toward the (constrained; geared, when Slow) total — the
+  // engine's accumulated position always equals the intended total, with no drift off the
+  // direction and no jump when the constraint lands mid-drag. Slow (ADR 0020) gears the drag by draftGearDivisor at the view scale
   // captured at begin (a second finger ends the drag, so the scale can't change under it).
   // A geared drag reads sub-pixel canvas positions; a 1:1 drag keeps the historical floored
   // path untouched — the two must not be mixed (a floored origin under a raw position would
@@ -492,7 +534,7 @@ extension _EditorCanvas on _EditorPageState {
     final drag = _drag;
     if (drag == null) return (0, 0);
     final p = drag.geared ? _toCanvasRaw(pos, box) : _toCanvas(pos, box);
-    return drag.step(p, axisLock: _constrainHeld);
+    return drag.step(p, constrain: _moveConstrain);
   }
 
   // ---- Hand tool (ADR 0048): one finger pans, a double tap zooms in ----
@@ -1063,9 +1105,9 @@ extension _EditorCanvas on _EditorPageState {
     // the snap decision never jitters near the 22.5° boundaries at low zoom.
     // A grabbed endpoint keeps its finger offset (integer in the unconstrained path, since the
     // offset was taken from the floored press; _ratioed rounds the constrained one).
-    final p = (_constrainHeld ? _toCanvasRaw(pos, box) : _toCanvas(pos, box)) + _shapeGrabOffset;
+    final p = (_snapsRaw ? _toCanvasRaw(pos, box) : _toCanvas(pos, box)) + _shapeGrabOffset;
     if (_shapeDrag == 4) {
-      _moveWholeDraft(_toCanvas(pos, box)); // rigid move: unconstrained, integer input
+      _moveWholeDraft(_toCanvas(pos, box)); // rigid move: integer input, the pill constrains it
       return;
     }
     if (_shapeDrag == 1) {
@@ -1089,12 +1131,25 @@ extension _EditorCanvas on _EditorPageState {
   // croppable position — while staying rigid and matching the engine-stored endpoints.
   void _moveWholeDraft(Offset p) {
     final origA = _shapeMoveOrigA!, origB = _shapeMoveOrigB!, anchor = _shapeMoveAnchor!;
-    final (dx, dy) = _rigidDelta(p - anchor, origA, origB);
+    final (dx, dy) = _rigidDelta(_pillTotal(p - anchor), origA, origB);
     _shapeA = origA + Offset(dx, dy);
     _shapeB = origB + Offset(dx, dy);
     _pushShape();
     _redraw();
   }
+
+  // A whole-Draft drag's total under the Constrain pill (ADR 0050), in whole pixels. Only the
+  // pill reaches these drags: a held Shift never constrained them, and still does not.
+  Offset _pillTotal(Offset total) {
+    final t = constrainTotal(total, _constrainMode);
+    return Offset(t.dx.roundToDouble(), t.dy.roundToDouble());
+  }
+
+  // Whether the endpoint being dragged snaps from raw (sub-pixel) input: under a held Shift
+  // (every draft tool, as before), or under the pill for the tools whose endpoints it constrains.
+  bool get _snapsRaw =>
+      _constrainHeld ||
+      (_constrainMode != ConstrainMode.free && (_tool == 'Line' || _tool == 'Gradient'));
 
   // Clamp a rigid translation `raw` so both endpoints stay within the generous off-canvas margin
   // (matching _clampGenerous: -span .. 2·span), keeping the move rigid (one delta for both ends). The
@@ -1118,11 +1173,13 @@ extension _EditorCanvas on _EditorPageState {
   // only). The box is sized to reach the finger in whichever axis is more extended. Bounded to the
   // generous off-canvas margin so the handles match the engine preview.
   Offset _ratioed(Offset anchor, Offset moving) {
-    // Held Shift (fixed gesture grammar, DESIGN.md §2.4): Line/Gradient snap the endpoint to
-    // the nearest 45° direction; Shape/Select Shape square up (ratio 1) — overriding, but
-    // never mutating, the persisted Lock Ratio settings.
-    if (_constrainHeld && (_tool == 'Line' || _tool == 'Gradient')) {
-      final s = snapToOctant(anchor, moving);
+    // Constrain (ADR 0050): Line/Gradient snap the endpoint to the directions the mode allows
+    // around the other endpoint — the pill's mode, or Diagonal under a held Shift (fixed gesture
+    // grammar, DESIGN.md §2.4). Shift alone squares up Shape/Select Shape (ratio 1), overriding
+    // but never mutating the persisted Lock Ratio settings; the pill leaves corners alone.
+    final endpoint = _endpointConstrain;
+    if (endpoint != ConstrainMode.free && (_tool == 'Line' || _tool == 'Gradient')) {
+      final s = constrainEndpoint(anchor, moving, endpoint);
       return _clampGenerous(Offset(s.dx.roundToDouble(), s.dy.roundToDouble()));
     }
     // Shape and Select Shape each carry their own independent lock + ratio.
@@ -1215,7 +1272,7 @@ extension _EditorCanvas on _EditorPageState {
   // (same as dragging a single endpoint) so the whole selection draft can be dragged off-canvas.
   void _moveWholeSelDraft(Offset p) {
     final origA = _selMoveOrigA!, origB = _selMoveOrigB!, anchor = _selMoveAnchor!;
-    final (dx, dy) = _rigidDelta(p - anchor, origA, origB);
+    final (dx, dy) = _rigidDelta(_pillTotal(p - anchor), origA, origB);
     _selA = origA + Offset(dx, dy);
     _selB = origB + Offset(dx, dy);
     _rebuildSelDraftEdges();
@@ -1351,19 +1408,22 @@ extension _EditorCanvas on _EditorPageState {
       // rather than snapping under it. (For a fresh measurement the offset is zero, so B = finger.)
       // Not clamped — endpoints may sit off-canvas.
       final p = raw + _rulerGrabOffset;
-      // Held Shift snaps the dragged arm to the nearest 45° around its pivot (B pivots A and
-      // vice versa; C pivots the vertex A). Still unclamped; rounded once after the snap.
+      // Constrain (ADR 0050; the pill's mode, or Diagonal under a held Shift) snaps the dragged
+      // arm to the allowed directions around its pivot (B pivots A and vice versa; C pivots the
+      // vertex A). Still unclamped; rounded once after the snap.
+      final mode = _endpointConstrain;
+      final snaps = mode != ConstrainMode.free;
       Offset snap(Offset pivot) {
-        final s = snapToOctant(pivot, p);
+        final s = constrainEndpoint(pivot, p, mode);
         return Offset(s.dx.roundToDouble(), s.dy.roundToDouble());
       }
 
       if (_rulerDrag == 1) {
-        _rulerA = _constrainHeld && _rulerB != null ? snap(_rulerB!) : p;
+        _rulerA = snaps && _rulerB != null ? snap(_rulerB!) : p;
       } else if (_rulerDrag == 5) {
-        _rulerC = _constrainHeld && _rulerA != null ? snap(_rulerA!) : p;
+        _rulerC = snaps && _rulerA != null ? snap(_rulerA!) : p;
       } else {
-        _rulerB = _constrainHeld && _rulerA != null ? snap(_rulerA!) : p; // dragging B, or growing a new measurement (A stays put)
+        _rulerB = snaps && _rulerA != null ? snap(_rulerA!) : p; // dragging B, or growing a new measurement (A stays put)
         // While a fresh measurement grows in Angle mode, C tracks its default 30° position so the
         // whole rig is visible as it forms; on release it stays put and becomes independent.
         if (_rulerDrag == 3 && _rulerAngle) _rulerC = defaultRulerC(_rulerA!, _rulerB!);
@@ -1375,7 +1435,7 @@ extension _EditorCanvas on _EditorPageState {
   // Translate the ruler points by the drag delta (rigid move). Not clamped — the line may run
   // off-canvas.
   void _moveWholeRuler(Offset rawFinger) {
-    final d = rawFinger - _rulerMoveAnchor!;
+    final d = _pillTotal(rawFinger - _rulerMoveAnchor!);
     _rulerA = _rulerMoveOrigA! + d;
     _rulerB = _rulerMoveOrigB! + d;
     if (_rulerMoveOrigC != null) _rulerC = _rulerMoveOrigC! + d;

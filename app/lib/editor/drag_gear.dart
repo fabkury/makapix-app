@@ -9,7 +9,7 @@
 // _EditorPageState, but the rows are pinned in drag_gear_test.dart.
 import 'dart:ui';
 
-import 'keyboard/constrain.dart' show axisLockTotal;
+import 'keyboard/constrain.dart' show ConstrainMode, constrainTotal;
 
 /// Finger travel per draft travel while Slow is ON and the view is coarser than the cap.
 /// Lower than the row-1 sliders' 6× (`_kSliderGearRatio`): a canvas drag covers far more
@@ -37,7 +37,7 @@ double draftGearDivisor(double scale) {
 /// the integer total already sent, and every [step] returns the delta that brings the engine's
 /// position to the intended total: `round((p − origin) / divisor)`, axis-locked first when
 /// asked. The fractional remainder therefore carries across events (four 1-px finger moves at
-/// 4× add up to exactly one draft pixel), a held Shift landing mid-drag can't drift off-axis,
+/// 4× add up to exactly one draft pixel), a constraint landing mid-drag can't drift off its direction,
 /// and a divisor of 1 reproduces the historical 1:1 behavior exactly.
 class TotalDragTracker {
   TotalDragTracker(this.origin, {this.divisor = 1.0}) : assert(divisor >= 1.0);
@@ -56,9 +56,8 @@ class TotalDragTracker {
 
   /// The corrective (dx, dy) to send so the accumulated total matches the finger at [p]
   /// (canvas coordinates, same flooring as [origin]). Returns (0, 0) when nothing changed.
-  (int, int) step(Offset p, {bool axisLock = false}) {
-    var total = (p - origin) / divisor;
-    if (axisLock) total = axisLockTotal(total);
+  (int, int) step(Offset p, {ConstrainMode constrain = ConstrainMode.free}) {
+    final total = constrainTotal((p - origin) / divisor, constrain);
     final dx = total.dx.round() - sentDx;
     final dy = total.dy.round() - sentDy;
     sentDx += dx;
