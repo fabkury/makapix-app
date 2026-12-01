@@ -205,6 +205,12 @@ pub enum Action {
     ClearSelection,
     /// Re-execute the last repeatable committed op on the live target (ADR 0017).
     Repeat,
+    /// `Echo(slot, frame|layer[, all])` (ADR 0049): re-execute swatch `slot` (0 = the first) of
+    /// the Echo strip on the whole frame or the active layer, whatever scope it was recorded
+    /// with; `all` runs it on every frame. One undo step.
+    Echo(usize, bool, bool),
+    /// `EchoPin(slot, bool)` (ADR 0049): pin or unpin a swatch of the Echo strip.
+    EchoPin(usize, bool),
     ApplyHsvShift,
     ApplyBrightnessContrast,
     ApplyLevels,
@@ -476,8 +482,14 @@ impl Session {
             FlipFrameV => self.flip_frame(false),
             FlipCanvasH => self.flip_document(true),
             FlipCanvasV => self.flip_document(false),
-            Invert => self.map_active(crate::color::invert),
-            InvertFrame => self.map_frame(crate::color::invert),
+            Invert => {
+                self.map_active(crate::color::invert);
+                self.arm_echo(super::RepeatOp::Invert { frame: false });
+            }
+            InvertFrame => {
+                self.map_frame(crate::color::invert);
+                self.arm_echo(super::RepeatOp::Invert { frame: true });
+            }
             Rotate(q) => self.rotate(q),
             RotateLayer(q) => self.rotate_layer(q),
             RotateFrame(q) => self.rotate_frame(q),
@@ -532,6 +544,8 @@ impl Session {
                 self.mem_recalibrate();
             }
             Repeat => self.repeat(),
+            Echo(slot, frame, all) => self.echo(slot, frame, all),
+            EchoPin(slot, pinned) => self.echo_pin(slot, pinned),
             ClearHistory => self.doc.history = crate::history::History::new(),
             SetMemBudget(soft, hard) => self.set_mem_budgets(soft as usize, hard as usize),
             Play => self.play(),
@@ -1123,6 +1137,16 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "Undo" => Undo,
         "Redo" => Redo,
         "Repeat" => Repeat,
+        "Echo" => Echo(
+            usza(0)?,
+            match args.get(1).copied().unwrap_or("") {
+                "frame" => true,
+                "layer" => false,
+                other => return Err(format!("bad echo scope '{}'", other)),
+            },
+            args.get(2).is_some_and(|a| *a == "all"),
+        ),
+        "EchoPin" => EchoPin(usza(0)?, boola(1)?),
         "ClearHistory" => ClearHistory,
         "SetMemBudget" => SetMemBudget(u64a(0)?, u64a(1)?),
         "Play" => Play,

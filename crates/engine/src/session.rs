@@ -236,6 +236,26 @@ enum RepeatOp {
     /// the Move scope), and the selection, which clips the shape once more. Shared, never
     /// copied, by the replay checkpoints that carry it.
     Erase { shape: Arc<CoatShape> },
+    /// An Invert (ADR 0049, Echo-only: it joins the Echo strip, never the Repeat tile): the
+    /// scope it was made with.
+    Invert { frame: bool },
+    /// A Gradient commit (ADR 0049, Echo-only): the whole spec and both endpoints, in CANVAS
+    /// coordinates. The selection is live.
+    Gradient { spec: tool::GradientSpec, a: Point, b: Point },
+    /// A figure commit (ADR 0049, Echo-only): Line, Rectangle, Ellipse or Triangle with its
+    /// endpoints in CANVAS coordinates and every setting that shaped it. Symmetry and the
+    /// selection are live, as for the mask stamp.
+    Shape { kind: ToolKind, a: Point, b: Point, rot: f32, tip: f32, color: Rgba8, fill: bool, lw: u16, aa: bool },
+}
+
+/// How many operations the Echo strip holds (ADR 0049).
+pub const ECHO_SLOTS: usize = 8;
+
+/// One swatch of the Echo strip (ADR 0049): a recorded operation and whether it is pinned.
+#[derive(Clone)]
+struct EchoSlot {
+    op: RepeatOp,
+    pinned: bool,
 }
 
 /// The scope of a `ReplaceColor`: the active layer, every editable layer of the active frame, or
@@ -287,7 +307,99 @@ impl RepeatOp {
             RepeatOp::Mask { .. } => "Stamp",
             RepeatOp::Move { .. } => "Move",
             RepeatOp::Erase { .. } => "Erase",
+            RepeatOp::Invert { .. } => "Invert",
+            RepeatOp::Gradient { .. } => "Gradient",
+            RepeatOp::Shape { kind: ToolKind::Line, .. } => "Line",
+            RepeatOp::Shape { .. } => "Shape",
         }
+    }
+
+    /// Whether the op has a Frame mode of its own. The others (Fill, Paste, Stamp, Outline,
+    /// Gradient, figures) write one layer, and an Echo in Frame scope runs them once per
+    /// visible, unlocked layer (ADR 0049).
+    fn native_frame_scope(&self) -> bool {
+        matches!(
+            self,
+            RepeatOp::Hsv { .. }
+                | RepeatOp::Bc { .. }
+                | RepeatOp::Levels { .. }
+                | RepeatOp::Flip { .. }
+                | RepeatOp::Rotate { .. }
+                | RepeatOp::Scale { .. }
+                | RepeatOp::Move { .. }
+                | RepeatOp::Erase { .. }
+                | RepeatOp::ReplaceColor { .. }
+                | RepeatOp::Invert { .. }
+        )
+    }
+
+    /// Whether two records are the same operation with the same parameters, for the Echo
+    /// strip's "never push the newest swatch twice" rule. Only the small parametric records
+    /// compare; a paste, a stamp or a fill is always a new swatch.
+    fn same(&self, o: &RepeatOp) -> bool {
+        use RepeatOp::*;
+        match (self, o) {
+            (Hsv { dh, ds, dv, frame }, Hsv { dh: a, ds: b, dv: c, frame: f }) => dh == a && ds == b && dv == c && frame == f,
+            (Bc { db, cf, frame }, Bc { db: a, cf: b, frame: f }) => db == a && cf == b && frame == f,
+            (Levels { lo, g, hi, frame }, Levels { lo: a, g: b, hi: c, frame: f }) => lo == a && g == b && hi == c && frame == f,
+            (Flip { horizontal }, Flip { horizontal: h }) => horizontal == h,
+            (
+                Rotate { angle, off, frame_scope, clean_edge, clean_edge_width },
+                Rotate { angle: a, off: b, frame_scope: c, clean_edge: d, clean_edge_width: e },
+            ) => angle == a && off == b && frame_scope == c && clean_edge == d && clean_edge_width == e,
+            (
+                Scale { sx, sy, off, frame_scope, clean_edge, clean_edge_width },
+                Scale { sx: a, sy: a2, off: b, frame_scope: c, clean_edge: d, clean_edge_width: e },
+            ) => sx == a && sy == a2 && off == b && frame_scope == c && clean_edge == d && clean_edge_width == e,
+            (Move { off, frame_scope, wrap }, Move { off: a, frame_scope: b, wrap: c }) => off == a && frame_scope == b && wrap == c,
+            (ReplaceColor { from, to, scope, tolerance }, ReplaceColor { from: a, to: b, scope: c, tolerance: d }) => {
+                from == a && to == b && scope == c && tolerance == d
+            }
+            (
+                Outline { color, inside, square, width, all_layers },
+                Outline { color: a, inside: b, square: c, width: d, all_layers: e },
+            ) => color == a && inside == b && square == c && width == d && all_layers == e,
+            (Erase { shape }, Erase { shape: a }) => Arc::ptr_eq(shape, a),
+            (Invert { frame }, Invert { frame: f }) => frame == f,
+            _ => false,
+        }
+    }
+
+    /// The swatch as JSON for the state probe (ADR 0049): the op token, the pin, and the few
+    /// numbers and colors the shell draws on the swatch.
+    fn echo_json(&self, pinned: bool) -> String {
+        let (nums, colors): (Vec<f32>, Vec<Rgba8>) = match self {
+            RepeatOp::Move { off, .. } => (vec![off.x as f32, off.y as f32], vec![]),
+            RepeatOp::Rotate { angle, .. } => (vec![*angle], vec![]),
+            RepeatOp::Scale { sx, sy, .. } => (vec![*sx, *sy], vec![]),
+            RepeatOp::Flip { horizontal } => (vec![*horizontal as u8 as f32], vec![]),
+            RepeatOp::Bucket { color, .. } | RepeatOp::Outline { color, .. } | RepeatOp::Mask { color, .. } => {
+                (vec![], vec![*color])
+            }
+            RepeatOp::Shape { color, kind, .. } => (
+                vec![match kind {
+                    ToolKind::Rectangle => 1.0,
+                    ToolKind::Ellipse => 2.0,
+                    ToolKind::Triangle => 3.0,
+                    _ => 0.0,
+                }],
+                vec![*color],
+            ),
+            RepeatOp::ReplaceColor { from, to, .. } => (vec![], vec![*from, *to]),
+            RepeatOp::Gradient { spec, .. } => {
+                (vec![], spec.stops.first().into_iter().chain(spec.stops.last()).map(|s| s.color).collect())
+            }
+            _ => (vec![], vec![]),
+        };
+        let nums: Vec<String> = nums.iter().map(|n| format!("{}", n)).collect();
+        let colors: Vec<String> = colors.iter().map(|c| format!("\"{}\"", c.to_hex())).collect();
+        format!(
+            "{{\"op\":\"{}\",\"pin\":{},\"n\":[{}],\"c\":[{}]}}",
+            self.label(),
+            pinned,
+            nums.join(","),
+            colors.join(",")
+        )
     }
 
     /// Bytes this record retains beyond its inline size, for the checkpoint byte budget. Only
@@ -563,6 +675,13 @@ pub struct Session {
     /// `NewDocument` whole-session reset drops it implicitly, `adopt_loaded_doc` explicitly.
     /// Carried by replay checkpoints so a scrubbed `Repeat()` replays identically.
     repeat_record: Option<RepeatOp>,
+    /// The Echo strip (ADR 0049): the last [`ECHO_SLOTS`] recorded operations, newest first
+    /// among the unpinned slots; a pinned swatch keeps its index. `Echo(i, …)` re-executes one
+    /// against the live target and never reorders the strip.
+    echo_strip: Vec<EchoSlot>,
+    /// True while `Repeat()` or `Echo()` re-executes a record: the arming the re-executed verbs
+    /// do must not push the strip.
+    echo_replaying: bool,
 }
 
 impl Session {
@@ -610,6 +729,8 @@ impl Session {
             last_refusal: None,
             checkpoints: checkpoint::CheckpointStore::default(),
             repeat_record: None,
+            echo_strip: Vec::new(),
+            echo_replaying: false,
         }
     }
 
@@ -1293,7 +1414,7 @@ impl Session {
         let st = self.doc.storage();
         let og = self.doc.origin();
         let extra = format!(
-            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"symmetry\":\"{}\"",
+            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\"",
             self.clipboard.is_some(),
             self.clipboard_gen,
             match self.clipboard_size() {
@@ -1316,6 +1437,7 @@ impl Session {
                 Some(l) => format!("\"{}\"", l),
                 None => "null".to_string(),
             },
+            self.echo_strip_json(), // the Echo strip's swatches (ADR 0049)
             // The symmetry setting as its own DSL line (ADR 0026), e.g. "SetSymmetry(h,c,c)".
             self.settings.symmetry.to_dsl(),
         );
@@ -2308,6 +2430,11 @@ impl Session {
                         tool::apply_gradient(buf, sel.as_ref(), clip, &spec, start, last, origin);
                         self.last_gradient =
                             Some((spec.kind, spec.stops.clone(), start, last, spec.smoothstep, spec.dither, sfid, slid));
+                        self.arm_echo(RepeatOp::Gradient {
+                            spec,
+                            a: Point::new(start.x - origin.x, start.y - origin.y),
+                            b: Point::new(last.x - origin.x, last.y - origin.y),
+                        });
                     }
                 }
                 ToolKind::Line | ToolKind::Rectangle | ToolKind::Ellipse | ToolKind::Triangle => {
@@ -2321,6 +2448,18 @@ impl Session {
                         tool::draw_shape(
                             buf, sel.as_ref(), clip, mirror, kind, start, last, 0.0, 0.0, color, fill, lw, PaintMode::Over, aa,
                         );
+                        let o = self.doc.origin();
+                        self.arm_echo(RepeatOp::Shape {
+                            kind,
+                            a: Point::new(start.x - o.x, start.y - o.y),
+                            b: Point::new(last.x - o.x, last.y - o.y),
+                            rot: 0.0,
+                            tip: 0.0,
+                            color,
+                            fill,
+                            lw,
+                            aa,
+                        });
                     }
                 }
                 ToolKind::Move => {
@@ -2418,7 +2557,7 @@ impl Session {
     /// record is the tap's parameters, not its diff (Flip arms the same way).
     fn promote_stroke_repeat(&mut self, armed: Option<RepeatOp>) {
         if let Some(r) = armed {
-            self.repeat_record = Some(r);
+            self.arm_repeat(r);
         }
     }
 
@@ -2432,7 +2571,7 @@ impl Session {
             return;
         }
         if let Some(shape) = coat.shape() {
-            self.repeat_record = Some(RepeatOp::Erase { shape: Arc::new(shape) });
+            self.arm_repeat(RepeatOp::Erase { shape: Arc::new(shape) });
         }
     }
 
@@ -2567,6 +2706,11 @@ impl Session {
             }
             let (fid, lid) = (self.doc.frames[fi].id, self.doc.frames[fi].layers[li].id);
             self.last_gradient = Some((spec.kind, spec.stops.clone(), a, b, spec.smoothstep, spec.dither, fid, lid));
+            self.arm_echo(RepeatOp::Gradient {
+                spec,
+                a: Point::new(a.x - origin.x, a.y - origin.y),
+                b: Point::new(b.x - origin.x, b.y - origin.y),
+            });
         } else {
             let color = self.settings.primary;
             let (fill, lw, kind) = (self.settings.shape_fill, self.settings.line_width, self.tool);
@@ -2575,6 +2719,18 @@ impl Session {
             let mirror = self.mirror();
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
             tool::draw_shape(buf, sel.as_ref(), clip, mirror, kind, a, b, rot, tip, color, fill, lw, PaintMode::Over, aa);
+            let o = self.doc.origin();
+            self.arm_echo(RepeatOp::Shape {
+                kind,
+                a: Point::new(a.x - o.x, a.y - o.y),
+                b: Point::new(b.x - o.x, b.y - o.y),
+                rot,
+                tip,
+                color,
+                fill,
+                lw,
+                aa,
+            });
         }
         self.commit_edit(before);
         self.shape_draft = None;
@@ -3067,7 +3223,7 @@ impl Session {
         let p = self.cursor_storage();
         self.flood_fill_at(p);
         self.commit_edit(before);
-        self.repeat_record = Some(self.bucket_record(p)); // the same fill a tap arms (ADR 0024)
+        self.arm_repeat(self.bucket_record(p)); // the same fill a tap arms (ADR 0024)
     }
 
     // ---- selection / clipboard ops ----
@@ -3271,7 +3427,7 @@ impl Session {
         }
         // ADR 0017: snapshot the stamped pixels themselves (not a clipboard reference), so
         // re-copying between this commit and a later Repeat can't change what Repeat stamps.
-        self.repeat_record = Some(RepeatOp::Paste { pixels: clip.clone(), pos });
+        self.arm_repeat(RepeatOp::Paste { pixels: clip.clone(), pos });
         let before = self.begin_edit();
         {
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
@@ -3326,12 +3482,66 @@ impl Session {
             None => return,
         };
         self.settle_open_edits(); // an open stroke commits first, as Undo/Redo do [fuzz FZ-1]
+        // The re-executed verbs re-arm the identical record; that is not a new operation, so
+        // the Echo strip stays as it is (ADR 0049).
+        self.echo_replaying = true;
+        self.run_op(op, None);
+        self.echo_replaying = false;
+    }
+
+    /// Execute one recorded operation against the live target. `scope` overrides the Frame or
+    /// Layer scope the op was recorded with (`Some(true)` = Frame); `None` keeps it, which is
+    /// what `Repeat()` does. Only ops with a Frame mode of their own read it
+    /// (`RepeatOp::native_frame_scope`); the others always write the active layer, and `echo`
+    /// loops them over the layers.
+    fn run_op(&mut self, op: RepeatOp, scope: Option<bool>) {
         match op {
-            RepeatOp::Hsv { dh, ds, dv, frame } => self.apply_hsv_with(dh, ds, dv, frame),
-            RepeatOp::Bc { db, cf, frame } => self.apply_bc_with(db, cf, frame),
-            RepeatOp::Levels { lo, g, hi, frame } => self.apply_levels_with(lo, g, hi, frame),
-            RepeatOp::Flip { horizontal } => self.flip_layer(horizontal),
+            RepeatOp::Hsv { dh, ds, dv, frame } => self.apply_hsv_with(dh, ds, dv, scope.unwrap_or(frame)),
+            RepeatOp::Bc { db, cf, frame } => self.apply_bc_with(db, cf, scope.unwrap_or(frame)),
+            RepeatOp::Levels { lo, g, hi, frame } => self.apply_levels_with(lo, g, hi, scope.unwrap_or(frame)),
+            RepeatOp::Flip { horizontal } => {
+                if scope == Some(true) {
+                    self.flip_frame(horizontal)
+                } else {
+                    self.flip_layer(horizontal)
+                }
+            }
+            RepeatOp::Invert { frame } => {
+                if scope.unwrap_or(frame) {
+                    self.map_frame(crate::color::invert)
+                } else {
+                    self.map_active(crate::color::invert)
+                }
+            }
+            RepeatOp::Gradient { spec, a, b } => {
+                if !self.active_editable() {
+                    return;
+                }
+                let o = self.doc.origin();
+                let (a, b) = (Point::new(a.x + o.x, a.y + o.y), Point::new(b.x + o.x, b.y + o.y));
+                let before = self.begin_edit();
+                let clip = self.paint_clip();
+                let sel = self.selection_clone();
+                let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
+                tool::apply_gradient(buf, sel.as_ref(), clip, &spec, a, b, o);
+                self.commit_edit(before);
+            }
+            RepeatOp::Shape { kind, a, b, rot, tip, color, fill, lw, aa } => {
+                if !self.active_editable() {
+                    return;
+                }
+                let o = self.doc.origin();
+                let (a, b) = (Point::new(a.x + o.x, a.y + o.y), Point::new(b.x + o.x, b.y + o.y));
+                let before = self.begin_edit();
+                let clip = self.paint_clip();
+                let sel = self.selection_clone();
+                let mirror = self.mirror();
+                let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
+                tool::draw_shape(buf, sel.as_ref(), clip, mirror, kind, a, b, rot, tip, color, fill, lw, PaintMode::Over, aa);
+                self.commit_edit(before);
+            }
             RepeatOp::Rotate { angle, off, frame_scope, clean_edge, clean_edge_width } => {
+                let frame_scope = scope.unwrap_or(frame_scope);
                 self.rotate_draft = None; // never stack on a half-open Angle draft (rotate_layer's rule)
                 if frame_scope {
                     self.rotate_draft_begin_frame();
@@ -3347,6 +3557,7 @@ impl Session {
                 self.rotate_draft_commit(); // re-records the identical op — the record is stable
             }
             RepeatOp::Scale { sx, sy, off, frame_scope, clean_edge, clean_edge_width } => {
+                let frame_scope = scope.unwrap_or(frame_scope);
                 self.scale_draft = None;
                 if frame_scope {
                     self.scale_draft_begin_frame();
@@ -3382,7 +3593,14 @@ impl Session {
                 self.flood_fill_with(p, color, threshold, contiguous, diagonal, all_layers, pattern);
                 self.commit_edit(before);
             }
-            RepeatOp::ReplaceColor { from, to, scope, tolerance } => self.replace_color(from, to, scope, tolerance),
+            RepeatOp::ReplaceColor { from, to, scope: recorded, tolerance } => {
+                let scope = match scope {
+                    Some(true) => ReplaceScope::Frame,
+                    Some(false) => ReplaceScope::Layer,
+                    None => recorded,
+                };
+                self.replace_color(from, to, scope, tolerance)
+            }
             RepeatOp::Outline { color, inside, square, width, all_layers } => self.outline(color, inside, square, width, all_layers),
             RepeatOp::Mask { mask, pos, color } => {
                 if !self.active_editable() {
@@ -3391,6 +3609,7 @@ impl Session {
                 self.stamp_mask_recorded(&mask, pos, color);
             }
             RepeatOp::Move { off, frame_scope, wrap } => {
+                let frame_scope = scope.unwrap_or(frame_scope);
                 self.move_draft = None; // never stack on a half-open draft (the Rotate arm's rule)
                 if frame_scope {
                     self.move_draft_begin_frame();
@@ -3403,16 +3622,172 @@ impl Session {
                 }
                 self.move_draft_commit_with(wrap); // re-records the identical op
             }
-            RepeatOp::Erase { shape } => self.repeat_erase(&shape),
+            RepeatOp::Erase { shape } => self.repeat_erase(&shape, scope.unwrap_or(self.settings.erase_frame)),
         }
+    }
+
+    // ---- Echo (ADR 0049): the last eight recorded operations, re-executed with a chosen scope ----
+
+    /// Arm Repeat with `op` and push it onto the Echo strip: the one funnel every repeatable
+    /// commit goes through.
+    fn arm_repeat(&mut self, op: RepeatOp) {
+        self.echo_push(&op);
+        self.repeat_record = Some(op);
+    }
+
+    /// Record an Echo-only operation (Invert, Gradient, the figures): it joins the strip and
+    /// leaves the Repeat tile's record alone (ADR 0049).
+    fn arm_echo(&mut self, op: RepeatOp) {
+        self.echo_push(&op);
+    }
+
+    /// Push a newly committed operation onto the strip. Pinned swatches keep their index; the
+    /// new one takes the first unpinned slot and the other unpinned ones shift toward the end,
+    /// the last of them falling off a full strip. An operation equal to the newest unpinned
+    /// swatch is not pushed twice, and a strip of eight pins takes nothing.
+    fn echo_push(&mut self, op: &RepeatOp) {
+        if self.echo_replaying {
+            return;
+        }
+        if self.echo_strip.iter().find(|s| !s.pinned).is_some_and(|s| s.op.same(op)) {
+            return;
+        }
+        let old = std::mem::take(&mut self.echo_strip);
+        let total = (old.len() + 1).min(ECHO_SLOTS);
+        let pinned: Vec<Option<EchoSlot>> = old.iter().map(|s| s.pinned.then(|| s.clone())).collect();
+        let mut flow = std::iter::once(EchoSlot { op: op.clone(), pinned: false }).chain(old.into_iter().filter(|s| !s.pinned));
+        let mut out = Vec::with_capacity(total);
+        for i in 0..total {
+            match pinned.get(i).cloned().flatten() {
+                Some(p) => out.push(p),
+                None => match flow.next() {
+                    Some(s) => out.push(s),
+                    None => break,
+                },
+            }
+        }
+        self.echo_strip = out;
+    }
+
+    /// Pin or unpin swatch `slot` (ADR 0049). A pinned swatch keeps its place until unpinned.
+    pub fn echo_pin(&mut self, slot: usize, pinned: bool) {
+        if let Some(s) = self.echo_strip.get_mut(slot) {
+            s.pinned = pinned;
+        }
+    }
+
+    /// How many swatches the strip holds (tests and the CLI).
+    pub fn echo_len(&self) -> usize {
+        self.echo_strip.len()
+    }
+
+    /// The label of swatch `slot` (tests).
+    pub fn echo_label(&self, slot: usize) -> Option<&'static str> {
+        self.echo_strip.get(slot).map(|s| s.op.label())
+    }
+
+    /// The strip as a JSON array for the state probe.
+    fn echo_strip_json(&self) -> String {
+        let items: Vec<String> = self.echo_strip.iter().map(|s| s.op.echo_json(s.pinned)).collect();
+        format!("[{}]", items.join(","))
+    }
+
+    /// Re-execute swatch `slot` of the Echo strip (ADR 0049) with the scope the caller chose,
+    /// whatever scope the operation was recorded with: `frame_scope` = the whole frame, else the
+    /// active layer. `all_frames` runs it on every frame of the animation: in Layer scope on
+    /// the layer at the active layer's index in each frame that has one. An operation with no
+    /// Frame mode of its own runs once per visible, unlocked layer in Frame scope. Whatever it
+    /// spans, an Echo is ONE undo step, starts every run from the selection as it stood, and
+    /// changes neither the strip nor the Repeat record. Out-of-range slots are a no-op.
+    pub fn echo(&mut self, slot: usize, frame_scope: bool, all_frames: bool) {
+        let op = match self.echo_strip.get(slot) {
+            Some(s) => s.op.clone(),
+            None => return,
+        };
+        self.settle_open_edits();
+        let saved_record = self.repeat_record.clone();
+        self.echo_replaying = true;
+        let per_layer = frame_scope && !op.native_frame_scope();
+        if !all_frames && !per_layer {
+            self.run_op(op, Some(frame_scope)); // one run records its own single undo step
+        } else {
+            self.echo_spanning(&op, frame_scope, all_frames, per_layer);
+        }
+        self.echo_replaying = false;
+        self.repeat_record = saved_record;
+    }
+
+    /// The multi-run Echo: each run records its own history step, then the history is put back
+    /// as it stood and the whole span is recorded once, as a frame-content record for one frame
+    /// or a document record for all of them.
+    fn echo_spanning(&mut self, op: &RepeatOp, frame_scope: bool, all_frames: bool, per_layer: bool) {
+        let history = self.doc.history.clone(); // shallow: records share their tiles
+        let frames_before = self.doc.frames.clone();
+        let (active_before, size_before) = (self.doc.active_frame, self.doc.size);
+        let sel_before = self.doc.selection.clone();
+        let layer_index = self.doc.active_frame().active_layer;
+        let targets: Vec<usize> = if all_frames { (0..self.doc.frames.len()).collect() } else { vec![active_before] };
+        let mut sel_after = sel_before.clone();
+        for &fi in &targets {
+            self.doc.active_frame = fi;
+            let own_active = self.doc.frames[fi].active_layer;
+            let layers: Vec<usize> = if per_layer {
+                let f = &self.doc.frames[fi];
+                (0..f.layers.len()).filter(|&i| f.layers[i].visible && !f.layers[i].locked).collect()
+            } else if frame_scope {
+                vec![own_active]
+            } else if layer_index < self.doc.frames[fi].layers.len() {
+                vec![layer_index]
+            } else {
+                Vec::new() // this frame has no layer at that index
+            };
+            for li in layers {
+                self.doc.frames[fi].active_layer = li;
+                self.doc.selection = sel_before.clone(); // every run reads the selection as it stood
+                self.run_op(op.clone(), Some(frame_scope));
+                if fi == active_before {
+                    sel_after = self.doc.selection.clone(); // the marquee ends where the active frame's run left it
+                }
+            }
+            if let Some(f) = self.doc.frames.get_mut(fi) {
+                f.active_layer = own_active.min(f.layers.len().saturating_sub(1));
+            }
+        }
+        self.doc.active_frame = active_before.min(self.doc.frames.len().saturating_sub(1));
+        self.doc.selection = sel_after;
+        self.doc.history = history;
+        let changed = self.doc.frames.len() != frames_before.len()
+            || self.doc.frames.iter().zip(&frames_before).any(|(a, b)| a.content_hash() != b.content_hash());
+        if !changed {
+            if !sel_eq(&sel_before, &self.doc.selection) {
+                self.doc.record_selection(sel_before);
+            }
+            return;
+        }
+        if self.mem_over_hard_after_structural() {
+            self.doc.frames = frames_before;
+            self.doc.selection = sel_before;
+            self.mem_recalibrate();
+            self.mem_refuse("'echo' exceeds the document memory budget");
+            return;
+        }
+        if all_frames {
+            self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before);
+        } else {
+            let fid = self.doc.frames[active_before].id;
+            let before = frames_before.into_iter().nth(active_before).expect("the active frame existed");
+            let after = self.doc.frames[active_before].clone();
+            self.doc.record_frame_content(fid, before, after, sel_before);
+        }
+        self.play_cache_dirty = true;
     }
 
     /// Erase the recorded shape again, on the live target (ADR 0044): the active layer, or
     /// every visible, unlocked layer of the active frame when the Eraser's scope toggle says
     /// Frame at this moment, whatever tool is selected. The live selection clips the shape. One
     /// undo step through the same coat path a stroke commits by; the record is left as it is.
-    fn repeat_erase(&mut self, shape: &CoatShape) {
-        let frame_lids = self.settings.erase_frame.then(|| self.erase_frame_lids());
+    fn repeat_erase(&mut self, shape: &CoatShape, frame: bool) {
+        let frame_lids = frame.then(|| self.erase_frame_lids());
         let editable = match &frame_lids {
             Some(lids) => !lids.is_empty(),
             None => self.active_editable(),
@@ -3576,7 +3951,7 @@ impl Session {
         self.settings.hsv = (0.0, 0.0, 0.0);
         let frame = self.settings.hsv_frame;
         if dh != 0.0 || ds != 0.0 || dv != 0.0 {
-            self.repeat_record = Some(RepeatOp::Hsv { dh, ds, dv, frame }); // ADR 0017
+            self.arm_repeat(RepeatOp::Hsv { dh, ds, dv, frame }); // ADR 0017
         }
         self.apply_hsv_with(dh, ds, dv, frame);
     }
@@ -3641,7 +4016,7 @@ impl Session {
         self.settings.bc = (0, 1.0);
         let frame = self.settings.bc_frame;
         if db != 0 || cf != 1.0 {
-            self.repeat_record = Some(RepeatOp::Bc { db, cf, frame }); // ADR 0017
+            self.arm_repeat(RepeatOp::Bc { db, cf, frame }); // ADR 0017
         }
         self.apply_bc_with(db, cf, frame);
     }
@@ -3705,7 +4080,7 @@ impl Session {
         self.settings.levels = (0, 1000, 255);
         let frame = self.settings.levels_frame;
         if lo != 0 || g != 1000 || hi != 255 {
-            self.repeat_record = Some(RepeatOp::Levels { lo, g, hi, frame }); // ADR 0017
+            self.arm_repeat(RepeatOp::Levels { lo, g, hi, frame }); // ADR 0017
         }
         self.apply_levels_with(lo, g, hi, frame);
     }
@@ -3793,7 +4168,7 @@ impl Session {
     /// when no pixel matches (the empty-edit rule). Transparent is allowed on both sides: a
     /// transparent `from` fills the empty pixels, a transparent `to` erases a color. Arms Repeat.
     pub fn replace_color(&mut self, from: Rgba8, to: Rgba8, scope: ReplaceScope, tolerance: u8) {
-        self.repeat_record = Some(RepeatOp::ReplaceColor { from, to, scope, tolerance });
+        self.arm_repeat(RepeatOp::ReplaceColor { from, to, scope, tolerance });
         if from == to {
             return;
         }
@@ -3860,7 +4235,7 @@ impl Session {
     /// layer, so nothing covers it and it overwrites nothing; an inside ring lies under whatever
     /// the layers above the active one draw there.
     pub fn outline(&mut self, color: Rgba8, inside: bool, square: bool, width: u8, all_layers: bool) {
-        self.repeat_record = Some(RepeatOp::Outline { color, inside, square, width, all_layers });
+        self.arm_repeat(RepeatOp::Outline { color, inside, square, width, all_layers });
         if !self.active_editable() {
             return;
         }
@@ -4571,7 +4946,7 @@ impl Session {
         // other op, with one exception: a draft that was never moved arms nothing, so a stray
         // tap-and-commit cannot replace a useful record with a move by (0,0).
         if d.offset != Point::new(0, 0) {
-            self.repeat_record = Some(RepeatOp::Move { off: d.offset, frame_scope: d.frame_scope, wrap });
+            self.arm_repeat(RepeatOp::Move { off: d.offset, frame_scope: d.frame_scope, wrap });
         }
         let cr = self.doc.canvas_rect();
         let before = self.doc.frames[fi].clone();
@@ -4902,6 +5277,7 @@ impl Session {
         self.clipboard = None;
         self.clipboard_gen = self.clipboard_gen.wrapping_add(1); // the swatch cache must drop too
         self.repeat_record = None; // Repeat does not cross documents (ADR 0017)
+        self.echo_strip.clear(); // nor does the Echo strip (ADR 0049)
         self.cancel_transform_drafts(); // a stale draft would reference the previous document's frame [F-29]
         self.move_sel_before = None; // drop any half-open selection-move drag
         self.clear_move_group(); // the Move group does not cross documents
@@ -9963,5 +10339,76 @@ SortPalette()");
         // One frame: no neighbor, so onion must not ghost the frame onto itself.
         s.run_script("RemoveFrame(1)").unwrap();
         assert_eq!(s.display_bytes(true, false, false), s.display_bytes(false, false, false));
+    }
+
+    // ---- Echo (ADR 0049) ----
+
+    #[test]
+    fn echo_translates_a_layer_move_to_the_frame_in_one_undo_step() {
+        let mut s = three_layer_session();
+        s.run_script("DuplicateFrame(0); SetActiveFrame(0); SetActiveLayer(0)").unwrap();
+        s.run_script("MoveDraftBegin(); MoveDraftMove(2,1); MoveDraftCommit()").unwrap();
+        assert_eq!(s.echo_len(), 1);
+        s.run_script("SetActiveFrame(1); Echo(0, frame)").unwrap();
+        assert_eq!(layer_px(&s, 0, 5, 4).a, 255);
+        assert_eq!(layer_px(&s, 1, 7, 6).a, 255, "Frame scope moves every layer, though the record was a layer move");
+        assert_eq!(layer_px(&s, 2, 3, 2).a, 255);
+        assert_eq!(s.echo_len(), 1, "an Echo never pushes the strip");
+        assert_eq!(s.repeat_label(), Some("Move"));
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "one undo step");
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 255);
+    }
+
+    #[test]
+    fn echo_all_frames_runs_the_layer_on_every_frame_as_one_step() {
+        let mut s = three_layer_session();
+        s.run_script("DuplicateFrame(0); DuplicateFrame(0); SetActiveFrame(0); SetActiveLayer(1)").unwrap();
+        s.run_script("MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        s.run_script("Echo(0, layer, all)").unwrap();
+        // Frame 0 moved twice (the commit and the echo), the others once; only layer 1.
+        assert_eq!(layer_px(&s, 1, 7, 5).a, 255);
+        s.run_script("SetActiveFrame(2)").unwrap();
+        assert_eq!(layer_px(&s, 1, 6, 5).a, 255);
+        assert_eq!(layer_px(&s, 0, 3, 3).a, 255, "the other layers stay");
+        s.run_script("Undo(); SetActiveFrame(2)").unwrap();
+        assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "one undo step takes every frame back");
+        s.run_script("SetActiveFrame(0)").unwrap();
+        assert_eq!(layer_px(&s, 1, 6, 5).a, 255);
+    }
+
+    #[test]
+    fn echo_frame_scope_runs_a_layer_only_op_on_each_editable_layer() {
+        let mut s = three_layer_session();
+        s.run_script("SetActiveLayer(0); FlipH(); SetPrimaryColor(#FF0000FF); SelectTool(Bucket); Tap(0,0)").unwrap();
+        assert_eq!(s.echo_label(0), Some("Fill"));
+        assert_eq!(s.echo_label(1), Some("Flip"));
+        s.doc.active_frame_mut().layers[2].locked = true;
+        s.run_script("Echo(0, frame)").unwrap();
+        assert_eq!(layer_px(&s, 1, 0, 0).r, 255, "the fill landed on the other unlocked layer");
+        assert_eq!(layer_px(&s, 2, 0, 0).a, 0, "a locked layer is skipped");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 1, 0, 0).a, 0, "one undo step");
+        assert_eq!(layer_px(&s, 0, 0, 0).r, 255, "the original fill is its own step");
+    }
+
+    #[test]
+    fn echo_strip_keeps_pins_in_place_and_drops_the_oldest_unpinned() {
+        let mut s = three_layer_session();
+        s.run_script("FlipH(); Invert(); FlipV()").unwrap();
+        assert_eq!((s.echo_label(0), s.echo_label(1), s.echo_label(2)), (Some("Flip"), Some("Invert"), Some("Flip")));
+        assert_eq!(s.repeat_label(), Some("Flip"), "Invert is Echo-only: it never arms Repeat");
+        s.run_script("FlipV()").unwrap();
+        assert_eq!(s.echo_len(), 3, "the newest swatch is not pushed twice");
+        s.run_script("EchoPin(1, true)").unwrap();
+        for _ in 0..4 {
+            s.run_script("FlipH(); FlipV()").unwrap();
+        }
+        assert_eq!(s.echo_len(), ECHO_SLOTS);
+        assert_eq!(s.echo_label(1), Some("Invert"), "a pinned swatch keeps its slot");
+        s.run_script("Echo(1, layer); Repeat()").unwrap();
+        assert_eq!(s.echo_len(), ECHO_SLOTS);
+        assert_eq!(s.echo_label(1), Some("Invert"));
+        assert!(s.state_json().contains("\"echo\":[{\"op\":\"Flip\",\"pin\":false,\"n\":[0],\"c\":[]},{\"op\":\"Invert\",\"pin\":true"));
     }
 }

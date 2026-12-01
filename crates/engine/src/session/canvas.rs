@@ -27,7 +27,7 @@ impl Session {
         if !self.active_editable() {
             return;
         }
-        self.repeat_record = Some(RepeatOp::Flip { horizontal }); // ADR 0017
+        self.arm_repeat(RepeatOp::Flip { horizontal }); // ADR 0017
         let before = self.begin_edit();
 
         // Selection present (and non-empty) → mirror only the masked pixels inside their bbox.
@@ -544,7 +544,7 @@ impl Session {
         };
         // ADR 0017: the committed rotation (its resampling included) is the repeatable op —
         // covers the Angle commit AND the instant quarter-turns (`rotate_layer` routes here).
-        self.repeat_record = Some(RepeatOp::Rotate {
+        self.arm_repeat(RepeatOp::Rotate {
             angle: d.angle,
             off: d.off,
             frame_scope: d.frame_scope,
@@ -823,7 +823,7 @@ impl Session {
         };
         // ADR 0017: the committed scale is the repeatable op — covers the Resize-draft commit AND
         // the instant `scale_layer` (which routes here).
-        self.repeat_record = Some(RepeatOp::Scale {
+        self.arm_repeat(RepeatOp::Scale {
             sx: d.scale_x,
             sy: d.scale_y,
             off: d.off,

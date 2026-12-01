@@ -50,6 +50,8 @@ struct Checkpoint {
     last_gradient: LastGradient,
     // A journaled `Repeat()` after a scrub seek must see the same record it saw live (ADR 0017).
     repeat_record: Option<RepeatOp>,
+    // A journaled `Echo()` after a scrub seek must see the same strip it saw live (ADR 0049).
+    echo_strip: Vec<super::EchoSlot>,
     mem_budget_override: Option<(usize, usize)>,
 }
 
@@ -221,6 +223,7 @@ impl Session {
             playing: self.playing,
             last_gradient: self.last_gradient.clone(),
             repeat_record: self.repeat_record.clone(),
+            echo_strip: self.echo_strip.clone(),
             mem_budget_override: self.mem_budget_override,
         };
         let doc_delta = match self.checkpoints.entries.last() {
@@ -231,7 +234,8 @@ impl Session {
             id: self.checkpoints.next_id,
             hist_bytes_abs: cp.doc.history.retained_bytes(),
             palette_bytes: palette_bytes(&cp.doc),
-            repeat_bytes: cp.repeat_record.as_ref().map_or(0, RepeatOp::retained_bytes),
+            repeat_bytes: cp.repeat_record.as_ref().map_or(0, RepeatOp::retained_bytes)
+                + cp.echo_strip.iter().map(|s| s.op.retained_bytes()).sum::<usize>(),
             doc_delta_bytes: doc_delta,
             cp,
         };
@@ -266,6 +270,7 @@ impl Session {
         self.playing = cp.playing;
         self.last_gradient = cp.last_gradient.clone();
         self.repeat_record = cp.repeat_record.clone();
+        self.echo_strip = cp.echo_strip.clone();
         self.mem_budget_override = cp.mem_budget_override;
         // Transient gesture/draft state was empty at take (quiescence) — reset to defaults.
         // (Any live coat dies with `stroke`/`pen_segment`.)

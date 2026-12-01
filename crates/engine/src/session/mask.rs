@@ -158,7 +158,7 @@ impl Session {
         }
         let (pos, color) = (Point::new(x, y), self.settings.primary);
         self.stamp_mask_recorded(&mask, pos, color);
-        self.repeat_record = Some(RepeatOp::Mask { mask, pos, color });
+        self.arm_repeat(RepeatOp::Mask { mask, pos, color });
     }
 
     /// One recorded stamp against the live target — the shared body of the commit and of Repeat.
