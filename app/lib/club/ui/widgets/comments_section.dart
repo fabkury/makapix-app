@@ -33,6 +33,42 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
   String? _replyToHandle;
   bool _sending = false;
 
+  /// The `@handle ` the app wrote into the composer for a sibling reply, while it may still
+  /// be the whole text. Canceling the reply takes it back out only if the member added nothing.
+  String? _replyPrefill;
+
+  /// Starts a reply to [c]. The server refuses a reply below [Comment.maxDepth], so a reply to
+  /// a comment at that depth goes under the same parent, next to it, and opens with a mention
+  /// of its author (messages/0012-comment-sibling-reply/). No mention when the member answers
+  /// their own comment, when the author has no account, or when mentions are off.
+  void _startReply(Comment c, {required bool isOwn}) {
+    final sibling = c.depth >= Comment.maxDepth && c.parentId != null;
+    final author = c.author;
+    final sqid = author?.sqid;
+    final mentionsOn = ref.read(serverConfigProvider).valueOrNull?.mentionsEnabled ?? false;
+    setState(() {
+      _dropUntouchedPrefill(); // from a sibling reply the member moved on from
+      _replyTo = sibling ? c.parentId : c.id;
+      _replyToHandle = author?.handle ?? context.l10n.commentsGuest;
+      final mention = sibling && !isOwn && mentionsOn && sqid != null && sqid.isNotEmpty;
+      // Text the member already typed is theirs: the mention never goes on top of it.
+      if (mention && _field.text.trim().isEmpty) {
+        _mentions.seedFromMarkup(
+            '<@$sqid> ', [MentionRef(sqid: sqid, handle: author!.handle)]);
+        _replyPrefill = _field.text;
+        _field.selection = TextSelection.collapsed(offset: _field.text.length);
+      }
+    });
+  }
+
+  void _dropUntouchedPrefill() {
+    final prefill = _replyPrefill;
+    _replyPrefill = null;
+    if (prefill == null || _field.text.trim() != prefill.trim()) return;
+    _field.clear();
+    _mentions.seedFromMarkup(null, const []);
+  }
+
   @override
   void dispose() {
     _mentions.dispose();
@@ -63,6 +99,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         _mentions.seedFromMarkup(null, const []); // drop the picks with the text
         _replyTo = null;
         _replyToHandle = null;
+        _replyPrefill = null;
       }
     });
     if (err != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: ClubMessageText(err)));
@@ -126,6 +163,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
               IconButton(
                 iconSize: 16,
                 onPressed: () => setState(() {
+                  _dropUntouchedPrefill();
                   _replyTo = null;
                   _replyToHandle = null;
                 }),
@@ -232,13 +270,8 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                     },
                     onLongPress: c.likeCount > 0 ? () => _showLikeUsers(c) : null,
                     active: c.likedByMe),
-                // The server refuses a reply below Comment.maxDepth, so the
-                // deepest level offers none.
-                if (depth < Comment.maxDepth)
-                  _miniBtn(Icons.reply, l10n.commentsReply, onTap: () => setState(() {
-                        _replyTo = c.id;
-                        _replyToHandle = c.author?.handle ?? l10n.commentsGuest;
-                      })),
+                _miniBtn(Icons.reply, l10n.commentsReply,
+                    onTap: () => _startReply(c, isOwn: isOwn)),
                 if (isOwn)
                   _miniBtn(Icons.delete_outline, l10n.commonDelete, onTap: () => notifier.delete(c.id)),
                 if (canReport && !isOwn && !c.deleted)
