@@ -1089,7 +1089,7 @@ extension _EditorControls on _EditorPageState {
         key: const ValueKey('hand-zoom-out'),
         iconSize: 22,
         tooltip: l10n.zoomOut,
-        onPressed: _zoom > (box == null ? _kMinZoom : _minZoom(box)) ? () => _zoomStep(1 / _kZoomStep) : null,
+        onPressed: _zoom > (box == null ? _kMinZoom : _minZoom(box)) ? () => _zoomStep(1 / _kZoomStep, glide: true) : null,
         icon: const Icon(Icons.remove),
       ));
       children.add(ConstrainedBox(
@@ -1105,7 +1105,7 @@ extension _EditorControls on _EditorPageState {
         key: const ValueKey('hand-zoom-in'),
         iconSize: 22,
         tooltip: l10n.zoomIn,
-        onPressed: _zoom < _kMaxZoom ? () => _zoomStep(_kZoomStep) : null,
+        onPressed: _zoom < _kMaxZoom ? () => _zoomStep(_kZoomStep, glide: true) : null,
         icon: const Icon(Icons.add),
       ));
       children.add(const SizedBox(width: 6));

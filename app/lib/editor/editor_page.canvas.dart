@@ -193,6 +193,7 @@ extension _EditorCanvas on _EditorPageState {
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (e) {
+            _finishViewGlide(); // a touch never lands on a view that is still moving (ADR 0048)
             // Mouse downs without the primary button are never strokes: right-click picks the
             // color under the cursor (the Eyedropper convention), middle/other buttons are
             // inert. Touch and pen pointers keep the untouched path below.
@@ -260,6 +261,7 @@ extension _EditorCanvas on _EditorPageState {
             // A trackpad gesture that BEGINS during a stroke or pinch is ignored outright: its
             // accumulated transform would otherwise land in one jump at stroke end [G-10].
             if (_drawPointer != null || _pinching) return;
+            _finishViewGlide();
             _trackpadGesture = true;
             _trackpadStartZoom = _zoom;
             _trackpadStartPan = _pan;
@@ -505,7 +507,7 @@ extension _EditorCanvas on _EditorPageState {
         (pos - last).distance <= kDoubleTapSlop) {
       _handTapPos = null; // a triple tap is a double tap plus the first of a new pair
       final box = _lastCanvasBox;
-      if (box != null) _zoomAt(box, pos, _zoom * _kZoomStep);
+      if (box != null) _zoomAt(box, pos, _zoom * _kZoomStep, glide: true);
       return;
     }
     _handTapPos = pos;

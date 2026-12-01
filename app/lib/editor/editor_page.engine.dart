@@ -1016,6 +1016,7 @@ extension _EditorEngine on _EditorPageState {
     // clear it with the Ruler's row-1 "Clear" button.
     _rulerDrag = 0;
     _handTapPos = null; // a double tap never spans a tool switch
+    _finishViewGlide(); // entering a tool may park the reticle by the view (ADR 0048)
     if (_kPaintTools.contains(t)) _lastPaintTool = t; // where a color pick returns to
     setState(() => _tool = t);
     if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand') {
@@ -1412,10 +1413,67 @@ extension _EditorEngine on _EditorPageState {
     return Offset((local.dx - off.dx) / s, (local.dy - off.dy) / s);
   }
 
-  void _fitView() => setState(() {
-        _zoom = 1.0;
-        _pan = Offset.zero;
+  void _fitView() => _glideViewTo(1.0, Offset.zero);
+
+  // ---- the view glide (ADR 0048) ----
+
+  // Move the view to ([zoom], [pan]) over _kViewGlide, or at once under the OS reduce-motion
+  // setting. A glide already in flight is retargeted from where the view is right now.
+  void _glideViewTo(double zoom, Offset pan) {
+    if (MediaQuery.disableAnimationsOf(context) || (zoom == _zoom && pan == _pan)) {
+      _stopViewGlide();
+      setState(() {
+        _zoom = zoom;
+        _pan = pan;
       });
+      return;
+    }
+    _viewFromZoom = _zoom;
+    _viewFromPan = _pan;
+    _viewGlideZoom = zoom;
+    _viewGlidePan = pan;
+    final ticker = _viewTicker ??= createTicker(_onViewGlideTick);
+    if (ticker.isActive) ticker.stop(); // restart: the elapsed time counts from this target
+    ticker.start();
+  }
+
+  // The zoom moves geometrically (equal ratios per unit time), which is what reads as a steady
+  // zoom. The pan follows the SCALE, not the clock: a focal zoom's pan is affine in the scale,
+  // so this keeps the focal point exactly still on every frame, and a Fit likewise turns about
+  // one fixed point instead of swinging.
+  void _onViewGlideTick(Duration elapsed) {
+    final z1 = _viewGlideZoom;
+    if (z1 == null) return;
+    final t = elapsed.inMicroseconds / _kViewGlide.inMicroseconds;
+    if (t >= 1.0) {
+      _finishViewGlide();
+      return;
+    }
+    final e = Curves.easeOutCubic.transform(t);
+    final z0 = _viewFromZoom;
+    final z = z0 * math.pow(z1 / z0, e).toDouble();
+    final u = (z1 - z0).abs() < 1e-9 ? e : (z - z0) / (z1 - z0);
+    setState(() {
+      _zoom = z;
+      _pan = Offset.lerp(_viewFromPan, _viewGlidePan, u)!;
+    });
+  }
+
+  // End a glide ON its target. Called before anything that reads the view to place input.
+  void _finishViewGlide() {
+    final z1 = _viewGlideZoom;
+    if (z1 == null) return;
+    _stopViewGlide();
+    setState(() {
+      _zoom = z1;
+      _pan = _viewGlidePan;
+    });
+  }
+
+  void _stopViewGlide() {
+    _viewGlideZoom = null;
+    _viewTicker?.stop();
+  }
 
   void _startPinch() {
     final pts = _touchPos.values.toList();
@@ -1449,14 +1507,22 @@ extension _EditorEngine on _EditorPageState {
   // Focal-point zoom: the canvas point under [focalScreen] stays put while the zoom moves to
   // [targetZoom] (clamped). The keyboard zoom steps aim at the box center; the mouse wheel and
   // trackpad pinch aim at the cursor. Pan is left unclamped, matching the pinch.
-  void _zoomAt(Size box, Offset focalScreen, double targetZoom) {
+  // With [glide] the view animates there (ADR 0048), and the focal point is read from the view a
+  // glide in flight is heading to, so quick repeated steps add up instead of drifting.
+  void _zoomAt(Size box, Offset focalScreen, double targetZoom, {bool glide = false}) {
+    if (!glide) _finishViewGlide();
     final z = targetZoom.clamp(_minZoom(box), _kMaxZoom).toDouble();
-    final (s0, off0) = _view(box);
+    final (s0, off0) = _view(box, zoom: _viewGlideZoom, pan: _viewGlideZoom == null ? null : _viewGlidePan);
     final c = (focalScreen - off0) / s0; // focal point in canvas space
     final s1 = _fitScale(box) * z;
+    final pan = (focalScreen - c * s1) - _centeredOffset(box, s1);
+    if (glide) {
+      _glideViewTo(z, pan);
+      return;
+    }
     setState(() {
       _zoom = z;
-      _pan = (focalScreen - c * s1) - _centeredOffset(box, s1);
+      _pan = pan;
     });
   }
 

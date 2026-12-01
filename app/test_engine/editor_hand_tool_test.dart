@@ -45,11 +45,17 @@ Future<void> _select(WidgetTester tester, String dsl) async {
   await settleReal(tester, rounds: 2);
 }
 
+/// Lets a view glide (150 ms) run to its target.
+Future<void> _glide(WidgetTester tester) async {
+  await tester.pump(); // the ticker's first frame: elapsed zero
+  await tester.pump(const Duration(milliseconds: 200));
+}
+
 Future<void> _press(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
   await tester.pump();
   await tester.tap(f);
-  await tester.pump();
+  await _glide(tester);
 }
 
 List<String> _journalActions(Directory dir) => [
@@ -111,7 +117,7 @@ void main() {
     final local = at - tester.getTopLeft(_canvas); // the view's offsets are canvas-box local
     final before = (local - off1) / s1;
     await tester.tapAt(at);
-    await tester.pump();
+    await _glide(tester);
     final (s2, off2) = _view(tester);
     expect(s2, closeTo(s1 * 1.5, 1e-6));
     final after = (local - off2) / s2;
@@ -173,6 +179,69 @@ void main() {
     // always within reach, and no gesture snaps back out of it.
     expect(_view(tester).$1, closeTo(fitScale * 0.25 < 1.0 ? fitScale * 0.25 : 1.0, 1e-6));
 
+    await closeEditor(tester);
+  });
+
+  testWidgets('a commanded zoom glides: the focal point holds still, a touch lands on the target', (tester) async {
+    await pumpEditor(tester, const Locale('en'), prefs: _shown);
+    await _select(tester, 'Hand');
+    final center = tester.getCenter(_canvas);
+    final local = center + const Offset(30, -20) - tester.getTopLeft(_canvas);
+    final at = center + const Offset(30, -20);
+    final (s0, off0) = _view(tester);
+    final focal = (local - off0) / s0;
+
+    await tester.tapAt(at);
+    await tester.pump();
+    await tester.tapAt(at);
+    await tester.pump(); // the glide's first frame
+    expect(_view(tester).$1, s0, reason: 'the double tap does not jump');
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      final (s, off) = _view(tester);
+      expect(s, greaterThan(s0));
+      expect(s, lessThan(s0 * 1.5));
+      final now = (local - off) / s;
+      expect(now.dx, closeTo(focal.dx, 1e-6), reason: 'the tapped pixel stays under the finger mid-glide');
+      expect(now.dy, closeTo(focal.dy, 1e-6));
+    }
+    // A touch mid-glide ends it on its target before anything reads the view.
+    final g = await tester.startGesture(center);
+    await tester.pump();
+    final (s1, off1) = _view(tester);
+    expect(s1, closeTo(s0 * 1.5, 1e-6));
+    await g.moveBy(const Offset(10, 0));
+    await g.moveBy(const Offset(20, 0));
+    await g.up();
+    await tester.pump();
+    expect(_view(tester).$2 - off1, const Offset(20, 0));
+
+    // Quick steps add up: the second + counts from where the first is heading.
+    final (s2, _) = _view(tester);
+    await tester.ensureVisible(_zoomIn);
+    await tester.pump();
+    await tester.tap(_zoomIn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(_zoomIn);
+    await _glide(tester);
+    expect(_view(tester).$1, closeTo(s2 * 2.25, 1e-6));
+
+    await closeEditor(tester);
+  });
+
+  testWidgets('under the OS reduce-motion setting the view changes at once', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpEditor(tester, const Locale('en'), prefs: _shown);
+    await _select(tester, 'Hand');
+    final (s0, _) = _view(tester);
+    await tester.ensureVisible(_zoomIn);
+    await tester.pump();
+    await tester.tap(_zoomIn);
+    await tester.pump();
+    expect(_view(tester).$1, closeTo(s0 * 1.5, 1e-6));
     await closeEditor(tester);
   });
 

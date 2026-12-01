@@ -22,6 +22,19 @@ never sent as `SelectTool`, and nothing it does is journaled (the view was never
 Journal). Its touches run ahead of the canvas gates: navigating edits nothing, so it neither waits
 for the drawing to be restored (ADR 0014) nor pauses playback (ADR 0012).
 
+**The view glide (added the same day, user decision).** A commanded view change does not jump:
+the double tap, the row's zoom out and zoom in buttons, Fit and 1:1 (wherever they are invoked,
+the menu and the keyboard included) glide to their target in 150 ms. The zoom moves geometrically
+and the pan follows the scale, so the focal point holds still on every frame. Rules:
+
+- **Input never meets a moving view.** Every pointer down, wheel notch, trackpad gesture and tool
+  switch first ends a glide on its target, so no gesture maps screen to canvas through a view in
+  motion (the reason the wheel was already refused mid-stroke).
+- **Quick steps add up.** A step pressed during a glide counts from where the glide is heading.
+- **Gestures stay immediate:** pinch, pan, wheel, trackpad. So do the keyboard zoom in and zoom
+  out steps, which auto-repeat while held.
+- **The OS reduce-motion setting turns the glide off.**
+
 **Decisions.**
 
 - **Named Hand**, the name drawing apps use for the pan tool. Declined: Navigate (too long for

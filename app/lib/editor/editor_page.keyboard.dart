@@ -208,16 +208,19 @@ extension _EditorKeyboardOps on _EditorPageState {
 
   // Keyboard zoom steps around the canvas-center focal point. Falls back to a bare zoom
   // change before the first layout.
-  void _zoomTo(double target) {
+  void _zoomTo(double target, {bool glide = false}) {
     final box = _lastCanvasBox;
     if (box == null) {
       setState(() => _zoom = target.clamp(_kMinZoom, _kMaxZoom).toDouble());
       return;
     }
-    _zoomAt(box, Offset(box.width / 2, box.height / 2), target);
+    _zoomAt(box, Offset(box.width / 2, box.height / 2), target, glide: glide);
   }
 
-  void _zoomStep(double factor) => _zoomTo(_zoom * factor);
+  // The keyboard steps are immediate (they auto-repeat while held); the Hand row's buttons
+  // glide, each step counted from where a glide in flight is heading (ADR 0048).
+  void _zoomStep(double factor, {bool glide = false}) =>
+      _zoomTo(((glide ? _viewGlideZoom : null) ?? _zoom) * factor, glide: glide);
 
   // Hold-Space pan: shift the view by a screen-pixel delta (the canvas pan drag's engine-free
   // twin of the pinch's derived pan).
@@ -237,6 +240,6 @@ extension _EditorKeyboardOps on _EditorPageState {
   void _zoomActualPixels() {
     final box = _lastCanvasBox;
     if (box == null) return;
-    _zoomTo(1 / _fitScale(box));
+    _zoomTo(1 / _fitScale(box), glide: true);
   }
 }

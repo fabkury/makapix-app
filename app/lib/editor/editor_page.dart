@@ -114,6 +114,9 @@ const double _kZoomStep = 1.5;
 // Hand tool (ADR 0048): a touch that stays within this many screen pixels of where it landed is
 // a tap, not a pan; the view does not move until the finger leaves that radius.
 const double _kHandTapSlop = 6.0;
+// How long a commanded view change (double tap, the Hand row's buttons, Fit, 1:1) takes to
+// glide to its target (ADR 0048). Gestures and the wheel stay immediate.
+const Duration _kViewGlide = Duration(milliseconds: 150);
 // One mouse-wheel notch zooms by this factor. The notch delta is what the Windows embedder
 // delivers per notch (20 logical px per line × the default 3-line wheel setting); high-resolution
 // wheels and free-spinning flicks send other magnitudes, which the exponent scales smoothly.
@@ -555,6 +558,15 @@ class _EditorPageState extends ConsumerState<EditorPage>
   Offset? _handTapPos;
   Duration _handTapStamp = Duration.zero;
   Duration _pointerStamp = Duration.zero;
+  // The view glide (ADR 0048): while `_viewGlideZoom` is non-null the view is animating from
+  // the `_viewFrom*` pair to the `_viewGlide*` target, driven by `_viewTicker`. Every touch,
+  // wheel notch, trackpad gesture and tool switch ends it first (_finishViewGlide), so no
+  // gesture ever maps screen to canvas through a view that is still moving.
+  Ticker? _viewTicker;
+  double? _viewGlideZoom;
+  Offset _viewGlidePan = Offset.zero;
+  double _viewFromZoom = 1.0;
+  Offset _viewFromPan = Offset.zero;
   // An in-flight Move-axis drag (ADR 0026): screen start, the last screen position, the axis
   // values at the start (half-pixel sums), and the accumulated canvas-px delta not yet applied.
   _AxisDrag? _axisDrag;
@@ -948,6 +960,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   void dispose() {
     _frameDeleteArm.dispose();
     _playTicker?.dispose(); // legal while active; must precede super.dispose (mixin asserts)
+    _viewTicker?.dispose();
     _playTimer?.cancel(); // the timer half of the hybrid playback clock [battery R3]
     WidgetsBinding.instance.removeObserver(this);
     // Flush the in-progress drawing to disk before the engine is freed so it survives this unmount
