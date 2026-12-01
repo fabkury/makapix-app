@@ -22,8 +22,15 @@ Widget _comments() => const Scaffold(
 // Comment bodies in the fixture are digits and "-bit", which reads the same in any language.
 const _commentBodies = ['8-bit', '16-bit', '32-bit', '64-bit'];
 
-void main() {
-  sweepScreen(
+// Tap-and-hold on the [index]th comment, on its Reply button: any part of a comment opens its sheet.
+Future<void> _holdComment(WidgetTester tester, int index) async {
+  final target = find.byIcon(Icons.reply).at(index);
+  await tester.ensureVisible(target);
+  await tester.pump();
+  await tester.longPress(target);
+}
+
+void main() {  sweepScreen(
     'Comments, signed in',
     build: _comments,
     backend: fixtureBackend,
@@ -39,17 +46,47 @@ void main() {
     allowLatin: _commentBodies,
   );
 
+  // The comment's sheet opens with tap-and-hold anywhere on the comment
+  // (messages/0013-comment-actions/). The first comment is someone else's, with likes.
   sweepScreen(
-    'Comments, moderator menu open on a deleted comment',
+    'Comment sheet, signed in',
+    build: _comments,
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _commentBodies,
+    act: (tester) => _holdComment(tester, 0),
+  );
+
+  sweepScreen(
+    'Comment sheet, signed out',
+    build: _comments,
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(signedIn: false, backend: b),
+    allowLatin: _commentBodies,
+    act: (tester) => _holdComment(tester, 0),
+  );
+
+  // The second comment is the signed-in member's own, with no likes: Copy and Delete.
+  sweepScreen(
+    'Comment sheet, own comment',
+    build: _comments,
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _commentBodies,
+    act: (tester) => _holdComment(tester, 1),
+  );
+
+  sweepScreen(
+    'Comment sheet, moderator actions on a deleted comment',
     build: _comments,
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
     allowLatin: _commentBodies,
-    // The fifth comment is the moderator-deleted one: its menu offers Undelete and Purge.
+    // The fifth comment is the moderator-deleted one: Mod offers Undelete and Purge.
     act: (tester) async {
-      final menus = find.byIcon(Icons.shield_outlined);
-      await tester.ensureVisible(menus.at(4));
-      await tester.tap(menus.at(4));
+      await _holdComment(tester, 4);
+      await settleOpen(tester);
+      await tester.tap(find.byIcon(Icons.shield_outlined));
     },
   );
 
@@ -60,9 +97,11 @@ void main() {
     overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
     allowLatin: _commentBodies,
     act: (tester) async {
-      await tester.tap(find.byIcon(Icons.shield_outlined).first);
+      await _holdComment(tester, 0);
       await settleOpen(tester);
-      await tester.tap(find.byType(PopupMenuItem<String>).first);
+      await tester.tap(find.byIcon(Icons.shield_outlined));
+      await settleOpen(tester);
+      await tester.tap(find.byIcon(Icons.delete_outline));
     },
   );
 

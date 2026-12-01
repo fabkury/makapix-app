@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
 import 'package:makapix_club/ui/layout.dart';
@@ -17,7 +18,9 @@ import 'common.dart';
 import 'mention_field.dart';
 import 'mention_text.dart';
 
-/// Threaded comments (comment → reply → reply, depth 0–2) with a composer, likes, reply, and delete-own.
+/// Threaded comments (comment → reply → reply, depth 0–2) with a composer, likes, and reply.
+/// Tap-and-hold (or a right click) on a comment opens its sheet: who liked it, and the
+/// comment's actions (messages/0013-comment-actions/).
 class CommentsSection extends ConsumerStatefulWidget {
   final int postId;
   const CommentsSection({super.key, required this.postId});
@@ -217,10 +220,20 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
     // "hidden" chip so the mod sees what the public does not.
     Widget dimIfHidden(Widget child) =>
         c.hiddenByMod ? Opacity(opacity: 0.45, child: child) : child;
+    // The whole comment answers tap-and-hold, and a right click on desktop. A deleted comment
+    // has no likers to list and nothing to copy, so only a moderator gets its sheet.
+    final VoidCallback? openSheet = !c.deleted || canModerate
+        ? () => _showCommentSheet(c,
+            isOwn: isOwn, canReport: canReport, canModerate: canModerate)
+        : null;
     return Padding(
       padding: EdgeInsets.only(left: depth * 20.0, top: 6, bottom: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: openSheet,
+          onSecondaryTap: openSheet,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           dimIfHidden(GestureDetector(
             onTap: () => _openAuthor(c.author),
             child: HandleAvatar(url: c.author?.avatarUrl, handle: c.author?.handle ?? '?', radius: 12),
@@ -258,8 +271,8 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                       mentions: c.mentions,
                       style: const TextStyle(fontSize: 13, color: Colors.white),
                     )),
+              // Report, Delete and the moderator actions live in the comment's sheet.
               Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                // Tap toggles the like; long-press (with a count) shows who liked.
                 _miniBtn(c.likedByMe ? Icons.favorite : Icons.favorite_border,
                     c.likeCount > 0 ? '${c.likeCount}' : l10n.commentsLike,
                     onTap: () async {
@@ -268,66 +281,20 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: ClubMessageText(err)));
                       }
                     },
-                    onLongPress: c.likeCount > 0 ? () => _showLikeUsers(c) : null,
+                    onLongPress: openSheet,
                     active: c.likedByMe),
                 _miniBtn(Icons.reply, l10n.commentsReply,
-                    onTap: () => _startReply(c, isOwn: isOwn)),
-                if (isOwn)
-                  _miniBtn(Icons.delete_outline, l10n.commonDelete, onTap: () => notifier.delete(c.id)),
-                if (canReport && !isOwn && !c.deleted)
-                  _miniBtn(Icons.flag_outlined, l10n.commonReport,
-                      onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => ReportPage(target: ReportTarget.comment(c))))),
-                if (canModerate) _modMenu(c, isOwn),
+                    onTap: () => _startReply(c, isOwn: isOwn), onLongPress: openSheet),
               ]),
             ]),
           ),
-        ]),
+        ])),
         for (final r in c.replies) _tile(r, myHandle, canReport, canModerate, depth: depth + 1),
       ]),
     );
   }
 
-  // ---- moderator comment actions (role-gated; the server is the real gate) ----
-
-  /// Compact shield menu on every row for moderators: delete (mod tombstone),
-  /// undelete, hide/unhide, and purge of the preserved original text.
-  Widget _modMenu(Comment c, bool isOwn) {
-    final l10n = context.l10n;
-    return PopupMenuButton<String>(
-      tooltip: l10n.commentsModTooltip,
-      padding: EdgeInsets.zero,
-      onSelected: (v) {
-        if (v == 'delete') _modDelete(c);
-        if (v == 'undelete') _modUndelete(c);
-        if (v == 'hide') _modSetHidden(c, true);
-        if (v == 'unhide') _modSetHidden(c, false);
-        if (v == 'purge') _modPurge(c);
-      },
-      itemBuilder: (_) => [
-        // Own comments already have the plain Delete button; the mod entry is
-        // for other people's comments (writes the moderator tombstone).
-        if (!c.deleted && !isOwn)
-          PopupMenuItem(value: 'delete', child: Text(l10n.commentsModDelete)),
-        if (c.deleted) PopupMenuItem(value: 'undelete', child: Text(l10n.commentsModUndelete)),
-        if (!c.deleted)
-          PopupMenuItem(value: c.hiddenByMod ? 'unhide' : 'hide',
-              child: Text(c.hiddenByMod ? l10n.commonUnhide : l10n.commonHide)),
-        if (c.deleted)
-          PopupMenuItem(
-              value: 'purge',
-              child: Text(l10n.commentsModPurge, style: const TextStyle(color: Colors.redAccent))),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.shield_outlined, size: 14, color: Colors.white54),
-          const SizedBox(width: 4),
-          Text(l10n.commentsModChip, style: const TextStyle(fontSize: 11, color: Colors.white54)),
-        ]),
-      ),
-    );
-  }
+  // ---- moderator comment actions, opened from the comment's sheet ----
 
   void _toast(String? message) {
     if (message != null && mounted) {
@@ -413,55 +380,125 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         label: Text(label, style: TextStyle(fontSize: 11, color: active ? Colors.redAccent : Colors.white54)),
       );
 
-  /// Who liked this comment (`GET /post/comments/{id}/like-users`) — the
-  /// website's CommentLikeUsersOverlay as a bottom sheet.
-  void _showLikeUsers(Comment c) {
+  /// The comment's sheet: who liked it on top, the comment's actions under the list. The
+  /// actions stay in place while the list scrolls.
+  void _showCommentSheet(Comment c,
+      {required bool isOwn, required bool canReport, required bool canModerate}) {
+    final signedIn = ref.read(authControllerProvider).isSignedIn;
+    var modOpen = false;
     showAppSheet(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true, // a long list of likers may use the height it needs
       builder: (ctx) => SafeArea(
-        child: Consumer(builder: (ctx, ref, _) {
-          final async = ref.watch(commentLikeUsersProvider(c.id));
-          return async.when(
-            loading: () => const SizedBox(
-                height: 140, child: Center(child: CircularProgressIndicator())),
-            error: (_, _) => SizedBox(
-                height: 140,
-                child: Center(
-                    child: Text(ctx.l10n.commentsLikesLoadError,
-                        style: const TextStyle(color: Colors.white54)))),
-            data: (users) => users.isEmpty
-                ? SizedBox(
-                    height: 140,
-                    child: Center(
-                        child: Text(ctx.l10n.commentsLikesEmpty,
-                            style: const TextStyle(color: Colors.white54))))
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: users.length,
-                    itemBuilder: (ctx, i) {
-                      final u = users[i];
-                      final canOpen = u.sqid != null && u.sqid!.isNotEmpty;
-                      return ListTile(
-                        leading: HandleAvatar(url: u.avatarUrl, handle: u.handle, radius: 16),
-                        title: Text('@${u.handle}', style: const TextStyle(fontSize: 14)),
-                        trailing: Text(timeAgo(u.likedAt),
-                            style: const TextStyle(fontSize: 11, color: Colors.white38)),
-                        onTap: canOpen
-                            ? () {
-                                Navigator.pop(ctx);
-                                Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (_) => ProfilePage(sqid: u.sqid!)));
-                              }
-                            : null,
-                      );
-                    },
-                  ),
-          );
+        child: StatefulBuilder(builder: (ctx, setSheet) {
+          final l10n = ctx.l10n;
+          Widget action(IconData icon, String label, VoidCallback onTap, {Color? color}) =>
+              ListTile(
+                dense: true,
+                leading: Icon(icon, size: 20, color: color),
+                title: Text(label, style: TextStyle(fontSize: 14, color: color)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onTap();
+                },
+              );
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: _likers(ctx, c, signedIn: signedIn)),
+            const Divider(height: 1),
+            if (!modOpen) ...[
+              if (!c.deleted) action(Icons.copy, l10n.commentsCopy, () => _copyComment(c)),
+              if (canReport && !isOwn && !c.deleted)
+                action(
+                    Icons.flag_outlined,
+                    l10n.commonReport,
+                    () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => ReportPage(target: ReportTarget.comment(c))))),
+              if (isOwn && !c.deleted)
+                action(Icons.delete_outline, l10n.commonDelete,
+                    () => ref.read(commentsProvider(widget.postId).notifier).delete(c.id)),
+              // Role-gated; the server is the real gate.
+              if (canModerate)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.shield_outlined, size: 20),
+                  title: Text(l10n.commentsModChip, style: const TextStyle(fontSize: 14)),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: () => setSheet(() => modOpen = true),
+                ),
+            ] else ...[
+              // Own comments have the plain Delete; the moderator delete is for other
+              // people's comments (it writes the moderator tombstone).
+              if (!c.deleted && !isOwn)
+                action(Icons.delete_outline, l10n.commentsModDelete, () => _modDelete(c)),
+              if (c.deleted)
+                action(Icons.restore, l10n.commentsModUndelete, () => _modUndelete(c)),
+              if (!c.deleted)
+                action(
+                    c.hiddenByMod ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                    c.hiddenByMod ? l10n.commonUnhide : l10n.commonHide,
+                    () => _modSetHidden(c, !c.hiddenByMod)),
+              if (c.deleted)
+                action(Icons.delete_forever_outlined, l10n.commentsModPurge, () => _modPurge(c),
+                    color: Colors.redAccent),
+            ],
+          ]);
         }),
       ),
     );
+  }
+
+  Future<void> _copyComment(Comment c) async {
+    final copied = context.l10n.commentsCopied;
+    await Clipboard.setData(ClipboardData(text: c.body));
+    _toast(copied);
+  }
+
+  /// Who liked the comment (`GET /post/comments/{id}/like-users`). The server answers
+  /// signed-in members only, so a signed-out visitor gets a hint and no request. The list
+  /// leaves out likers the viewer has a block with, so it may be shorter than the count.
+  Widget _likers(BuildContext ctx, Comment c, {required bool signedIn}) {
+    Widget note(String text) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: Text(text,
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54)),
+        );
+    if (!signedIn) return note(ctx.l10n.commentsLikesSignIn);
+    // A deleted comment's payload may not carry its count: ask the server for those.
+    if (c.likeCount == 0 && !c.deleted) return note(ctx.l10n.commentsLikesEmpty);
+    return Consumer(builder: (ctx, ref, _) {
+      final async = ref.watch(commentLikeUsersProvider(c.id));
+      return async.when(
+        loading: () =>
+            const SizedBox(height: 96, child: Center(child: CircularProgressIndicator())),
+        error: (_, _) => note(ctx.l10n.commentsLikesLoadError),
+        data: (users) => users.isEmpty
+            // Liked, but every liker is out of the viewer's sight: say nothing.
+            ? (c.likeCount > 0 ? const SizedBox.shrink() : note(ctx.l10n.commentsLikesEmpty))
+            : ListView.builder(
+                shrinkWrap: true,
+                itemCount: users.length,
+                itemBuilder: (ctx, i) {
+                  final u = users[i];
+                  final canOpen = u.sqid != null && u.sqid!.isNotEmpty;
+                  return ListTile(
+                    leading: HandleAvatar(url: u.avatarUrl, handle: u.handle, radius: 16),
+                    title: Text('@${u.handle}', style: const TextStyle(fontSize: 14)),
+                    trailing: Text(timeAgo(u.likedAt),
+                        style: const TextStyle(fontSize: 11, color: Colors.white38)),
+                    onTap: canOpen
+                        ? () {
+                            Navigator.pop(ctx);
+                            Navigator.push(context,
+                                MaterialPageRoute(builder: (_) => ProfilePage(sqid: u.sqid!)));
+                          }
+                        : null,
+                  );
+                },
+              ),
+      );
+    });
   }
 }

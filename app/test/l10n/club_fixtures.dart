@@ -483,7 +483,16 @@ List<Map<String, dynamic>> fixturePulseJson() {
 /// A [FakeBackend] with the routes most screens touch. A sweep adds its own with [FakeBackend.on].
 FakeBackend fixtureBackend() => FakeBackend()
   ..on('GET', r'/post/\d+/comments', (_) => {'items': fixtureCommentsJson()})
-  ..on('GET', r'/post/comments/[^/]+/like-users', (_) => {'items': const []})
+  ..on('GET', r'/post/comments/[^/]+/like-users', (_) => {
+        'items': [
+          {
+            'created_at': _ago(const Duration(hours: 4)),
+            'user_handle': 'pixel_bob',
+            'user_public_sqid': 'b7',
+          },
+        ],
+        'total': 1,
+      })
   ..on('GET', r'/u/[^/]+/player', (_) => {'items': fixturePlayersJson()})
   // The live notification stream: unavailable, so the app stays on its poll fallback.
   ..on('GET', r'/realtime/notifications', (_) => const FakeStatus(503))
