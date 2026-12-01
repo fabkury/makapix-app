@@ -536,8 +536,6 @@
   "artworkShareTooltip": "共有（長押しでリンクをコピー）",
   "artworkStopAnimation": "アニメーションを停止",
   "artworkPlayAnimation": "アニメーションを再生",
-  "artworkFrames": "{count}フレーム",
-  "artworkStatic": "静止画",
   "artworkColorsPerFrame": "1フレームあたり{count}色以下",
   "artworkIsRemix": "リミックス",
   "artworkRemixCount": "リミックス{count}件",

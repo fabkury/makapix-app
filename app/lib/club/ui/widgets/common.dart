@@ -55,6 +55,12 @@ String statsCount(int n) {
   return '${(n / 1000000).toStringAsFixed(1)}M';
 }
 
+/// Frame count and canvas size in the website's compact notation,
+/// frames × (width×height): "8 × (64×64)"; a still image reads "1 × (64×64)".
+/// Digits and signs only, so it is the same in every language.
+String formatFramesAndSize({required int frameCount, required int width, required int height}) =>
+    '${frameCount < 1 ? 1 : frameCount} × ($width×$height)';
+
 /// File size in the nearest of bytes/KiB/MiB, e.g. 512 → "512 bytes",
 /// 38214 → "37.3 KiB", 5452595 → "5.2 MiB".
 String formatFileSize(int bytes) {

@@ -499,8 +499,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     final native = post.nativeFile;
     final l10n = context.l10n;
     final parts = <String>[
-      '${post.width}×${post.height}',
-      post.isAnimated ? l10n.artworkFrames(post.frameCount) : l10n.artworkStatic,
+      formatFramesAndSize(frameCount: post.frameCount, width: post.width, height: post.height),
       if (post.uniqueColors != null) l10n.artworkColorsPerFrame(post.uniqueColors!),
       if (native != null) '${formatFileSize(native.fileBytes)} ${native.format.toUpperCase()}',
       if (post.license != null) post.license!.identifier,

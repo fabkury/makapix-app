@@ -536,8 +536,6 @@
   "artworkShareTooltip": "Partager (appui long pour copier le lien)",
   "artworkStopAnimation": "Arrêter l'animation",
   "artworkPlayAnimation": "Lire l'animation",
-  "artworkFrames": "{count, plural, one{{count} image} other{{count} images}}",
-  "artworkStatic": "fixe",
   "artworkColorsPerFrame": "≤ {count} couleurs / image",
   "artworkIsRemix": "Remix",
   "artworkRemixCount": "{count, plural, one{{count} remix} other{{count} remix}}",

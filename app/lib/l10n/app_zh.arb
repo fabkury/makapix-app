@@ -536,8 +536,6 @@
   "artworkShareTooltip": "分享（长按复制链接）",
   "artworkStopAnimation": "停止动画",
   "artworkPlayAnimation": "播放动画",
-  "artworkFrames": "{count} 帧",
-  "artworkStatic": "静态",
   "artworkColorsPerFrame": "每帧 ≤ {count} 色",
   "artworkIsRemix": "再创作",
   "artworkRemixCount": "{count} 个再创作",

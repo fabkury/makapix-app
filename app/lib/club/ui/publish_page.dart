@@ -155,8 +155,7 @@ class _PublishPageState extends ConsumerState<PublishPage> {
         Center(
           child: Text(
             [
-              '${d.width}×${d.height}',
-              d.isAnimated ? l10n.artworkFrames(d.frameCount) : l10n.artworkStatic,
+              formatFramesAndSize(frameCount: d.frameCount, width: d.width, height: d.height),
               if (d.isAnimated && d.totalDurationMs != null)
                 l10n.publishLoopSeconds(
                     NumberFormat('0.0', l10n.localeName).format(d.totalDurationMs! / 1000)),

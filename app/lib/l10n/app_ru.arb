@@ -536,8 +536,6 @@
   "artworkShareTooltip": "Поделиться (удерживайте, чтобы скопировать ссылку)",
   "artworkStopAnimation": "Остановить анимацию",
   "artworkPlayAnimation": "Воспроизвести анимацию",
-  "artworkFrames": "{count, plural, one{{count} кадр} few{{count} кадра} many{{count} кадров} other{{count} кадра}}",
-  "artworkStatic": "статичная",
   "artworkColorsPerFrame": "≤ {count} цв. / кадр",
   "artworkIsRemix": "Ремикс",
   "artworkRemixCount": "{count, plural, one{{count} ремикс} few{{count} ремикса} many{{count} ремиксов} other{{count} ремикса}}",
