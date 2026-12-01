@@ -3683,6 +3683,8 @@
   "@pulseRemixes": {"description": "Pulse page: the line at the top of an activity card. {who} is a member's name and stays inside the <b></b> tags, which make it bold; move the tags with the name. The member posted {count} remixes (artworks made from another artwork).", "placeholders": {"count": {"type": "int"}, "who": {"type": "String"}}},
   "pulseComments": "{count, plural, one{<b>{who}</b> wrote a comment} other{<b>{who}</b> wrote {count} comments}}",
   "@pulseComments": {"description": "Pulse page: the line at the top of an activity card. {who} is a member's name and stays inside the <b></b> tags, which make it bold; move the tags with the name. The member wrote {count} comments on artworks.", "placeholders": {"count": {"type": "int"}, "who": {"type": "String"}}},
+  "pulseCommentLikes": "{count, plural, one{{count} like} other{{count} likes}}",
+  "@pulseCommentLikes": {"description": "Pulse page: read aloud by screen readers for the small heart badge on a comment. {count} is how many likes the comment has received, 1 or more. Not shown as text.", "placeholders": {"count": {"type": "int"}}},
   "pulsePlayer": "<b>{who}</b> registered a new player",
   "@pulsePlayer": {"description": "Pulse page: the line at the top of an activity card. {who} is a member's name and stays inside the <b></b> tags, which make it bold; move the tags with the name. The member registered a new player (a physical device that displays artworks).", "placeholders": {"who": {"type": "String"}}},
   "pulsePlayerModel": "<b>{who}</b> registered a <b>{model}</b> player",

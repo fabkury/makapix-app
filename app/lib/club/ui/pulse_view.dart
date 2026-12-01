@@ -394,14 +394,17 @@ class PulseCardTile extends StatelessWidget {
   }
 
   // Up to three comments: the artwork each is on, and what was said, in a speech bubble.
+  // A comment with likes wears their count as a badge on the bubble's lower border.
   Widget _commentList(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final border = card.kind.color.withValues(alpha: 0.35);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final c in card.comments)
         InkWell(
           onTap: () => onPost(c.post, const []),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            // The badge hangs below the bubble: room for it, clear of the next comment.
+            padding: EdgeInsets.fromLTRB(12, 4, 12, c.likeCount > 0 ? 12 : 4),
             child: Row(children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
@@ -419,31 +422,39 @@ class PulseCardTile extends StatelessWidget {
               const SizedBox(width: 8),
               // The bubble hugs short comments; its sharp corner points at the artwork.
               Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHighest,
-                    border: Border.all(color: card.kind.color.withValues(alpha: 0.35)),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(12),
-                      topRight: Radius.circular(12),
-                      bottomLeft: Radius.circular(2),
-                      bottomRight: Radius.circular(12),
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHighest,
+                        border: Border.all(color: border),
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(12),
+                          topRight: Radius.circular(12),
+                          bottomLeft: Radius.circular(2),
+                          bottomRight: Radius.circular(12),
+                        ),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (c.isReply) ...[
+                          Icon(Icons.subdirectory_arrow_right, size: 14, color: cs.onSurfaceVariant),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(c.preview,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, height: 1.25, color: cs.onSurface)),
+                        ),
+                      ]),
                     ),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (c.isReply) ...[
-                      Icon(Icons.subdirectory_arrow_right, size: 14, color: cs.onSurfaceVariant),
-                      const SizedBox(width: 4),
-                    ],
-                    Flexible(
-                      child: Text(c.preview,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, height: 1.25, color: cs.onSurface)),
+                  if (c.likeCount > 0)
+                    Positioned(
+                      right: 10,
+                      bottom: -9,
+                      child: _likeBadge(context, c.likeCount, border),
                     ),
-                  ]),
-                ),
+                ]),
               ),
             ]),
           ),
@@ -451,6 +462,31 @@ class PulseCardTile extends StatelessWidget {
       if (card.more > 0)
         Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: _more(context)),
     ]);
+  }
+
+  // A heart and the count, in a pill with the bubble's own fill and border. Not a control:
+  // the comment is liked on the artwork's page.
+  Widget _likeBadge(BuildContext context, int count, Color border) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      label: context.l10n.pulseCommentLikes(count),
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            border: Border.all(color: border),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.favorite, size: 10, color: Colors.redAccent),
+            const SizedBox(width: 3),
+            Text('$count',
+                style: TextStyle(fontSize: 11, height: 1.2, color: cs.onSurfaceVariant)),
+          ]),
+        ),
+      ),
+    );
   }
 
   // The badge art, large and centered, its name under it.

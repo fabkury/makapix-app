@@ -111,7 +111,18 @@ void main() {
       expect(card.comments.single.preview, 'nice');
       expect(card.comments.single.isReply, isTrue);
       expect(card.comments.single.post.sqid, 'p3');
+      expect(card.comments.single.likeCount, 0, reason: 'a server before 0009 sends none');
       expect(card.more, 4);
+    });
+
+    test('a comment carries its like count', () {
+      final card = PulseCard.fromJson(_card('comments', extra: {
+        'comments': [
+          {'id': 'c1', 'preview': 'nice', 'like_count': 2, 'post': fixturePostJson(3)},
+          {'id': 'c2', 'preview': 'ok', 'like_count': null, 'post': fixturePostJson(4)},
+        ],
+      }))!;
+      expect([for (final c in card.comments) c.likeCount], [2, 0]);
     });
 
     test('player, badge and reputation cards', () {
@@ -200,6 +211,33 @@ void main() {
       ));
       await tester.pump();
     }
+
+    testWidgets('a liked comment wears a heart badge with its count; an unliked one wears none',
+        (tester) async {
+      await pumpCard(tester, _card('comments', extra: {
+        'count': 2,
+        'comments': [
+          {'id': 'c1', 'preview': 'nice', 'like_count': 3, 'post': fixturePostJson(3)},
+          {'id': 'c2', 'preview': 'plain', 'like_count': 0, 'post': fixturePostJson(4)},
+        ],
+      }));
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('0'), findsNothing);
+      // Screen readers get words; the tap target merges them into the comment's own node.
+      expect(
+          find.byWidgetPredicate((w) => w is Semantics && w.properties.label == '3 likes'),
+          findsOneWidget);
+      // The badge straddles the bubble's lower border, near its right edge.
+      final bubble = tester.getRect(
+          find.ancestor(of: find.text('nice'), matching: find.byType(Container)).first);
+      final badge = tester.getRect(
+          find.ancestor(of: find.text('3'), matching: find.byType(Container)).first);
+      expect(badge.top, lessThan(bubble.bottom));
+      expect(badge.bottom, greaterThan(bubble.bottom));
+      expect(badge.right, lessThan(bubble.right));
+      expect(tester.takeException(), isNull);
+    });
 
     test('every kind has its own chip color, and reactions wear the lightning', () {
       expect({for (final k in PulseKind.values) k.color}, hasLength(PulseKind.values.length));

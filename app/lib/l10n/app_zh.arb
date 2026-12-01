@@ -1835,6 +1835,7 @@
   "pulsePosts": "<b>{who}</b> 发布了 {count} 个新作品",
   "pulseRemixes": "<b>{who}</b> 发布了 {count} 个再创作",
   "pulseComments": "<b>{who}</b> 发表了 {count} 条评论",
+  "pulseCommentLikes": "{count} 个赞",
   "pulsePlayer": "<b>{who}</b> 注册了新的播放器",
   "pulsePlayerModel": "<b>{who}</b> 注册了 <b>{model}</b> 播放器",
   "pulseBadges": "<b>{who}</b> 获得了 {count} 枚徽章",

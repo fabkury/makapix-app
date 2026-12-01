@@ -1835,6 +1835,7 @@
   "pulsePosts": "{count, plural, one{<b>{who}</b> publicou uma arte nova} other{<b>{who}</b> publicou {count} artes novas}}",
   "pulseRemixes": "{count, plural, one{<b>{who}</b> publicou um remix} other{<b>{who}</b> publicou {count} remixes}}",
   "pulseComments": "{count, plural, one{<b>{who}</b> escreveu um comentário} other{<b>{who}</b> escreveu {count} comentários}}",
+  "pulseCommentLikes": "{count, plural, one{{count} curtida} other{{count} curtidas}}",
   "pulsePlayer": "<b>{who}</b> registrou um player novo",
   "pulsePlayerModel": "<b>{who}</b> registrou um player <b>{model}</b>",
   "pulseBadges": "{count, plural, one{<b>{who}</b> recebeu uma insígnia} other{<b>{who}</b> recebeu {count} insígnias}}",

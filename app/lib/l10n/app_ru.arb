@@ -1835,6 +1835,7 @@
   "pulsePosts": "{count, plural, one{<b>{who}</b> опубликовал(а) {count} новую работу} few{<b>{who}</b> опубликовал(а) {count} новые работы} many{<b>{who}</b> опубликовал(а) {count} новых работ} other{<b>{who}</b> опубликовал(а) {count} новые работы}}",
   "pulseRemixes": "{count, plural, one{<b>{who}</b> опубликовал(а) {count} ремикс} few{<b>{who}</b> опубликовал(а) {count} ремикса} many{<b>{who}</b> опубликовал(а) {count} ремиксов} other{<b>{who}</b> опубликовал(а) {count} ремикса}}",
   "pulseComments": "{count, plural, one{<b>{who}</b> написал(а) {count} комментарий} few{<b>{who}</b> написал(а) {count} комментария} many{<b>{who}</b> написал(а) {count} комментариев} other{<b>{who}</b> написал(а) {count} комментария}}",
+  "pulseCommentLikes": "{count, plural, one{{count} отметка «Нравится»} few{{count} отметки «Нравится»} many{{count} отметок «Нравится»} other{{count} отметки «Нравится»}}",
   "pulsePlayer": "<b>{who}</b> зарегистрировал(а) новый плеер",
   "pulsePlayerModel": "<b>{who}</b> зарегистрировал(а) плеер <b>{model}</b>",
   "pulseBadges": "{count, plural, one{<b>{who}</b> получил(а) {count} значок} few{<b>{who}</b> получил(а) {count} значка} many{<b>{who}</b> получил(а) {count} значков} other{<b>{who}</b> получил(а) {count} значка}}",

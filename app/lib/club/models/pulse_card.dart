@@ -44,12 +44,16 @@ class PulseComment {
   final String preview;
   final bool isReply;
   final DateTime? createdAt;
+
+  /// The likes the comment has now (0009 in the thread). 0 from a server that does not send it.
+  final int likeCount;
   final Post post;
   const PulseComment({
     required this.id,
     required this.preview,
     required this.isReply,
     required this.createdAt,
+    this.likeCount = 0,
     required this.post,
   });
 
@@ -61,6 +65,7 @@ class PulseComment {
       preview: (j['preview'] ?? '').toString(),
       isReply: j['is_reply'] == true,
       createdAt: DateTime.tryParse((j['created_at'] ?? '').toString()),
+      likeCount: (j['like_count'] as num?)?.toInt() ?? 0,
       post: Post.fromJson(post.cast<String, dynamic>()),
     );
   }
