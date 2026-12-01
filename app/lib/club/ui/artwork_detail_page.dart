@@ -5,6 +5,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 import 'package:makapix_club/ui/layout.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../api/mkpx_api.dart';
 import '../edit/club_edit_request.dart';
@@ -499,6 +500,9 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     final native = post.nativeFile;
     final l10n = context.l10n;
     final parts = <String>[
+      // First publication (created_at), in the reader's own date format and time zone.
+      if (post.createdAt != null)
+        DateFormat.yMMMd(l10n.localeName).format(post.createdAt!.toLocal()),
       formatFramesAndSize(frameCount: post.frameCount, width: post.width, height: post.height),
       if (post.uniqueColors != null) l10n.artworkColorsPerFrame(post.uniqueColors!),
       if (native != null) '${formatFileSize(native.fileBytes)} ${native.format.toUpperCase()}',
