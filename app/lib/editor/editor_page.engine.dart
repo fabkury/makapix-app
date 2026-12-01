@@ -1636,7 +1636,11 @@ extension _EditorEngine on _EditorPageState {
   // so a run of taps cannot start the animation over).
   void _echoApply(int slot) {
     final scope = _echoFrame ? 'frame' : 'layer';
-    _act('Echo($slot, $scope${const ['', ', others', ', all'][_echoSpan]})');
+    _act(switch (_echoSpan) {
+      1 => 'Echo($slot, $scope, others)',
+      2 => 'Echo($slot, $scope, all)',
+      _ => 'Echo($slot, $scope)',
+    });
     if (_echoAdvance && _echoSpan == 0 && engine.activeFrame + 1 < engine.frameCount) {
       _clearLayerGroup(); // the move-group indexed the previous frame's layer stack
       _act('SetActiveFrame(${engine.activeFrame + 1})');

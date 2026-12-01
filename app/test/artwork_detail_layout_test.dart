@@ -18,6 +18,7 @@ import 'package:makapix_club/club/state/api_providers.dart';
 import 'package:makapix_club/club/state/auth_controller.dart';
 import 'package:makapix_club/club/state/publish_providers.dart';
 import 'package:makapix_club/club/ui/artwork_detail_page.dart';
+import 'package:makapix_club/l10n/app_localizations.dart';
 import 'package:makapix_club/ui/layout.dart';
 
 /// Signed-out auth that performs no token load / network (mirrors profile_ui_test).
@@ -83,7 +84,11 @@ Widget _harness() {
       serverConfigProvider.overrideWith((ref) async => ClubServerConfig.fallback),
       postApiProvider.overrideWithValue(_FakePostApi(ClubApiClient(ClubSession(config: cfg)), _post())),
     ],
-    child: const MaterialApp(home: ArtworkDetailPage(sqid: 'p1')),
+    // The delegates load the date symbols the publication date is formatted with.
+    child: const MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: ArtworkDetailPage(sqid: 'p1'),
+    ),
   );
 }
 
