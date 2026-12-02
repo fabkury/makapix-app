@@ -72,7 +72,7 @@ New in this request:
      another color through the inverted tile. Where they cross, the two interleave exactly.
   3. **Bucket + Pattern**: a ball of nested outlined rings, each ring Bucket-filled through a
      denser Bayer tile than the one before: seven shades out of two colors.
-  4. **Eraser + Pattern**: a solid block erased in bands through sparser and sparser Bayer
+  4. **Eraser + Pattern**: a solid block erased in bands through denser and denser Bayer
      tiles, so it fades into the backdrop.
 - Smooth (Dither Off) gradients are left out: they would add dozens of in-between colors and
   break the "few flat colors" answer.
