@@ -361,6 +361,8 @@ enum SettingAct {
     StrokeDraftCommit,
     StrokeDraftCancel,
     StrokeDraftUndo,
+    /// ADR 0051 (Eraser Intensity). Appended last, as above.
+    SetEraseIntensity(u8),
 }
 
 #[derive(Arbitrary, Debug)]
@@ -854,6 +856,7 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             SettingAct::StrokeDraftCommit => l("StrokeDraftCommit()".into()),
             SettingAct::StrokeDraftCancel => l("StrokeDraftCancel()".into()),
             SettingAct::StrokeDraftUndo => l("StrokeDraftUndo()".into()),
+            SettingAct::SetEraseIntensity(v) => l(format!("SetEraseIntensity({})", v)),
         },
         Act::Edit(a) => match a {
             EditAct::ApplyLevels => l("ApplyLevels()".into()),

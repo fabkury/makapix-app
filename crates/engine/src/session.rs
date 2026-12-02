@@ -235,7 +235,8 @@ enum RepeatOp {
     /// Repeat time: the frame and layer, the Frame · Layer scope toggle (user decision, unlike
     /// the Move scope), and the selection, which clips the shape once more. Shared, never
     /// copied, by the replay checkpoints that carry it.
-    Erase { shape: Arc<CoatShape> },
+    /// The Eraser Intensity the step was made with rides along, frozen (ADR 0051).
+    Erase { shape: Arc<CoatShape>, intensity: u8 },
     /// An Invert (ADR 0049): the scope it was made with.
     Invert { frame: bool },
     /// A Gradient commit (ADR 0049): the whole spec and both endpoints, in CANVAS
@@ -367,7 +368,7 @@ impl RepeatOp {
                 Outline { color, inside, square, width, all_layers },
                 Outline { color: a, inside: b, square: c, width: d, all_layers: e },
             ) => color == a && inside == b && square == c && width == d && all_layers == e,
-            (Erase { shape }, Erase { shape: a }) => Arc::ptr_eq(shape, a),
+            (Erase { shape, intensity }, Erase { shape: a, intensity: i }) => Arc::ptr_eq(shape, a) && intensity == i,
             (Invert { frame }, Invert { frame: f }) => frame == f,
             _ => false,
         }
@@ -414,7 +415,7 @@ impl RepeatOp {
     /// the Eraser's shape is billed (ADR 0044); the older records predate the billing.
     fn retained_bytes(&self) -> usize {
         match self {
-            RepeatOp::Erase { shape } => shape.retained_bytes(),
+            RepeatOp::Erase { shape, .. } => shape.retained_bytes(),
             _ => 0,
         }
     }
@@ -2090,7 +2091,8 @@ impl Session {
             color: self.settings.primary,
             size: self.settings.brush_size,
             shape: self.settings.brush_shape,
-            intensity: self.settings.intensity,
+            // The Eraser reads its own Intensity (ADR 0051); `intensity` was never its setting.
+            intensity: if tool == ToolKind::Eraser { self.settings.erase_intensity } else { self.settings.intensity },
             aa,
             pattern,
             mirror: self.mirror(),
@@ -2184,8 +2186,10 @@ impl Session {
         if let Some(c) = self.coat_draft.as_mut() {
             c.ctx.color = live.color;
             c.ctx.dv = live.dv;
-            if tool == ToolKind::Blur {
-                c.ctx.intensity = live.intensity; // the blur radius belongs to the Draft (ADR 0047)
+            if matches!(tool, ToolKind::Blur | ToolKind::Eraser) {
+                // The blur radius (ADR 0047) and the Eraser Intensity (ADR 0051) belong to the
+                // Draft: one coat has one strength.
+                c.ctx.intensity = live.intensity;
             }
             c.ctx.lid = live.lid;
             c.ctx.frame_lids = live.frame_lids;
@@ -2579,7 +2583,7 @@ impl Session {
             return;
         }
         if let Some(shape) = coat.shape() {
-            self.arm_repeat(RepeatOp::Erase { shape: Arc::new(shape) });
+            self.arm_repeat(RepeatOp::Erase { shape: Arc::new(shape), intensity: coat.ctx.intensity });
         }
     }
 
@@ -3630,7 +3634,7 @@ impl Session {
                 }
                 self.move_draft_commit_with(wrap); // re-records the identical op
             }
-            RepeatOp::Erase { shape } => self.repeat_erase(&shape, scope.unwrap_or(self.settings.erase_frame)),
+            RepeatOp::Erase { shape, intensity } => self.repeat_erase(&shape, intensity, scope.unwrap_or(self.settings.erase_frame)),
         }
     }
 
@@ -3793,7 +3797,7 @@ impl Session {
     /// every visible, unlocked layer of the active frame when the Eraser's scope toggle says
     /// Frame at this moment, whatever tool is selected. The live selection clips the shape. One
     /// undo step through the same coat path a stroke commits by; the record is left as it is.
-    fn repeat_erase(&mut self, shape: &CoatShape, frame: bool) {
+    fn repeat_erase(&mut self, shape: &CoatShape, intensity: u8, frame: bool) {
         let frame_lids = frame.then(|| self.erase_frame_lids());
         let editable = match &frame_lids {
             Some(lids) => !lids.is_empty(),
@@ -3814,7 +3818,7 @@ impl Session {
             color: Rgba8::TRANSPARENT,
             size: 1,
             shape: BrushShape::Round,
-            intensity: 255,
+            intensity,
             aa: false,
             pattern: None,
             mirror: Mirror::NONE,
@@ -9988,6 +9992,48 @@ SortPalette()");
         let mut s = three_filled_layers();
         s.run_script("DuplicateFrame(0); SetActiveFrame(0); SetActiveLayer(2)").unwrap();
         s
+    }
+
+    // ---- Eraser Intensity (ADR 0051) ----
+
+    #[test]
+    fn eraser_intensity_fades_per_stroke_and_ignores_set_intensity() {
+        let mut s = two_filled_frames();
+        // `SetIntensity` was always sent on tool select and never read by the Eraser: an old
+        // journal's value must not soften the erase.
+        s.run_script("SetIntensity(25); PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 0, "the default is the hard eraser");
+        // One coat removes its share however much the stroke scrubs; the next stroke deepens.
+        let was = layer_px(&s, 2, 6, 10);
+        s.run_script("SetEraseIntensity(128); PointerDown(4,10); PointerMove(8,10); PointerMove(4,10); PointerUp()").unwrap();
+        let once = layer_px(&s, 2, 6, 10);
+        assert_eq!(once.a, 127);
+        assert_eq!((once.r, once.g, once.b), (was.r, was.g, was.b), "RGB kept");
+        s.run_script("PointerDown(6,10); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 2, 6, 10).a, 63);
+        s.run_script("Undo()").unwrap();
+        assert_eq!(layer_px(&s, 2, 6, 10).a, 127);
+        // 0 is not a setting: it clamps to the weakest eraser.
+        s.run_script("SetEraseIntensity(0); PointerDown(12,12); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 2, 12, 12).a, 254);
+    }
+
+    #[test]
+    fn repeat_erase_keeps_the_intensity_it_was_made_with() {
+        let mut s = two_filled_frames();
+        s.run_script("SetEraseIntensity(128); PointerDown(4,4); PointerUp()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 127);
+        s.run_script("SetEraseIntensity(255); SetActiveFrame(1); SetActiveLayer(2); Repeat()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 127, "the record froze the Intensity");
+    }
+
+    #[test]
+    fn eraser_draft_reads_intensity_live() {
+        let mut s = two_filled_frames();
+        s.run_script("SetStrokeDraft(true); SetEraseIntensity(128); PointerDown(4,4); PointerUp()").unwrap();
+        s.run_script("SetEraseIntensity(64); PointerDown(8,8); PointerUp(); StrokeDraftCommit()").unwrap();
+        assert_eq!(layer_px(&s, 2, 4, 4).a, 191, "one coat, one strength: the live one");
+        assert_eq!(layer_px(&s, 2, 8, 8).a, 191);
     }
 
     #[test]

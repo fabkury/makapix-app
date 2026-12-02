@@ -379,8 +379,21 @@ impl StrokeCoat {
             // fractional AA rim scales the pixel's alpha down proportionally. `ctx.color` is
             // deliberately ignored. RGB is kept while any alpha remains (a premultiplied-free
             // straight-alpha scale), dropped only at full erase.
+            //
+            // Eraser Intensity (ADR 0051) scales the coverage: below 255 one coat removes that
+            // share of whatever alpha is there, alpha' = alpha × (1 − k), the destination-out
+            // erase of every paint program. At 255 the scaled coverage IS the coverage, so
+            // the hard eraser and its AA rim are byte-identical to what they were.
             ToolKind::Eraser => {
-                let a = (under.a as u32 * (255 - c as u32) + 127) / 255;
+                let k = self.ctx.intensity as u32;
+                let e = (c as u32 * k + 127) / 255;
+                let mut a = (under.a as u32 * (255 - e) + 127) / 255;
+                // Rounding would park a faint pixel forever (alpha 1 × 0.5 rounds back to 1):
+                // in the body of a soft stroke every coat takes at least one level, so
+                // repeated strokes always reach transparent.
+                if k < 255 && c == 255 && a == under.a as u32 && a > 0 {
+                    a -= 1;
+                }
                 if a == 0 {
                     Rgba8::TRANSPARENT
                 } else {
@@ -765,7 +778,8 @@ mod tests {
             color: Rgba8::WHITE,
             size: 4,
             shape: BrushShape::Round,
-            intensity: 200,
+            // The Eraser's own Intensity defaults to 255, the hard eraser (ADR 0051).
+            intensity: if tool == ToolKind::Eraser { 255 } else { 200 },
             aa: false,
             pattern: None,
             mirror: Mirror::NONE,
@@ -980,6 +994,45 @@ mod tests {
         // Coverage 0 → untouched; coverage max-combines like every coat (re-raising is free).
         c.raise(None, 5, 5, 90);
         assert_eq!(c.cover_at(5, 5), 128, "raise is max-combine, never additive");
+    }
+
+    #[test]
+    fn eraser_intensity_removes_a_share_of_the_alpha() {
+        // ADR 0051: below 255 one coat removes Intensity/255 of the alpha that is there and
+        // keeps the RGB; scrubbing inside the stroke changes nothing (single coat).
+        let mut k = ctx(ToolKind::Eraser);
+        k.intensity = 128;
+        let mut c = StrokeCoat::new(rect(), k);
+        c.segment(None, Point::new(4, 8), Point::new(20, 8));
+        c.segment(None, Point::new(20, 8), Point::new(4, 8));
+        assert_eq!(c.resolve(10, 8, Rgba8::new(10, 20, 30, 255)), Rgba8::new(10, 20, 30, 127));
+        assert_eq!(c.resolve(10, 8, Rgba8::new(10, 20, 30, 100)), Rgba8::new(10, 20, 30, 50));
+        assert_eq!(c.resolve(10, 20, Rgba8::WHITE), Rgba8::WHITE, "identity off the stroke");
+        // An AA rim scales with it: coverage 128 at Intensity 128 acts as coverage 64.
+        c.raise(None, 2, 2, 128);
+        assert_eq!(c.resolve(2, 2, Rgba8::new(0, 0, 0, 200)).a, 150);
+    }
+
+    #[test]
+    fn eraser_intensity_always_reaches_transparent() {
+        // Rounding alone would park alpha at 1 (or leave a faint pixel untouched at a low
+        // Intensity): every coat takes at least one level in the body of the stroke.
+        for intensity in [1u8, 2, 64, 128, 254] {
+            let mut k = ctx(ToolKind::Eraser);
+            k.intensity = intensity;
+            let mut c = StrokeCoat::new(rect(), k);
+            c.raise(None, 5, 5, 255);
+            let mut px = Rgba8::new(7, 8, 9, 255);
+            let mut coats = 0;
+            while px.a != 0 {
+                let next = c.resolve(5, 5, px);
+                assert!(next.a < px.a, "Intensity {intensity} stalled at alpha {}", px.a);
+                px = next;
+                coats += 1;
+            }
+            assert!(coats <= 255);
+            assert_eq!(px, Rgba8::TRANSPARENT, "the RGB goes with the last of the alpha");
+        }
     }
 
     #[test]

@@ -141,6 +141,7 @@ pub enum Action {
     SetEyedropSource(bool), // true = Layer (active layer's raw pixel), false = Frame (composited)
     SetSelectColorSource(bool), // true = Layer (active layer's raw pixels), false = Frame (composited)
     SetCopySource(bool), // true = Layer (active layer's raw pixels, the default), false = Frame (composited)
+    SetEraseIntensity(u8), // 1..=255, how much alpha one Eraser coat removes; 255 = hard (the default) — ADR 0051
     SetEraseScope(bool), // true = Frame (every visible, unlocked layer), false = Layer (the active layer, the default) — ADR 0043
     /// Stroke Draft (ADR 0046): `SetStrokeDraft(true)` makes single-coat strokes join a Draft
     /// instead of committing at lift; `SetStrokeDraft(false)` commits the open one.
@@ -416,6 +417,7 @@ impl Session {
             SetEyedropSource(b) => self.settings.eyedrop_layer = b,
             SetSelectColorSource(b) => self.settings.select_color_layer = b,
             SetCopySource(b) => self.settings.copy_layer = b,
+            SetEraseIntensity(i) => self.settings.erase_intensity = i.max(1),
             SetEraseScope(b) => self.settings.erase_frame = b,
             SetStrokeDraft(b) => self.set_stroke_draft(b),
             StrokeDraftCommit => self.stroke_draft_commit(),
@@ -1005,6 +1007,7 @@ fn parse_line(line: &str) -> Result<Action, String> {
             "Layer" => true,
             o => return Err(format!("bad copy source '{}'", o)),
         }),
+        "SetEraseIntensity" => SetEraseIntensity(u8a(0)?),
         "SetEraseScope" => SetEraseScope(match args.first().copied().unwrap_or("") {
             "Frame" => true,
             "Layer" => false,

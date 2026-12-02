@@ -879,6 +879,11 @@ pub struct ToolSettings {
     /// of the frame instead of the active layer alone (the default). Frozen at stroke start
     /// into the coat's layer list, like every other paint setting.
     pub erase_frame: bool,
+    /// Eraser Intensity (ADR 0051): how much of a pixel's alpha one Eraser coat removes at
+    /// full coverage, in 255ths. 255 (the default) is the hard eraser. A setting of its own,
+    /// not `intensity`: the shell always sent `SetIntensity` on tool select and the Eraser
+    /// ignored it, so reading that field would re-erase old journals at the wrong strength.
+    pub erase_intensity: u8,
     /// Stroke Draft (ADR 0046): when true, a single-coat stroke opens (or joins) a Draft instead
     /// of committing at lift, so several strokes lay ONE coat. Off by default.
     pub stroke_draft: bool,
@@ -920,6 +925,7 @@ impl Default for ToolSettings {
             select_color_layer: false,
             copy_layer: true,
             erase_frame: false,
+            erase_intensity: 255,
             stroke_draft: false,
         }
     }
