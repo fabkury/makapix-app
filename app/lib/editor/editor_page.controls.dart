@@ -1508,10 +1508,18 @@ extension _EditorControls on _EditorPageState {
   Widget _slowChip() => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: FilterChip(
+          key: const ValueKey('slow-chip'),
           selected: _slowDrafts,
-          label: Text(context.l10n.optSlow),
+          // The slow-symbol stands in for the word "Slow" (user decision 2026-12-02), in the
+          // Draft chip's style: dimmed while the chip is off, no checkmark.
+          label: Semantics(
+            label: context.l10n.optSlow,
+            child: Opacity(opacity: _slowDrafts ? 1.0 : 0.45, child: const SlowSymbol()),
+          ),
           tooltip: context.l10n.optSlowTip,
-          selectedColor: const Color(0xFF30A050),
+          showCheckmark: false,
+          selectedColor: const Color(0xFF4A4F58),
+          side: BorderSide(color: _slowDrafts ? Colors.white70 : Colors.white24),
           onSelected: (v) => setState(() => _slowDrafts = v),
         ),
       );

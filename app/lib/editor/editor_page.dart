@@ -83,6 +83,7 @@ import 'tool_l10n.dart';
 import 'tools.dart';
 import 'thumbnail.dart';
 import 'widgets/painters.dart';
+import 'widgets/slow_symbol.dart';
 import 'widgets/tool_tile.dart';
 import 'widgets/strip_scroller.dart';
 import 'dialogs/crop_dialog.dart';
