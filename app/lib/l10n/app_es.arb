@@ -1272,7 +1272,7 @@
   "scaleImageTitle": "Escalar imagen",
   "scaleKeepAspect": "Mantener proporción",
   "scaleAction": "Escalar",
-  "scaleCleanEdgeHint": "Suaviza los bordes. Solo al ampliar.",
+  "scaleCleanEdgeHint": "Mantiene los bordes nítidos, sin colores nuevos. Solo al ampliar.",
   "canvasRotate180": "Rotar 180°",
   "canvasFlipH": "Voltear horizontalmente",
   "canvasFlipV": "Voltear verticalmente",

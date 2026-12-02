@@ -1272,7 +1272,7 @@
   "scaleImageTitle": "Mettre l'image à l'échelle",
   "scaleKeepAspect": "Conserver les proportions",
   "scaleAction": "Appliquer",
-  "scaleCleanEdgeHint": "Lisse les contours. Agrandissement uniquement.",
+  "scaleCleanEdgeHint": "Garde des bords nets, sans nouvelle couleur. Agrandissement uniquement.",
   "canvasRotate180": "Pivoter de 180°",
   "canvasFlipH": "Retourner horizontalement",
   "canvasFlipV": "Retourner verticalement",

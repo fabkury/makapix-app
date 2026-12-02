@@ -1272,7 +1272,7 @@
   "scaleImageTitle": "Redimensionar imagem",
   "scaleKeepAspect": "Manter proporção",
   "scaleAction": "Redimensionar",
-  "scaleCleanEdgeHint": "Suaviza as bordas. Só ao ampliar.",
+  "scaleCleanEdgeHint": "Mantém as bordas nítidas, sem cores novas. Só ao ampliar.",
   "canvasRotate180": "Girar 180°",
   "canvasFlipH": "Espelhar horizontalmente",
   "canvasFlipV": "Espelhar verticalmente",

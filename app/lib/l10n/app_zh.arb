@@ -1272,7 +1272,7 @@
   "scaleImageTitle": "缩放图像",
   "scaleKeepAspect": "保持宽高比",
   "scaleAction": "缩放",
-  "scaleCleanEdgeHint": "平滑边缘。仅在放大时有效。",
+  "scaleCleanEdgeHint": "保持边缘清晰，不增加新颜色。仅在放大时有效。",
   "canvasRotate180": "旋转 180°",
   "canvasFlipH": "水平翻转",
   "canvasFlipV": "垂直翻转",

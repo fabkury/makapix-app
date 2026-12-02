@@ -1272,7 +1272,7 @@
   "scaleImageTitle": "Bild skalieren",
   "scaleKeepAspect": "Seitenverhältnis beibehalten",
   "scaleAction": "Skalieren",
-  "scaleCleanEdgeHint": "Glättet Kanten. Nur beim Vergrößern.",
+  "scaleCleanEdgeHint": "Hält Kanten scharf, ohne neue Farben. Nur beim Vergrößern.",
   "canvasRotate180": "Um 180° drehen",
   "canvasFlipH": "Horizontal spiegeln",
   "canvasFlipV": "Vertikal spiegeln",
