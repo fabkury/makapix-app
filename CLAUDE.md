@@ -96,7 +96,7 @@ cargo run -p makapix-cli -- run examples/showcase.txt "render:0:out.png:6" state
 `mkpx`'s **exit code is the scriptable gate**: `0` all probes passed · `1` a probe failed (also unknown
 probe / PNG-write failure) · `2` script or IO error. Subcommands: `run` · `new` · `gen` (synthesize a
 noise document) · `load [--run <script|->]` · `import`. Probes are colon-separated specs evaluated after
-the script: `state` · `usedcolors` · `mem` · `mem.os` · `ascii:F:L` · `hash:F:L` · `hash.doc` ·
+the script: `state` · `usedcolors` · `mem` · `mem.os` · `save:OUT.mkpx` · `ascii:F:L` · `hash:F:L` · `hash.doc` ·
 `stats:F:L` · `pixel:F:L:X:Y` · `ramp:x0:y0:x1:y1:N` · `thumb:F:L:W:H` ·
 `render|composite|display:F:OUT.png[:S]` · gates `assert.undo` / `assert.gradient:TOL` /
 `assert.roundtrip` (authoritative usage: `crates/cli/src/main.rs` header). `gen` + `load --run` +

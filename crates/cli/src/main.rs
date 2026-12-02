@@ -29,6 +29,11 @@
 //!   assert.undo          assert.gradient:TOL   assert.roundtrip
 //!   assert.roundtrip.bytes                     hash.doc
 //!   mem                  mem.os                usedcolors
+//!   save:OUT.mkpx
+//!
+//! `save:OUT.mkpx` writes the document as a `.mkpx` file, the same bytes the app's Save writes:
+//! a script plus this probe is a reproducible way to build a document (the showcase animations in
+//! `requests/`). The path is everything after the first colon, so `save:C:/art/a.mkpx` works.
 //!
 //! `assert.roundtrip` compares content hashes after save→load; `assert.roundtrip.bytes`
 //! additionally demands the RESAVE be byte-identical (the stronger `.mkpx` determinism
@@ -352,6 +357,19 @@ fn main() {
                     failed = true;
                 } else {
                     println!("# wrote {} ({}x{} scale {})", out, w, h, scale);
+                }
+            }
+            "save" => {
+                // Write the document as a `.mkpx` (the bytes the app's Save writes). The path is
+                // the rest of the spec, so a Windows drive colon survives.
+                let out = spec.split_once(':').map(|(_, p)| p).filter(|p| !p.is_empty()).unwrap_or("out.mkpx");
+                let bytes = session.save_bytes();
+                if let Err(e) = std::fs::write(out, &bytes) {
+                    eprintln!("cannot write {}: {}", out, e);
+                    failed = true;
+                } else {
+                    let (w, h) = session.size();
+                    println!("# saved {} ({}x{} frames={} bytes={})", out, w, h, session.doc.frames.len(), bytes.len());
                 }
             }
             "assert.undo" => {
