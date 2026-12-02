@@ -103,3 +103,17 @@ Decided without asking:
   beat with the outlines still on, then 14 frames (1.68 s) of the bare ball. The document is
   160 frames, a 19.2 s loop (was 144 frames, 17.28 s); the title and backdrop still loop
   exactly.
+
+## Follow-up 2 (2026-12-02)
+
+**User:** "I changed my mind. Let's delete the entire section of the animation devoted to the
+flood fill. Remove the flood fill depictions from the animation."
+
+The Bucket act (the ball, its Outlines layer, and the hold from the follow-up above) is gone,
+and so is the bucket icon: the row is three tiles now (gradient, brush, eraser), re-centered.
+Three acts: Gradient + Dither, Brush + Pattern with Invert, Eraser + Pattern. Every frame is
+back to seven layers. The document is 112 frames, a 13.44 s loop (was 160 frames, 19.2 s); the
+title and backdrop still loop exactly.
+
+Kept without asking: the drifting backdrop is still produced by a Bucket fill through a Pattern
+tile. It is how the pixels are made, not a depiction of the tool (no cursor, no icon, no act).

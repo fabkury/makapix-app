@@ -3,14 +3,13 @@
 //!
 //!   dithering <out.mkpx> <script-out.txt>
 //!
-//! Four acts, one per place dithering lives in the Editor:
+//! Three acts, one per place dithering is shown:
 //!
 //!   1. Gradient + Dither: a Linear gradient whose drag turns a full circle while the Dither
 //!      walks all 16 families (`SetGradientDither`).
 //!   2. Brush + Pattern, then Invert: a stroke through a checker tile, then a second stroke in
 //!      another color through the inverted tile (`SetPattern`).
-//!   3. Bucket + Pattern: nested outlined rings, each Bucket-filled through a denser Bayer tile.
-//!   4. Eraser + Pattern: a solid block erased in bands through Bayer tiles, sparse to dense.
+//!   3. Eraser + Pattern: a solid block erased in bands through Bayer tiles, sparse to dense.
 //!
 //! The generator only WRITES an action script (the same DSL the app sends through `mkpx_run`)
 //! and hands it to the engine. The backdrop is a Bucket fill through a drifting Pattern tile.
@@ -30,17 +29,16 @@ const ORANGE: &str = "#FF9F43FF";
 const MAGENTA: &str = "#E84A8AFF";
 const TEAL: &str = "#2EC4B6FF";
 
-/// Every frame carries the same eight-layer stack, bottom to top. A layer a frame does not use
+/// Every frame carries the same seven-layer stack, bottom to top. A layer a frame does not use
 /// stays empty.
-const LAYERS: [&str; 8] = ["Background", "Act tiles", "Stage", "Paint A", "Paint B", "Outlines", "Cursor", "Title"];
+const LAYERS: [&str; 7] = ["Background", "Act tiles", "Stage", "Paint A", "Paint B", "Cursor", "Title"];
 const L_BACKGROUND: usize = 0;
 const L_TILES: usize = 1;
 const L_STAGE: usize = 2;
 const L_PAINT_A: usize = 3;
 const L_PAINT_B: usize = 4;
-const L_OUTLINES: usize = 5;
-const L_CURSOR: usize = 6;
-const L_TITLE: usize = 7;
+const L_CURSOR: usize = 5;
+const L_TITLE: usize = 6;
 
 type Rect = (i32, i32, i32, i32);
 /// The stage every act plays on.
@@ -48,10 +46,9 @@ const PANEL: Rect = (16, 29, 111, 100);
 
 const FRAME_MS: u32 = 120;
 const ACT1: usize = 48; // 16 dither families x 3 frames
-const ACT: usize = 32; // acts 2 and 4
-const ACT3: usize = 48; // the ball, plus a hold without its outlines
-const ACT_LEN: [usize; 4] = [ACT1, ACT, ACT3, ACT];
-const FRAMES: usize = ACT1 + ACT + ACT3 + ACT;
+const ACT: usize = 32; // acts 2 and 3
+const ACT_LEN: [usize; 3] = [ACT1, ACT, ACT];
+const FRAMES: usize = ACT1 + 2 * ACT;
 
 struct Script(String);
 
@@ -180,17 +177,15 @@ fn title(s: &mut Script, frame: usize) {
     }
 }
 
-/// The row of four act tiles (gradient, brush, bucket, eraser); `active` is lit. The gradient
+/// The row of three act tiles (gradient, brush, eraser); `active` is lit. The gradient
 /// icon is a real dithered gradient.
 fn tiles(s: &mut Script, active: usize) {
     const BRUSH: [&str; 10] =
         ["........##", ".......###", "......###.", ".....###..", "....###...", "..#.##....", ".###......", ".###......", "###.......", "#........."];
-    const BUCKET: [&str; 10] =
-        ["....##....", "...#..#...", "..#....#..", ".########.", ".########.", ".########.", "..######.#", "...####..#", "....##...#", ".........."];
     const ERASER: [&str; 10] =
         ["......##..", ".....####.", "....######", "...######.", "..######..", ".##.###...", "####.#....", ".####.....", "..##......", ".........."];
-    for m in 0..4 {
-        let (x, y) = (23 + 22 * m as i32, 107);
+    for m in 0..3 {
+        let (x, y) = (34 + 22 * m as i32, 107);
         let (tile, icon) = if m == active { (CREAM, INK) } else { (INK, TEAL) };
         s.rounded((x, y, x + 15, y + 15));
         s.fill(tile);
@@ -206,13 +201,13 @@ fn tiles(s: &mut Script, active: usize) {
             )
             .unwrap();
         } else {
-            s.bitmap(&[BRUSH, BUCKET, ERASER][m - 1], x + 3, y + 3, 1, 0, &mut true);
+            s.bitmap(&[BRUSH, ERASER][m - 1], x + 3, y + 3, 1, 0, &mut true);
             s.fill(icon);
         }
     }
 }
 
-/// The dark panel acts 1-3 play on.
+/// The dark panel acts 1 and 2 play on.
 fn panel(s: &mut Script) {
     s.layer(L_STAGE);
     s.rounded(inset(PANEL, -1));
@@ -290,79 +285,7 @@ fn act_brush(s: &mut Script, f: usize) {
     }
 }
 
-/// Act 3: Bucket + Pattern, with "All layers" on. The cream ball is on Paint A and its ink ring
-/// outlines are on the Outlines layer above it. The Bucket reads the composite, so the outlines
-/// bound each flood, but it paints on Paint A: each ring is filled through a sparser Bayer tile,
-/// outside in, seven shades out of two colors. Once the ball is done the Outlines layer is
-/// hidden and the bare dithered ball holds.
-fn act_bucket(s: &mut Script, f: usize) {
-    const RINGS: i32 = 7;
-    const STEP: usize = 4; // frames per ring
-    const LINES_OFF: usize = 34; // the Outlines layer is hidden from this frame on
-    panel(s);
-    // Each ring sits about 2 px up and to the left of the one around it (the highlight side).
-    // Discs of even diameter, selected by their bounding box: no 1 px nubs at the four poles.
-    let ring = |k: i32| (67 - (3 * k + 1) / 2, 66 - 3 * k / 2, 33 - 5 * k);
-    let disc = |s: &mut Script, mode: &str, k: i32, grow: i32| {
-        let (cx, cy, r) = ring(k);
-        let r = r + grow;
-        writeln!(s.0, "SetSelectionMode({mode}); SelectTool(SelectEllipse); Stroke([({},{}),({},{})])", cx - r, cy - r, cx + r - 1, cy + r - 1).unwrap();
-    };
-    s.layer(L_PAINT_A);
-    disc(s, "Replace", 0, 0);
-    s.fill(CREAM);
-    s.layer(L_OUTLINES);
-    for k in 0..RINGS {
-        disc(s, if k == 0 { "Replace" } else { "Add" }, k, 0);
-        disc(s, "Subtract", k, -1);
-    }
-    s.fill(INK);
-    s.line("SelectNone()");
-    s.layer(L_PAINT_A);
-    for k in 0..RINGS {
-        let at = STEP * (k as usize + 1);
-        if f < at {
-            break;
-        }
-        // A point inside ring k but outside ring k + 1: toward the lower right, where the
-        // band is widest. The innermost disc takes its center.
-        let (cx, cy, r) = ring(k);
-        let d = if k == RINGS - 1 { 0 } else { ((r - 3) as f64 * std::f64::consts::FRAC_1_SQRT_2).round() as i32 };
-        let (x, y) = (cx + d - 1, cy + d - 1);
-        writeln!(
-            s.0,
-            "SelectTool(Bucket); SetContiguous(true); SetFillAllLayers(true); SetPrimaryColor({MAGENTA}); {}; Tap({x},{y}); SetPattern(off); SetFillAllLayers(false)",
-            bayer(14 - 2 * k as u16)
-        )
-        .unwrap();
-        if f < at + 2 {
-            s.layer(L_CURSOR);
-            s.ring((x, y, 3));
-            s.line("SelectNone()");
-            s.layer(L_PAINT_A);
-        }
-    }
-    if f >= LINES_OFF {
-        // The floods stopped at the outlines, so under each one Paint A is still a 1 px cream
-        // seam. Each seam takes the tile of the ring it encloses (a non-contiguous fill clipped
-        // to the seam), then the outlines are hidden.
-        for k in 0..RINGS {
-            let (cx, cy, r) = ring(k);
-            disc(s, "Replace", k, 0);
-            disc(s, "Subtract", k, -1);
-            writeln!(
-                s.0,
-                "SelectTool(Bucket); SetContiguous(false); SetPrimaryColor({MAGENTA}); {}; Tap({},{cy}); SetPattern(off); SetContiguous(true)",
-                bayer(14 - 2 * k as u16),
-                cx - r + 1 // the disc's leftmost pixel: the oval tool keeps 1 px inside its box here
-            )
-            .unwrap();
-        }
-        writeln!(s.0, "SelectNone(); SetLayerVisible({L_OUTLINES}, false)").unwrap();
-    }
-}
-
-/// Act 4: Eraser + Pattern. A solid block; the Eraser sweeps it band by band through denser
+/// Act 3: Eraser + Pattern. A solid block; the Eraser sweeps it band by band through denser
 /// and denser Bayer tiles, so the block fades into the backdrop.
 fn act_eraser(s: &mut Script, f: usize) {
     const BAND: i32 = 12;
@@ -442,7 +365,6 @@ fn main() {
         match act {
             0 => act_gradient(&mut s, f),
             1 => act_brush(&mut s, f),
-            2 => act_bucket(&mut s, f),
             _ => act_eraser(&mut s, f),
         }
     }
