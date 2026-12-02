@@ -138,9 +138,10 @@ _Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a r
 such as the Draft chip or the Slow chip)
 
 **Constrain**:
-Holding a positioning drag to fixed directions (ADR 0050). Three modes, cycled by a tap on the
-Constrain pill: **Free** (no constraint), **Straight** (horizontal or vertical only), and
-**Diagonal** (horizontal, vertical, or a 45° diagonal). A moving drag is held along its travel
+Holding a positioning drag to fixed directions (ADR 0050, 0055). Four modes, cycled by a tap on
+the Constrain pill: **Free** (no constraint), **Straight** (horizontal or vertical only),
+**Diagonal** (horizontal, vertical, or a 45° diagonal), and **Isometric** (vertical, or a **2:1
+slope**: two pixels across for each pixel up or down, the line of isometric pixel art). A moving drag is held along its travel
 from where it started; a Line, Gradient, or Ruler endpoint is held around the opposite
 endpoint. On a keyboard, holding Shift constrains for as long as it is held.
 _Avoid_: lock (that word belongs to layers and to Lock Ratio), angle snap, 90-degree lock,

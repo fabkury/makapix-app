@@ -1,6 +1,7 @@
 # The Constrain pill holds positioning drags to fixed directions
 
-**Decided and implemented 2026-12-01** (user request, with a short design interview).
+**Decided and implemented 2026-12-01** (user request, with a short design interview). Amended by
+ADR 0055 (2026-12-02), which adds a fourth mode, **Isometric**, after Diagonal.
 
 **Why.** Placing something exactly level, plumb, or on a clean diagonal is routine in pixel art,
 and a finger cannot do it freehand. The editor already had the desktop answer, a held Shift
