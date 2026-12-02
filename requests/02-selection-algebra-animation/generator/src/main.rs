@@ -32,6 +32,17 @@ const TITLE_OUTLINE: &str = "#000000FF";
 const TILE_OFF: &str = "#1D4B3CFF";
 const GLYPH_OFF: &str = "#62A68AFF";
 
+/// Every frame carries the same seven-layer stack, bottom to top. A layer a frame does not use
+/// (no marquee outside the sweep, no ghosts before the combine) stays empty.
+const LAYERS: [&str; 7] = ["Background", "Mode tiles", "Ghosts", "Selection", "Ants", "Marquee", "Title"];
+const L_BACKGROUND: usize = 0;
+const L_TILES: usize = 1;
+const L_GHOSTS: usize = 2;
+const L_SELECTION: usize = 3;
+const L_ANTS: usize = 4;
+const L_MARQUEE: usize = 5;
+const L_TITLE: usize = 6;
+
 const MODES: [&str; 4] = ["Replace", "Add", "Subtract", "Intersect"];
 
 struct Script(String);
@@ -40,6 +51,9 @@ impl Script {
     fn line(&mut self, s: &str) {
         self.0.push_str(s);
         self.0.push('\n');
+    }
+    fn layer(&mut self, l: usize) {
+        writeln!(self.0, "SetActiveLayer({l})").unwrap();
     }
     fn rect(&mut self, mode: &str, r: (i32, i32, i32, i32)) {
         writeln!(self.0, "SetSelectionMode({mode}); SelectTool(SelectRect); Stroke([({},{}),({},{})])", r.0, r.1, r.2, r.3).unwrap();
@@ -322,15 +336,27 @@ fn main() {
             }
             writeln!(s.0, "SetActiveFrame({i}); SetFrameDuration({i},{ms})").unwrap();
             let march = i as u32 % 4;
+            for _ in 1..LAYERS.len() {
+                s.line("AddLayer()");
+            }
+            for (l, name) in LAYERS.iter().enumerate() {
+                writeln!(s.0, "RenameLayer({l}, {name})").unwrap();
+            }
+            s.layer(L_BACKGROUND);
             backdrop(&mut s, i as i32 / 2);
+            s.layer(L_TITLE);
             title(&mut s, i);
+            s.layer(L_TILES);
             tiles(&mut s, m);
             match phase {
                 Phase::Before | Phase::Sweep(_) => {
+                    s.layer(L_SELECTION);
                     s.circle("Replace", A);
                     s.fill(SELECTED);
+                    s.layer(L_ANTS);
                     ants(&mut s, None, march);
                     if let Phase::Sweep(dx) = phase {
+                        s.layer(L_MARQUEE);
                         // The marquee being dragged: a 2 px hollow square.
                         s.rect("Replace", shift(B, *dx));
                         s.rect("Subtract", inset(shift(B, *dx), 2));
@@ -339,17 +365,20 @@ fn main() {
                 }
                 Phase::Flash | Phase::Hold => {
                     // Ghosts: where A and B were.
+                    s.layer(L_GHOSTS);
                     s.circle("Replace", A);
                     s.fill(GHOST_A);
                     s.rect("Replace", B);
                     s.fill(GHOST_B);
                     // The act itself: the selection is A, then B is combined in with the mode.
+                    s.layer(L_SELECTION);
                     s.circle("Replace", A);
                     s.rect(mode, B);
                     if matches!(phase, Phase::Flash) {
                         s.fill(FLASH);
                     } else {
                         s.fill(SELECTED);
+                        s.layer(L_ANTS);
                         ants(&mut s, Some(m), march);
                     }
                 }
@@ -357,11 +386,12 @@ fn main() {
             durations.push(*ms);
         }
     }
-    s.line("SelectNone(); SetSelectionMode(Replace); SetActiveFrame(0)");
+    s.line("SelectNone(); SetSelectionMode(Replace); SetActiveFrame(0); SetActiveLayer(0)");
 
     let mut session = Session::new(W as u16, W as u16);
     session.run_script(&s.0).expect("script");
     assert_eq!(session.doc.frames.len(), durations.len());
+    assert!(session.doc.frames.iter().all(|f| f.layers.len() == LAYERS.len()));
     assert_eq!(durations.len() % 4, 0, "the ants must loop");
     assert_eq!((durations.len() as i32 / 2) % LATTICE, 0, "the backdrop must loop");
     assert_eq!(durations.len() % WOBBLE, 0, "the title must loop");

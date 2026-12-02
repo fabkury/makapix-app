@@ -100,3 +100,14 @@ each letter's phase was a fraction of a frame, so the letters stepped out of rhy
 whole-pixel triangle wave (0, 1, 2, 1, 0, -1, -2, -1): every letter moves exactly 1 px every
 2 frames, and each letter runs 2 frames (1 px) behind the one before it. Same 2 px amplitude and
 16-frame cycle, so the loop is unchanged.
+
+## Follow-up 5 (2026-12-02)
+
+**User:** "I opened the .mkpx and realized it has a single layer per frame. Why aren't the real
+layers there?"
+
+There was no good reason: the generator painted every element onto the one layer a new frame
+starts with, to keep the script simple. Fixed. Every frame now carries the same seven named
+layers, bottom to top: Background, Mode tiles, Ghosts, Selection, Ants, Marquee, Title. A layer a
+frame does not use (no marquee outside the sweep, no ghosts before the combine) is empty. The
+composite is pixel-identical to the flat version (frames 5, 36, 60 and 95 compared byte for byte).
