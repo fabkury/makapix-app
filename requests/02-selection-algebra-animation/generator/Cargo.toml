@@ -1,0 +1,11 @@
+# Standalone generator for request 02 (not a member of the repo workspace).
+[package]
+name = "selection-algebra"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+makapix-engine = { path = "../../../crates/engine" }
