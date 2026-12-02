@@ -1,5 +1,9 @@
 # Symmetry (mirror drawing) + Replace color + Outline — design
 
+> **Amended 2026-12-02 by ADR 0054.** The row-1 Mirror chip, its long-press sheet and Move-axis mode
+> described below are gone: the mode is set in the **Mirror tool**, whose canvas drag moves the axis.
+> Engine behavior, the axis math and the verb are unchanged.
+
 **Decided 2026-09-04** in a grilled design interview (every decision below is the user's; the
 assumptions are marked). **Implemented 2026-09-05** (engine 82a9dbc0 + dc39399d, shell c47cecf7 +
 64313c2b; see "As built"). Doctrine: ADR 0026. Source list: A1, A4, A5 of
