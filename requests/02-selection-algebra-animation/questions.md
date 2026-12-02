@@ -90,3 +90,13 @@ Decided without asking:
   cycle is 16 frames (1.92 s), so the 96-frame loop holds exactly 6 cycles (asserted).
 - It is selection algebra as well: each letter is pixel runs selected with SelectRect and
   combined with Add; the outline is the same runs grown by 1 px, filled first.
+
+## Follow-up 4 (2026-12-02)
+
+**User:** "The wobbling is slightly jittery, please fix."
+
+Cause: the wave was a rounded sine, which holds some heights for 2 frames and others for 3, and
+each letter's phase was a fraction of a frame, so the letters stepped out of rhythm. Now it is a
+whole-pixel triangle wave (0, 1, 2, 1, 0, -1, -2, -1): every letter moves exactly 1 px every
+2 frames, and each letter runs 2 frames (1 px) behind the one before it. Same 2 px amplitude and
+16-frame cycle, so the loop is unchanged.

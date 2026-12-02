@@ -225,8 +225,13 @@ fn title(s: &mut Script, frame: usize) {
     let mut x = (W - width) / 2;
     for (i, ch) in TEXT.chars().enumerate() {
         let (rows, top) = glyph(ch);
-        let turn = frame as f64 / WOBBLE as f64 - i as f64 / 6.0;
-        let y = 5 + top + (2.0 * (std::f64::consts::TAU * turn).sin()).round() as i32;
+        // A triangle wave in whole pixels: every letter moves exactly 1 px every 2 frames, and
+        // each letter runs 2 frames (1 px) behind the one before it. (A rounded sine held some
+        // heights for 2 frames and others for 3, and a fractional per-letter phase made the
+        // letters step out of rhythm: it read as jitter.)
+        const WAVE: [i32; 8] = [0, 1, 2, 1, 0, -1, -2, -1];
+        let step = (frame + WOBBLE * TEXT.len() - 2 * i) % WOBBLE / 2;
+        let y = 5 + top + WAVE[step];
         for (r, row) in rows.iter().enumerate() {
             let b = row.as_bytes();
             let mut c = 0;
