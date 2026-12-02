@@ -77,3 +77,13 @@ built by `mkpx run <script> save:<file>`, not by a standalone Rust generator as 
   level the cubes are placed back to front by cut and paste from the In-flight layer.
 - **Backdrop**: flat navy with a faint isometric lattice of dots (8 across, 4 down).
 - No preview image is committed; open the `.mkpx` in the Editor to export.
+
+## Follow-up (2026-12-02, after delivery)
+
+**User:** "I like isometric-cubes, but I see many empty layers in the frames of the animation.
+Please discard the empty layers."
+
+Done for the cubes file: each frame now ends by removing the layers it left empty, so a frame
+carries only Background, the levels that hold a cube, In flight while a cube is in the air, and
+Constrain pill (two to five layers). No frame has an empty layer; the picture is unchanged.
+The scene file was not asked about and still has its seven layers on every frame.

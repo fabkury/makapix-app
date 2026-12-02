@@ -346,6 +346,11 @@ def cubes():
             ci, cj, ck = order[fly[0]]
             t = apex(ci, cj, ck)
             draw_cube(s, L_FLIGHT, (t[0], t[1] + fly[1]), palettes[ck])
+        # Drop the layers this frame left empty (top first, so the indices below stay valid).
+        levels = {ck for (_, _, ck) in order[:rest]}
+        empty = ([] if fly else [L_FLIGHT]) + [1 + k for k in (2, 1, 0) if k not in levels]
+        for l in empty:
+            s.line(f"RemoveLayer({l})")
     s.line("SelectNone(); SetSelectionMode(Replace); SetActiveFrame(0); SetActiveLayer(0)")
     return s, len(frames), MS
 
