@@ -574,7 +574,7 @@ class _Body extends ConsumerWidget {
               ),
             ),
           const SizedBox(height: 12),
-          _statsRow(context, p),
+          _StatsRow(profile: p),
           const SizedBox(height: 12),
           // Own profile → Edit; blocked → the banner owns Unblock (no button
           // here); otherwise → Follow.
@@ -643,46 +643,114 @@ class _Body extends ConsumerWidget {
       ),
     );
   }
+}
 
-  /// Posts · Followers · Reactions · Views. The Followers stat opens the
-  /// followers/following lists on any profile; on your own profile the rest
-  /// of the row still opens the Artist Dashboard (the inner tap target wins).
-  Widget _statsRow(BuildContext context, UserProfile p) {
-    // Each stat may shrink (Flexible + scale-down in _stat): four labels are wider than a
+/// The profile's stats row: Posts · Followers · Reactions · Views · Impressions, with a small
+/// arrow chip at its start that flips the whole row between what the member received (▼, the
+/// default) and what they gave (▲) (server `messages/0015-given-stats/`). The flip lives in
+/// this widget's state only: every profile opens on received.
+///
+/// The Followers stat opens the followers/following lists on any profile (on the Following
+/// tab when the row shows given); on your own profile the rest of the row opens the Artist
+/// Dashboard (the inner tap target wins). The chip sits outside that tap target.
+class _StatsRow extends StatefulWidget {
+  final UserProfile profile;
+  const _StatsRow({required this.profile});
+
+  @override
+  State<_StatsRow> createState() => _StatsRowState();
+}
+
+class _StatsRowState extends State<_StatsRow> {
+  bool _showGiven = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.profile;
+    final l10n = context.l10n;
+    // An older server sends no given figures: no chip, and the row is the received one.
+    final given = p.stats.given;
+    final g = _showGiven ? given : null;
+    void openFollows() => Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) =>
+                FollowsPage(sqid: p.sqid, handle: p.handle, initialTab: g == null ? 0 : 1)));
+    // Each stat may shrink (Flexible + scale-down in _stat): five labels are wider than a
     // 320 px phone in the longer languages.
     final row = Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-      Flexible(child: _stat(context, context.l10n.statPosts, p.stats.totalPosts)),
+      Flexible(child: _stat(l10n.statPosts, p.stats.totalPosts)),
       Flexible(
-        child: _stat(context, context.l10n.statFollowers, p.stats.followerCount,
-            onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => FollowsPage(sqid: p.sqid, handle: p.handle)))),
+        child: g == null
+            ? _stat(l10n.statFollowers, p.stats.followerCount, onTap: openFollows)
+            : _stat(l10n.statFollowing, g.followingCount, onTap: openFollows),
       ),
       Flexible(
-          child: _stat(context, context.l10n.statReactions, p.stats.totalReactionsReceived)),
-      Flexible(child: _stat(context, context.l10n.statViews, p.stats.totalViews)),
+          child: _stat(l10n.statReactions, g?.reactionsGiven ?? p.stats.totalReactionsReceived)),
+      // A null given figure is hidden by the member: a dash, never 0.
+      Flexible(child: _stat(l10n.statViews, g == null ? p.stats.totalViews : g.viewsGiven)),
       // Impressions beside Views, as on the website's profile row: separate figures, never
       // summed (server artwork-views D17).
-      Flexible(child: _stat(context, context.l10n.statImpressions, p.stats.totalImpressions)),
+      Flexible(
+          child: _stat(l10n.statImpressions,
+              g == null ? p.stats.totalImpressions : g.impressionsGiven)),
     ]);
-    if (!p.isOwnProfile) return row;
+    final stats = !p.isOwnProfile
+        ? row
+        : Tooltip(
+            message: l10n.profileViewStats,
+            child: InkWell(
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => ArtistDashboardPage(userKey: p.sqid))),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: row),
+            ),
+          );
+    if (given == null) return stats;
+    return Row(children: [_flipChip(), const SizedBox(width: 4), Expanded(child: stats)]);
+  }
+
+  /// ▼ = received, ▲ = given. The tooltip names what a tap switches to.
+  Widget _flipChip() {
+    final cs = Theme.of(context).colorScheme;
+    final color = _showGiven ? cs.primary : cs.onSurfaceVariant;
+    final label =
+        _showGiven ? context.l10n.statsShowReceived : context.l10n.statsShowGiven;
     return Tooltip(
-      message: context.l10n.profileViewStats,
-      child: InkWell(
-        onTap: () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => ArtistDashboardPage(userKey: p.sqid))),
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: row),
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          key: const ValueKey('stats-flip'),
+          onTap: () => setState(() => _showGiven = !_showGiven),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                border: Border.all(color: color),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(_showGiven ? Icons.arrow_upward : Icons.arrow_downward,
+                  size: 16, color: color),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _stat(BuildContext context, String label, int n, {VoidCallback? onTap}) {
+  /// [n] null draws a dash in place of the number.
+  Widget _stat(String label, int? n, {VoidCallback? onTap}) {
     final col = FittedBox(
       fit: BoxFit.scaleDown,
       child: Column(children: [
-        Text(compactCount(n), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        Text(n == null ? '–' : compactCount(n),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
         Text(label,
             style:
                 TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -697,6 +765,7 @@ class _Body extends ConsumerWidget {
     );
   }
 }
+
 
 /// The member's chosen banner across the header (server `messages/0011-profile-banner/`):
 /// any community artwork, cover-cropped with crisp pixels at the member's vertical focus,

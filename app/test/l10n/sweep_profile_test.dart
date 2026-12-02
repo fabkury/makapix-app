@@ -29,6 +29,15 @@ void main() {
   );
 
   sweepScreen(
+    'Profile, someone else, stats row flipped to given',
+    build: () => const ProfilePage(sqid: 'b7'),
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _fixture,
+    act: (tester) => tester.tap(find.byKey(const ValueKey('stats-flip'))),
+  );
+
+  sweepScreen(
     'Profile, someone else, menu open (moderator)',
     build: () => const ProfilePage(sqid: 'b7'),
     backend: fixtureBackend,

@@ -11,22 +11,27 @@ import 'profile_page.dart';
 import 'widgets/common.dart';
 
 /// A profile's follow graph: Followers and Following tabs, opened by tapping
-/// the Followers stat on the profile page. Rows open the person's profile.
+/// the Followers (or Following) stat on the profile page. Rows open the person's profile.
 class FollowsPage extends StatelessWidget {
   final String sqid;
   final String handle;
-  const FollowsPage({super.key, required this.sqid, required this.handle});
+
+  /// The tab it opens on: 0 = Followers, 1 = Following.
+  final int initialTab;
+  const FollowsPage(
+      {super.key, required this.sqid, required this.handle, this.initialTab = 0});
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
+      initialIndex: initialTab,
       child: Scaffold(
         appBar: AppBar(
           title: Text('@$handle'),
           bottom: TabBar(tabs: [
             Tab(text: context.l10n.statFollowers),
-            Tab(text: context.l10n.feedFollowing),
+            Tab(text: context.l10n.statFollowing),
           ]),
         ),
         body: TabBarView(children: [

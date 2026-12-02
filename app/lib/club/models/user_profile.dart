@@ -63,12 +63,19 @@ class ProfileStats {
   /// artwork-views D17). A separate figure from [totalViews], never summed with it.
   final int totalImpressions;
   final int followerCount;
+
+  /// What the member gave to other artists (server `messages/0015-given-stats/`), the
+  /// counterparts of the four received figures above. Null when the server did not send them
+  /// (an older server): the profile then has no given side to show.
+  final GivenStats? given;
+
   const ProfileStats({
     this.totalPosts = 0,
     this.totalReactionsReceived = 0,
     this.totalViews = 0,
     this.totalImpressions = 0,
     this.followerCount = 0,
+    this.given,
   });
 
   factory ProfileStats.fromJson(Map<String, dynamic> j) => ProfileStats(
@@ -77,6 +84,7 @@ class ProfileStats {
         totalViews: (j['total_views'] as num?)?.toInt() ?? 0,
         totalImpressions: (j['total_impressions'] as num?)?.toInt() ?? 0,
         followerCount: (j['follower_count'] as num?)?.toInt() ?? 0,
+        given: GivenStats.fromJson(j),
       );
 
   ProfileStats copyWith({int? followerCount}) => ProfileStats(
@@ -85,7 +93,45 @@ class ProfileStats {
         totalViews: totalViews,
         totalImpressions: totalImpressions,
         followerCount: followerCount ?? this.followerCount,
+        given: given,
       );
+}
+
+/// The "given" half of a profile's `stats` (server `messages/0015-given-stats/`): what the
+/// member gave to other members' artworks. Their own artworks never count.
+class GivenStats {
+  /// Members this member follows (`following_count`).
+  final int followingCount;
+
+  /// Reactions on other members' currently visible artworks (`total_reactions_given`).
+  final int reactionsGiven;
+
+  /// Artwork Views given (`total_views_given`). Null = hidden by the member (their
+  /// "Displayed on" switch is off); drawn as a dash, never as 0, which is a real value.
+  final int? viewsGiven;
+
+  /// Impressions the member's screens gave (`total_impressions_given`). Null as [viewsGiven].
+  final int? impressionsGiven;
+
+  const GivenStats({
+    this.followingCount = 0,
+    this.reactionsGiven = 0,
+    this.viewsGiven,
+    this.impressionsGiven,
+  });
+
+  /// Null when the payload has no given fields at all. `following_count` is the marker: an
+  /// updated server always sends it, as a number.
+  static GivenStats? fromJson(Map<String, dynamic> stats) {
+    final following = stats['following_count'];
+    if (following is! num) return null;
+    return GivenStats(
+      followingCount: following.toInt(),
+      reactionsGiven: (stats['total_reactions_given'] as num?)?.toInt() ?? 0,
+      viewsGiven: (stats['total_views_given'] as num?)?.toInt(),
+      impressionsGiven: (stats['total_impressions_given'] as num?)?.toInt(),
+    );
+  }
 }
 
 /// The artwork a member chose as their profile banner (`profile.banner`, server

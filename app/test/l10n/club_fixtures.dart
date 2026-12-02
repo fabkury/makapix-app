@@ -395,6 +395,11 @@ Map<String, dynamic> fixtureProfileJson({bool own = false, bool blocked = false}
         'total_views': 78901,
         'total_impressions': 456789,
         'follower_count': 23,
+        // The given side (server messages/0015-given-stats); impressions hidden by the member.
+        'following_count': 45,
+        'total_reactions_given': 2345,
+        'total_views_given': 67890,
+        'total_impressions_given': null,
       },
       'is_following': !own,
       'is_own_profile': own,
