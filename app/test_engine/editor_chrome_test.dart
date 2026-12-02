@@ -54,7 +54,8 @@ void main() {
             problems.add('$where: cut by its container: "$t"');
           }
           final left = switch (lang) {
-            'ru' || 'ja' || 'zh' => leftoverLatin(tester),
+            // cleanEdge is an algorithm's name (the Scale image dialog), right in every language.
+            'ru' || 'ja' || 'zh' => leftoverLatin(tester, allow: const ['cleanEdge']),
             'en' => const <String>[],
             _ => leftoverEnglish(tester, lang),
           };
@@ -182,6 +183,18 @@ void main() {
         await tester.pump();
         await tapVisible(tester, find.byIcon(Icons.north_west));
         await check('resize canvas, anchored');
+        await dismiss();
+
+        // Canvas → Scale image… (ADR 0052), then with a preset picked (the cleanEdge switch wakes).
+        await openMenu();
+        await tester.tap(find.byIcon(Icons.crop_rotate).last);
+        await settleReal(tester, rounds: 9);
+        await tester.tap(find.byIcon(Icons.photo_size_select_large));
+        await settleReal(tester, rounds: 9);
+        await check('scale image');
+        await tapVisible(tester, find.text('2×'));
+        await tester.pump();
+        await check('scale image, doubled');
         await dismiss();
 
         // Rename drawing (the first row of the menu).

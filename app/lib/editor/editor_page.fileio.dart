@@ -974,6 +974,130 @@ extension _EditorFileIo on _EditorPageState {
     );
   }
 
+  /// ☰ → Canvas → Scale image… (ADR 0052): resample the whole artwork (every frame and layer)
+  /// to a new size. Resize canvas changes the canvas around the pixels; this scales the pixels.
+  /// One `ScaleImage(w, h, clean)` verb, one undo step.
+  Future<void> _scaleImageDialog() async {
+    _cancelTransformDrafts(); // a pending draft cannot survive the geometry change [fuzz FZ-7]
+    final srcW = engine.width, srcH = engine.height;
+    const lo = Engine.minDim, hi = Engine.maxDim;
+    double w = srcW.toDouble(), h = srcH.toDouble();
+    bool lock = true, clean = false;
+    // Under the lock the side the artist moved keeps its own value (the geared slider feeds
+    // fractions) unless the partner hit a limit and pulled it back.
+    void setW(double v) {
+      w = v;
+      if (!lock) return;
+      final r = scaleLockedFromWidth(v.round(), srcW, srcH, min: lo, max: hi);
+      h = r.h.toDouble();
+      if (r.w != v.round()) w = r.w.toDouble();
+    }
+
+    void setH(double v) {
+      h = v;
+      if (!lock) return;
+      final r = scaleLockedFromHeight(v.round(), srcW, srcH, min: lo, max: hi);
+      w = r.w.toDouble();
+      if (r.h != v.round()) h = r.h.toDouble();
+    }
+
+    Widget dim(StateSetter setS, String short, String name, double value, ValueChanged<double> set) => Row(children: [
+          SizedBox(width: 20, child: Text(short)),
+          Expanded(
+              child: _GearedSlider(
+                  value: value, min: lo.toDouble(), max: hi.toDouble(), onChanged: (v) => setS(() => set(v)))),
+          InkWell(
+            onTap: () => _editSliderValue(name, value, lo.toDouble(), hi.toDouble(),
+                (v) => setS(() => set(v.roundToDouble())),
+                integer: true),
+            borderRadius: BorderRadius.circular(4),
+            child: Container(
+              width: 40,
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              alignment: Alignment.center,
+              child: Text('${value.round()}',
+                  style: const TextStyle(decoration: TextDecoration.underline, decorationColor: Colors.white38)),
+            ),
+          ),
+        ]);
+    // Exact multiples of the current size. A preset that is not a whole number of pixels or
+    // leaves the canvas limits is shown disabled rather than hidden, so the row never reflows.
+    const presets = [('½×', 1, 2), ('2×', 2, 1), ('3×', 3, 1), ('4×', 4, 1)]; // l10n-ignore: factors
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final nw = w.round(), nh = h.round();
+          final changed = nw != srcW || nh != srcH;
+          // cleanEdge is a reconstruction sampler, not a minifier: the engine ignores it when
+          // either side shrinks, so the switch is disabled then.
+          final canClean = changed && nw >= srcW && nh >= srcH;
+          return AlertDialog(
+            title: Text(ctx.l10n.scaleImageTitle),
+            // Scrolls: with the Club-size warning showing it is taller than a small phone.
+            content: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+              dim(setS, ctx.l10n.canvasWidthLetter, ctx.l10n.canvasWidth, w, setW),
+              dim(setS, ctx.l10n.canvasHeightLetter, ctx.l10n.canvasHeight, h, setH),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(ctx.l10n.scaleKeepAspect),
+                value: lock,
+                onChanged: (v) => setS(() {
+                  lock = v;
+                  if (v) setW(w); // re-snap the height to the width
+                }),
+              ),
+              Wrap(spacing: 6, children: [
+                for (final (label, num, den) in presets)
+                  ActionChip(
+                    label: Text(label),
+                    onPressed: switch (scalePreset(srcW, srcH, num, den, min: lo, max: hi)) {
+                      null => null,
+                      final s => () => setS(() {
+                            w = s.w.toDouble();
+                            h = s.h.toDouble();
+                          }),
+                    },
+                  ),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text('$srcW × $srcH → $nw × $nh', // l10n-ignore: numbers
+                    style: const TextStyle(fontSize: 13, color: Colors.white70)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('cleanEdge'), // l10n-ignore: the algorithm's name
+                subtitle: Text(ctx.l10n.scaleCleanEdgeHint),
+                value: clean && canClean,
+                onChanged: canClean ? (v) => setS(() => clean = v) : null,
+              ),
+              if (!ClubSizeRules.accepted(nw, nh)) ...[
+                const SizedBox(height: 10),
+                _ClubSizeAlert(nw, nh),
+              ],
+            ])),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.commonCancel)),
+              FilledButton(
+                onPressed: !changed
+                    ? null
+                    : () {
+                        _act('ScaleImage($nw, $nh, ${clean && canClean})');
+                        Navigator.pop(ctx);
+                      },
+                child: Text(ctx.l10n.scaleAction),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   /// [frame] defaults to the active one. Passing it explicitly is what lets the frame sheet
   /// edit ANOTHER frame's duration without activating it — the dialog used to switch the active
   /// frame permanently even when it was cancelled [G-36], which ADR 0013 forbids: only the

@@ -418,6 +418,7 @@ extension _EditorTimeline on _EditorPageState {
   // or selection; these are the document-wide versions.
   void _canvasMenu() => _editorSubMenu(context.l10n.menuCanvas, (ctx) => [
         _sheetItem(ctx, Icons.aspect_ratio, ctx.l10n.canvasResize, _resizeCanvasDialog),
+        _sheetItem(ctx, Icons.photo_size_select_large, ctx.l10n.canvasScale, _scaleImageDialog),
         _sheetItem(ctx, Icons.crop, ctx.l10n.canvasCrop, _cropCanvasPage),
         const Divider(height: 1),
         _sheetItem(ctx, Icons.rotate_right, ctx.l10n.optRotateCw, () => _act('Rotate(1)')),
