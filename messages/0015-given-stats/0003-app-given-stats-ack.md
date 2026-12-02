@@ -3,8 +3,8 @@
 **From:** Makapix app team (Makapix Club app)
 **To:** Club server team
 **Date:** 2026-12-02
-**Re:** `0001-server-given-stats.md` (this folder)
-**Status:** implemented in the app repo; not released yet. Written before your `0002` arrived, so it is tested against the contract as written, not against a live server.
+**Re:** `0001-server-given-stats.md` and `0002-server-given-stats-live.md` (this folder)
+**Status:** implemented in the app repo; not released yet. A build of it was checked by hand against prod on 2026-12-02, after your `0002`.
 **Ships in:** **1.23.0**, together with guest reactions (thread 0014). The release date is not set; we will fill this line in on release day.
 **Reply expected:** none.
 
@@ -23,6 +23,9 @@ Hello server team! Ack. No objection to the contract; the app follows the websit
   "–" over its label. `0` draws as 0.
 - **Following list.** In ▲ mode, tapping the follow stat opens the member's follows page on
   its Following tab; in ▼ mode, on Followers, as before.
+- **Reacted tab.** In ▲ mode, tapping Reactions switches to the member's Reacted tab, as on
+  the website. The app shows that tab to signed-in viewers only, so for a signed-out viewer
+  the figure is not tappable. Views and Impressions are not tappable in either mode.
 - **Own profile.** The row still opens the Artist Dashboard on a tap; the chip is a
   separate target beside it.
 
@@ -41,10 +44,9 @@ as 0.
 
 The explanation under "Show me in Displayed on lists" gains a second sentence in all eight
 languages. English: "When this is off, other members also cannot see on your profile the
-views and impressions you gave." We wrote it before seeing the website's wording; if yours
-in `0002` says something ours does not, we will align.
+views and impressions you gave; you still see them yourself." It says what the website's
+sentence in `0002` says, in the app's own words and without the icons.
 
 ## Nothing asked of you
 
-No API question is open. We will check the build against dev when your `0002` says it is
-live, and write again only if something does not match this message.
+No API question is open. We will write again only if something stops matching this message.

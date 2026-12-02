@@ -506,7 +506,7 @@
   "displayedOnYesterday": "gestern",
   "displayedOnDaysAgo": "{n, plural, one{vor {n} Tag} other{vor {n} Tagen}}",
   "settingsShowInDisplayedOn": "In „Angezeigt auf“-Listen erscheinen",
-  "settingsShowInDisplayedOnSubtitle": "Wenn dein Player oder der Web-Player ein Werk anzeigt, können andere Mitglieder dich in der „Angezeigt auf“-Liste dieses Werks sehen. Wenn du das ausschaltest, sehen andere Mitglieder in deinem Profil auch nicht mehr, wie viele Aufrufe und Impressionen du gegeben hast.",
+  "settingsShowInDisplayedOnSubtitle": "Wenn dein Player oder der Web-Player ein Werk anzeigt, können andere Mitglieder dich in der „Angezeigt auf“-Liste dieses Werks sehen. Wenn du das ausschaltest, sehen andere Mitglieder in deinem Profil auch nicht mehr, wie viele Aufrufe und Impressionen du gegeben hast; du selbst siehst sie weiterhin.",
   "remixesEmpty": "Noch keine Remixe deiner Werke.\nLass „Remixe erlauben“ eingeschaltet, dann erscheinen vielleicht welche!",
   "remixRowOne": "von @{handle} · Remix deines Werks",
   "remixRowMany": "von @{handle} · Remix von {count} deiner Werke",

@@ -506,7 +506,7 @@
   "displayedOnYesterday": "ontem",
   "displayedOnDaysAgo": "{n, plural, one{há {n} dia} other{há {n} dias}}",
   "settingsShowInDisplayedOn": "Aparecer nas listas \"Exibida em\"",
-  "settingsShowInDisplayedOnSubtitle": "Quando seu player ou o player web exibe uma arte, outros membros podem ver você na lista \"Exibida em\" dessa arte. Ao desativar, os outros membros também deixam de ver no seu perfil as visualizações e impressões que você deu.",
+  "settingsShowInDisplayedOnSubtitle": "Quando seu player ou o player web exibe uma arte, outros membros podem ver você na lista \"Exibida em\" dessa arte. Ao desativar, os outros membros também deixam de ver no seu perfil as visualizações e impressões que você deu; você continua vendo esses números.",
   "remixesEmpty": "Ainda não há remixes das suas artes.\nMantenha \"Permitir remixes\" ativado e eles podem aparecer!",
   "remixRowOne": "por @{handle} · remix da sua arte",
   "remixRowMany": "por @{handle} · remix de {count} das suas artes",

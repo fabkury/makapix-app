@@ -574,7 +574,7 @@ class _Body extends ConsumerWidget {
               ),
             ),
           const SizedBox(height: 12),
-          _StatsRow(profile: p),
+          _StatsRow(profile: p, signedIn: signedIn),
           const SizedBox(height: 12),
           // Own profile → Edit; blocked → the banner owns Unblock (no button
           // here); otherwise → Follow.
@@ -652,10 +652,13 @@ class _Body extends ConsumerWidget {
 ///
 /// The Followers stat opens the followers/following lists on any profile (on the Following
 /// tab when the row shows given); on your own profile the rest of the row opens the Artist
-/// Dashboard (the inner tap target wins). The chip sits outside that tap target.
+/// Dashboard (the inner tap target wins). The chip sits outside that tap target. While the
+/// row shows given, the Reactions stat switches to the profile's Reacted tab, where that tab
+/// exists (a signed-in viewer, a profile that is not blocked).
 class _StatsRow extends StatefulWidget {
   final UserProfile profile;
-  const _StatsRow({required this.profile});
+  final bool signedIn;
+  const _StatsRow({required this.profile, required this.signedIn});
 
   @override
   State<_StatsRow> createState() => _StatsRowState();
@@ -676,6 +679,13 @@ class _StatsRowState extends State<_StatsRow> {
         MaterialPageRoute(
             builder: (_) =>
                 FollowsPage(sqid: p.sqid, handle: p.handle, initialTab: g == null ? 0 : 1)));
+    // The Reacted tab lists the artworks the member reacted to: what "reactions given" counts.
+    final tabs = DefaultTabController.maybeOf(context);
+    final reactedTab = profileTabsFor(signedIn: widget.signedIn, ownProfile: p.isOwnProfile)
+        .indexOf(ProfileTab.reacted);
+    final openReacted = g == null || tabs == null || reactedTab < 0 || reactedTab >= tabs.length
+        ? null
+        : () => tabs.animateTo(reactedTab);
     // Each stat may shrink (Flexible + scale-down in _stat): five labels are wider than a
     // 320 px phone in the longer languages.
     final row = Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -686,7 +696,8 @@ class _StatsRowState extends State<_StatsRow> {
             : _stat(l10n.statFollowing, g.followingCount, onTap: openFollows),
       ),
       Flexible(
-          child: _stat(l10n.statReactions, g?.reactionsGiven ?? p.stats.totalReactionsReceived)),
+          child: _stat(l10n.statReactions, g?.reactionsGiven ?? p.stats.totalReactionsReceived,
+              onTap: openReacted)),
       // A null given figure is hidden by the member: a dash, never 0.
       Flexible(child: _stat(l10n.statViews, g == null ? p.stats.totalViews : g.viewsGiven)),
       // Impressions beside Views, as on the website's profile row: separate figures, never

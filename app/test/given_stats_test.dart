@@ -20,6 +20,8 @@ import 'package:makapix_club/club/state/publish_providers.dart';
 import 'package:makapix_club/club/ui/follows_page.dart';
 import 'package:makapix_club/club/ui/profile_page.dart';
 
+import 'l10n/club_fixtures.dart';
+
 class _SignedOutAuth extends AuthController {
   _SignedOutAuth._(ClubSession session, ClubConfig cfg)
       : super(session: session, api: ClubApiClient(session), oauth: GithubOAuth(cfg)) {
@@ -221,6 +223,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(FollowsPage), findsOneWidget);
       expect(DefaultTabController.of(tester.element(find.byType(TabBar))).index, 1);
+    });
+
+    testWidgets('given reactions open the Reacted tab; received ones are not tappable',
+        (tester) async {
+      // The shared Club fixture: a signed-in viewer on pixel_bob's profile (2345 given).
+      final backend = fixtureBackend();
+      await tester.pumpWidget(ProviderScope(
+        overrides: clubOverrides(backend: backend),
+        child: const MaterialApp(home: ProfilePage(sqid: 'b7')),
+      ));
+      await tester.pumpAndSettle();
+      TabController tabs() => DefaultTabController.of(tester.element(find.byType(TabBar)));
+      final gallery = tabs().index;
+
+      await tester.tap(find.text('Reactions'));
+      await tester.pumpAndSettle();
+      expect(tabs().index, gallery);
+
+      await tester.tap(_flip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2.3k'));
+      await tester.pumpAndSettle();
+      expect(tabs().index, tabs().length - 1); // Reacted is the last tab
+      expect(tabs().index, isNot(gallery));
+    });
+
+    testWidgets('signed out there is no Reacted tab: given reactions do nothing',
+        (tester) async {
+      await tester.pumpWidget(_harness(
+          _profile(given: const GivenStats(followingCount: 37, reactionsGiven: 296))));
+      await tester.pumpAndSettle();
+      await tester.tap(_flip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('296'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('296'), findsOneWidget);
+      expect(find.byType(ProfilePage), findsOneWidget);
     });
 
     testWidgets('own profile: the chip flips the row without opening the dashboard',

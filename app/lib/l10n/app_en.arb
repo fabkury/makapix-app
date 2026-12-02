@@ -1025,7 +1025,7 @@
   "@displayedOnDaysAgo": {"description": "In a row of the Displayed on list: the artwork was last shown on this member's screen {n} days ago (2 to 90). Spelled out, not abbreviated.", "placeholders": {"n": {"type": "int"}}},
   "settingsShowInDisplayedOn": "Show me in Displayed on lists",
   "@settingsShowInDisplayedOn": {"description": "Label of a privacy switch in Settings. 'Displayed on' is the name of the list (displayedOnTitle); write it exactly as that title."},
-  "settingsShowInDisplayedOnSubtitle": "When your player or the Web Player shows an artwork, other members can see you in that artwork's Displayed on list. When this is off, other members also cannot see on your profile the views and impressions you gave.",
+  "settingsShowInDisplayedOnSubtitle": "When your player or the Web Player shows an artwork, other members can see you in that artwork's Displayed on list. When this is off, other members also cannot see on your profile the views and impressions you gave; you still see them yourself.",
   "@settingsShowInDisplayedOnSubtitle": {"description": "Explanation under the 'Show me in Displayed on lists' switch. 'Displayed on' is the name of the list (displayedOnTitle). The last sentence is about the profile's statistics row: the views and impressions the member gave (statsShowGiven) show as a dash to other members."},
   "remixesEmpty": "No remixes of your works yet.\nKeep \"Allow remixes\" on and they may appear!",
   "@remixesEmpty": {"description": "Shown when nobody has remixed the user's artworks. \"Allow remixes\" is the name of the publish option (publishAllowRemixes); keep the line break."},
