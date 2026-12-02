@@ -92,7 +92,7 @@ const Set<String> _kAlwaysEvent = {
   'NudgeLayers', 'NudgeMove',
   // Whole-canvas / frame / layer transforms.
   'FlipCanvasH', 'FlipCanvasV', 'FlipFrameH', 'FlipFrameV', 'FlipH', 'FlipV',
-  'Invert', 'InvertFrame', 'ResizeCanvas', 'CropToSelection', 'CropCanvas',
+  'Invert', 'InvertFrame', 'ResizeCanvas', 'CropToSelection', 'CropCanvas', 'ScaleImage',
   'Rotate', 'RotateFrame', 'RotateLayer', 'ScaleFrame', 'ScaleLayer',
   // Draft commits + adjustment applies (the moment pixels land).
   'ShapeCommit', 'PasteCommit', 'MoveDraftCommit', 'RotateDraftCommit', 'ScaleDraftCommit',

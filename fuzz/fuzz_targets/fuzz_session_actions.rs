@@ -388,6 +388,7 @@ enum EditAct {
     ScaleFrame(u8, u8),
     ResizeCanvas(u8, u8, u8),
     CropCanvas(u8, u8, u8, u8),
+    ScaleImage(u8, u8, bool),
     Repeat,
     /// Echo (ADR 0049): slot (kept near the strip's eight), Frame or Layer scope, all frames.
     Echo(u8, bool, u8),
@@ -904,6 +905,9 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             )),
             EditAct::CropCanvas(x, y, w, h) => {
                 l(format!("CropCanvas({},{},{},{})", x, y, w, h))
+            }
+            EditAct::ScaleImage(w, h, clean) => {
+                l(format!("ScaleImage({},{},{})", side(*w), side(*h), clean))
             }
             EditAct::Repeat => l("Repeat()".into()),
             EditAct::Echo(slot, frame, span) => l(format!(

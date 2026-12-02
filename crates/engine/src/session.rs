@@ -6438,6 +6438,120 @@ mod tests {
         assert!(s.doc.selection.is_some());
     }
 
+    // ---- ScaleImage (ADR 0052) ----
+
+    #[test]
+    fn scale_image_doubles_every_frame_and_layer_in_one_undo_step() {
+        let mut s = Session::new(8, 8);
+        s.settings.primary = Rgba8::WHITE;
+        s.tap(1, 2);
+        s.add_layer();
+        s.settings.primary = Rgba8::new(255, 0, 0, 255);
+        s.tap(7, 7);
+        s.add_frame();
+        s.settings.primary = Rgba8::new(0, 0, 255, 255);
+        s.tap(0, 0);
+        s.scale_image(16, 16, false);
+        assert_eq!(s.size(), (16, 16));
+        // 2x nearest is exact 2x2 block replication, on every frame and layer.
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            assert_eq!(s.pixel(0, 0, 2 + dx, 4 + dy), Rgba8::WHITE);
+            assert_eq!(s.pixel(0, 1, 14 + dx, 14 + dy), Rgba8::new(255, 0, 0, 255));
+        }
+        assert_eq!(s.pixel(0, 0, 4, 4).a, 0);
+        assert_eq!(s.pixel(0, 0, 1, 4).a, 0);
+        let last = s.doc.frames[1].layers.len() - 1;
+        assert_eq!(s.pixel(1, last, 1, 1), Rgba8::new(0, 0, 255, 255));
+        assert_eq!(s.pixel(1, last, 2, 2).a, 0);
+        // One undo step restores the size and the pixels.
+        assert!(s.doc.undo());
+        assert_eq!(s.size(), (8, 8));
+        assert_eq!(s.pixel(0, 0, 1, 2), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 1, 7, 7), Rgba8::new(255, 0, 0, 255));
+        assert!(s.doc.redo());
+        assert_eq!(s.size(), (16, 16));
+        assert_eq!(s.pixel(0, 0, 3, 5), Rgba8::WHITE);
+    }
+
+    #[test]
+    fn scale_image_up_then_down_is_lossless() {
+        let mut s = Session::new(12, 9);
+        s.run_script("FillNoise(7)").unwrap();
+        let before = s.doc.content_hash();
+        s.scale_image(36, 27, false);
+        assert_eq!(s.size(), (36, 27));
+        assert_ne!(s.doc.content_hash(), before);
+        s.scale_image(12, 9, false);
+        assert_eq!(s.doc.content_hash(), before, "3x up then 3x down samples block centers");
+    }
+
+    #[test]
+    fn scale_image_stretches_axes_independently_and_clamps() {
+        let mut s = Session::new(4, 4);
+        s.settings.primary = Rgba8::WHITE;
+        s.tap(3, 0);
+        s.scale_image(8, 4, false);
+        assert_eq!(s.size(), (8, 4));
+        assert_eq!(s.pixel(0, 0, 6, 0), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 0, 7, 0), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 0, 5, 0).a, 0);
+        assert_eq!(s.pixel(0, 0, 6, 1).a, 0);
+        // Same size is a no-op without an undo step; out-of-range sizes clamp.
+        s.scale_image(8, 4, true);
+        assert!(s.doc.undo());
+        assert_eq!(s.size(), (4, 4));
+        s.scale_image(0, 9999, false);
+        assert_eq!(s.size(), (crate::geom::MIN_DIM, crate::geom::MAX_DIM));
+    }
+
+    #[test]
+    fn scale_image_scales_the_gutter_and_clears_the_selection() {
+        let mut s = Session::new(8, 8);
+        s.settings.primary = Rgba8::WHITE;
+        s.tap(7, 3);
+        // Park the pixel off-canvas (x = 9), then scale: it must come back from x = 18..19.
+        s.run_script("NudgeLayers(2, 0)").unwrap();
+        assert_eq!(s.content_bounds(), None);
+        s.tool = ToolKind::SelectRect;
+        s.stroke_path(&[(2, 2), (6, 6)]);
+        assert!(s.doc.selection.is_some());
+        s.scale_image(16, 16, false);
+        assert!(s.doc.selection.is_none());
+        assert_eq!(s.content_bounds(), None);
+        s.run_script("NudgeLayers(-4, 0)").unwrap();
+        assert_eq!(s.content_bounds(), Some(IRect::new(14, 6, 2, 2)));
+        // Undo the nudge and the scale: the selection returns with the old geometry.
+        assert!(s.doc.undo());
+        assert!(s.doc.undo());
+        assert_eq!(s.size(), (8, 8));
+        assert!(s.doc.selection.is_some());
+    }
+
+    #[test]
+    fn scale_image_clean_edge_only_when_upscaling() {
+        // A diagonal staircase: cleanEdge reconstructs it differently from block replication.
+        let script = "SelectTool(Pencil)
+SetPrimaryColor(#FFFFFFFF)
+Tap(1,1)
+Tap(2,2)
+Tap(3,3)
+Tap(4,4)
+Tap(5,5)";
+        let run = |verb: &str| {
+            let mut s = Session::new(8, 8);
+            s.run_script(script).unwrap();
+            s.run_script(verb).unwrap();
+            (s.size(), s.doc.content_hash())
+        };
+        let (size, nn) = run("ScaleImage(32, 32)");
+        assert_eq!(size, (32, 32));
+        assert_eq!(run("ScaleImage(32, 32, false)").1, nn);
+        assert_ne!(run("ScaleImage(32, 32, true)").1, nn, "cleanEdge smooths the staircase");
+        // Any shrinking axis forces nearest: cleanEdge is not a minifier.
+        assert_eq!(run("ScaleImage(32, 4, true)").1, run("ScaleImage(32, 4)").1);
+        assert_eq!(run("ScaleImage(4, 4, true)").1, run("ScaleImage(4, 4, false)").1);
+    }
+
     #[test]
     fn content_bounds_unions_frames_and_layers_within_the_canvas() {
         let mut s = Session::new(32, 32);

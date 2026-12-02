@@ -244,6 +244,7 @@ pub enum Action {
     ResizeCanvas(u16, u16, u8, u8), // (w, h, anchor-x, anchor-y): 0 = left/top, 1 = center, 2 = right/bottom
     CropToSelection,
     CropCanvas(u16, u16, u16, u16), // (x, y, w, h) in canvas px — ADR 0027; clipped, whole-canvas = no-op
+    ScaleImage(u16, u16, bool), // (w, h, cleanEdge) — ADR 0052; resamples every frame and layer
     AddPaletteColor(Rgba8),
     RemovePaletteColor(usize),
     EditPaletteColor(usize, Rgba8),
@@ -513,6 +514,7 @@ impl Session {
             ResizeCanvas(w, h, ax, ay) => self.resize_canvas(w, h, ax, ay),
             CropToSelection => self.crop_to_selection(),
             CropCanvas(x, y, w, h) => self.crop_canvas(x, y, w, h),
+            ScaleImage(w, h, clean) => self.scale_image(w, h, clean),
             AddPaletteColor(c) => self.add_palette_color(c),
             RemovePaletteColor(i) => self.remove_palette_color(i),
             EditPaletteColor(i, c) => self.set_palette_color(i, c),
@@ -1108,6 +1110,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
         }
         "CropToSelection" => CropToSelection,
         "CropCanvas" => CropCanvas(u16a(0)?, u16a(1)?, u16a(2)?, u16a(3)?),
+        // The third argument is optional: absent = nearest-neighbor.
+        "ScaleImage" => ScaleImage(u16a(0)?, u16a(1)?, args.len() > 2 && boola(2)?),
         "AddPaletteColor" => AddPaletteColor(color(0)?),
         "RemovePaletteColor" => RemovePaletteColor(usza(0)?),
         "EditPaletteColor" => EditPaletteColor(usza(0)?, color(1)?),

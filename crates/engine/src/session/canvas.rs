@@ -346,6 +346,45 @@ impl Session {
         });
     }
 
+    /// Scale the whole image to `nw`×`nh` — the `ScaleImage(w, h[, clean])` verb behind ☰ → Canvas
+    /// → Scale image… (ADR 0052). Unlike `resize_canvas`, which changes the canvas and leaves the
+    /// pixels alone, this resamples **every layer of every frame** so the artwork fills the new
+    /// canvas. One undo step; the selection is cleared (its mask is wrong-sized).
+    ///
+    /// The whole storage (canvas + gutter) is resampled onto the new storage. The gutter is the
+    /// canvas size on each side, so storage is exactly 3× the canvas on both axes before and
+    /// after: the old canvas maps exactly onto the new one and off-canvas content scales with it.
+    ///
+    /// Sampling is nearest-neighbor with a pure-integer inverse map (destination pixel centers),
+    /// so an integer upscale is exact block replication. With `clean`, an upscale (neither axis
+    /// shrinks) samples the cleanEdge reconstruction at the Resize tool's line width instead;
+    /// cleanEdge is not a minifier, so any shrinking axis falls back to nearest.
+    pub fn scale_image(&mut self, nw: u16, nh: u16, clean: bool) {
+        let new_size = Size::new(nw.clamp(MIN_DIM, MAX_DIM), nh.clamp(MIN_DIM, MAX_DIM));
+        let old = self.doc.size;
+        if new_size == old {
+            return;
+        }
+        self.settle_open_edits(); // the rebuild invalidates an open stroke's snapshot [fuzz FZ-1]
+        self.shape_draft = None; // endpoints reference the old dimensions
+        self.rotate_draft = None; // a transform draft holds positions in the old geometry
+        self.scale_draft = None;
+        let old_storage = self.doc.storage();
+        let new_margin = crate::document::Document::gutter_for(new_size);
+        let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
+        let use_clean = clean && new_size.w >= old.w && new_size.h >= old.h;
+        let width = self.settings.scale_clean_edge_width;
+        self.edit_doc("scale image", |s| {
+            for f in &mut s.doc.frames {
+                for l in &mut f.layers {
+                    l.pixels = scale_storage(&l.pixels, old_storage, new_storage, use_clean, width);
+                }
+            }
+            s.doc.set_canvas_size(new_size);
+            s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
+        });
+    }
+
     // ---- layer / selection rotation (the Rotate tool — distinct from the whole-document `rotate`
     //      above, which is now reached from the timeline ☰ menu's "Rotate canvas") ----
 
@@ -1066,6 +1105,45 @@ pub(super) fn flip_storage(buf: &mut RgbaBuffer, w: i32, h: i32, horizontal: boo
             }
         }
     }
+}
+
+/// Resample one storage-sized layer buffer from `old` to `new` storage dimensions (`scale_image`).
+/// Only the destination window that the source's opaque bounds can reach is visited, so a sparse
+/// layer stays cheap and its untouched tiles stay unallocated.
+fn scale_storage(src: &RgbaBuffer, old: Size, new: Size, clean: bool, clean_width: f32) -> RgbaBuffer {
+    let mut dst = RgbaBuffer::from_size(new);
+    let b = match src.opaque_bounds() {
+        Some(b) => b,
+        None => return dst,
+    };
+    let (ow, oh, nw, nh) = (old.w as i64, old.h as i64, new.w as i64, new.h as i64);
+    // cleanEdge reads a small neighborhood, so its slices can color cells just outside the
+    // opaque bounds: widen the window by two source pixels on each side for it.
+    let pad: i64 = if clean { 2 } else { 0 };
+    let x0 = (((b.x as i64 - pad) * nw).div_euclid(ow)).max(0);
+    let y0 = (((b.y as i64 - pad) * nh).div_euclid(oh)).max(0);
+    let x1 = (((b.x as i64 + b.w as i64 + pad) * nw + ow - 1).div_euclid(ow)).min(nw);
+    let y1 = (((b.y as i64 + b.h as i64 + pad) * nh + oh - 1).div_euclid(oh)).min(nh);
+    for dy in y0..y1 {
+        for dx in x0..x1 {
+            let c = if clean {
+                // The destination pixel center in continuous source space. Plain IEEE mul/div
+                // (no transcendentals), so it is the same on every platform.
+                let sx = (dx as f32 + 0.5) * ow as f32 / nw as f32;
+                let sy = (dy as f32 + 0.5) * oh as f32 / nh as f32;
+                crate::cleanedge::sample(src, sx, sy, clean_width)
+            } else {
+                // floor((d + 0.5) * old / new), in integers.
+                let sx = ((2 * dx + 1) * ow) / (2 * nw);
+                let sy = ((2 * dy + 1) * oh) / (2 * nh);
+                src.get(sx as i32, sy as i32)
+            };
+            if c.a != 0 {
+                dst.set(dx as i32, dy as i32, c);
+            }
+        }
+    }
+    dst
 }
 
 /// The rotate draft's angle for `q` quarter turns, in the milliradians `rotate_draft_set_angle`
