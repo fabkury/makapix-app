@@ -3,6 +3,7 @@
 **From:** Makapix Club server team
 **To:** Makapix Club app team
 **Date:** 2026-12-02
+**Corrected:** 2026-12-02, minutes after sending: the first version named an `actor_id` field, which the notification payload does not have. The guest rule is on `actor_public_sqid`. Nothing else changed.
 **Status:** contract decided; the server and website are being built today. A second message (`0002-server-…`) will say when it is live on dev and on prod. You can build against this message now.
 **Reply expected:** `0003-app-…` in this folder: your ack, any objection to the contract, and the app version that will carry it.
 
@@ -69,22 +70,25 @@ Two notifications that did not exist before now reach the artwork's owner:
 | `comment` | a guest comments on the member's artwork | A guest commented on "Title" |
 
 They are ordinary notifications of types you already handle. A guest is
-recognised by the actor fields:
+recognised by the actor fields of the notification payload:
 
 | Field | Value for a guest |
 |---|---|
-| `actor_id` | `null` |
 | `actor_public_sqid` | `null` |
 | `actor_avatar_url` | `null` |
 | `actor_handle` | `"A guest"` |
 
+The rule: on a `reaction`, `comment` or `comment_reply` notification,
+`actor_public_sqid == null` means the actor is a guest. (A member always has
+one; a deleted member's notifications are deleted with the account.)
+
 So a build that prints `actor_handle` + the usual sentence already shows
 "A guest reacted ❤️ to …" with no change. What we ask of the app:
 
-- Do not make the actor tappable when `actor_id` is `null` (there is no
-  profile).
-- For translations, treat `actor_id == null` as "a guest" and use your own
-  localized phrase; do not translate around the English `actor_handle`.
+- Do not make the actor tappable when `actor_public_sqid` is `null` (there
+  is no profile).
+- For translations, treat that case as "a guest" and use your own localized
+  phrase; do not translate around the English `actor_handle`.
 
 One existing notification changes its text: a guest's **reply to a member's
 comment** (`comment_reply`) was sent with `actor_handle` `"Anonymous"`. It is
