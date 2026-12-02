@@ -119,7 +119,7 @@ extension _EditorTimeline on _EditorPageState {
       Container(width: vertical ? null : 1, height: vertical ? 1 : null, color: Colors.black26),
       // Tap adds a blank frame; hold (or right-click) offers Add frame / Duplicate frame.
       _addButton(tooltip: context.l10n.editorAddFrame, onTap: _addFrame, onHold: _addFrameMenu),
-      // The Frames page (ADR 0031) is reached from the frame sheet, ☰ → Frames…, and Shift+T;
+      // The Frames page (ADR 0031) is reached from the frame sheet and Shift+T;
       // its former ⊞ button here was dropped 2026-09-14 to give the strip its width back.
     ];
     return Container(
@@ -247,7 +247,7 @@ extension _EditorTimeline on _EditorPageState {
   // The editor's ☰ menu (left of the film-strip): everything that used to be in the top bar except
   // the Undo/Redo/Play/Onion actions (which are now row-3 tools). The top block is the document at a
   // glance and its own pages: artwork name (tap to rename) + canvas size + frame count, then
-  // Frames… / Layers… / Watch replay. Below the divider, five grouped submenus (Social / File /
+  // Watch replay. Below the divider, five grouped submenus (Social / File /
   // Import & export / Canvas / View) open as bottom sheets — matching the frame/layer/palette menus —
   // so the list stays short; the Club actions (Exit to Club / Post to Club / Share…) live in Social.
   PopupMenuItem<String> _menuRow(String value, IconData icon, String label, {bool submenu = false}) =>
@@ -295,8 +295,6 @@ extension _EditorTimeline on _EditorPageState {
           child: Text(l10n.editorDocInfo(engine.width, engine.height, engine.frameCount),
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
         ),
-        _menuRow('frames', Icons.grid_view, l10n.menuFrames),
-        _menuRow('layers', Icons.view_list, l10n.menuLayers),
         _menuRow('watchReplay', Icons.replay, l10n.menuWatchReplay),
         const PopupMenuDivider(),
         _menuRow('social', Icons.groups_outlined, l10n.menuSocial, submenu: true),
@@ -332,12 +330,6 @@ extension _EditorTimeline on _EditorPageState {
         break;
       case 'watchReplay':
         _watchReplay();
-        break;
-      case 'frames':
-        _openFramesPage();
-        break;
-      case 'layers':
-        _openLayersPage();
         break;
       case 'file':
         _fileMenu();
