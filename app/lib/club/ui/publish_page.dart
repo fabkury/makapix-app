@@ -25,6 +25,7 @@ import 'artwork_detail_page.dart';
 import 'club_account_page.dart';
 import 'rules_gate_page.dart';
 import 'widgets/common.dart';
+import 'widgets/pixel_scaled_image.dart';
 import 'widgets/hashtag_preview.dart';
 import 'widgets/mention_field.dart';
 
@@ -148,7 +149,7 @@ class _PublishPageState extends ConsumerState<PublishPage> {
             width: 160,
             color: const Color(0xFF0E1012),
             padding: const EdgeInsets.all(8),
-            child: Image.memory(d.bytes, fit: BoxFit.contain, filterQuality: FilterQuality.none, gaplessPlayback: true),
+            child: PixelScaledImage(image: MemoryImage(d.bytes), fit: BoxFit.contain),
           ),
         ),
         const SizedBox(height: 8),

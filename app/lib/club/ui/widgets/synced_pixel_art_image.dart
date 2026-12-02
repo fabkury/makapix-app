@@ -6,6 +6,7 @@ import '../../anim/animation_decoder.dart';
 import '../../anim/frame_cache.dart';
 import '../../cache/artwork_cache.dart';
 import '../../state/animation_clock.dart';
+import 'pixel_scaled_image.dart';
 
 /// The shared loading/error looks for artwork, used by both the CachedNetworkImage
 /// path and the synced player so animated and static posts stay visually identical.
@@ -17,14 +18,16 @@ const Widget kArtErrorWidget = ColoredBox(
 );
 
 /// Today's decode-and-paint path: Flutter's built-in codec over the artwork disk cache.
-/// Static posts always render through this.
+/// Static posts always render through this. The filter follows the Club's scaling rule
+/// ([pixelArtFilterFor]): nearest neighbor unless the artwork is drawn smaller than its file.
 Widget cachedNetworkArtImage(String url, BoxFit fit, {Alignment alignment = Alignment.center}) =>
     CachedNetworkImage(
       imageUrl: url,
       cacheManager: artImageCache,
       fit: fit,
       alignment: alignment,
-      filterQuality: FilterQuality.none,
+      imageBuilder: (_, image) =>
+          PixelScaledImage(image: image, fit: fit, alignment: alignment, expand: false),
       // No fades: cached pixel art should pop in crisp, like the old gapless Image.network did.
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
@@ -182,11 +185,18 @@ class _SyncedPixelArtImageState extends ConsumerState<SyncedPixelArtImage> {
     } else {
       index = 0;
     }
-    return RawImage(
-      image: anim.frames[index],
-      fit: widget.fit,
-      alignment: widget.alignment,
-      filterQuality: FilterQuality.none,
+    final frame = anim.frames[index];
+    final natural = Size(frame.width.toDouble(), frame.height.toDouble());
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // The Club's scaling rule, as on the static path: nearest neighbor unless drawn smaller
+    // than the file.
+    return LayoutBuilder(
+      builder: (context, box) => RawImage(
+        image: frame,
+        fit: widget.fit,
+        alignment: widget.alignment,
+        filterQuality: pixelArtFilterForLayout(natural, box, widget.fit, dpr),
+      ),
     );
   }
 }

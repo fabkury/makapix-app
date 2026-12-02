@@ -885,7 +885,9 @@ class AvatarViewerPage extends StatelessWidget {
         child: SafeArea(
           child: Stack(children: [
             // Expanded to the viewport: the picture is scaled up until it touches the screen's
-            // tighter side, with nearest neighbor (it is pixel art).
+            // tighter side, with nearest neighbor (it is pixel art). Always nearest neighbor,
+            // even for a picture larger than the viewport: this is the one surface that
+            // zooms, and a smoothed picture would stay soft once zoomed in.
             Positioned.fill(
               child: Hero(
                 tag: heroTag,

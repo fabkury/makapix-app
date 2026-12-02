@@ -194,7 +194,8 @@ class SignInPrompt extends StatelessWidget {
       );
 }
 
-/// Pixel-art image with nearest-neighbor scaling and graceful loading/error.
+/// Pixel-art image with graceful loading/error, scaled by the Club's rule
+/// ([pixelArtFilterFor]): nearest neighbor, except bilinear when drawn smaller than its file.
 ///
 /// Static artworks (`frameCount <= 1`, the default) render through today's
 /// CachedNetworkImage path, untouched. Call sites that pass a `Post`'s
@@ -252,8 +253,8 @@ class PixelArtImage extends ConsumerWidget {
 }
 
 /// A small circular avatar from a URL, falling back to the handle's initial. Avatars are
-/// pixel art like any artwork: enlarged with nearest neighbor, never smoothed
-/// ([PixelScaledImage]).
+/// pixel art like any artwork: enlarged with nearest neighbor, smoothed only when drawn
+/// smaller than the file ([PixelScaledImage]).
 class HandleAvatar extends StatelessWidget {
   final String? url;
   final String handle;

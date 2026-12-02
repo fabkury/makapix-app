@@ -10,6 +10,7 @@ import '../../models/badge_text.dart';
 import '../../models/user_profile.dart';
 import '../../state/profile_providers.dart';
 import 'common.dart';
+import 'pixel_scaled_image.dart';
 
 /// The user's granted badges, enriched from the `GET /badge` catalog — the
 /// website BadgesOverlay as a bottom sheet. Opened by tapping the badge chips
@@ -58,7 +59,8 @@ void showBadgesSheet(BuildContext context, {required UserProfile profile}) {
                                 height: 32,
                                 child: CachedNetworkImage(
                                     imageUrl: resolveClubUrl(d.iconUrl64),
-                                    filterQuality: FilterQuality.none,
+                                    imageBuilder: (_, image) =>
+                                        PixelScaledImage(image: image, fit: BoxFit.contain),
                                     errorWidget: (_, _, _) =>
                                         const Icon(Icons.shield_outlined, size: 32)),
                               ),

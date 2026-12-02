@@ -14,6 +14,7 @@ import '../state/pulse_providers.dart';
 import 'artwork_detail_page.dart';
 import 'profile_page.dart';
 import 'widgets/common.dart';
+import 'widgets/pixel_scaled_image.dart';
 
 /// The icon of the Pulse page, in the top bar and wherever the page is named.
 const IconData kPulseIcon = Icons.local_fire_department;
@@ -510,8 +511,8 @@ class PulseCardTile extends StatelessWidget {
                     height: art,
                     child: CachedNetworkImage(
                         imageUrl: resolveClubUrl(b.iconUrl64),
-                        filterQuality: FilterQuality.none,
-                        fit: BoxFit.contain,
+                        imageBuilder: (_, image) =>
+                            PixelScaledImage(image: image, fit: BoxFit.contain),
                         errorWidget: (_, _, _) => fallback),
                   ),
                 const SizedBox(height: 6),
