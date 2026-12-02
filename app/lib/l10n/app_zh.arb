@@ -508,7 +508,7 @@
   "displayedOnYesterday": "昨天",
   "displayedOnDaysAgo": "{n, plural, other{{n}天前}}",
   "settingsShowInDisplayedOn": "在“展示过的成员”列表中显示我",
-  "settingsShowInDisplayedOnSubtitle": "当你的播放器或网页播放器展示某件作品时，其他成员可以在该作品的“展示过的成员”列表中看到你。关闭后，其他成员也无法在你的个人资料中看到你给出的浏览量和展示量；你自己仍然可以看到。",
+  "settingsShowInDisplayedOnSubtitle": "当你的播放器或网页播放器展示某件作品时，其他成员可以在该作品的“展示过的成员”列表中看到你。关闭后，其他成员也无法在你的个人主页上看到你给出的浏览量和展示量；你自己仍然可以看到。",
   "remixesEmpty": "还没有人再创作你的作品。\n保持“允许再创作”开启，也许就会出现！",
   "remixRowOne": "作者：@{handle} · 再创作了你的作品",
   "remixRowMany": "作者：@{handle} · 再创作了你的 {count} 个作品",

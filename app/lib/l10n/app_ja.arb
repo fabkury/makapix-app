@@ -508,7 +508,7 @@
   "displayedOnYesterday": "昨日",
   "displayedOnDaysAgo": "{n, plural, other{{n}日前}}",
   "settingsShowInDisplayedOn": "「表示したメンバー」リストに自分を表示する",
-  "settingsShowInDisplayedOnSubtitle": "あなたのプレーヤーやウェブプレーヤーが作品を表示すると、その作品の「表示したメンバー」リストにあなたが表示されます。オフにすると、あなたが贈った閲覧数と再生数も、他のメンバーにはプロフィールで表示されなくなります。あなた自身には引き続き表示されます。",
+  "settingsShowInDisplayedOnSubtitle": "あなたのプレーヤーやウェブプレーヤーが作品を表示すると、その作品の「表示したメンバー」リストにあなたが表示されます。オフにすると、あなたが作品を閲覧・再生した数も、他のメンバーにはプロフィールで表示されなくなります。あなた自身には引き続き表示されます。",
   "remixesEmpty": "自分の作品のリミックスはまだありません。\n「リミックスを許可」をオンにしておくと投稿されるかもしれません。",
   "remixRowOne": "作者：@{handle} · あなたの作品のリミックス",
   "remixRowMany": "作者：@{handle} · あなたの作品{count}点のリミックス",
