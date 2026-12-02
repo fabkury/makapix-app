@@ -58,4 +58,4 @@ you pick.
 
 Frame durations, before -> after: A selected 100 -> 130 ms, marquee sweep 80 -> 110 ms, flash
 120 -> 150 ms, result hold 110 -> 140 ms, and the pause on the last frame of each act 400 -> 800 ms.
-Still 68 frames; the loop goes from 7.96 s to 11.08 s.
+Still 68 frames; the loop goes from 7.96 s to 11.48 s.
