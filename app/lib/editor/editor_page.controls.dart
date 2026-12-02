@@ -682,9 +682,16 @@ extension _EditorControls on _EditorPageState {
         child: FilterChip(
           key: const ValueKey('stroke-draft-chip'),
           selected: _strokeDraft,
-          label: Text(l10n.optDraft),
+          // The draft-symbol stands in for the word "Draft" (user decision 2026-12-02): a line
+          // drawing of the canvas's commit/cancel pill, dimmed while the chip is off.
+          label: Semantics(
+            label: l10n.optDraft,
+            child: Opacity(opacity: _strokeDraft ? 1.0 : 0.45, child: const _DraftSymbol()),
+          ),
           tooltip: l10n.optDraftTip,
-          selectedColor: const Color(0xFF30A050),
+          showCheckmark: false,
+          selectedColor: const Color(0xFF4A4F58),
+          side: BorderSide(color: _strokeDraft ? Colors.white70 : Colors.white24),
           onSelected: _setStrokeDraft,
         ),
       ));
@@ -2156,4 +2163,29 @@ class _SlashPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SlashPainter old) => false;
+}
+
+/// The draft-symbol: a one-color line drawing of the canvas's commit/cancel pill (`_commitPill`),
+/// shown on the Draft chip in place of the word.
+class _DraftSymbol extends StatelessWidget {
+  const _DraftSymbol();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget glyph(IconData icon) =>
+        SizedBox(width: 13, height: 13, child: Icon(icon, size: 12, color: Colors.white));
+    return Container(
+      key: const ValueKey('draft-symbol'),
+      padding: const EdgeInsets.all(1.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white, width: 1.2),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        glyph(Icons.close),
+        const SizedBox(width: 1.5),
+        glyph(Icons.check),
+      ]),
+    );
+  }
 }
