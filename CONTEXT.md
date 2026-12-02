@@ -137,6 +137,20 @@ exists), and the **Constrain pill** (top-left). A pill holds symbols, never text
 _Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a row-1 toggle
 such as the Draft chip or the Slow chip)
 
+**Help band**:
+The strip at the very bottom of the editor: two lines of text (one in landscape) that never
+change size. It shows the **tool tip** of the selected tool, or the **control tip** of the
+control tapped last.
+_Avoid_: tooltip band, status bar, hint bar
+
+**Control tip**:
+The help band's explanation of one control inside a tool's options or over the canvas (a chip,
+a toggle segment, a Constrain mode), shown when that control is tapped (ADR 0056): the control's
+symbol, its name in bold, and one or two short sentences. It stays until another control with a
+tip is tapped or a tool is selected. The floating tooltip of the same control says the same words.
+_Avoid_: deep tooltip (the working name), contextual help, hint ("tooltip" alone is the floating
+bubble)
+
 **Constrain**:
 Holding a positioning drag to fixed directions (ADR 0050, 0055). Four modes, cycled by a tap on
 the Constrain pill: **Free** (no constraint), **Straight** (horizontal or vertical only),

@@ -6,6 +6,9 @@ part of 'editor_page.dart';
 
 // The canvas rendering widget, multi-touch draw/pan/zoom gestures, and the
 // gesture-safe tooltip help band.
+// The help band's leading symbol.
+const _kHelpIconColor = Color(0xFF6DAA2C);
+
 extension _EditorCanvas on _EditorPageState {
 
   // Non-interactive help band at the very bottom. It moves the tool buttons up and out of
@@ -13,40 +16,82 @@ extension _EditorCanvas on _EditorPageState {
   // `compact` (landscape) drops to one text line and a smaller minimum gesture pad — vertical
   // space is scarce there and the band sits under the canvas column, not the tool grid.
   Widget _buildTooltipBand(BuildContext context, {bool compact = false}) {
-    // Reserve the system gesture inset (min 16, or 8 in compact mode) as empty space below the
-    // text so the Android swipe-up-to-switch-app gesture isn't blocked by tool buttons.
-    final inset = MediaQuery.of(context).viewPadding.bottom;
-    final minPad = compact ? 8.0 : 16.0;
-    final gesturePad = inset < minPad ? minPad : inset;
-    final tip = toolTip(context.l10n, _tool);
+    final l10n = context.l10n;
+    final topic = _liveHelpTopic;
+    if (topic != null) {
+      return HelpBand(
+        icon: _helpTopicIcon(topic),
+        name: helpTopicName(l10n, topic),
+        separator: kHelpNameSeparator,
+        tip: helpTopicTip(l10n, topic),
+        pulse: _helpSeq,
+        compact: compact,
+      );
+    }
     final tool = tools.firstWhere((t) => t.dsl == _tool, orElse: () => tools.first);
-    // FIXED height = exactly the text lines + top padding + the reserved gesture pad, so the
-    // band never changes height (no reflow of the rest of the screen). The line grows with the
-    // system font size; a tip longer than the lines then ends in an ellipsis.
-    final lineH = MediaQuery.textScalerOf(context).scale(11) * 1.25;
-    final lines = compact ? 1 : 2;
-    final bandHeight = 6 + lineH * lines + 6 + gesturePad;
-    return Container(
-      key: const ValueKey('editor-help-band'), // the i18n sweeps find the band by this
-      width: double.infinity,
-      height: bandHeight,
-      color: const Color(0xFF0E1012),
-      padding: EdgeInsets.fromLTRB(12, 6, 12, gesturePad),
-      alignment: Alignment.topLeft,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        tool.iconWidget(size: 13, color: const Color(0xFF6DAA2C)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            tip,
-            style: const TextStyle(fontSize: 11, color: Colors.white60, height: 1.25),
-            maxLines: lines,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ]),
+    return HelpBand(
+      icon: tool.iconWidget(size: HelpBand.iconSize, color: _kHelpIconColor),
+      tip: toolTip(l10n, _tool),
+      compact: compact,
     );
   }
+
+  // The control tip to show, or null for the tool's own tip. A topic whose control is no
+  // longer on screen (the AA chip hides with a Square brush, the Hold chip with Precision off)
+  // gives way to the tool's tip rather than explaining something the artist cannot see.
+  HelpTopic? get _liveHelpTopic {
+    final topic = _helpTopic;
+    if (topic == null) return null;
+    final shown = switch (topic) {
+      HelpTopic.moveFrame || HelpTopic.moveLayer || HelpTopic.moveSelection || HelpTopic.wrap => _tool == 'Move',
+      HelpTopic.draft => _kCoatTools.contains(_tool),
+      HelpTopic.aa => _aaCapable,
+      HelpTopic.precision => _precisionCapable,
+      HelpTopic.hold => _isPrecision,
+      HelpTopic.slow ||
+      HelpTopic.constrainFree ||
+      HelpTopic.constrainStraight ||
+      HelpTopic.constrainDiagonal ||
+      HelpTopic.constrainIsometric =>
+        true,
+    };
+    return shown ? topic : null;
+  }
+
+  // The symbol that leads a control tip: the control's own symbol where it has one (which is
+  // how a symbol-only chip gets its word back), else the icon of the tool it belongs to.
+  Widget _helpTopicIcon(HelpTopic topic) {
+    const size = HelpBand.iconSize;
+    const color = _kHelpIconColor;
+    Widget toolIcon() =>
+        tools.firstWhere((t) => t.dsl == _tool, orElse: () => tools.first).iconWidget(size: size, color: color);
+    Widget constrain(ConstrainMode mode) => SizedBox.square(
+          dimension: size,
+          // Painted in a larger box and scaled down: the glyph's 2 px rays are tuned for the
+          // pill's 34 px button, and would be all stroke at 13 px.
+          child: FittedBox(
+            child: SizedBox.square(dimension: 26, child: CustomPaint(painter: ConstrainGlyphPainter(mode, color))),
+          ),
+        );
+    return switch (topic) {
+      HelpTopic.slow => const SlowSymbol(size: size, color: color),
+      HelpTopic.draft => const FittedBox(child: _DraftSymbol(color: color)),
+      HelpTopic.precision || HelpTopic.hold => const Icon(Icons.gps_fixed, size: size, color: color),
+      HelpTopic.constrainFree => constrain(ConstrainMode.free),
+      HelpTopic.constrainStraight => constrain(ConstrainMode.straight),
+      HelpTopic.constrainDiagonal => constrain(ConstrainMode.diagonal),
+      HelpTopic.constrainIsometric => constrain(ConstrainMode.isometric),
+      HelpTopic.moveFrame || HelpTopic.moveLayer || HelpTopic.moveSelection || HelpTopic.wrap || HelpTopic.aa => toolIcon(),
+    };
+  }
+
+  // The control tip of the Constrain pill's [mode].
+  HelpTopic _constrainTopic(ConstrainMode mode) => switch (mode) {
+        ConstrainMode.free => HelpTopic.constrainFree,
+        ConstrainMode.straight => HelpTopic.constrainStraight,
+        ConstrainMode.diagonal => HelpTopic.constrainDiagonal,
+        ConstrainMode.isometric => HelpTopic.constrainIsometric,
+      };
 
   // ---- canvas pills (CONTEXT.md): compact floating button groups over the canvas corners ----
 
@@ -73,12 +118,8 @@ extension _EditorCanvas on _EditorPageState {
   Widget _constrainPill() {
     final l10n = context.l10n;
     final on = _constrainMode != ConstrainMode.free;
-    final tip = switch (_constrainMode) {
-      ConstrainMode.free => l10n.constrainFree,
-      ConstrainMode.straight => l10n.constrainStraight,
-      ConstrainMode.diagonal => l10n.constrainDiagonal,
-      ConstrainMode.isometric => l10n.constrainIsometric,
-    };
+    // The floating tooltip says what the band says (ADR 0056).
+    final tip = helpTopicTooltip(l10n, _constrainTopic(_constrainMode));
     // On Free the whole pill is drawn at 60% opacity (user decision 2026-12-01): present and
     // tappable, but receding until a constraint is on.
     return Opacity(
@@ -115,6 +156,7 @@ extension _EditorCanvas on _EditorPageState {
   void _cycleConstrain() {
     HapticFeedback.selectionClick();
     setState(() => _constrainMode = _constrainMode.next);
+    _showHelp(_constrainTopic(_constrainMode)); // the mode just entered
   }
 
   // ---- Selection pill: over the canvas's bottom-right corner ----

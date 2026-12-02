@@ -156,14 +156,17 @@ extension _EditorControls on _EditorPageState {
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: Tooltip(
-          message: l10n.optPrecision,
+          message: helpTopicTooltip(l10n, HelpTopic.precision),
           child: FilterChip(
             selected: _isPrecision,
             showCheckmark: false,
             label: Icon(Icons.gps_fixed, size: 16, color: _isPrecision ? Colors.white : Colors.white60),
             labelPadding: EdgeInsets.zero,
             selectedColor: const Color(0xFF30A050),
-            onSelected: _setPrecision,
+            onSelected: (v) {
+              _setPrecision(v);
+              _showHelp(HelpTopic.precision);
+            },
           ),
         ),
       ));
@@ -245,8 +248,10 @@ extension _EditorControls on _EditorPageState {
           child: FilterChip(
             selected: _penDown,
             label: Text(l10n.optHold),
+            tooltip: helpTopicTooltip(l10n, HelpTopic.hold),
             selectedColor: const Color(0xFF30A050),
             onSelected: (v) {
+              _showHelp(HelpTopic.hold);
               setState(() => _penDown = v);
               _send(v ? 'CursorPenDown()' : 'CursorPenUp()');
               _refreshState();
@@ -272,6 +277,7 @@ extension _EditorControls on _EditorPageState {
           _moveFrameMode = i == 0;
           _moveSelectionMode = i == 2;
         });
+        _showHelp(const [HelpTopic.moveFrame, HelpTopic.moveLayer, HelpTopic.moveSelection][i]);
       }));
       label(_moveSelectionMode
           ? l10n.optMoveSelection
@@ -289,10 +295,12 @@ extension _EditorControls on _EditorPageState {
         child: FilterChip(
           selected: _wrap,
           label: Text(l10n.optWrap),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.wrap),
           selectedColor: const Color(0xFF30A050),
           onSelected: (v) {
             setState(() => _wrap = v);
             _send('SetWrap($_wrap)');
+            _showHelp(HelpTopic.wrap);
           },
         ),
       ));
@@ -456,7 +464,7 @@ extension _EditorControls on _EditorPageState {
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: Tooltip(
-          message: gated ? l10n.optAaGated : '',
+          message: gated ? l10n.optAaGated : helpTopicTooltip(l10n, HelpTopic.aa),
           child: FilterChip(
             selected: _aa,
             label: Text('AA'), // l10n-ignore: AA is never translated (GLOSSARY)
@@ -467,6 +475,7 @@ extension _EditorControls on _EditorPageState {
                     setState(() => _aa = v);
                     _send('SetAA($_aa)');
                     _persistAa();
+                    _showHelp(HelpTopic.aa);
                     if (_hasShapeDraft) _redraw(); // the pending shape preview re-renders AA'd live
                   },
           ),
@@ -688,11 +697,14 @@ extension _EditorControls on _EditorPageState {
             label: l10n.optDraft,
             child: Opacity(opacity: _strokeDraft ? 1.0 : 0.45, child: const _DraftSymbol()),
           ),
-          tooltip: l10n.optDraftTip,
+          tooltip: helpTopicTooltip(l10n, HelpTopic.draft),
           showCheckmark: false,
           selectedColor: const Color(0xFF4A4F58),
           side: BorderSide(color: _strokeDraft ? Colors.white70 : Colors.white24),
-          onSelected: _setStrokeDraft,
+          onSelected: (v) {
+            _setStrokeDraft(v);
+            _showHelp(HelpTopic.draft);
+          },
         ),
       ));
     }
@@ -1516,11 +1528,14 @@ extension _EditorControls on _EditorPageState {
             label: context.l10n.optSlow,
             child: Opacity(opacity: _slowDrafts ? 1.0 : 0.45, child: const SlowSymbol()),
           ),
-          tooltip: context.l10n.optSlowTip,
+          tooltip: helpTopicTooltip(context.l10n, HelpTopic.slow),
           showCheckmark: false,
           selectedColor: const Color(0xFF4A4F58),
           side: BorderSide(color: _slowDrafts ? Colors.white70 : Colors.white24),
-          onSelected: (v) => setState(() => _slowDrafts = v),
+          onSelected: (v) {
+            setState(() => _slowDrafts = v);
+            _showHelp(HelpTopic.slow);
+          },
         ),
       );
 
@@ -2176,18 +2191,20 @@ class _SlashPainter extends CustomPainter {
 /// The draft-symbol: a one-color line drawing of the canvas's commit/cancel pill (`_commitPill`),
 /// shown on the Draft chip in place of the word.
 class _DraftSymbol extends StatelessWidget {
-  const _DraftSymbol();
+  const _DraftSymbol({this.color = Colors.white});
+
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     Widget glyph(IconData icon) =>
-        SizedBox(width: 13, height: 13, child: Icon(icon, size: 12, color: Colors.white));
+        SizedBox(width: 13, height: 13, child: Icon(icon, size: 12, color: color));
     return Container(
       key: const ValueKey('draft-symbol'),
       padding: const EdgeInsets.all(1.5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white, width: 1.2),
+        border: Border.all(color: color, width: 1.2),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         glyph(Icons.close),

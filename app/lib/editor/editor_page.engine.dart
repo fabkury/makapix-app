@@ -1037,7 +1037,10 @@ extension _EditorEngine on _EditorPageState {
     _handTapPos = null; // a double tap never spans a tool switch
     _finishViewGlide(); // entering a tool may park the reticle by the view (ADR 0048)
     if (_kPaintTools.contains(t)) _lastPaintTool = t; // where a color pick returns to
-    setState(() => _tool = t);
+    setState(() {
+      _tool = t;
+      _helpTopic = null; // a tool tap brings the band back to the tool's own tip (ADR 0056)
+    });
     if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror') {
       // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
       // engine has no such ToolKind and the canvas is inert. But if we left Select Layer, move the
@@ -1264,6 +1267,16 @@ extension _EditorEngine on _EditorPageState {
     _send('StrokeDraftUndo()');
     _refreshState();
     _redraw();
+  }
+
+  // Control tips (ADR 0056): show [topic] in the help band, from now until another control
+  // with a topic is tapped or a tool is selected. Called from the control's own tap handler:
+  // the tap acts and explains at once.
+  void _showHelp(HelpTopic topic) {
+    setState(() {
+      _helpTopic = topic;
+      _helpSeq++;
+    });
   }
 
   // The Draft chip. Turning it off commits the open Draft (the engine does, on the verb).

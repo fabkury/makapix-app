@@ -277,6 +277,10 @@ words, so change both together. Decisions:
   language's own letters (de H / K, ru Я / К); the Levels inputs are L / H in English and
   Min / Max elsewhere.
 - **AA** and **cleanEdge** are not translated.
+- **Control tips** (`help*` messages, ADR 0056) are shown after the control's own label in
+  bold, so they never repeat that label as their first word, and they name every other option
+  exactly as its chip says. Name and tip together fit two lines of the help band
+  (`control_tip_fit_test.dart`). The four Constrain mode names (`constrainName*`) are one word.
 
 ### Names stored in documents
 

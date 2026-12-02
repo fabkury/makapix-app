@@ -21,6 +21,7 @@ flutter test test_engine         # the real editor, in every language
 | T4 Screen sweep | Overflow, cut-off text, and leftover English, per screen × language × screen size | `test/l10n/sweep.dart` + `sweep_*_test.dart`; editor screens in `test_engine/` |
 | T5 Tool tile fit | A toolbar label wider than its 54 px tile | `test/l10n/tool_label_fit_test.dart` |
 | T5b Tool tip fit | A help tip longer than the two lines the help band shows on a 360 px phone | `test/l10n/tool_tip_fit_test.dart` |
+| T5c Control tip fit | A control tip (ADR 0056) whose name and text together run past the two lines of the help band on a 360 px phone | `test/l10n/control_tip_fit_test.dart` |
 | T6 Screenshots | What only eyes catch: awkward wraps, misaligned rows, illegible small type | `screenshot()` in the harness → `app/build/l10n_shots/*.png` |
 | T7 Live pass | What only the real binary shows: device-language pickup, system font fallback | Windows build, Pixel over adb (PLAN.md L4) |
 | T8 Translation review | Wrong meaning, wrong register, inconsistent terms | One independent agent per language (PLAN.md L3) |

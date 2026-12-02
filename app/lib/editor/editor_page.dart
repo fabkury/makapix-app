@@ -46,6 +46,7 @@ import 'layers/layer_names.dart';
 import 'layers/layers_host.dart';
 import 'layers/layers_page.dart';
 import 'gallery/gallery_page.dart';
+import 'help_topics.dart';
 import 'levels_math.dart';
 import 'open_file.dart';
 import 'palette_io.dart';
@@ -82,6 +83,7 @@ import 'makapix_icon.dart';
 import 'tool_l10n.dart';
 import 'tools.dart';
 import 'thumbnail.dart';
+import 'widgets/help_band.dart';
 import 'widgets/painters.dart';
 import 'widgets/slow_symbol.dart';
 import 'widgets/tool_tile.dart';
@@ -598,6 +600,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // pill. One mode for every tool, kept for the session only: it is never persisted, so the
   // editor always opens on Free. Input-space like the held Shift: no verb, nothing journaled.
   ConstrainMode _constrainMode = ConstrainMode.free;
+  // Control tips (ADR 0056): the control whose explanation the help band shows in place of
+  // the tool's tip. Set by a tap on a control that has a HelpTopic (_showHelp); cleared by
+  // selecting a tool, the current one included. Never persisted, nothing journaled.
+  HelpTopic? _helpTopic;
+  // Counts the asks, so the band brightens on every one, a repeat of the same topic included.
+  int _helpSeq = 0;
   // The pill wins; on Free a held Shift keeps its historical meaning per drag kind: Straight
   // for the moving drags, Diagonal for the Line / Gradient / Ruler endpoints.
   ConstrainMode get _moveConstrain => _constrainMode != ConstrainMode.free
