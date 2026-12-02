@@ -13,6 +13,7 @@ class ToolTile extends StatelessWidget {
     required this.selected,
     this.hover = false,
     this.active = false,
+    this.activeColor,
     this.enabled = true,
     this.scale = 1,
   });
@@ -25,6 +26,9 @@ class ToolTile extends StatelessWidget {
 
   /// An on toggle like Onion / Play (amber).
   final bool active;
+
+  /// The color an [active] tile wears instead of amber: the Mirror tile's per-mode color.
+  final Color? activeColor;
 
   /// False dims the tile (Undo / Redo with nothing to undo / redo).
   final bool enabled;
@@ -42,7 +46,8 @@ class ToolTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = scale;
-    final fg = selected ? Colors.white : (active ? Colors.amber : Colors.white70);
+    final accent = activeColor ?? Colors.amber;
+    final fg = selected ? Colors.white : (active ? accent : Colors.white70);
     final tile = Container(
       width: width * s,
       height: 42 * s,
@@ -52,7 +57,9 @@ class ToolTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         border: hover
             ? Border.all(color: Colors.amber, width: 2)
-            : (active ? Border.all(color: Colors.amber, width: 1.5) : null),
+            // A selectable tool that is also on (Mirror) keeps its border over the blue fill,
+            // a little heavier so the color still reads there.
+            : (active ? Border.all(color: accent, width: selected ? 2 : 1.5) : null),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -65,7 +72,7 @@ class ToolTile extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(tool.shortLabel(context.l10n),
-                  style: TextStyle(fontSize: labelFontSize * s, color: active ? Colors.amber : null),
+                  style: TextStyle(fontSize: labelFontSize * s, color: active && !selected ? accent : null),
                   maxLines: 1),
             ),
           ),

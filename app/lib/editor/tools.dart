@@ -83,6 +83,11 @@ const tools = <ToolDef>[
   // operations; tapping one re-applies it to the frame or the layer, whichever its switch says.
   // The canvas is inert. Hidden from the grid until the user shows it.
   ToolDef('Echo', Icons.auto_awesome_motion),
+  // Mirror (ADR 0054): the one home of mirror drawing. A shell-only tool: row-1 picks the mode
+  // (Off, H, V, Both) and the canvas drag moves the axis; the mode then applies to every tool
+  // that mirrors. Its tile wears a border in the mode's color while mirroring is on
+  // ([kMirrorModeColors]). Hidden from the grid until the user shows it (kDefaultHiddenTools).
+  ToolDef('Mirror', Icons.flip),
   ToolDef.custom('Onion', MpxIcons.onion),
 ];
 
@@ -138,10 +143,16 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// new user is least likely to want in the grid. An install with no saved hidden set — fresh or
 /// never having opened Show/hide tools — gets exactly this set; any saved set (even an empty
 /// one from "Show all") wins over it. Stored as hidden names, so the default only ever removes.
-/// Select by Color and Invert joined 2026-12-01.
+/// Select by Color and Invert joined 2026-12-01; Mirror 2026-12-02 (ADR 0054: hidden on fresh
+/// installs only, so it is NOT in [kHiddenOnArrivalTools]).
 const Set<String> kDefaultHiddenTools = {
-  'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo',
+  'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror',
 };
+
+/// The Mirror tile's border color per mirror mode (ADR 0054, user decision 2026-12-02), in
+/// engine order: 0 Off (no border), 1 H green, 2 V orange, 3 Both magenta (the axis lines'
+/// color). Blue stays "the selected tool" and amber stays "Onion is on".
+const List<Color?> kMirrorModeColors = [null, Color(0xFF3CC264), Color(0xFFFF7A1A), Color(0xFFFF4FD8)];
 
 /// Tools that ship hidden even on an install that already saved its own hidden set (ADR 0047;
 /// the Hand joined with ADR 0048, Echo with ADR 0049):

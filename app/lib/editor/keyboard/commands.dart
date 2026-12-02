@@ -96,6 +96,7 @@ const toolCommandIds = <String, String>{
   'PlayPause': 'tool.play',
   'Hand': 'tool.hand',
   'Echo': 'tool.echo',
+  'Mirror': 'tool.mirror',
   'Onion': 'tool.onion',
 };
 
@@ -281,7 +282,7 @@ List<CommandDef> buildCommands() {
       enabled: _always,
       invoke: (a) => a.zoom100(),
     ),
-    // ---- Symmetry (ADR 0026): cycles Off → H → V → Both like the row-1 Mirror chip ----
+    // ---- Symmetry (ADR 0026): cycles Off → H → V → Both while the Mirror tool is shown (ADR 0054) ----
     CommandDef(
       id: 'symmetry.cycle',
       label: (l) => l.cmdMirrorCycle,

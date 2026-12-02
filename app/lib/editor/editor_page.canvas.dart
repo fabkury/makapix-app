@@ -358,11 +358,12 @@ extension _EditorCanvas on _EditorPageState {
             // The symmetry axis (ADR 0026): dashed magenta line(s), above the grid and the onion
             // skin, below the cursor and handles; hidden during playback and whenever the active
             // tool does not mirror (user decisions) — the setting stays on, only the lines go.
-            if (_symOn && !_playing && _kMirrorTools.contains(_tool))
+            // The Mirror tool itself shows them with the drag handle (ADR 0054).
+            if (_symOn && !_playing && (_isMirrorTool || _kMirrorTools.contains(_tool)))
               RepaintBoundary(
                 child: CustomPaint(
                   painter: SymmetryAxisPainter(engine.width, engine.height, _symHAxis, _symVAxis, vScale, vOff,
-                      moving: _movingAxis),
+                      moving: _isMirrorTool),
                   size: Size.infinite,
                 ),
               ),
@@ -587,8 +588,9 @@ extension _EditorCanvas on _EditorPageState {
       _panDragLast = pos;
       return;
     }
-    if (_movingAxis) {
-      _beginAxisDrag(pos, box); // Move-axis mode (ADR 0026): one finger drags the axis
+    if (_isMirrorTool) {
+      // The Mirror tool (ADR 0054): one finger drags the axis; with mirroring off, nothing.
+      if (_symOn) _beginAxisDrag(pos, box);
       return;
     }
     final chip = _angleChipCenter(box);
@@ -684,6 +686,7 @@ extension _EditorCanvas on _EditorPageState {
       _continueAxisDrag(pos, box);
       return;
     }
+    if (_isMirrorTool) return; // a drag that began with mirroring off draws nothing
     if (_angleTapDown != null) {
       if ((pos - _angleTapDown!).distance < _kHandTapSlop) return; // still a tap
       // A drag after all: begin the tool's own gesture at the original press, then carry on.
@@ -811,6 +814,7 @@ extension _EditorCanvas on _EditorPageState {
       _endAxisDrag(cancel: false);
       return;
     }
+    if (_isMirrorTool) return;
     if (_angleTapDown != null) {
       _angleTapDown = null;
       _editAngle(); // the press lifted where it landed: a tap on the degree chip
@@ -880,7 +884,7 @@ extension _EditorCanvas on _EditorPageState {
     _returnFromPick();
   }
 
-  // ---- Move-axis drag (ADR 0026) ---------------------------------------------------------------
+  // ---- Axis drag (ADR 0026; the Mirror tool's canvas gesture since ADR 0054) -------------------
   // One finger anywhere on the canvas moves the axis by the drag DELTA in half-pixel steps; the
   // Slow chip gears the delta (draftGearDivisor at the view scale captured at begin); a tap on
   // the handle (no travel) opens tap-to-type. The journal sees ONE SetSymmetry on release.
@@ -964,6 +968,7 @@ extension _EditorCanvas on _EditorPageState {
       _endAxisDrag(cancel: true); // a second finger interrupted; the axis stays where it got to
       return;
     }
+    if (_isMirrorTool) return;
     if (_angleTapDown != null) {
       _angleTapDown = null; // the second finger's pinch takes over; no tap came of this touch
       return;

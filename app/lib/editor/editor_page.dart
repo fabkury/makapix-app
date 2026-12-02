@@ -182,7 +182,8 @@ const _kPatternTools = {'Pencil', 'Brush', 'Eraser', 'Bucket', 'Text'}; // l10n-
 // (its Return chip, user decision 2026-11-23). Eraser, Dodge/Burn, Move, the selections and the
 // adjustments are not here: none of them can use the color that was just picked.
 const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Shape', 'Gradient', 'Text'}; // l10n-ignore: tool ids
-// The tools whose writes mirror under Symmetry (ADR 0026) — the ones that show the Mirror chip.
+// The tools whose writes mirror under Symmetry (ADR 0026). The mode itself is set in the Mirror
+// tool (ADR 0054); these tools only show the axis lines and the ghost cursor.
 // Gradient, Move/Paste, the selections, Eyedropper, Ruler, the adjustments, and the transforms
 // never mirror (design decision 2026-09-04).
 // A committed text mirrors as well (ADR 0039, user decision 2026-11-19).
@@ -304,10 +305,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // editor open, never persisted, never in .mkpx. Mode 0 Off · 1 H (left ↔ right, vertical
   // axis line) · 2 V (top ↔ bottom) · 3 Both. Each axis is an integer in HALF-PIXEL canvas
   // units (`x' = A − x`; even = through a pixel column, odd = between two), null = centered
-  // (follows resizes). `_movingAxis` is the transient Move-axis mode (one finger drags the axis).
+  // (follows resizes). Set only from the Mirror tool (ADR 0054), where one finger on the canvas
+  // drags the axis.
   int _symMode = 0;
   int? _symAx, _symAy;
-  bool _movingAxis = false;
   // The Color picker's Return chip: after a pick, go back to the last paint tool, so the picked
   // color can be used at once. On by default, persisted (_kPickReturnPref). `_lastPaintTool` is
   // the most recently selected member of _kPaintTools (session-only; Pencil until one is chosen).
@@ -607,9 +608,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The pill shows exactly while the next canvas drag is one it constrains: Move, and Line /
   // Gradient / Ruler, always (their first drag is already a positioning drag); the Paste, Text,
   // Shape and Select Shape tools only while their Draft exists (only then is there something
-  // to move). Hidden while Move-axis mode owns the canvas drag.
+  // to move).
   bool get _constrainPillVisible {
-    if (_movingAxis) return false;
     return _tool == 'Move' ||
         _tool == 'Line' ||
         _tool == 'Gradient' ||
@@ -777,6 +777,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The Echo tool (ADR 0049): row-1 holds the strip of recorded operations; a tap on a swatch
   // re-applies it. A UI-only group like the transform tools: no engine draw tool, inert canvas.
   bool get _isEchoTool => _tool == 'Echo';
+
+  // The Mirror tool (ADR 0054): row-1 sets the mirror mode for every mirroring tool, and one
+  // finger on the canvas drags the axis. Shell-only: no engine draw tool; it sends SetSymmetry.
+  bool get _isMirrorTool => _tool == 'Mirror';
 
   // Tools whose canvas is inert (no drawing on tap/drag): the transform action groups, the Play
   // group, and Sel Lyr (whose alpha→selection actions are triggered from row-1, not the canvas).

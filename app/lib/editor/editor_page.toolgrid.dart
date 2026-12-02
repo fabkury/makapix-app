@@ -10,9 +10,19 @@ extension _EditorToolgrid on _EditorPageState {
   // `selected` = the active draw tool (blue). `active` = an on toggle like Onion/Play (amber).
   // `enabled` = false dims the tile (e.g. Undo/Redo when there's nothing to undo/redo).
   Widget _tileVisual(ToolDef t, {required bool selected, bool hover = false, bool active = false, bool enabled = true}) =>
-      ToolTile(t, selected: selected, hover: hover, active: active, enabled: enabled, scale: _chromeScale);
+      ToolTile(t,
+          selected: selected,
+          hover: hover,
+          active: active,
+          // The Mirror tile's border says which mode is on (ADR 0054).
+          activeColor: t.dsl == 'Mirror' ? kMirrorModeColors[_symMode] : null,
+          enabled: enabled,
+          scale: _chromeScale);
 
-  bool _actionActive(String dsl) => dsl == 'Onion' && _onion;
+  // A tile that is "on" beyond being selected: Onion while onion skinning is on, and the Mirror
+  // tool while mirror drawing is on (it is a selectable tool, not an action, and stays lit
+  // while another tool draws).
+  bool _actionActive(String dsl) => (dsl == 'Onion' && _onion) || (dsl == 'Mirror' && _symOn);
 
   bool _actionEnabled(String dsl) {
     // A pending move draft makes Undo/Redo live so either can discard it (see _doToolAction), even
@@ -74,7 +84,7 @@ extension _EditorToolgrid on _EditorPageState {
     final isAction = _actionTools.contains(dsl);
     final t = _toolDef(dsl);
     final selected = !isAction && dsl == _tool;
-    final active = isAction && _actionActive(dsl);
+    final active = _actionActive(dsl);
     final enabled = !isAction || _actionEnabled(dsl);
     final isDragged = dsl == _dragTool;
     // A GlobalKey so the dragged tile's State (and its ongoing drag) survives being re-parented
@@ -160,7 +170,7 @@ extension _EditorToolgrid on _EditorPageState {
     final isAction = _actionTools.contains(dsl);
     final t = _toolDef(dsl);
     final selected = !isAction && dsl == _tool;
-    final active = isAction && _actionActive(dsl);
+    final active = _actionActive(dsl);
     final enabled = !isAction || _actionEnabled(dsl);
     return GestureDetector(
       onTap: () => isAction ? _doToolAction(dsl) : _selectTool(dsl),
@@ -196,6 +206,7 @@ extension _EditorToolgrid on _EditorPageState {
               if (t.dsl == _pinnedThirdTool) return;
               setState(() => _pinnedThirdTool = t.dsl);
               _persistPinnedThirdTool();
+              _syncMirrorToShown(); // unpinning a hidden Mirror tool takes it off screen
             },
           ),
       ]),
@@ -244,13 +255,15 @@ extension _EditorToolgrid on _EditorPageState {
   Widget _showHideToolRow(ToolDef t, {required bool atFloor, required StateSetter setSheet}) {
     final hidden = _hiddenTools.contains(t.dsl);
     final isActive = !_actionTools.contains(t.dsl) && t.dsl == _tool;
-    final onNow = t.dsl == 'Onion' && _onion; // l10n-ignore: tool id
+    final onNow = _actionActive(t.dsl);
     final locked = !hidden && atFloor; // the last visible tool cannot be hidden
     final fg = hidden ? Colors.white38 : Colors.white;
     final l10n = context.l10n;
     final note = [
       if (isActive) l10n.toolNoteActive,
-      if (onNow) l10n.toolNoteOn,
+      // Mirror names its mode instead (its name's gender differs from Onion's "on" note in
+      // several languages).
+      if (onNow) t.dsl == 'Mirror' ? _symLabel : l10n.toolNoteOn,
       if (locked) l10n.toolNoteLastVisible,
     ].join(' · ');
     return ListTile(
@@ -499,7 +512,7 @@ extension _EditorToolgrid on _EditorPageState {
     );
   }
 
-  Widget _miniBtn(String s, VoidCallback onTap) {
+  Widget _miniBtn(String s, VoidCallback? onTap) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: ElevatedButton(

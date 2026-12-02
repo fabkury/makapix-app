@@ -675,8 +675,6 @@ extension _EditorControls on _EditorPageState {
       }
       children.add(_patternSwatch());
     }
-    // Symmetry (ADR 0026): the shared Mirror chip, last in row-1 on every tool that mirrors.
-    if (_kMirrorTools.contains(_tool)) children.add(_mirrorChip());
     // Stroke Draft (ADR 0046): the Draft chip, at the very END of row-1 on the single-coat tools.
     if (_kCoatTools.contains(_tool)) {
       children.add(Padding(
@@ -1162,6 +1160,7 @@ extension _EditorControls on _EditorPageState {
         ));
       }
     }
+    if (_tool == 'Mirror') children.addAll(_mirrorToolRow()); // ADR 0054
     if (_tool == 'Echo') {
       // Echo (ADR 0049): the target switch, the frame-span switch, the advance chip, then the strip.
       children.add(KeyedSubtree(
@@ -1590,42 +1589,67 @@ extension _EditorControls on _EditorPageState {
   // 2026-09-06); long-press / right-click anywhere toggles Off ↔ the last tile without opening
   // the page. The Gradient's variant shows its dither family at the 50 % level and toggles Off ↔
   // the last family.
-  // ---- Symmetry / mirror drawing (ADR 0026) --------------------------------------------------
-  // One global mode across the mirroring tools (the AA chip's pattern), cycled by tap and picked
-  // directly from the long-press sheet, which also holds the axis actions. Session-only state.
+  // ---- Symmetry / mirror drawing (ADR 0026, ADR 0054) -----------------------------------------
+  // One global mode across the mirroring tools, set only in the Mirror tool: its row-1 holds the
+  // four modes, Recenter, the axis readout and the Slow chip, and its canvas drag moves the
+  // axis. Session-only state. (Until ADR 0054 every mirroring tool carried a Mirror chip.)
 
-  Widget _mirrorChip() {
-    final on = _symOn;
-    final label = _movingAxis ? context.l10n.mirrorMovingAxis : _symLabel;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Tooltip(
-        message: _movingAxis ? context.l10n.mirrorMovingTip : context.l10n.mirrorChipTip,
-        child: GestureDetector(
-          onLongPress: _mirrorMenu,
-          onSecondaryTap: _mirrorMenu,
-          child: FilterChip(
-            selected: on,
-            label: Text(label),
-            selectedColor: _movingAxis ? SymmetryAxisPainter.magenta : const Color(0xFF30A050),
-            onSelected: (_) {
-              if (_movingAxis) {
-                _exitMoveAxis(); // the chip is the exit from Move-axis mode
-              } else {
-                _cycleSymmetry();
-              }
-            },
+  /// Row-1 of the Mirror tool.
+  List<Widget> _mirrorToolRow() {
+    final l10n = context.l10n;
+    final centered = _symAx == null && _symAy == null;
+    String fmt(int a) => fmtFixed(a / 2, a.isOdd ? 1 : 0);
+    final readout = [
+      if (_symH) 'x ${fmt(_symHAxis!)}', // l10n-ignore: a coordinate, the same in every language
+      if (_symV) 'y ${fmt(_symVAxis!)}', // l10n-ignore: a coordinate, the same in every language
+    ].join('  ');
+    return [
+      // The four modes in engine order: 0 off, 1 horizontal, 2 vertical, 3 both.
+      KeyedSubtree(
+        key: const ValueKey('mirror-mode'),
+        child: _toggle([l10n.optOff, l10n.mirrorSegH, l10n.mirrorSegV, l10n.mirrorModeBoth], _symMode, _setSymmetry),
+      ),
+      KeyedSubtree(
+        key: const ValueKey('mirror-recenter'),
+        child: _miniBtn(l10n.mirrorRecenter, _symOn && !centered ? _recenterAxis : null),
+      ),
+      // The axis position; a tap types it, like every number in this row (and like a tap on
+      // the handle on the canvas).
+      if (_symOn)
+        InkWell(
+          key: const ValueKey('mirror-axis-readout-tap'),
+          borderRadius: BorderRadius.circular(4),
+          onTap: _editAxisValue,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 52, minHeight: 30),
+            child: Center(
+              widthFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  readout,
+                  key: const ValueKey('mirror-axis-readout'),
+                  style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.white70,
+                      decoration: TextDecoration.underline,
+                      decorationColor: Colors.white24),
+                ),
+              ),
+            ),
           ),
         ),
-      ),
-    );
+      _slowChip(), // gears the axis drag (ADR 0020); at the END of row-1 like everywhere
+    ];
   }
 
-  /// Off → H → V → Both → Off. From the keyboard (`fromKey`) on a tool without the chip, a toast
-  /// names the new mode, since nothing else on screen would.
+  /// Off → H → V → Both → Off, from the keyboard (J). Only while the Mirror tool is on row-3
+  /// (ADR 0054): with the tool hidden the key does nothing, so mirroring can never be on with
+  /// no tile to show it. A toast names the new mode unless the Mirror tool's own row shows it.
   void _cycleSymmetry({bool fromKey = false}) {
+    if (!_mirrorToolShown) return;
     _setSymmetry((_symMode + 1) % 4);
-    if (fromKey && !_kMirrorTools.contains(_tool)) {
+    if (fromKey && !_isMirrorTool) {
       _toast(_symOn ? _symLabel : context.l10n.mirrorOffToast);
     }
   }
@@ -1637,7 +1661,7 @@ extension _EditorControls on _EditorPageState {
       _symMode = mode;
       if (!keepAxes || ax != null) _symAx = ax;
       if (!keepAxes || ay != null) _symAy = ay;
-      if (!_symOn && _movingAxis) _movingAxis = false;
+      if (!_symOn) _axisDrag = null;
     });
     _send(_symDsl);
     _redraw(full: false, refetchSelection: false);
@@ -1650,75 +1674,6 @@ extension _EditorControls on _EditorPageState {
     });
     _send(_symDsl);
     _redraw(full: false, refetchSelection: false);
-  }
-
-  void _enterMoveAxis() {
-    if (!_symOn) return;
-    if (_playing) _pause();
-    setState(() => _movingAxis = true);
-  }
-
-  void _exitMoveAxis() {
-    if (!_movingAxis) return;
-    setState(() => _movingAxis = false);
-    _axisDrag = null;
-  }
-
-  /// The chip's long-press sheet: direct mode picks plus the axis actions (enabled only while a
-  /// mode is on; Recenter also needs an axis that is not already centered).
-  void _mirrorMenu() {
-    if (_playing) _pause();
-    final centered = _symAx == null && _symAy == null;
-    showAppSheet(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.flip),
-            title: Text(ctx.l10n.mirrorTitle),
-            subtitle: Text(ctx.l10n.mirrorSubtitle),
-            dense: true,
-          ),
-          const Divider(height: 1),
-          // The four modes in engine order: 0 off, 1 horizontal, 2 vertical, 3 both.
-          for (final (i, name) in [
-            ctx.l10n.mirrorModeOff,
-            ctx.l10n.mirrorModeH,
-            ctx.l10n.mirrorModeV,
-            ctx.l10n.mirrorModeBoth,
-          ].indexed)
-            ListTile(
-              leading: Icon(_symMode == i ? Icons.radio_button_checked : Icons.radio_button_off),
-              title: Text(name),
-              selected: _symMode == i,
-              onTap: () {
-                Navigator.pop(ctx);
-                _setSymmetry(i);
-              },
-            ),
-          const Divider(height: 1),
-          ListTile(
-            leading: const Icon(Icons.open_with),
-            title: Text(ctx.l10n.mirrorMoveAxis),
-            subtitle: Text(ctx.l10n.mirrorMoveAxisBody),
-            enabled: _symOn,
-            onTap: () {
-              Navigator.pop(ctx);
-              _enterMoveAxis();
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.center_focus_strong),
-            title: Text(ctx.l10n.mirrorRecenter),
-            enabled: _symOn && !centered,
-            onTap: () {
-              Navigator.pop(ctx);
-              _recenterAxis();
-            },
-          ),
-        ]),
-      ),
-    );
   }
 
   /// Tap-to-type on the axis handle: the axis position in canvas pixels (`15.5` = between

@@ -1,7 +1,7 @@
 // The Blur tool on the REAL editor (ADR 0047, user request 2026-11-29): a single-coat brush
 // that softens existing pixels. It ships hidden from the row-3 grid, on fresh installs and on
 // installs that already saved their own hidden set; once shown, its options row carries Size,
-// Shape, Intensity, the AA chip, Mirror and the Draft chip, led by the whole-layer button.
+// Shape, Intensity, the AA chip and the Draft chip, led by the whole-layer button.
 import 'dart:io';
 
 import 'package:flutter/material.dart';

@@ -221,6 +221,22 @@ extension _EditorEngine on _EditorPageState {
     });
     if (hidden && dsl == 'Onion') _redraw();
     _persistHiddenTools();
+    if (hidden) _syncMirrorToShown();
+  }
+
+  // Whether the Mirror tool is on screen in row-3: in the grid, or in the pinned third slot
+  // (which shows its tool even when the grid hides it).
+  bool get _mirrorToolShown =>
+      !_hiddenTools.contains('Mirror') || (_threeRowToolbar && _pinnedThirdTool == 'Mirror');
+
+  // ADR 0054: mirror drawing never outlives its tool's tile. Once the Mirror tool is off row-3
+  // (hidden, or unpinned while hidden) mirroring turns off, silently like Onion, so nobody is
+  // left mirroring with no visible way to stop. If the Mirror tool was the active tool it is
+  // left too: its row-1 would otherwise switch mirroring back on with the tile still hidden.
+  void _syncMirrorToShown() {
+    if (_mirrorToolShown) return;
+    if (_symOn) _setSymmetry(0);
+    if (_isMirrorTool) _selectTool(_lastPaintTool);
   }
 
   // ☰ → View → Show/hide tools → Show all: unhide everything; the order is untouched.
@@ -987,7 +1003,10 @@ extension _EditorEngine on _EditorPageState {
     // engine tool; leaving it must drop the engine off Select Layer and redraw so the shading clears.
     final leavingSelectLayer = _tool == 'SelectLayer' && t != 'SelectLayer';
     if (_playing) _pause(); // selecting another tool stops the animation preview
-    if (_movingAxis) _exitMoveAxis(); // a tool switch leaves Move-axis mode (ADR 0026)
+    _axisDrag = null; // an axis drag never spans a tool switch
+    // The keyboard can select a hidden Mirror tool (Shift+J). Mirroring set there does not
+    // outlive the visit: no tile would show it once another tool is active (ADR 0054).
+    if (_isMirrorTool && t != 'Mirror' && !_mirrorToolShown && _symOn) _setSymmetry(0);
     if (_penDown) {
       _send('CursorPenUp()');
       _penDown = false;
@@ -1019,7 +1038,7 @@ extension _EditorEngine on _EditorPageState {
     _finishViewGlide(); // entering a tool may park the reticle by the view (ADR 0048)
     if (_kPaintTools.contains(t)) _lastPaintTool = t; // where a color pick returns to
     setState(() => _tool = t);
-    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo') {
+    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror') {
       // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
       // engine has no such ToolKind and the canvas is inert. But if we left Select Layer, move the
       // engine off it (any non-preview tool) and redraw so its cyan overlay clears.
@@ -1097,7 +1116,7 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Ruler' || _tool == 'Text') {
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Ruler' || _tool == 'Text') {
       return null;
     }
     if (_tool == 'Shape') return _shapeKind;

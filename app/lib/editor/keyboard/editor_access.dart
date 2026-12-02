@@ -66,7 +66,7 @@ abstract class EditorAccess {
   void zoom100();
 
   // ---- symmetry (ADR 0026) ----
-  void cycleSymmetry(); // Off → H → V → Both → Off; toasts the new mode when no Mirror chip shows
+  void cycleSymmetry(); // Off → H → V → Both → Off; only while the Mirror tool is on row-3 (ADR 0054)
 
   // ---- color / brush ----
   void swapWithPreviousColor();

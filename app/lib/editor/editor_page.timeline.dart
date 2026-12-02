@@ -449,6 +449,7 @@ extension _EditorTimeline on _EditorPageState {
           () {
             setState(() => _threeRowToolbar = !_threeRowToolbar);
             _persistThreeRowToolbar();
+            _syncMirrorToShown(); // leaving 3 rows drops the pinned slot a hidden Mirror sat in
           },
         ),
         // ADR 0018: the hidden count rides the label so a tidied grid never reads as "my tool vanished".

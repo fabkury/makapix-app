@@ -64,6 +64,7 @@ BindingTable defaultBindings() {
     'tool.play': [s(LogicalKeyboardKey.keyP)],
     'tool.hand': [s(LogicalKeyboardKey.keyV)], // pairs with V = Move (ADR 0048)
     'tool.echo': [s(LogicalKeyboardKey.keyE)], // ADR 0049
+    'tool.mirror': [s(LogicalKeyboardKey.keyJ)], // pairs with J = cycle the mirror mode (ADR 0054)
     'tool.onion': [c(LogicalKeyboardKey.keyN)],
     // Frames
     'frame.prev': [c(LogicalKeyboardKey.comma)],

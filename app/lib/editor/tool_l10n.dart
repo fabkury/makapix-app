@@ -42,6 +42,7 @@ const Map<String, (_Msg short, _Msg name)> _names = {
   'PlayPause': (_playShort, _play),
   'Hand': (_handShort, _hand),
   'Echo': (_echoShort, _echo),
+  'Mirror': (_mirrorShort, _mirror),
   'Onion': (_onionShort, _onion),
   'Undo': (_undoShort, _undo),
   'Redo': (_redoShort, _redo),
@@ -84,6 +85,7 @@ const Map<String, _Msg> _tips = {
   'PlayPause': _tipPlay,
   'Hand': _tipHand,
   'Echo': _tipEcho,
+  'Mirror': _tipMirror,
 };
 
 String _tipPencil(AppLocalizations l) => l.tipPencil;
@@ -118,6 +120,7 @@ String _tipInvert(AppLocalizations l) => l.tipInvert;
 String _tipPlay(AppLocalizations l) => l.tipPlay;
 String _tipHand(AppLocalizations l) => l.tipHand;
 String _tipEcho(AppLocalizations l) => l.tipEcho;
+String _tipMirror(AppLocalizations l) => l.tipMirror;
 
 /// The tools that have a help tip.
 Iterable<String> get toolsWithTips => _tips.keys;
@@ -196,6 +199,8 @@ String _hand(AppLocalizations l) => l.toolHand;
 String _handShort(AppLocalizations l) => l.toolHandShort;
 String _echo(AppLocalizations l) => l.toolEcho;
 String _echoShort(AppLocalizations l) => l.toolEchoShort;
+String _mirror(AppLocalizations l) => l.toolMirror;
+String _mirrorShort(AppLocalizations l) => l.toolMirrorShort;
 String _onion(AppLocalizations l) => l.toolOnion;
 String _onionShort(AppLocalizations l) => l.toolOnionShort;
 String _undo(AppLocalizations l) => l.toolUndo;
