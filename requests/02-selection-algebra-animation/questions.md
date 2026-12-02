@@ -51,3 +51,11 @@ you pick.
 - The `mkpx` CLI cannot write a `.mkpx` from a script, so the file comes from a tiny standalone
   generator in this folder that path-depends on `crates/engine` (the approach chosen in
   request 01). No change to the shipped crates.
+
+## Follow-up (2026-12-02, after delivery)
+
+**User:** "Make the animation a bit slower, and with slightly longer pauses."
+
+Frame durations, before -> after: A selected 100 -> 130 ms, marquee sweep 80 -> 110 ms, flash
+120 -> 150 ms, result hold 110 -> 140 ms, and the pause on the last frame of each act 400 -> 800 ms.
+Still 68 frames; the loop goes from 7.96 s to 11.08 s.

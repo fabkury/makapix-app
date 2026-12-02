@@ -194,10 +194,10 @@ fn main() {
     }
     // One act = 3 + 5 + 1 + 8 = 17 frames.
     let mut act: Vec<(Phase, u32)> = Vec::new();
-    act.extend((0..3).map(|_| (Phase::Before, 100)));
-    act.extend([56, 32, 16, 6, 0].map(|dx| (Phase::Sweep(dx), 80)));
-    act.push((Phase::Flash, 120));
-    act.extend((0..8).map(|k| (Phase::Hold, if k == 7 { 400 } else { 110 })));
+    act.extend((0..3).map(|_| (Phase::Before, 130)));
+    act.extend([56, 32, 16, 6, 0].map(|dx| (Phase::Sweep(dx), 110)));
+    act.push((Phase::Flash, 150));
+    act.extend((0..8).map(|k| (Phase::Hold, if k == 7 { 800 } else { 140 })));
 
     let mut s = Script(String::new());
     let mut durations = Vec::new();
