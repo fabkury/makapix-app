@@ -47,8 +47,8 @@ not move.
 - **A setting of its own.** The shell has always sent `SetIntensity` on every tool select, with 25
   for the Eraser, and the Eraser never read it. Reading that field now would replay every existing
   journal's erases at a tenth of their strength, so the Eraser has its own field and verb.
-- **Placement.** The slider comes after Size, Shape and the AA chip, which keeps its place beside
-  Size and Shape (ADR 0008).
+- **Placement.** The slider comes after Size and Shape and before the AA chip, the order the Blur
+  row has. Declined: after the AA chip (the first build, moved the same day).
 
 **Consequences.**
 
