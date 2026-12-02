@@ -1,0 +1,1 @@
+Now, to showcase the Isometric constraint mode to our users on social media, create one animated artwork that is all about the Isometric constraint mode in the Makapix Editor. The output format must be a layered .mkpx animation file built with the Makapix Editor engine.
