@@ -129,10 +129,17 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     return ListTile(
       leading: _shieldTypes.contains(x.type)
           ? const CircleAvatar(radius: 18, child: Icon(Icons.shield, size: 18))
-          : GestureDetector(
-              onTap: avatarTap,
-              child: HandleAvatar(url: x.actorAvatarUrl, handle: x.actorHandle ?? '?', radius: 18),
-            ),
+          : x.isGuestActor
+              // A guest has no profile and no face: a neutral, inert avatar.
+              ? const CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Color(0xFF2A2D31),
+                  child: Icon(Icons.person_outline, size: 20, color: Colors.white70))
+              : GestureDetector(
+                  onTap: avatarTap,
+                  child:
+                      HandleAvatar(url: x.actorAvatarUrl, handle: x.actorHandle ?? '?', radius: 18),
+                ),
       // Comment reports carry the excerpt on a second line, so give report
       // tiles one more line than the rest.
       title: Text(_text(x, reasons),
@@ -153,9 +160,14 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   String _text(ClubNotification x, List<ReportReason>? reasons) {
     final l10n = context.l10n;
     // notifActor adds the honorific where the language wants one (Japanese さん); the
-    // unknown-sender fallback must not get it.
+    // unknown-sender fallback and the guest phrase must not get it.
     final actor = x.actorHandle;
-    final who = actor != null ? l10n.notifActor(actor) : l10n.notifSomeone;
+    // A guest gets the app's own phrase, never the server's English handle.
+    final who = x.isGuestActor
+        ? l10n.notifGuest
+        : actor != null
+            ? l10n.notifActor(actor)
+            : l10n.notifSomeone;
     final title = x.contentTitle;
     // A sentence, then (when there is one) the quoted excerpt after a colon.
     String withPreview(String text, String? preview) =>

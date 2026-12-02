@@ -318,6 +318,16 @@ List<Map<String, dynamic>> fixtureNotificationsJson() {
     n('comment', {...titled, 'comment_id': 'c1', 'comment_preview': '8-bit'}),
     n('comment_reply', {...titled, 'comment_id': 'c2', 'comment_preview': '16-bit'}),
     n('comment_like', titled),
+    // From a signed-out visitor (messages/0014-guest-reactions/): no actor sqid, and an
+    // English handle the app must replace with its own phrase.
+    n('reaction', {...titled, 'emoji': '🔥', 'actor_handle': 'A guest', 'actor_public_sqid': null}),
+    n('comment', {
+      ...titled,
+      'comment_id': 'c4',
+      'comment_preview': '8-bit',
+      'actor_handle': 'A guest',
+      'actor_public_sqid': null,
+    }),
     n('mention', titled),
     n('mention', {...titled, 'comment_id': 'c3', 'comment_preview': '32-bit'}),
     n('follow'),
@@ -583,6 +593,11 @@ FakeBackend fixtureBackend() => FakeBackend()
           },
           {'emoji': '👍', 'created_at': _ago(const Duration(days: 2)), 'user_handle': ''},
         ],
+        'guests': [
+          {'emoji': '🔥', 'count': 2},
+          {'emoji': '👍', 'count': 1},
+        ],
+        'guest_total': 3,
       })
   ..on('GET', r'/post/\d+/impression-users', (_) => {'items': fixtureImpressionUsersJson()})
   ..on('GET', r'/me/remixes', (_) => {

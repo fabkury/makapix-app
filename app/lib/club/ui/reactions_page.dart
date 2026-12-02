@@ -13,8 +13,8 @@ import 'widgets/common.dart';
 
 /// Full-screen list of everyone who reacted to an artwork (newest first), reached from the ⚡
 /// reactions count on the artwork detail page. Mirrors the website's reactions overlay: a small
-/// artwork header, a per-emoji summary, then one row per authenticated reactor — anonymous
-/// reactions are not shown, and the server returns only the 200 most recent (unpaginated).
+/// artwork header, a per-emoji summary, one row per member (the server returns only the 200
+/// most recent, unpaginated), then one row per emoji that guests used, with how many guests.
 class ReactionsPage extends ConsumerWidget {
   final Post post;
   const ReactionsPage({super.key, required this.post});
@@ -22,7 +22,7 @@ class ReactionsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(reactionUsersProvider(post.id));
-    final count = async.maybeWhen(data: (r) => r.length, orElse: () => null);
+    final count = async.maybeWhen(data: (r) => r.total, orElse: () => null);
     return Scaffold(
       appBar: AppBar(
           title: Text(count == null
@@ -42,14 +42,14 @@ class ReactionsPage extends ConsumerWidget {
 
 class _Body extends StatelessWidget {
   final Post post;
-  final List<ReactionUser> reactors;
+  final PostReactors reactors;
   const _Body({required this.post, required this.reactors});
 
   @override
   Widget build(BuildContext context) {
-    // Counts derived from the fetched rows (authenticated only), so the summary stays consistent
-    // with the list below — unlike the post's ReactionTotals, which also include anonymous reactions.
-    final counts = ReactionTotals.countEmojis(reactors);
+    // Counts derived from the fetched rows (members and guests), so the summary stays
+    // consistent with the list below.
+    final counts = reactors.emojiCounts;
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
@@ -62,8 +62,10 @@ class _Body extends StatelessWidget {
             padding: const EdgeInsets.only(top: 48),
             child: ClubEmpty(message: context.l10n.profileNoReactions, icon: Icons.bolt),
           )
-        else
-          for (final r in reactors) _ReactionRow(r: r),
+        else ...[
+          for (final r in reactors.members) _ReactionRow(r: r),
+          for (final g in reactors.guests) _GuestRow(g: g),
+        ],
       ],
     );
   }
@@ -131,6 +133,34 @@ class _ReactionRow extends StatelessWidget {
         Text(timeAgo(r.createdAt), style: const TextStyle(fontSize: 12, color: Colors.white38)),
         const SizedBox(width: 10),
         Text(r.emoji, style: const TextStyle(fontSize: 18)),
+      ]),
+    );
+  }
+}
+
+/// Guests who used one emoji: "2 guests" · emoji. Faceless by contract
+/// (messages/0014-guest-reactions/): the avatar slot stays empty so the text lines
+/// up with the member rows, there is no time, and nothing is tappable.
+class _GuestRow extends StatelessWidget {
+  final GuestReactionCount g;
+  const _GuestRow({required this.g});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(children: [
+        const SizedBox(width: 32, height: 32), // the member rows' radius-16 avatar
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            context.l10n.reactionsGuests(g.count),
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, color: Colors.white70),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(g.emoji, style: const TextStyle(fontSize: 18)),
       ]),
     );
   }

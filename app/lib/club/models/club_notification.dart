@@ -62,6 +62,14 @@ class ClubNotification {
   /// user's profile, else nowhere (the tile stays inert). Post wins because the
   /// server never sends both (content_* and target_user_* are exclusive by
   /// report target).
+  /// The actor is a guest (a signed-out visitor): on these three types a null
+  /// `actor_public_sqid` means so (messages/0014-guest-reactions/; a member always
+  /// has one). The server's `actor_handle` is then the English "A guest", or
+  /// "Anonymous" on replies stored before that message, so it is not shown.
+  bool get isGuestActor =>
+      const {'reaction', 'comment', 'comment_reply'}.contains(type) &&
+      (actorPublicSqid == null || actorPublicSqid!.isEmpty);
+
   NotificationLink? get link {
     if (hasContentLink) return NotificationLink.post(contentSqid!);
     if (hasTargetUser) return NotificationLink.profile(targetUserPublicSqid!);

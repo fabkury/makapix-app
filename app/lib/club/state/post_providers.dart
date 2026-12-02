@@ -84,10 +84,10 @@ final reactionsProvider =
     StateNotifierProvider.autoDispose.family<ReactionsController, AsyncValue<ReactionTotals>, int>(
         (ref, postId) => ReactionsController(ref, postId)); // [audit F-19]
 
-/// The list of authenticated reactors for a post, backing the Reactions page. One-shot fetch
+/// Who reacted to a post (member rows + guest counts), backing the Reactions page. One-shot fetch
 /// (the endpoint is capped at 200, unpaginated), so a plain FutureProvider suffices.
 // autoDispose: released when the Reactions page closes. [audit F-19]
-final reactionUsersProvider = FutureProvider.autoDispose.family<List<ReactionUser>, int>(
+final reactionUsersProvider = FutureProvider.autoDispose.family<PostReactors, int>(
     (ref, postId) => ref.read(postApiProvider).reactionUsers(postId));
 
 /// Members whose screens showed a post, backing the Displayed on page: cursor-paged, most
