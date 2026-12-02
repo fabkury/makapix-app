@@ -156,8 +156,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
         positionMax: positionMax,
         picker: BannerPickerSource(
             userKey: widget.profile.userKey,
-            sqid: widget.profile.sqid,
-            highlights: widget.profile.highlights));
+            sqid: widget.profile.sqid));
     if (saved == null || !mounted) return;
     setState(() => _banner = saved);
     _toast(l10n.bannerUpdated);

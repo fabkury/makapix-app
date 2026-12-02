@@ -1872,7 +1872,6 @@
   "bannerHint": "Faites glisser l'aperçu ou utilisez le curseur pour choisir la partie visible. Le cadrage exact dépend de la largeur de l'écran.",
   "bannerPickPrompt": "Choisissez une œuvre ci-dessous",
   "bannerTabMine": "Mes œuvres",
-  "bannerTabHighlights": "Sélection",
   "bannerListEmpty": "Aucune œuvre à choisir ici.",
   "bannerUpdated": "Bannière de profil mise à jour.",
   "bannerRemoved": "Bannière de profil retirée.",

@@ -1872,7 +1872,6 @@
   "bannerHint": "Arrastra la vista previa o usa el control para elegir la parte que se ve. El recorte exacto depende del ancho de la pantalla.",
   "bannerPickPrompt": "Elige una obra abajo",
   "bannerTabMine": "Mis obras",
-  "bannerTabHighlights": "Mejores obras",
   "bannerListEmpty": "Aquí no hay obras para elegir.",
   "bannerUpdated": "Banner de perfil actualizado.",
   "bannerRemoved": "Banner de perfil eliminado.",

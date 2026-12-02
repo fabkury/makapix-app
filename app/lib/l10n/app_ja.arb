@@ -1872,7 +1872,6 @@
   "bannerHint": "プレビューをドラッグするかスライダーを動かして、表示する部分を選びます。実際の切り抜きは画面の幅によって変わります。",
   "bannerPickPrompt": "下から作品を選んでください",
   "bannerTabMine": "自分の作品",
-  "bannerTabHighlights": "ハイライト",
   "bannerListEmpty": "ここには選べる作品がありません。",
   "bannerUpdated": "プロフィールバナーを更新しました。",
   "bannerRemoved": "プロフィールバナーを削除しました。",

@@ -43,13 +43,11 @@ class BannerCandidate {
         frameCount = b.frameCount;
 }
 
-/// Where the picker's lists come from: the member's own gallery and Reacted feeds, plus the
-/// highlights that rode in with their profile.
+/// Where the picker's lists come from: the member's own gallery and Reacted feeds.
 class BannerPickerSource {
   final String userKey;
   final String sqid;
-  final List<Post> highlights;
-  const BannerPickerSource({required this.userKey, required this.sqid, required this.highlights});
+  const BannerPickerSource({required this.userKey, required this.sqid});
 }
 
 /// Whether [p] may be offered as the banner of the member whose `user_key` is [memberKey].
@@ -62,7 +60,7 @@ bool bannerPickable(Post p, String memberKey) {
   return p.owner.userKey == memberKey || p.publicVisibility;
 }
 
-enum _PickerTab { mine, reacted, highlights }
+enum _PickerTab { mine, reacted }
 
 /// Choose or reposition the profile banner (server `messages/0011-profile-banner/`).
 ///
@@ -295,7 +293,7 @@ class _ProfileBannerPageState extends ConsumerState<ProfileBannerPage>
     final l10n = context.l10n;
     final tab = _PickerTab.values[_tabs.index];
     // Only the open tab's list is watched, so a list is fetched the first time it is shown.
-    final (PagedState<Post>? state, PagedNotifier<Post>? notifier) = switch (tab) {
+    final (PagedState<Post> state, PagedNotifier<Post> notifier) = switch (tab) {
       _PickerTab.mine => (
           ref.watch(ownerFeedProvider(picker.userKey)),
           ref.read(ownerFeedProvider(picker.userKey).notifier)
@@ -304,29 +302,27 @@ class _ProfileBannerPageState extends ConsumerState<ProfileBannerPage>
           ref.watch(reactedFeedProvider(picker.sqid)),
           ref.read(reactedFeedProvider(picker.sqid).notifier)
         ),
-      _PickerTab.highlights => (null, null),
     };
-    final all = state?.items ?? picker.highlights;
     final items = [
-      for (final p in all)
+      for (final p in state.items)
         if (bannerPickable(p, picker.userKey)) p
     ];
-    final more = state != null && !state.atEnd && state.error == null;
+    final more = !state.atEnd && state.error == null;
     // Filtering can leave a page too short to scroll; fetch on until the list can.
-    if (more && notifier != null && !state.loading && state.initialized && items.length < 12) {
+    if (more && !state.loading && state.initialized && items.length < 12) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) notifier.loadMore();
       });
     }
 
     final List<Widget> list;
-    if (state != null && !state.initialized) {
+    if (!state.initialized) {
       list = [const SliverFillRemaining(hasScrollBody: false, child: _Busy())];
-    } else if (state?.error != null && items.isEmpty) {
+    } else if (state.error != null && items.isEmpty) {
       list = [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: ClubErrorRetry(message: state!.error!, onRetry: notifier!.refresh),
+          child: ClubErrorRetry(message: state.error!, onRetry: notifier.refresh),
         ),
       ];
     } else if (items.isEmpty && !more) {
@@ -358,8 +354,7 @@ class _ProfileBannerPageState extends ConsumerState<ProfileBannerPage>
 
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
-        if (notifier != null &&
-            n.metrics.axis == Axis.vertical &&
+        if (n.metrics.axis == Axis.vertical &&
             n.metrics.pixels > n.metrics.maxScrollExtent - 600) {
           notifier.loadMore();
         }
@@ -376,7 +371,6 @@ class _ProfileBannerPageState extends ConsumerState<ProfileBannerPage>
               tabs: [
                 _tab(l10n.bannerTabMine),
                 _tab(l10n.profileTabReacted),
-                _tab(l10n.bannerTabHighlights),
               ],
             ),
             const Divider(height: 1),

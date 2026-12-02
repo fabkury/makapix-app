@@ -103,7 +103,7 @@ void main() {
   sweepScreen(
     'Profile banner, picker with nothing chosen (empty list)',
     build: () => const ProfileBannerPage(
-        picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5', highlights: [])),
+        picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5')),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(backend: b),
   );
@@ -112,7 +112,7 @@ void main() {
     'Profile banner, picker with a banner (empty list)',
     build: () => const ProfileBannerPage(
         initial: BannerCandidate(postSqid: 'p1', artUrl: '', width: 64, height: 64),
-        picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5', highlights: [])),
+        picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5')),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(backend: b),
   );

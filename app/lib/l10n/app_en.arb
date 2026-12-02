@@ -3757,8 +3757,6 @@
   "@bannerPickPrompt": {"description": "Shown in the empty banner preview while no artwork is chosen yet; the lists of artworks are below it."},
   "bannerTabMine": "My artworks",
   "@bannerTabMine": {"description": "Tab in the banner picker: the user's own published artworks."},
-  "bannerTabHighlights": "Highlights",
-  "@bannerTabHighlights": {"description": "Tab in the banner picker: the artworks the user picked as their best (their highlights)."},
   "bannerListEmpty": "No artworks to choose from here.",
   "@bannerListEmpty": {"description": "Shown in a banner picker tab that has no artwork the user can choose."},
   "bannerUpdated": "Profile banner updated.",
