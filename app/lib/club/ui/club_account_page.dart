@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
@@ -7,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
-import '../cache/artwork_cache.dart';
 import '../config/club_config.dart';
 import '../models/club_error.dart';
 import '../models/club_user.dart';
@@ -252,18 +250,14 @@ class _AccountView extends ConsumerWidget {
       padding: const EdgeInsets.all(20),
       children: [
         Center(
-          child: CircleAvatar(
-            radius: 40,
-            backgroundColor: const Color(0xFF2A2D31),
-            backgroundImage: hasAvatar
-                ? CachedNetworkImageProvider(resolveClubUrl(u.avatarUrl!),
-                    cacheManager: avatarImageCache)
-                : null,
-            child: hasAvatar
-                ? null
-                : Text(u.handle.isNotEmpty ? u.handle[0].toUpperCase() : '?',
-                    style: const TextStyle(fontSize: 28)),
-          ),
+          child: hasAvatar
+              ? HandleAvatar(url: u.avatarUrl, handle: u.handle, radius: 40)
+              : CircleAvatar(
+                  radius: 40,
+                  backgroundColor: const Color(0xFF2A2D31),
+                  child: Text(u.handle.isNotEmpty ? u.handle[0].toUpperCase() : '?',
+                      style: const TextStyle(fontSize: 28)),
+                ),
         ),
         const SizedBox(height: 12),
         Center(child: Text(u.handle, style: Theme.of(context).textTheme.titleLarge)),

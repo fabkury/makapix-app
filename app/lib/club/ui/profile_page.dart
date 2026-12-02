@@ -38,6 +38,7 @@ import 'widgets/common.dart';
 import 'widgets/external_links.dart';
 import 'widgets/feed_filter.dart';
 import 'widgets/markdown_bio.dart';
+import 'widgets/pixel_scaled_image.dart';
 import 'widgets/feed_grid.dart';
 import 'widgets/send_target_binder.dart';
 
@@ -563,10 +564,11 @@ class _Body extends ConsumerWidget {
                     Chip(
                       avatar: b.iconUrl16 == null
                           ? null
-                          : CircleAvatar(
-                              backgroundColor: Colors.transparent,
-                              backgroundImage:
-                                  CachedNetworkImageProvider(resolveClubUrl(b.iconUrl16!))),
+                          // A 16 px pixel-art icon, enlarged with hard pixels.
+                          : ClipOval(
+                              child: PixelScaledImage(
+                                  image: CachedNetworkImageProvider(
+                                      resolveClubUrl(b.iconUrl16!)))),
                       label: Text(badgeLabel(b.badge, b.label), style: const TextStyle(fontSize: 11)),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -613,7 +615,11 @@ class _Body extends ConsumerWidget {
       onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-              builder: (_) => _AvatarViewer(url: p.avatarUrl!, handle: p.handle, heroTag: tag))),
+              builder: (_) => AvatarViewerPage(
+                  image: CachedNetworkImageProvider(resolveClubUrl(p.avatarUrl!),
+                      cacheManager: avatarImageCache),
+                  handle: p.handle,
+                  heroTag: tag))),
       child: Hero(tag: tag, child: avatar),
     );
   }
@@ -863,11 +869,12 @@ class _RepChip extends StatelessWidget {
 
 /// Full-screen avatar viewer: black backdrop, pinch-zoom with chunky pixels
 /// (nearest-neighbor), tap anywhere to dismiss.
-class _AvatarViewer extends StatelessWidget {
-  final String url;
+class AvatarViewerPage extends StatelessWidget {
+  final ImageProvider image;
   final String handle;
   final String heroTag;
-  const _AvatarViewer({required this.url, required this.handle, required this.heroTag});
+  const AvatarViewerPage(
+      {super.key, required this.image, required this.handle, required this.heroTag});
 
   @override
   Widget build(BuildContext context) {
@@ -877,14 +884,17 @@ class _AvatarViewer extends StatelessWidget {
         onTap: () => Navigator.pop(context),
         child: SafeArea(
           child: Stack(children: [
-            Center(
+            // Expanded to the viewport: the picture is scaled up until it touches the screen's
+            // tighter side, with nearest neighbor (it is pixel art).
+            Positioned.fill(
               child: Hero(
                 tag: heroTag,
                 child: InteractiveViewer(
                   maxScale: 16,
                   child: Image(
-                    image: CachedNetworkImageProvider(resolveClubUrl(url),
-                        cacheManager: avatarImageCache),
+                    image: image,
+                    width: double.infinity,
+                    height: double.infinity,
                     filterQuality: FilterQuality.none,
                     fit: BoxFit.contain,
                     semanticLabel: context.l10n.profileAvatarLabel(handle),

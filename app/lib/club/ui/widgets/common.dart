@@ -8,6 +8,7 @@ import '../../anim/frame_cache.dart';
 import '../../cache/artwork_cache.dart';
 import '../../config/club_config.dart';
 import '../../state/animation_settings.dart';
+import 'pixel_scaled_image.dart';
 import 'synced_pixel_art_image.dart';
 
 /// Backdrop painted behind letterboxed/pillarboxed artwork (grid tiles, thumbnails),
@@ -250,7 +251,9 @@ class PixelArtImage extends ConsumerWidget {
   }
 }
 
-/// A small circular avatar from a URL, falling back to the handle's initial.
+/// A small circular avatar from a URL, falling back to the handle's initial. Avatars are
+/// pixel art like any artwork: enlarged with nearest neighbor, never smoothed
+/// ([PixelScaledImage]).
 class HandleAvatar extends StatelessWidget {
   final String? url;
   final String handle;
@@ -259,13 +262,19 @@ class HandleAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = url != null && url!.isNotEmpty;
+    final initial =
+        Text(handle.isNotEmpty ? handle[0].toUpperCase() : '?', style: TextStyle(fontSize: radius));
     return CircleAvatar(
       radius: radius,
       backgroundColor: const Color(0xFF2A2D31),
-      backgroundImage: has
-          ? CachedNetworkImageProvider(resolveClubUrl(url!), cacheManager: avatarImageCache)
-          : null,
-      child: has ? null : Text(handle.isNotEmpty ? handle[0].toUpperCase() : '?', style: TextStyle(fontSize: radius)),
+      child: has
+          ? PixelCircleImage(
+              image:
+                  CachedNetworkImageProvider(resolveClubUrl(url!), cacheManager: avatarImageCache),
+              radius: radius,
+              fallback: initial,
+            )
+          : initial,
     );
   }
 }

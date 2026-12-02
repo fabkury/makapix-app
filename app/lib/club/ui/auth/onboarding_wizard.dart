@@ -10,6 +10,7 @@ import '../../state/account_providers.dart';
 import '../../state/auth_controller.dart';
 import '../../state/onboarding_controller.dart';
 import '../widgets/common.dart';
+import '../widgets/pixel_scaled_image.dart';
 
 /// The welcome wizard shown once after account creation (gated by
 /// `me.needsWelcome` in [ClubHomePage]). Steps: set your password (only when a
@@ -274,10 +275,10 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
             child: CircleAvatar(
               radius: 44,
               backgroundColor: const Color(0xFF2A2D31),
-              backgroundImage: _avatarBytes != null ? MemoryImage(_bytesToUint8(_avatarBytes!)) : null,
               child: _avatarBytes == null
                   ? const Icon(Icons.add_a_photo_outlined, color: Colors.white54)
-                  : null,
+                  : PixelCircleImage(
+                      image: MemoryImage(_bytesToUint8(_avatarBytes!)), radius: 44),
             ),
           ),
         ),
