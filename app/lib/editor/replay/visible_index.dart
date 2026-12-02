@@ -268,7 +268,7 @@ int _classify(String verb, String tool, bool penHeld) {
     // The settings family — enumerated (not a Set* catch-all) so a FUTURE visible Set
     // verb still gets the safe default below.
     'SetAA', 'SetAlphaCutoff', 'SetBcScope', 'SetBrightnessContrast', 'SetBrushShape', 'SetBrushSize',
-    'SetCleanEdge', 'SetCleanEdgeWidth', 'SetContiguous', 'SetEraseScope', 'SetEyedropSource',
+    'SetCleanEdge', 'SetCleanEdgeWidth', 'SetContiguous', 'SetEraseIntensity', 'SetEraseScope', 'SetEyedropSource',
     'SetFillAllLayers', 'SetGradientDither', 'SetGradientSmoothstep', 'SetGradientStops', 'SetGradientType',
     'SetHsvScope', 'SetHsvShift', 'SetIntensity', 'SetLevels', 'SetLevelsScope',
     'SetLineWidth', 'SetMemBudget', 'SetOverscanView', 'SetPattern', 'SetPixelPerfect', 'SetPrimaryColor',

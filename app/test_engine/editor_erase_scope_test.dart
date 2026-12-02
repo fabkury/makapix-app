@@ -48,4 +48,22 @@ void main() {
 
     await closeEditor(tester);
   });
+
+  testWidgets('the Eraser has an Intensity slider that opens on 255, the hard eraser', (tester) async {
+    // ADR 0051 (user request 2026-12-01): a second slider on the Eraser's row, after Size.
+    await pumpEditor(tester, const Locale('en'));
+
+    await _select(tester, 'Eraser');
+    expect(find.text('Intensity 255'), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(2), reason: 'Size and Intensity');
+    final slider = find.byType(Slider).last;
+    expect(tester.widget<Slider>(slider).value, 255);
+    expect(tester.getTopLeft(find.byType(Slider).first).dx, lessThan(tester.getTopLeft(slider).dx));
+
+    // It is the Eraser's own value: the Brush row has no Intensity at all.
+    await _select(tester, 'Brush');
+    expect(find.textContaining('Intensity'), findsNothing);
+
+    await closeEditor(tester);
+  });
 }

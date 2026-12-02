@@ -468,6 +468,15 @@ extension _EditorControls on _EditorPageState {
     if (_aaCapable && (_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur')) {
       addAaChip();
     }
+    if (_tool == 'Eraser') {
+      // Eraser Intensity (ADR 0051): the share of a pixel's alpha one stroke removes. 255 is
+      // the hard eraser. After the AA chip, which keeps its place beside Size/Shape.
+      _labeledSlider(children, l10n.optIntensity, _eraseIntensity.toDouble(), 1, 255, (v) {
+        setState(() => _eraseIntensity = v.round());
+        _send('SetEraseIntensity($_eraseIntensity)');
+        if (_hasStrokeDraft) _redraw(); // an open Stroke Draft follows it, like Dodge/Burn
+      });
+    }
     // (Spacing is gone: strokes are single-coat — ADR 0007 — so there is no stamp metering
     // left to expose.)
     if (_tool == 'Bucket' || _tool == 'SelectByColor') {

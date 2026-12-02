@@ -315,6 +315,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _eyedropLayer = false; // Eyedropper source: false = composited frame (default), true = active layer's raw pixels
   bool _selColorLayer = false; // Select Color source: false = composited frame (default), true = active layer's raw pixels
   bool _copyLayer = true; // Copy source: true = active layer's raw pixels (default), false = composited frame; session-only
+  // Eraser Intensity (ADR 0051): how much alpha one Eraser stroke removes, 1..255. 255 is the
+  // hard eraser and the default; session-only, so every launch opens on it. Its own field and
+  // verb, not `_intensity`: the engine's Eraser never read `SetIntensity`.
+  int _eraseIntensity = 255;
   bool _eraseFrame = false; // Eraser scope (ADR 0043): false = the active layer (default), true = every visible, unlocked layer of the frame; session-only
   bool _perfect = false; // Pencil pixel-perfect: drop L-corner doubles on a 1px stroke
   int _threshold = 0; // Bucket / Select-by-Color color tolerance: exact-match by default

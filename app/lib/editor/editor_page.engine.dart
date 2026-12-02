@@ -1085,6 +1085,8 @@ extension _EditorEngine on _EditorPageState {
     _send('SetCopySource(${_copyLayer ? 'Layer' : 'Frame'})');
     // Eraser scope (ADR 0043), on its own line: an old app's replay drops only this verb.
     _send('SetEraseScope(${_eraseFrame ? 'Frame' : 'Layer'})');
+    // Eraser Intensity (ADR 0051), on its own line for the same reason.
+    _send('SetEraseIntensity($_eraseIntensity)');
     // Stroke Draft (ADR 0046), on its own line for the same reason.
     _send('SetStrokeDraft($_strokeDraft)');
     _send('SetCleanEdge($_cleanEdge); SetCleanEdgeWidth(${(_cleanEdgeWidth * 1000).round()})');
