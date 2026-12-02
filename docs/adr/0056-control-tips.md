@@ -27,18 +27,30 @@ short sentences. The tap still does its work; it acts and explains at once.
 - **A tip whose control left the screen gives way** to the tool tip (the AA chip hides with a
   Square brush, the Hold chip with Precision off).
 
-**Scope of the first pass.** The Move row (Frame, Layer, Selection, Wrap, Slow), the shared
-stroke chips (Draft, AA, Precision mode, Hold), and the Constrain pill's four modes: thirteen
-tips. The Slow chip is one widget, so it explains itself on every row that shows it. Planned
-next, on the user's word: the remaining chips and toggles, sliders (on drag start), and
-disabled controls (why it is disabled), which do not receive taps today and need a wrapper.
-One-shot actions and anything inside a sheet or page stay out.
+**Scope.** The first pass (2026-12-02) wired thirteen tips: the Move row, the shared stroke
+chips (Draft, AA, Precision mode, Hold) and the Constrain pill's four modes. The second pass
+(2026-12-02, after the user tried the first on a phone) wired the rest of the tool options row,
+76 tips in all:
+
+- **Chips and toggle segments.** A segment that means the same on every tool shares one tip
+  (the Layer / Frame scope toggle of the transform and adjustment tools). Where the same two
+  words mean something else, the tool has its own pair: the Eraser, the Copy source, the
+  Color picker and Select by color source, Echo.
+- **Sliders.** The tip appears when the thumb first moves and when the label is tapped to type
+  a value. A slider labeled with one letter (H, S, V, B, C, X, Y) gets its word back as the
+  bold name, as the symbol chips do.
+- **Left out on purpose.** Segments that explain themselves (the Shape kinds, Fill / Outline,
+  the Round / Square tip and corners, Rect / Oval / Lasso). One-shot actions (Copy, Flip H, the
+  nudge arrows, steppers) and the commit and selection pills: a tap there leaves the band as
+  it is. Disabled controls: a tip that says why a control is disabled was planned and then
+  dropped by the user. Anything inside a sheet or a page.
 
 **How.** `app/lib/editor/help_topics.dart` is the catalog: the `HelpTopic` enum with each
 topic's name and tip, and nothing else, so it can be tested without the engine.
 `widgets/help_band.dart` is the band. The editor holds `_helpTopic` (set by `_showHelp`, called
-from each wired control's tap handler; cleared in `_selectTool`). Adding a control tip is one
-enum value, one `help…` message in the eight ARB files, and one `_showHelp` call.
+from each wired control's handler; cleared in `_selectTool`). The shared builders take the topic
+as an argument: `_toggle(help: [...])`, one per segment, and `_labeledSlider(help: ...)`. Adding
+a control tip is one enum value, one `help…` message in the eight ARB files, and one of those.
 
 **Text rules.** A control tip must fit the band's two lines on a 360 px phone, name included,
 in all eight languages (`test/l10n/control_tip_fit_test.dart`, T5c). It teaches what the

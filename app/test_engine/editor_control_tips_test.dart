@@ -124,4 +124,61 @@ void main() {
 
     await closeEditor(tester);
   });
+
+  testWidgets('toggle segments, chips and sliders across tools explain themselves', (tester) async {
+    await pumpEditor(tester, _en, size: const Size(412, 915));
+
+    // A toggle that means something else on its tool has its own pair of tips.
+    await _select(tester, 'Eraser');
+    final erase = find.byKey(const ValueKey('erase-scope-toggle'));
+    await _tap(tester, find.descendant(of: erase, matching: find.text(_l.optFrame)));
+    expect(_bandText(tester), _tipOf(HelpTopic.eraseFrame));
+    await _tap(tester, find.descendant(of: erase, matching: find.text(_l.optLayer)));
+    expect(_bandText(tester), _tipOf(HelpTopic.eraseLayer));
+
+    // A slider explains itself as soon as its thumb moves...
+    final size = _inRow(find.byType(Slider)).first;
+    await tester.ensureVisible(size);
+    await tester.pump();
+    await tester.drag(size, const Offset(24, 0), warnIfMissed: false); // the geared wrapper takes the drag
+    await settleReal(tester, rounds: 1);
+    expect(_bandText(tester), _tipOf(HelpTopic.size));
+    // ...and when its label is tapped to type a value.
+    await _select(tester, 'Eraser');
+    expect(_bandText(tester), toolTip(_l, 'Eraser'));
+    await _tap(tester, _inRow(find.textContaining('${_l.optIntensity} ')));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text(_l.commonCancel));
+    await settleReal(tester, rounds: 2);
+    expect(_bandText(tester), _tipOf(HelpTopic.eraseIntensity));
+
+    await _select(tester, 'Airbrush');
+    await _tap(tester, _inRow(find.text(_l.optMist)));
+    expect(_bandText(tester), _tipOf(HelpTopic.airMist));
+    await _tap(tester, _inRow(find.text(_l.optDots)));
+    expect(_bandText(tester), _tipOf(HelpTopic.airDots));
+
+    await _select(tester, 'Bucket');
+    await _tap(tester, _inRow(find.widgetWithText(FilterChip, _l.optDiagonal)));
+    expect(_bandText(tester), _tipOf(HelpTopic.diagonal));
+    // Global hides the Diagonal chip; the tapped segment's own tip is what shows.
+    await _tap(tester, _inRow(find.text(_l.optGlobal)));
+    expect(_bandText(tester), _tipOf(HelpTopic.global));
+    await _tap(tester, _inRow(find.widgetWithText(FilterChip, _l.optAllLayers)));
+    expect(_bandText(tester), _tipOf(HelpTopic.fillAllLayers));
+
+    // The shared Layer / Frame scope toggle, and a one-letter slider that gets its word back.
+    await _select(tester, 'HsvShift');
+    await _tap(tester, _inRow(find.text(_l.optFrame)));
+    expect(_bandText(tester), _tipOf(HelpTopic.scopeFrame));
+    final hue = _inRow(find.byType(Slider)).first;
+    await tester.ensureVisible(hue);
+    await tester.pump();
+    await tester.drag(hue, const Offset(24, 0), warnIfMissed: false); // the geared wrapper takes the drag
+    await settleReal(tester, rounds: 1);
+    expect(_bandText(tester), _tipOf(HelpTopic.hue));
+    expect(_bandText(tester), startsWith(_l.helpNameHue));
+
+    await closeEditor(tester);
+  });
 }

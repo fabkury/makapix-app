@@ -1,6 +1,6 @@
 // Control tips (ADR 0056): the help band at the bottom of the editor explains the control
-// that was tapped last, not only the selected tool. Each explainable control is a [HelpTopic]:
-// a name (the words on the control, or the words its symbol stands for) and one tip.
+// that was used last, not only the selected tool. Each explainable control is a [HelpTopic]:
+// a name (the words on the control, or the words its symbol or letter stands for) and one tip.
 //
 // This file is the catalog and nothing else: no widgets, no editor state, so the fit test
 // (test/l10n/control_tip_fit_test.dart) can lay out every tip in every language without the
@@ -8,7 +8,8 @@
 // and which symbol leads it (`_helpTopicIcon` in editor_page.canvas.dart).
 //
 // To give one more control a control tip: add a value here with its two messages, add the
-// `help…` message to all eight ARB files, and call `_showHelp` where the control is tapped.
+// `help…` message to all eight ARB files, and call `_showHelp` where the control is used
+// (a toggle and a slider take the topic as their `help` argument).
 import 'package:makapix_club/l10n/l10n.dart';
 
 /// A control with a control tip. A control with several states that each need their own
@@ -18,7 +19,7 @@ enum HelpTopic {
   moveFrame,
   moveLayer,
   moveSelection,
-  // Row-1 chips.
+  // Row-1 chips shared by several tools.
   wrap,
   slow,
   draft,
@@ -30,9 +31,88 @@ enum HelpTopic {
   constrainStraight,
   constrainDiagonal,
   constrainIsometric,
+  // The Layer / Frame scope toggle most transform and adjustment tools share.
+  scopeLayer,
+  scopeFrame,
+  // Layer / Frame toggles that mean something else on their tool.
+  copyLayer,
+  copyFrame,
+  eraseLayer,
+  eraseFrame,
+  sourceLayer,
+  sourceFrame,
+  echoLayer,
+  echoFrame,
+  // Echo.
+  echoThisFrame,
+  echoOtherFrames,
+  echoAllFrames,
+  echoAdvance,
+  // Ruler.
+  rulerLength,
+  rulerAngle,
+  pin,
+  // Airbrush modes.
+  airDots,
+  airSoft,
+  airMist,
+  // Color picker, Pencil.
+  pickReturn,
+  perfect,
+  // Fill and Select by color.
+  contiguous,
+  global,
+  diagonal,
+  fillAllLayers,
+  // Shape and selection drafts.
+  lockRatio,
+  // Gradient.
+  gradLinear,
+  gradReflected,
+  gradRadial,
+  gradDiamond,
+  gradConical,
+  smoothstep,
+  // Selection modes.
+  selReplace,
+  selAdd,
+  selSubtract,
+  selIntersect,
+  // Outline.
+  outlineAllLayers,
+  outlineOutside,
+  outlineInside,
+  // Rotate and Resize.
+  cleanEdge,
+  resizeLock,
+  // Mirror modes.
+  mirrorOff,
+  mirrorH,
+  mirrorV,
+  mirrorBoth,
+  // Text.
+  textWrap,
+  // Sliders: shown when the thumb moves or the label is tapped.
+  size,
+  intensity,
+  eraseIntensity,
+  threshold,
+  alphaCutoff,
+  width,
+  ratio,
+  hue,
+  saturation,
+  value,
+  brightness,
+  contrast,
+  levels,
+  cleanEdgeLine,
+  scaleX,
+  scaleY,
 }
 
-/// The topic's name as the band shows it in front of the tip: the control's own label.
+/// The topic's name as the band shows it in front of the tip: the control's own label, or
+/// the word a symbol or a one-letter label stands for.
 String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.moveFrame => l.optFrame,
       HelpTopic.moveLayer => l.optLayer,
@@ -40,13 +120,76 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.wrap => l.optWrap,
       HelpTopic.slow => l.optSlow,
       HelpTopic.draft => l.optDraft,
-      HelpTopic.aa => 'AA', // l10n-ignore: AA is never translated (GLOSSARY)
+      HelpTopic.aa => 'AA', // l10n-ignore: never translated (GLOSSARY)
       HelpTopic.precision => l.optPrecision,
       HelpTopic.hold => l.optHold,
       HelpTopic.constrainFree => l.constrainNameFree,
       HelpTopic.constrainStraight => l.constrainNameStraight,
       HelpTopic.constrainDiagonal => l.constrainNameDiagonal,
       HelpTopic.constrainIsometric => l.constrainNameIsometric,
+      HelpTopic.scopeLayer => l.optLayer,
+      HelpTopic.scopeFrame => l.optFrame,
+      HelpTopic.copyLayer => l.optLayer,
+      HelpTopic.copyFrame => l.optFrame,
+      HelpTopic.eraseLayer => l.optLayer,
+      HelpTopic.eraseFrame => l.optFrame,
+      HelpTopic.sourceLayer => l.optLayer,
+      HelpTopic.sourceFrame => l.optFrame,
+      HelpTopic.echoLayer => l.optLayer,
+      HelpTopic.echoFrame => l.optFrame,
+      HelpTopic.echoThisFrame => l.optEchoThisFrame,
+      HelpTopic.echoOtherFrames => l.optEchoOtherFrames,
+      HelpTopic.echoAllFrames => l.optAllFrames,
+      HelpTopic.echoAdvance => l.helpNameEchoAdvance,
+      HelpTopic.rulerLength => l.optLength,
+      HelpTopic.rulerAngle => l.optAngle,
+      HelpTopic.pin => l.optPin,
+      HelpTopic.airDots => l.optDots,
+      HelpTopic.airSoft => l.optSoft,
+      HelpTopic.airMist => l.optMist,
+      HelpTopic.pickReturn => l.optPickReturn,
+      HelpTopic.perfect => l.optPerfect,
+      HelpTopic.contiguous => l.optContiguous,
+      HelpTopic.global => l.optGlobal,
+      HelpTopic.diagonal => l.optDiagonal,
+      HelpTopic.fillAllLayers => l.optAllLayers,
+      HelpTopic.lockRatio => l.optLockRatio,
+      HelpTopic.gradLinear => l.optLinear,
+      HelpTopic.gradReflected => l.optReflected,
+      HelpTopic.gradRadial => l.optRadial,
+      HelpTopic.gradDiamond => l.optDiamond,
+      HelpTopic.gradConical => l.optConical,
+      HelpTopic.smoothstep => l.optSmoothstep,
+      HelpTopic.selReplace => l.optReplace,
+      HelpTopic.selAdd => l.optAdd,
+      HelpTopic.selSubtract => l.optSubtract,
+      HelpTopic.selIntersect => l.optIntersect,
+      HelpTopic.outlineAllLayers => l.optAllLayers,
+      HelpTopic.outlineOutside => l.optOutside,
+      HelpTopic.outlineInside => l.optInside,
+      HelpTopic.cleanEdge => 'cleanEdge', // l10n-ignore: never translated (GLOSSARY)
+      HelpTopic.resizeLock => l.optLock,
+      HelpTopic.mirrorOff => l.optOff,
+      HelpTopic.mirrorH => l.helpNameMirrorH,
+      HelpTopic.mirrorV => l.helpNameMirrorV,
+      HelpTopic.mirrorBoth => l.mirrorModeBoth,
+      HelpTopic.textWrap => l.optTextWrap,
+      HelpTopic.size => l.optSize,
+      HelpTopic.intensity => l.optIntensity,
+      HelpTopic.eraseIntensity => l.optIntensity,
+      HelpTopic.threshold => l.optThreshold,
+      HelpTopic.alphaCutoff => l.optThreshold,
+      HelpTopic.width => l.optWidth,
+      HelpTopic.ratio => l.optRatio,
+      HelpTopic.hue => l.helpNameHue,
+      HelpTopic.saturation => l.helpNameSaturation,
+      HelpTopic.value => l.helpNameValue,
+      HelpTopic.brightness => l.helpNameBrightness,
+      HelpTopic.contrast => l.helpNameContrast,
+      HelpTopic.levels => l.toolLevels,
+      HelpTopic.cleanEdgeLine => l.optLine,
+      HelpTopic.scaleX => l.helpNameScaleX,
+      HelpTopic.scaleY => l.helpNameScaleY,
     };
 
 /// The topic's tip: what the control does, in one or two short sentences.
@@ -64,6 +207,69 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.constrainStraight => l.helpConstrainStraight,
       HelpTopic.constrainDiagonal => l.helpConstrainDiagonal,
       HelpTopic.constrainIsometric => l.helpConstrainIsometric,
+      HelpTopic.scopeLayer => l.helpScopeLayer,
+      HelpTopic.scopeFrame => l.helpScopeFrame,
+      HelpTopic.copyLayer => l.helpCopyLayer,
+      HelpTopic.copyFrame => l.helpCopyFrame,
+      HelpTopic.eraseLayer => l.helpEraseLayer,
+      HelpTopic.eraseFrame => l.helpEraseFrame,
+      HelpTopic.sourceLayer => l.helpSourceLayer,
+      HelpTopic.sourceFrame => l.helpSourceFrame,
+      HelpTopic.echoLayer => l.helpEchoLayer,
+      HelpTopic.echoFrame => l.helpEchoFrame,
+      HelpTopic.echoThisFrame => l.helpEchoThisFrame,
+      HelpTopic.echoOtherFrames => l.helpEchoOtherFrames,
+      HelpTopic.echoAllFrames => l.helpEchoAllFrames,
+      HelpTopic.echoAdvance => l.helpEchoAdvance,
+      HelpTopic.rulerLength => l.helpRulerLength,
+      HelpTopic.rulerAngle => l.helpRulerAngle,
+      HelpTopic.pin => l.helpPin,
+      HelpTopic.airDots => l.helpAirDots,
+      HelpTopic.airSoft => l.helpAirSoft,
+      HelpTopic.airMist => l.helpAirMist,
+      HelpTopic.pickReturn => l.helpPickReturn,
+      HelpTopic.perfect => l.helpPerfect,
+      HelpTopic.contiguous => l.helpContiguous,
+      HelpTopic.global => l.helpGlobal,
+      HelpTopic.diagonal => l.helpDiagonal,
+      HelpTopic.fillAllLayers => l.helpFillAllLayers,
+      HelpTopic.lockRatio => l.helpLockRatio,
+      HelpTopic.gradLinear => l.helpGradLinear,
+      HelpTopic.gradReflected => l.helpGradReflected,
+      HelpTopic.gradRadial => l.helpGradRadial,
+      HelpTopic.gradDiamond => l.helpGradDiamond,
+      HelpTopic.gradConical => l.helpGradConical,
+      HelpTopic.smoothstep => l.helpSmoothstep,
+      HelpTopic.selReplace => l.helpSelReplace,
+      HelpTopic.selAdd => l.helpSelAdd,
+      HelpTopic.selSubtract => l.helpSelSubtract,
+      HelpTopic.selIntersect => l.helpSelIntersect,
+      HelpTopic.outlineAllLayers => l.helpOutlineAllLayers,
+      HelpTopic.outlineOutside => l.helpOutlineOutside,
+      HelpTopic.outlineInside => l.helpOutlineInside,
+      HelpTopic.cleanEdge => l.helpCleanEdge,
+      HelpTopic.resizeLock => l.helpResizeLock,
+      HelpTopic.mirrorOff => l.helpMirrorOff,
+      HelpTopic.mirrorH => l.helpMirrorH,
+      HelpTopic.mirrorV => l.helpMirrorV,
+      HelpTopic.mirrorBoth => l.helpMirrorBoth,
+      HelpTopic.textWrap => l.helpTextWrap,
+      HelpTopic.size => l.helpSize,
+      HelpTopic.intensity => l.helpIntensity,
+      HelpTopic.eraseIntensity => l.helpEraseIntensity,
+      HelpTopic.threshold => l.helpThreshold,
+      HelpTopic.alphaCutoff => l.helpAlphaCutoff,
+      HelpTopic.width => l.helpWidth,
+      HelpTopic.ratio => l.helpRatio,
+      HelpTopic.hue => l.helpHue,
+      HelpTopic.saturation => l.helpSaturation,
+      HelpTopic.value => l.helpValue,
+      HelpTopic.brightness => l.helpBrightness,
+      HelpTopic.contrast => l.helpContrast,
+      HelpTopic.levels => l.helpLevels,
+      HelpTopic.cleanEdgeLine => l.helpCleanEdgeLine,
+      HelpTopic.scaleX => l.helpScaleX,
+      HelpTopic.scaleY => l.helpScaleY,
     };
 
 /// What stands between the name and the tip, in the band and in the floating tooltip.

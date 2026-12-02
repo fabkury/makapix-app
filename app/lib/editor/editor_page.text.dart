@@ -444,9 +444,14 @@ extension _EditorText on _EditorPageState {
         key: const ValueKey('text-wrap-chip'),
         selected: d?.wrap != null,
         label: Text(l10n.optTextWrap),
-        tooltip: l10n.optTextWrapTip,
+        tooltip: helpTopicTooltip(l10n, HelpTopic.textWrap),
         selectedColor: const Color(0xFF30A050),
-        onSelected: d == null ? null : (_) => _toggleTextWrap(),
+        onSelected: d == null
+            ? null
+            : (_) {
+                _toggleTextWrap();
+                _showHelp(HelpTopic.textWrap);
+              },
       ),
     ));
     children.add(_slowChip()); // gears the Draft drag (ADR 0020)

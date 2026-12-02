@@ -348,7 +348,7 @@ extension _EditorToolgrid on _EditorPageState {
   }
 
   Widget _slider(double v, double min, double max, ValueChanged<double> onChanged,
-      {VoidCallback? onChangeEnd, double gearRatio = _kSliderGearRatio}) {
+      {VoidCallback? onChangeEnd, double gearRatio = _kSliderGearRatio, HelpTopic? help}) {
     return SizedBox(
       width: 120,
       // ADR 0010: every row-1 control drag is an in-flight Gesture. The first tick latches it
@@ -362,6 +362,8 @@ extension _EditorToolgrid on _EditorPageState {
         gearRatio: gearRatio,
         onChanged: (nv) {
           if (_controlDragDead) return;
+          // The slider explains itself as soon as its thumb moves (ADR 0056).
+          if (help != null && _helpTopic != help) _showHelp(help);
           _beginControlDrag(v, onChanged);
           onChanged(nv);
         },
@@ -386,11 +388,15 @@ extension _EditorToolgrid on _EditorPageState {
       int decimals = 1,
       VoidCallback? onChangeEnd,
       double? typedMax,
-      double gearRatio = _kSliderGearRatio}) {
+      double gearRatio = _kSliderGearRatio,
+      HelpTopic? help}) {
     final shown = integer ? value.round().toString() : fmtFixed(value, decimals);
     children.add(InkWell(
-      onTap: () => _editSliderValue(name, value, min, typedMax ?? max, onChanged,
-          integer: integer, decimals: decimals, onChangeEnd: onChangeEnd),
+      onTap: () {
+        if (help != null) _showHelp(help);
+        _editSliderValue(name, value, min, typedMax ?? max, onChanged,
+            integer: integer, decimals: decimals, onChangeEnd: onChangeEnd);
+      },
       borderRadius: BorderRadius.circular(4),
       child: Padding(
         padding: const EdgeInsets.only(left: 8, right: 4),
@@ -402,20 +408,24 @@ extension _EditorToolgrid on _EditorPageState {
                 decorationColor: Colors.white24)),
       ),
     ));
-    children.add(_slider(value, min, max, onChanged, onChangeEnd: onChangeEnd, gearRatio: gearRatio));
+    children.add(_slider(value, min, max, onChanged, onChangeEnd: onChangeEnd, gearRatio: gearRatio, help: help));
   }
 
   // Like _labeledSlider, but the slider position is LOGARITHMIC across [min,max], so the geometric
   // midpoint (e.g. 1.0 for 0.2..5) sits at the center and each half spans the same ratio. The label
   // taps to type an exact value. `onChanged` receives the real value (not the slider position).
   void _labeledLogSlider(List<Widget> children, String name, double value, double min, double max,
-      ValueChanged<double> onChanged) {
+      ValueChanged<double> onChanged,
+      {HelpTopic? help}) {
     final v = value.clamp(min, max);
     final lmin = math.log(min), lmax = math.log(max);
     double posOf(double x) => (math.log(x) - lmin) / (lmax - lmin); // value → 0..1
     double valOf(double t) => math.exp(lmin + t * (lmax - lmin)); // 0..1 → value
     children.add(InkWell(
-      onTap: () => _editSliderValue(name, v, min, max, onChanged, integer: false),
+      onTap: () {
+        if (help != null) _showHelp(help);
+        _editSliderValue(name, v, min, max, onChanged, integer: false);
+      },
       borderRadius: BorderRadius.circular(4),
       child: Padding(
         padding: const EdgeInsets.only(left: 8, right: 4),
@@ -427,7 +437,7 @@ extension _EditorToolgrid on _EditorPageState {
                 decorationColor: Colors.white24)),
       ),
     ));
-    children.add(_slider(posOf(v), 0, 1, (t) => onChanged(valOf(t))));
+    children.add(_slider(posOf(v), 0, 1, (t) => onChanged(valOf(t)), help: help));
   }
 
   Future<void> _editSliderValue(String name, double value, double min, double max,
@@ -460,13 +470,20 @@ extension _EditorToolgrid on _EditorPageState {
     }
   }
 
-  // [onTap] null = shown but disabled.
-  Widget _toggle(List<String> opts, int sel, ValueChanged<int>? onTap) {
+  // [onTap] null = shown but disabled. [help] is one control tip per segment (ADR 0056):
+  // a tap on a segment shows that segment's tip in the help band.
+  Widget _toggle(List<String> opts, int sel, ValueChanged<int>? onTap, {List<HelpTopic>? help}) {
+    assert(help == null || help.length == opts.length);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: ToggleButtons(
         isSelected: List.generate(opts.length, (i) => i == sel),
-        onPressed: onTap,
+        onPressed: onTap == null || help == null
+            ? onTap
+            : (i) {
+                onTap(i);
+                _showHelp(help[i]);
+              },
         constraints: const BoxConstraints(minHeight: 30, minWidth: 44),
         borderRadius: BorderRadius.circular(6),
         children: opts

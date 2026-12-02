@@ -9,6 +9,10 @@ part of 'editor_page.dart';
 // The help band's leading symbol.
 const _kHelpIconColor = Color(0xFF6DAA2C);
 
+// The control tips of the Layer / Frame scope toggle most transform and adjustment tools
+// share, in the toggle's order.
+const _kScopeHelp = [HelpTopic.scopeLayer, HelpTopic.scopeFrame];
+
 extension _EditorCanvas on _EditorPageState {
 
   // Non-interactive help band at the very bottom. It moves the tool buttons up and out of
@@ -48,12 +52,13 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.aa => _aaCapable,
       HelpTopic.precision => _precisionCapable,
       HelpTopic.hold => _isPrecision,
-      HelpTopic.slow ||
-      HelpTopic.constrainFree ||
-      HelpTopic.constrainStraight ||
-      HelpTopic.constrainDiagonal ||
-      HelpTopic.constrainIsometric =>
-        true,
+      HelpTopic.diagonal => _contiguous,
+      HelpTopic.ratio => _tool == 'Shape' ? _lockRatio : _selLockRatio,
+      HelpTopic.width => _tool == 'Line' || !_shapeFill,
+      HelpTopic.cleanEdgeLine => _tool == 'Rotate' ? _cleanEdge : _resizeCleanEdge,
+      HelpTopic.scaleX || HelpTopic.scaleY || HelpTopic.resizeLock => _hasResizeDraft,
+      // Every other control stays on its tool's row, and a tool change clears the topic.
+      _ => true,
     };
     return shown ? topic : null;
   }
@@ -81,7 +86,8 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.constrainStraight => constrain(ConstrainMode.straight),
       HelpTopic.constrainDiagonal => constrain(ConstrainMode.diagonal),
       HelpTopic.constrainIsometric => constrain(ConstrainMode.isometric),
-      HelpTopic.moveFrame || HelpTopic.moveLayer || HelpTopic.moveSelection || HelpTopic.wrap || HelpTopic.aa => toolIcon(),
+      HelpTopic.echoAdvance => const Icon(Icons.skip_next, size: size, color: color),
+      _ => toolIcon(),
     };
   }
 

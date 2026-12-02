@@ -310,7 +310,7 @@ extension _EditorControls on _EditorPageState {
       label(toolName(l10n, 'Ruler')); // l10n-ignore: tool id
       // Length = one measured line; Angle = a second arm A→C and the angle at the shared vertex A.
       // Purely local overlay state — the engine never hears about the Ruler.
-      children.add(_toggle([l10n.optLength, l10n.optAngle], _rulerAngle ? 1 : 0, (i) {
+      children.add(_toggle([l10n.optLength, l10n.optAngle], _rulerAngle ? 1 : 0, help: const [HelpTopic.rulerLength, HelpTopic.rulerAngle], (i) {
         setState(() {
           _rulerAngle = i == 1;
           if (_rulerAngle && _hasRuler && _rulerC == null) {
@@ -328,7 +328,13 @@ extension _EditorControls on _EditorPageState {
           selected: _rulerPinned,
           label: Text(l10n.optPin),
           selectedColor: const Color(0xFF30A050),
-          onSelected: _hasRuler ? (v) => setState(() => _rulerPinned = v) : null,
+          tooltip: helpTopicTooltip(l10n, HelpTopic.pin),
+          onSelected: _hasRuler
+              ? (v) {
+                  setState(() => _rulerPinned = v);
+                  _showHelp(HelpTopic.pin);
+                }
+              : null,
         ),
       ));
       children.add(_miniBtn(l10n.optClear, () {
@@ -349,6 +355,7 @@ extension _EditorControls on _EditorPageState {
       children.add(_toggle(
           [l10n.optDots, l10n.optSoft, l10n.optMist],
           modes.indexOf(_airbrushMode),
+          help: const [HelpTopic.airDots, HelpTopic.airSoft, HelpTopic.airMist],
           _hasStrokeDraft
               ? null
               : (i) {
@@ -366,7 +373,7 @@ extension _EditorControls on _EditorPageState {
       // the active layer is. Session-only.
       children.add(KeyedSubtree(
         key: const ValueKey('erase-scope-toggle'),
-        child: _toggle([l10n.optFrame, l10n.optLayer], _eraseFrame ? 0 : 1, (i) {
+        child: _toggle([l10n.optFrame, l10n.optLayer], _eraseFrame ? 0 : 1, help: const [HelpTopic.eraseFrame, HelpTopic.eraseLayer], (i) {
           setState(() => _eraseFrame = i == 0);
           _send('SetEraseScope(${_eraseFrame ? 'Frame' : 'Layer'})');
           if (_hasStrokeDraft) _redraw(); // an open Stroke Draft follows the scope (ADR 0046)
@@ -378,7 +385,7 @@ extension _EditorControls on _EditorPageState {
     // always sprays a disc (no shape), and figures don't stamp — both are excluded.
     const shapeTools = {'Pencil', 'Brush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
     if (sizeTools.contains(_tool)) {
-      _labeledSlider(children, l10n.optSize, _brushSize.toDouble(), 1, _kSizeSliderMax, (v) {
+      _labeledSlider(children, help: HelpTopic.size, l10n.optSize, _brushSize.toDouble(), 1, _kSizeSliderMax, (v) {
         setState(() => _brushSize = v.round());
         _send('SetBrushSize($_brushSize)');
       }, typedMax: _kTypedSizeMax, gearRatio: _kSizeSliderGearRatio);
@@ -395,7 +402,7 @@ extension _EditorControls on _EditorPageState {
       // stored pixels (its opacity/visibility ignored). Applies to taps, drags, and the
       // precision-mode Pick button alike.
       label(l10n.optSource);
-      children.add(_toggle([l10n.optFrame, l10n.optLayer], _eyedropLayer ? 1 : 0, (i) {
+      children.add(_toggle([l10n.optFrame, l10n.optLayer], _eyedropLayer ? 1 : 0, help: const [HelpTopic.sourceFrame, HelpTopic.sourceLayer], (i) {
         setState(() => _eyedropLayer = i == 1);
         _send('SetEyedropSource(${_eyedropLayer ? 'Layer' : 'Frame'})');
       }));
@@ -406,11 +413,12 @@ extension _EditorControls on _EditorPageState {
           key: const ValueKey('pick-return-chip'),
           selected: _pickReturn,
           label: Text(l10n.optPickReturn),
-          tooltip: l10n.optPickReturnTip,
+          tooltip: helpTopicTooltip(l10n, HelpTopic.pickReturn),
           selectedColor: const Color(0xFF30A050),
           onSelected: (v) {
             setState(() => _pickReturn = v);
             _persistPickReturn();
+            _showHelp(HelpTopic.pickReturn);
           },
         ),
       ));
@@ -425,18 +433,20 @@ extension _EditorControls on _EditorPageState {
         child: FilterChip(
           selected: _perfect,
           label: Text(l10n.optPerfect),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.perfect),
           selectedColor: const Color(0xFF30A050),
           onSelected: perfectEnabled
               ? (v) {
                   setState(() => _perfect = v);
                   _send('SetPixelPerfect($_perfect)');
+                  _showHelp(HelpTopic.perfect);
                 }
               : null,
         ),
       ));
     }
     if (_tool == 'Airbrush' || _tool == 'Dodge' || _tool == 'Burn' || _tool == 'Blur') {
-      _labeledSlider(children, l10n.optIntensity, _intensity.toDouble(), 1, 255, (v) {
+      _labeledSlider(children, help: HelpTopic.intensity, l10n.optIntensity, _intensity.toDouble(), 1, 255, (v) {
         setState(() => _intensity = v.round());
         _send('SetIntensity($_intensity)');
         if (_hasStrokeDraft) _redraw(); // an open Dodge/Burn/Blur Draft follows the strength (ADR 0046, 0047)
@@ -445,7 +455,7 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'Eraser') {
       // Eraser Intensity (ADR 0051): the share of a pixel's alpha one stroke removes. 255 is
       // the hard eraser. Before the AA chip, as on the Blur row (user placement, 2026-12-01).
-      _labeledSlider(children, l10n.optIntensity, _eraseIntensity.toDouble(), 1, 255, (v) {
+      _labeledSlider(children, help: HelpTopic.eraseIntensity, l10n.optIntensity, _eraseIntensity.toDouble(), 1, 255, (v) {
         setState(() => _eraseIntensity = v.round());
         _send('SetEraseIntensity($_eraseIntensity)');
         if (_hasStrokeDraft) _redraw(); // an open Stroke Draft follows it, like Dodge/Burn
@@ -489,11 +499,11 @@ extension _EditorControls on _EditorPageState {
     // (Spacing is gone: strokes are single-coat — ADR 0007 — so there is no stamp metering
     // left to expose.)
     if (_tool == 'Bucket' || _tool == 'SelectByColor') {
-      _labeledSlider(children, l10n.optThreshold, _threshold.toDouble(), 0, 255, (v) {
+      _labeledSlider(children, help: HelpTopic.threshold, l10n.optThreshold, _threshold.toDouble(), 0, 255, (v) {
         setState(() => _threshold = v.round());
         _send('SetThreshold($_threshold)');
       });
-      children.add(_toggle([l10n.optContiguous, l10n.optGlobal], _contiguous ? 0 : 1, (i) {
+      children.add(_toggle([l10n.optContiguous, l10n.optGlobal], _contiguous ? 0 : 1, help: const [HelpTopic.contiguous, HelpTopic.global], (i) {
         setState(() => _contiguous = i == 0);
         _send('SetContiguous($_contiguous)');
       }));
@@ -507,10 +517,11 @@ extension _EditorControls on _EditorPageState {
             selected: _diagonal,
             label: Text(l10n.optDiagonal),
             selectedColor: const Color(0xFF30A050),
-            tooltip: l10n.optDiagonalTip,
+            tooltip: helpTopicTooltip(l10n, HelpTopic.diagonal),
             onSelected: (v) {
               setState(() => _diagonal = v);
               _send('SetDiagonal($_diagonal)');
+              _showHelp(HelpTopic.diagonal);
             },
           ),
         ));
@@ -520,7 +531,7 @@ extension _EditorControls on _EditorPageState {
         // Layer = the active layer's raw stored pixels (its opacity/visibility ignored).
         // Applies to taps and the precision-mode Select button alike.
         label(l10n.optSource);
-        children.add(_toggle([l10n.optFrame, l10n.optLayer], _selColorLayer ? 1 : 0, (i) {
+        children.add(_toggle([l10n.optFrame, l10n.optLayer], _selColorLayer ? 1 : 0, help: const [HelpTopic.sourceFrame, HelpTopic.sourceLayer], (i) {
           setState(() => _selColorLayer = i == 1);
           _send('SetSelectColorSource(${_selColorLayer ? 'Layer' : 'Frame'})');
         }));
@@ -533,10 +544,12 @@ extension _EditorControls on _EditorPageState {
           child: FilterChip(
             selected: _fillAllLayers,
             label: Text(l10n.optAllLayers),
+            tooltip: helpTopicTooltip(l10n, HelpTopic.fillAllLayers),
             selectedColor: const Color(0xFF30A050),
             onSelected: (v) {
               setState(() => _fillAllLayers = v);
               _send('SetFillAllLayers($_fillAllLayers)');
+              _showHelp(HelpTopic.fillAllLayers);
             },
           ),
         ));
@@ -544,7 +557,7 @@ extension _EditorControls on _EditorPageState {
     }
     // Stroke width for figures that have one: Line always, Rect/Ellipse only in Outline mode.
     void addWidth() {
-      _labeledSlider(children, l10n.optWidth, _lineWidth.toDouble(), 1, _kLineWidthSliderMax, (v) {
+      _labeledSlider(children, help: HelpTopic.width, l10n.optWidth, _lineWidth.toDouble(), 1, _kLineWidthSliderMax, (v) {
         setState(() => _lineWidth = v.round());
         _send('SetLineWidth($_lineWidth)');
         if (_hasShapeDraft) _redraw(); // the pending preview reflects the new width live
@@ -582,16 +595,18 @@ extension _EditorControls on _EditorPageState {
         child: FilterChip(
           selected: _lockRatio,
           label: Text(l10n.optLockRatio),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.lockRatio),
           selectedColor: const Color(0xFF30A050),
           onSelected: (v) {
             setState(() => _lockRatio = v);
+            _showHelp(HelpTopic.lockRatio);
             if (v) _reapplyRatio(); // snap the pending draft to the ratio immediately
           },
         ),
       ));
       if (_lockRatio) {
         // Logarithmic 0.2..5 with 1.0 at the center (each half spans an equal ratio range).
-        _labeledLogSlider(children, l10n.optRatio, _ratio, 0.2, 5.0, (v) {
+        _labeledLogSlider(children, help: HelpTopic.ratio, l10n.optRatio, _ratio, 0.2, 5.0, (v) {
           setState(() => _ratio = v);
           _reapplyRatio();
         });
@@ -605,7 +620,9 @@ extension _EditorControls on _EditorPageState {
       // Changing the gradient (type, color count or any color) updates a pending draft instantly.
       children.add(_toggle(
           [l10n.optLinear, l10n.optReflected, l10n.optRadial, l10n.optDiamond, l10n.optConical],
-          _EditorPageState._gradKinds.indexOf(_gradKind), (i) {
+          _EditorPageState._gradKinds.indexOf(_gradKind),
+          help: const [HelpTopic.gradLinear, HelpTopic.gradReflected, HelpTopic.gradRadial, HelpTopic.gradDiamond, HelpTopic.gradConical],
+          (i) {
         setState(() => _gradKind = _EditorPageState._gradKinds[i]);
         _send('SetGradientType($_gradKind)');
         if (_hasShapeDraft) _redraw();
@@ -616,10 +633,12 @@ extension _EditorControls on _EditorPageState {
         child: FilterChip(
           selected: _gradSmooth,
           label: Text(l10n.optSmoothstep),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.smoothstep),
           selectedColor: const Color(0xFF30A050),
           onSelected: (v) {
             setState(() => _gradSmooth = v);
             _send('SetGradientSmoothstep($_gradSmooth)');
+            _showHelp(HelpTopic.smoothstep);
             if (_hasShapeDraft) _redraw(); // the pending gradient preview reflects it live
           },
         ),
@@ -711,7 +730,7 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'SelectLayer') {
       // Alpha cutoff: pixels with alpha > threshold (the opaque pixels) are "selected"
       // (0 = all non-transparent; raise to keep only more-opaque pixels).
-      _labeledSlider(children, l10n.optThreshold, _alphaCutoff.toDouble(), 0, 254, (v) {
+      _labeledSlider(children, help: HelpTopic.alphaCutoff, l10n.optThreshold, _alphaCutoff.toDouble(), 0, 254, (v) {
         setState(() => _alphaCutoff = v.round());
         _send('SetAlphaCutoff($_alphaCutoff)');
         _redraw(); // refresh the live preview overlay
@@ -750,7 +769,9 @@ extension _EditorControls on _EditorPageState {
     if (_tool.startsWith('Select') && _tool != 'SelectLayer') {
       const selModes = ['Replace', 'Add', 'Subtract', 'Intersect']; // l10n-ignore: engine modes
       children.add(_toggle([l10n.optReplace, l10n.optAdd, l10n.optSubtract, l10n.optIntersect],
-          selModes.indexOf(_selMode), (i) {
+          selModes.indexOf(_selMode),
+          help: const [HelpTopic.selReplace, HelpTopic.selAdd, HelpTopic.selSubtract, HelpTopic.selIntersect],
+          (i) {
         setState(() => _selMode = selModes[i]);
         _send('SetSelectionMode($_selMode)');
       }));
@@ -768,16 +789,18 @@ extension _EditorControls on _EditorPageState {
         child: FilterChip(
           selected: _selLockRatio,
           label: Text(l10n.optLockRatio),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.lockRatio),
           selectedColor: const Color(0xFF30A050),
           onSelected: (v) {
             setState(() => _selLockRatio = v);
+            _showHelp(HelpTopic.lockRatio);
             if (v) _reapplySelRatio(); // snap the pending draft to the ratio immediately
           },
         ),
       ));
       if (_selLockRatio) {
         // Logarithmic 0.2..5 with 1.0 at the center (each half spans an equal ratio range).
-        _labeledLogSlider(children, l10n.optRatio, _selRatio, 0.2, 5.0, (v) {
+        _labeledLogSlider(children, help: HelpTopic.ratio, l10n.optRatio, _selRatio, 0.2, 5.0, (v) {
           setState(() => _selRatio = v);
           _reapplySelRatio();
         });
@@ -787,7 +810,7 @@ extension _EditorControls on _EditorPageState {
       // Copy source: Layer = the active layer's raw stored pixels (default); Frame = the
       // composited frame, what the canvas shows. Cut is a layer edit, so it is hidden in Frame
       // mode rather than pretending to cut a composite. Session-only, like the Eyedropper's.
-      children.add(_toggle(scope, _copyLayer ? 0 : 1, (i) {
+      children.add(_toggle(scope, _copyLayer ? 0 : 1, help: const [HelpTopic.copyLayer, HelpTopic.copyFrame], (i) {
         setState(() => _copyLayer = i == 0);
         _send('SetCopySource(${_copyLayer ? 'Layer' : 'Frame'})');
       }));
@@ -814,16 +837,16 @@ extension _EditorControls on _EditorPageState {
       }
 
       // The scope lives in the engine too (SetHsvScope) so the live preview honors it.
-      children.add(_toggle(scope, _hsvFrame ? 1 : 0, (i) {
+      children.add(_toggle(scope, _hsvFrame ? 1 : 0, help: _kScopeHelp, (i) {
         setState(() => _hsvFrame = i == 1);
         _send('SetHsvScope(${_hsvFrame ? 'Frame' : 'Layer'})');
         _redraw();
       }));
-      _labeledSlider(children, 'H', _hsvH, -180, 180, (v) => syncHsv(() => _hsvH = v),
+      _labeledSlider(children, help: HelpTopic.hue, 'H', _hsvH, -180, 180, (v) => syncHsv(() => _hsvH = v),
           onChangeEnd: () => _redraw());
-      _labeledSlider(children, 'S', _hsvS, -1, 1, (v) => syncHsv(() => _hsvS = v),
+      _labeledSlider(children, help: HelpTopic.saturation, 'S', _hsvS, -1, 1, (v) => syncHsv(() => _hsvS = v),
           integer: false, onChangeEnd: () => _redraw());
-      _labeledSlider(children, 'V', _hsvV, -1, 1, (v) => syncHsv(() => _hsvV = v),
+      _labeledSlider(children, help: HelpTopic.value, 'V', _hsvV, -1, 1, (v) => syncHsv(() => _hsvV = v),
           integer: false, onChangeEnd: () => _redraw());
     }
     if (_tool == 'BrightnessContrast') {
@@ -839,14 +862,14 @@ extension _EditorControls on _EditorPageState {
         _redraw(full: false, refetchSelection: false);
       }
 
-      children.add(_toggle(scope, _bcFrame ? 1 : 0, (i) {
+      children.add(_toggle(scope, _bcFrame ? 1 : 0, help: _kScopeHelp, (i) {
         setState(() => _bcFrame = i == 1);
         _send('SetBcScope(${_bcFrame ? 'Frame' : 'Layer'})');
         _redraw();
       }));
-      _labeledSlider(children, l10n.optBrightnessLetter, _bcBright, -255, 255, (v) => syncBc(() => _bcBright = v),
+      _labeledSlider(children, help: HelpTopic.brightness, l10n.optBrightnessLetter, _bcBright, -255, 255, (v) => syncBc(() => _bcBright = v),
           onChangeEnd: () => _redraw());
-      _labeledSlider(children, l10n.optContrastLetter, _bcContrast, -100, 100, (v) => syncBc(() => _bcContrast = v),
+      _labeledSlider(children, help: HelpTopic.contrast, l10n.optContrastLetter, _bcContrast, -100, 100, (v) => syncBc(() => _bcContrast = v),
           onChangeEnd: () => _redraw());
     }
     if (_tool == 'Levels') {
@@ -870,7 +893,10 @@ extension _EditorControls on _EditorPageState {
       // drags (which clamp), a typed low/high PUSHES the other input point out of the way.
       void valueLabel(String name, String shown, VoidCallback onTap) {
         children.add(InkWell(
-          onTap: onTap,
+          onTap: () {
+            _showHelp(HelpTopic.levels);
+            onTap();
+          },
           borderRadius: BorderRadius.circular(4),
           child: Padding(
             padding: const EdgeInsets.only(left: 6, right: 4),
@@ -884,7 +910,7 @@ extension _EditorControls on _EditorPageState {
         ));
       }
 
-      children.add(_toggle(scope, _lvFrame ? 1 : 0, (i) {
+      children.add(_toggle(scope, _lvFrame ? 1 : 0, help: _kScopeHelp, (i) {
         setState(() => _lvFrame = i == 1);
         _send('SetLevelsScope(${_lvFrame ? 'Frame' : 'Layer'})');
         _redraw();
@@ -896,7 +922,10 @@ extension _EditorControls on _EditorPageState {
           gammaTh: _lvGammaTh,
           high: _lvHigh,
           gearRatio: _kSliderGearRatio,
-          onChanged: (lo, g, hi) => syncLevels(lo, g, hi, settle: false),
+          onChanged: (lo, g, hi) {
+            if (_helpTopic != HelpTopic.levels) _showHelp(HelpTopic.levels);
+            syncLevels(lo, g, hi, settle: false);
+          },
           onChangeEnd: () => _redraw(),
         ),
       ));
@@ -934,10 +963,14 @@ extension _EditorControls on _EditorPageState {
           selected: _outlineAllLayers,
           label: Text(l10n.optAllLayers),
           selectedColor: const Color(0xFF30A050),
-          onSelected: (v) => setState(() => _outlineAllLayers = v),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.outlineAllLayers),
+          onSelected: (v) {
+            setState(() => _outlineAllLayers = v);
+            _showHelp(HelpTopic.outlineAllLayers);
+          },
         ),
       ));
-      children.add(_toggle([l10n.optOutside, l10n.optInside], _outlineInside ? 1 : 0, (i) => setState(() => _outlineInside = i == 1)));
+      children.add(_toggle([l10n.optOutside, l10n.optInside], _outlineInside ? 1 : 0, help: const [HelpTopic.outlineOutside, HelpTopic.outlineInside], (i) => setState(() => _outlineInside = i == 1)));
       children.add(_toggle([l10n.optRound, l10n.optSquare], _outlineSquare ? 1 : 0, (i) => setState(() => _outlineSquare = i == 1)));
       Widget step(String s, VoidCallback? onTap) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -979,7 +1012,7 @@ extension _EditorControls on _EditorPageState {
     }
     if (_tool == 'Flip') {
       label(_flipFrame ? l10n.optFlipFrame : (_outlineEdges.isNotEmpty ? l10n.optFlipSelection : l10n.optFlipLayer));
-      children.add(_toggle(scope, _flipFrame ? 1 : 0, (i) => setState(() => _flipFrame = i == 1)));
+      children.add(_toggle(scope, _flipFrame ? 1 : 0, help: _kScopeHelp, (i) => setState(() => _flipFrame = i == 1)));
       children.add(_miniBtn(l10n.optFlipH, () => _act(_flipFrame ? 'FlipFrameH()' : 'FlipH()')));
       children.add(_miniBtn(l10n.optFlipV, () => _act(_flipFrame ? 'FlipFrameV()' : 'FlipV()')));
     }
@@ -993,16 +1026,18 @@ extension _EditorControls on _EditorPageState {
           child: FilterChip(
             selected: _cleanEdge,
             label: Text('cleanEdge'), // l10n-ignore: the algorithm's name
+            tooltip: helpTopicTooltip(l10n, HelpTopic.cleanEdge),
             selectedColor: const Color(0xFF30A050),
             onSelected: (v) {
               setState(() => _cleanEdge = v);
               _send('SetCleanEdge($_cleanEdge)');
+              _showHelp(HelpTopic.cleanEdge);
               if (_hasRotateDraft) _redraw(full: false, refetchSelection: false);
             },
           ),
         ));
         if (_cleanEdge) {
-          _labeledSlider(children, l10n.optLine, _cleanEdgeWidth, 0.0, 2.0, (v) {
+          _labeledSlider(children, help: HelpTopic.cleanEdgeLine, l10n.optLine, _cleanEdgeWidth, 0.0, 2.0, (v) {
             setState(() => _cleanEdgeWidth = v);
             _send('SetCleanEdgeWidth(${(v * 1000).round()})');
             if (_hasRotateDraft) _redraw(full: false, refetchSelection: false);
@@ -1019,7 +1054,7 @@ extension _EditorControls on _EditorPageState {
         // 90°/180° and the free-angle draft act on the active layer (or the selected pixels), or
         // on every layer of the active frame in Frame scope.
         label(_rotateFrame ? l10n.optRotateFrame : (_outlineEdges.isNotEmpty ? l10n.optRotateSelection : l10n.optRotateLayer));
-        children.add(_toggle(scope, _rotateFrame ? 1 : 0, (i) => setState(() => _rotateFrame = i == 1)));
+        children.add(_toggle(scope, _rotateFrame ? 1 : 0, help: _kScopeHelp, (i) => setState(() => _rotateFrame = i == 1)));
         final verb = _rotateFrame ? 'RotateFrame' : 'RotateLayer'; // l10n-ignore: DSL verbs
         children.add(IconButton(iconSize: 18, tooltip: l10n.optRotateCw, onPressed: () => _act('$verb(1)'), icon: const Icon(Icons.rotate_right)));
         children.add(IconButton(iconSize: 18, tooltip: l10n.optRotateCcw, onPressed: () => _act('$verb(3)'), icon: const Icon(Icons.rotate_left)));
@@ -1040,16 +1075,18 @@ extension _EditorControls on _EditorPageState {
           child: FilterChip(
             selected: _resizeCleanEdge,
             label: Text('cleanEdge'), // l10n-ignore: the algorithm's name
+            tooltip: helpTopicTooltip(l10n, HelpTopic.cleanEdge),
             selectedColor: const Color(0xFF30A050),
             onSelected: (v) {
               setState(() => _resizeCleanEdge = v);
               _send('SetScaleCleanEdge($_resizeCleanEdge)');
+              _showHelp(HelpTopic.cleanEdge);
               if (_hasResizeDraft) _redraw(full: false, refetchSelection: false);
             },
           ),
         ));
         if (_resizeCleanEdge) {
-          _labeledSlider(children, l10n.optLine, _resizeCleanEdgeWidth, 0.0, 2.0, (v) {
+          _labeledSlider(children, help: HelpTopic.cleanEdgeLine, l10n.optLine, _resizeCleanEdgeWidth, 0.0, 2.0, (v) {
             setState(() => _resizeCleanEdgeWidth = v);
             _send('SetScaleCleanEdgeWidth(${(v * 1000).round()})');
             if (_hasResizeDraft) _redraw(full: false, refetchSelection: false);
@@ -1075,24 +1112,26 @@ extension _EditorControls on _EditorPageState {
           child: FilterChip(
             selected: _resizeLockRatio,
             label: Text(l10n.optLock),
+            tooltip: helpTopicTooltip(l10n, HelpTopic.resizeLock),
             selectedColor: const Color(0xFF30A050),
             onSelected: (v) {
               setState(() => _resizeLockRatio = v);
               // Re-locking adopts X for both axes (deterministic), syncing the engine at once.
+              _showHelp(HelpTopic.resizeLock);
               if (v && _resizeSx != _resizeSy) syncScale(_resizeSx, _resizeSx);
             },
           ),
         ));
-        _labeledLogSlider(children, 'X', _resizeSx, 0.1, 8.0,
+        _labeledLogSlider(children, help: HelpTopic.scaleX, 'X', _resizeSx, 0.1, 8.0,
             (v) => syncScale(v, _resizeLockRatio ? v : _resizeSy));
-        _labeledLogSlider(children, 'Y', _resizeSy, 0.1, 8.0,
+        _labeledLogSlider(children, help: HelpTopic.scaleY, 'Y', _resizeSy, 0.1, 8.0,
             (v) => syncScale(_resizeLockRatio ? v : _resizeSx, v));
         cleanEdgeControls();
       } else {
         // ½×/2× and the free-scale draft act on the active layer (or the selected pixels), or
         // on every layer of the active frame in Frame scope.
         label(_resizeFrame ? l10n.optResizeFrame : (_outlineEdges.isNotEmpty ? l10n.optResizeSelection : l10n.optResizeLayer));
-        children.add(_toggle(scope, _resizeFrame ? 1 : 0, (i) => setState(() => _resizeFrame = i == 1)));
+        children.add(_toggle(scope, _resizeFrame ? 1 : 0, help: _kScopeHelp, (i) => setState(() => _resizeFrame = i == 1)));
         final verb = _resizeFrame ? 'ScaleFrame' : 'ScaleLayer'; // l10n-ignore: DSL verbs
         children.add(_miniBtn('½×', () => _act('$verb(500,500)')));
         children.add(_miniBtn('2×', () => _act('$verb(2000,2000)')));
@@ -1103,7 +1142,7 @@ extension _EditorControls on _EditorPageState {
     }
     if (_tool == 'Invert') {
       label(_invertFrame ? l10n.optInvertFrame : (_outlineEdges.isNotEmpty ? l10n.optInvertSelection : l10n.optInvertLayer));
-      children.add(_toggle(scope, _invertFrame ? 1 : 0, (i) => setState(() => _invertFrame = i == 1)));
+      children.add(_toggle(scope, _invertFrame ? 1 : 0, help: _kScopeHelp, (i) => setState(() => _invertFrame = i == 1)));
       children.add(_miniBtn(l10n.optInvertColors, () => _act(_invertFrame ? 'InvertFrame()' : 'Invert()')));
     }
     if (_tool == 'Hand') {
@@ -1184,17 +1223,18 @@ extension _EditorControls on _EditorPageState {
       // Echo (ADR 0049): the target switch, the frame-span switch, the advance chip, then the strip.
       children.add(KeyedSubtree(
         key: const ValueKey('echo-scope'),
-        child: _toggle([l10n.optFrame, l10n.optLayer], _echoFrame ? 0 : 1, (i) => setState(() => _echoFrame = i == 0)),
+        child: _toggle([l10n.optFrame, l10n.optLayer], _echoFrame ? 0 : 1, help: const [HelpTopic.echoFrame, HelpTopic.echoLayer], (i) => setState(() => _echoFrame = i == 0)),
       ));
       children.add(KeyedSubtree(
         key: const ValueKey('echo-span'),
         child: _toggle([l10n.optEchoThisFrame, l10n.optEchoOtherFrames, l10n.optAllFrames], _echoSpan,
+            help: const [HelpTopic.echoThisFrame, HelpTopic.echoOtherFrames, HelpTopic.echoAllFrames],
             (i) => setState(() => _echoSpan = i)),
       ));
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: Tooltip(
-          message: l10n.optEchoAdvance,
+          message: helpTopicTooltip(l10n, HelpTopic.echoAdvance),
           child: FilterChip(
             key: const ValueKey('echo-advance'),
             selected: _echoAdvance && _echoSpan == 0,
@@ -1205,7 +1245,12 @@ extension _EditorControls on _EditorPageState {
             labelPadding: EdgeInsets.zero,
             selectedColor: const Color(0xFF30A050),
             // A tap that spans frames leaves no next frame to step to.
-            onSelected: _echoSpan != 0 ? null : (v) => setState(() => _echoAdvance = v),
+            onSelected: _echoSpan != 0
+                ? null
+                : (v) {
+                    setState(() => _echoAdvance = v);
+                    _showHelp(HelpTopic.echoAdvance);
+                  },
           ),
         ),
       ));
@@ -1637,7 +1682,9 @@ extension _EditorControls on _EditorPageState {
       // The four modes in engine order: 0 off, 1 horizontal, 2 vertical, 3 both.
       KeyedSubtree(
         key: const ValueKey('mirror-mode'),
-        child: _toggle([l10n.optOff, l10n.mirrorSegH, l10n.mirrorSegV, l10n.mirrorModeBoth], _symMode, _setSymmetry),
+        child: _toggle([l10n.optOff, l10n.mirrorSegH, l10n.mirrorSegV, l10n.mirrorModeBoth], _symMode,
+            help: const [HelpTopic.mirrorOff, HelpTopic.mirrorH, HelpTopic.mirrorV, HelpTopic.mirrorBoth],
+            _setSymmetry),
       ),
       KeyedSubtree(
         key: const ValueKey('mirror-recenter'),
