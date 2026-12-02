@@ -17,7 +17,8 @@ const W: i32 = 128;
 const A: (i32, i32, i32) = (50, 50, 30); // cx, cy, r
 const B: (i32, i32, i32, i32) = (58, 42, 108, 92); // x0, y0, x1, y1
 
-const BG: &str = "#12122AFF";
+const BG: &str = "#0F2A22FF";
+const BG_PATTERN: &str = "#17392EFF";
 const GHOST_A: &str = "#1D4F63FF";
 const GHOST_B: &str = "#5B2759FF";
 const MARQUEE: &str = "#FF5FCFFF";
@@ -25,8 +26,8 @@ const SELECTED: &str = "#FFD447FF";
 const FLASH: &str = "#FFFFFFFF";
 const ANT_DARK: &str = "#000000FF";
 const ANT_LIGHT: &str = "#FFFFFFFF";
-const TILE_OFF: &str = "#24244AFF";
-const GLYPH_OFF: &str = "#6A6AA0FF";
+const TILE_OFF: &str = "#1D4B3CFF";
+const GLYPH_OFF: &str = "#62A68AFF";
 
 const MODES: [&str; 4] = ["Replace", "Add", "Subtract", "Intersect"];
 
@@ -147,6 +148,49 @@ fn ants(s: &mut Script, mode: Option<usize>, phase: u32) {
     }
 }
 
+/// The backdrop: a lattice of small diamonds drifting upward, `t` px so far. Diagonal "/" bands
+/// are Added into one mask, then the gaps between "\" bands are Subtracted, which leaves the
+/// diamonds where the two families cross. The lattice repeats every `LATTICE` px of drift.
+const LATTICE: i32 = 16;
+const DIAMOND: i32 = 6;
+fn backdrop(s: &mut Script, t: i32) {
+    s.line("SelectAll()");
+    s.fill(BG);
+    let (y0, y1) = (-8, W + 8);
+    let h = y1 - y0;
+    let t = t.rem_euclid(LATTICE);
+    // "/" bands: x + y in [c, c + DIAMOND).
+    let mut first = true;
+    let mut c = -LATTICE - t;
+    while c < 2 * W + LATTICE {
+        let (a, b) = (c - y0, c + DIAMOND - y0);
+        writeln!(
+            s.0,
+            "SetSelectionMode({}); SelectTool(SelectPoly); Stroke([({a},{y0}),({b},{y0}),({},{y1}),({},{y1})])",
+            if first { "Replace" } else { "Add" },
+            b - h,
+            a - h
+        )
+        .unwrap();
+        first = false;
+        c += LATTICE;
+    }
+    // Gaps between "\" bands: x - y in [d + DIAMOND, d + LATTICE).
+    let mut d = -W - 2 * LATTICE + t;
+    while d < W + LATTICE {
+        let (a, b) = (d + DIAMOND + y0, d + LATTICE + y0);
+        writeln!(
+            s.0,
+            "SetSelectionMode(Subtract); SelectTool(SelectPoly); Stroke([({a},{y0}),({b},{y0}),({},{y1}),({},{y1})])",
+            b + h,
+            a + h
+        )
+        .unwrap();
+        d += LATTICE;
+    }
+    s.fill(BG_PATTERN);
+}
+
 /// The row of four mode tiles (= + - and the intersection sign); `active` is lit.
 fn tiles(s: &mut Script, active: usize) {
     for m in 0..4 {
@@ -192,12 +236,15 @@ fn main() {
         eprintln!("usage: selection-algebra <out.mkpx> <script-out.txt>");
         std::process::exit(2);
     }
-    // One act = 3 + 5 + 1 + 8 = 17 frames.
+    // Every frame lasts FRAME_MS, so the backdrop drifts at a constant speed. One act =
+    // 3 + 5 + 1 + 15 = 24 frames; four acts = 96 frames, a whole number of ant cycles (4 frames)
+    // and of lattice periods (the backdrop drifts 1 px every 2 frames: 48 px = 3 x LATTICE).
+    const FRAME_MS: u32 = 120;
     let mut act: Vec<(Phase, u32)> = Vec::new();
-    act.extend((0..3).map(|_| (Phase::Before, 130)));
-    act.extend([56, 32, 16, 6, 0].map(|dx| (Phase::Sweep(dx), 110)));
-    act.push((Phase::Flash, 150));
-    act.extend((0..8).map(|k| (Phase::Hold, if k == 7 { 800 } else { 140 })));
+    act.extend((0..3).map(|_| (Phase::Before, FRAME_MS)));
+    act.extend([56, 32, 16, 6, 0].map(|dx| (Phase::Sweep(dx), FRAME_MS)));
+    act.push((Phase::Flash, FRAME_MS));
+    act.extend((0..15).map(|_| (Phase::Hold, FRAME_MS)));
 
     let mut s = Script(String::new());
     let mut durations = Vec::new();
@@ -209,8 +256,7 @@ fn main() {
             }
             writeln!(s.0, "SetActiveFrame({i}); SetFrameDuration({i},{ms})").unwrap();
             let march = i as u32 % 4;
-            s.line("SelectAll()");
-            s.fill(BG);
+            backdrop(&mut s, i as i32 / 2);
             tiles(&mut s, m);
             match phase {
                 Phase::Before | Phase::Sweep(_) => {
@@ -249,6 +295,8 @@ fn main() {
     let mut session = Session::new(W as u16, W as u16);
     session.run_script(&s.0).expect("script");
     assert_eq!(session.doc.frames.len(), durations.len());
+    assert_eq!(durations.len() % 4, 0, "the ants must loop");
+    assert_eq!((durations.len() as i32 / 2) % LATTICE, 0, "the backdrop must loop");
     for (f, &ms) in session.doc.frames.iter().zip(&durations) {
         assert_eq!(f.duration_us, ms * 1000, "a duration was clamped");
     }

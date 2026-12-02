@@ -59,3 +59,21 @@ you pick.
 Frame durations, before -> after: A selected 100 -> 130 ms, marquee sweep 80 -> 110 ms, flash
 120 -> 150 ms, result hold 110 -> 140 ms, and the pause on the last frame of each act 400 -> 800 ms.
 Still 68 frames; the loop goes from 7.96 s to 11.48 s.
+
+## Follow-up 2 (2026-12-02)
+
+**User:** "Make the background a little bit more interesting, and with a different color. Add some
+kind of looping pattern that loops perfectly with the global animation (the frames will have to be
+normalized to equal duration each)."
+
+Decided without asking:
+
+- Background: dark green (`#0F2A22`) instead of navy, with a lattice of small diamonds one shade
+  lighter (`#17392E`) drifting upward. The lattice is selection algebra too: diagonal "/" bands
+  combined with Add, then the gaps between "\" bands taken out with Subtract. The mode tiles
+  moved to matching greens.
+- Every frame is 120 ms. The end-of-act pause, which was one long frame, is now extra hold frames
+  (the ants keep marching through it). One act = 3 + 5 + 1 + 15 = 24 frames; the document has
+  96 frames, an 11.52 s loop (it was 11.48 s).
+- The loop is exact: the lattice repeats every 16 px and drifts 1 px every 2 frames, so 96 frames
+  move it 48 px = 3 periods; the ants cycle every 4 frames, 24 cycles. The generator asserts both.
