@@ -10,7 +10,9 @@
 #         ./build_android.ps1 -Install   (build APK, then install to a USB-connected phone)
 #         ./build_android.ps1 -Dev       (point the app at the development back end)
 #         ./build_android.ps1 -Bundle    (build a signed .aab for Play upload instead of an APK)
-param([switch]$Install, [switch]$Dev, [switch]$Bundle)
+#         ./build_android.ps1 -ScalingLab (developer APK: adds the scaling lab to Club Settings;
+#                                         never applied to a -Bundle)
+param([switch]$Install, [switch]$Dev, [switch]$Bundle, [switch]$ScalingLab)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -49,7 +51,8 @@ if ($Bundle) {
 
 Write-Host "==> Building release APK (CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
 Push-Location "$root\app"
-flutter build apk --release --dart-define=CLUB_ENV=$clubEnv
+$labDefine = if ($ScalingLab) { "--dart-define=SCALING_LAB=true" } else { $null }
+flutter build apk --release --dart-define=CLUB_ENV=$clubEnv $labDefine
 Pop-Location
 if ($LASTEXITCODE -ne 0) { exit 1 }
 

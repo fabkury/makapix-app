@@ -2,7 +2,8 @@
 # Usage:  ./build.ps1            (release build, prod back end — the default everywhere)
 #         ./build.ps1 -Run       (build then launch the app)
 #         ./build.ps1 -Dev       (point the app at the development back end)
-param([switch]$Run, [switch]$Dev)
+#         ./build.ps1 -ScalingLab (developer build: adds the scaling lab to Club Settings)
+param([switch]$Run, [switch]$Dev, [switch]$ScalingLab)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -18,7 +19,8 @@ cargo test 2>&1 | Select-String "test result"
 $clubEnv = if ($Dev) { "dev" } else { "prod" }
 Write-Host "==> Building Flutter Windows app (release, CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
 Push-Location "$root/app"
-flutter build windows --release --dart-define=CLUB_ENV=$clubEnv
+$labDefine = if ($ScalingLab) { "--dart-define=SCALING_LAB=true" } else { $null }
+flutter build windows --release --dart-define=CLUB_ENV=$clubEnv $labDefine
 Pop-Location
 if ($LASTEXITCODE -ne 0) { exit 1 }
 

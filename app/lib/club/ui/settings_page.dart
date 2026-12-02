@@ -17,6 +17,7 @@ import 'auth/account_management_page.dart';
 import 'blocked_users_page.dart';
 import 'mentions_settings_page.dart';
 import 'monitored_hashtags_page.dart';
+import 'scaling_lab_page.dart';
 import 'widgets/common.dart';
 import 'widgets/external_links.dart';
 
@@ -56,7 +57,16 @@ class SettingsPage extends ConsumerWidget {
           ]
         : const <Widget>[];
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsTitle)),
+      appBar: AppBar(title: Text(l10n.settingsTitle), actions: [
+        // Developer builds only (kScalingLab): the nearest-neighbor vs smooth comparison.
+        if (kScalingLab)
+          IconButton(
+            icon: const Icon(Icons.compare),
+            tooltip: 'Scaling lab', // l10n-ignore: developer-only entry, absent from store builds
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const ScalingLabPage())),
+          ),
+      ]),
       body: CenteredContent(
           child: signedIn
           ? ListView(
