@@ -7,8 +7,8 @@ publish · edit & remix) against the live server contract; **C4** (curate/manage
 artist dashboard, settings (monitored hashtags), post management + ZIP data export, the profile redesign
 (Reacted ⚡ tab · Highlights 💎 strip · own-profile Private tab), avatar-from-post, and **ugc-safety
 (report · block · rules gate, live on prod 2026-07-09)** are done; highlights *management* and categories
-remain, and **playlists are fully deferred** (2026-07-07: don't develop until further notice — the
-server feature itself is mostly planned-but-deferred). Of **C5**, **player control + send-to-player**
+remain, and **playlists were removed server-side** (2026-12-02, `messages/0016-playlists-removed/`;
+deferred since 2026-07-07, never built in the app). Of **C5**, **player control + send-to-player**
 (the Player Bar, 2026-06-29) and **player registration & management** (My Players, 2026-07-17) have
 shipped, and **live notifications shipped 2026-08-11 over the server's SSE stream** (the C5 MQTT
 plan is obsolete — the server's notification plane separation removed the browser/app MQTT
@@ -166,7 +166,7 @@ Gate B are deliberately parked with pickup notes in the RECOMMENDATIONS ledger.
 | **ugc-safety** Report · block · rules gate | ✅ | Store-compliance safety (contract v1): full-screen **report** flow (posts/comments/users, works signed-out) from post/comment/profile entries; **block/unblock** + blocked-user profile state + Settings → Blocked users; `403 blocked` handled at all five interaction sites; published moderation contact (Settings/report footer/gate); first-run **community-rules gate** (versioned, reactive, covers Club pillar + Post-to-Club; references the formal **Terms of Service** since `kRulesVersion=2`); `new_report`/`report_resolved` notifications — since 2026-09-02 they show the reported artwork / user and open it (report-artwork message 0001). Gated on `GET /config` → `moderation`. **Live on prod since 2026-07-09** (app 1.0.9+14); store UGC declarations completed on **both stores** (Play IARC; iOS age rating 13+ + privacy label). Decisions: `docs/ugc-safety/` (retired to git history 2026-09-16) |
 | **C5** Player Bar — player control + send-to-player | ✅ | list/control the user's online player devices (swap next/back, show artwork, play channel, pause, brightness, rotation, mirror — `api/player_api.dart`, `state/player_providers.dart`, `ui/widgets/player_bar.dart`); `SendTargetBinder` on home feeds / profile / hashtag feed / detail keeps "send to player" following what's on screen. Shipped 2026-06-29 (`9e14b69`); auto-hides on pages with no send target (2026-07-26) |
 | **C5** Player registration & management | ✅ | register a physical player by device code, rename/delete, and a **My Players** screen (lifecycle only; certificates excluded); three entry points (☰ menu · Player Bar ⋮ · Account); pure Dart on the already-live API; shipped 1.0.14+19 (2026-07-17) |
-| **Playlists** | — | **fully deferred (2026-07-07): don't develop until further notice** — server-side, playlists are mostly a planned-but-deferred feature. The app only *recognizes* playlist posts (badge on feed tiles; excluded from mkpx/mod/report menus) |
+| **Playlists** | — | **removed server-side (2026-12-02, `messages/0016-playlists-removed/`)** — `/v1/playlist` is gone and `kind` is always `"artwork"`; no playlist post ever existed. Deferred since 2026-07-07 and never built in the app. The app's `Post.isPlaylist` checks (badge on feed tiles; exclusion from mkpx/mod/report menus) stay as the place a second kind of post would plug in; they can no longer be true |
 | **C4** Profile tabs: Private 🔒 · Gallery · Reacted ⚡ (+ Highlights 💎 strip) | ✅ | collapsing-header TabBar; own profiles get a **Private** tab (local My Drawings, left of Gallery — Gallery stays default; full Rename/Delete/New parity, tap opens the editor; 1.0.14+19) · **Reacted** = posts the user reacted to (`GET /user/u/{sqid}/reacted-posts`, signed-in viewers, cursor-tolerant paging; the pagination-500 and overscroll-crash follow-ups closed 2026-07-12/16) · **Highlights** became a display-only header **showcase strip** in the 2026-07-11 redesign (management still pending). Silent profile reload keeps tabs/scroll across refresh + edit-return |
 | **C4 (rest)** highlights management (pin/unpin) | ○ | not yet started. **Categories closed by decision 2026-09-17:** the server's `promoted_category` is write-only (the promoted feed and every other surface read the `promoted` boolean alone; category follows never got a consumer), so the moderator Promote dialog became a plain confirmation that always sends `frontpage` — the three legacy slugs render by name but are no longer offered (`messages/0003-promote-categories/`) |
 | **C5 (rest)** soft-player kiosk · **C6** | ○ | not yet started. (The planned MQTT live notifications became the **SSE stream, shipped 2026-08-11** — the server's plane separation removed the notification MQTT topics, dissolving SPEC-CLUB §31.1's MQTT-auth question) |
@@ -244,8 +244,8 @@ store listings, slides and release notes in every language, and the flip (`kTran
 10. **Gradient per-stop position UI** — engine supports stop positions; the UI doesn't expose them.
 
 **Club:**
-11. **C4 remainder** — highlights *management* (pin/unpin) and categories. **Playlists are fully deferred**
-    (2026-07-07; don't develop until further notice). **C5** — player control + send-to-player (2026-06-29),
+11. **C4 remainder** — highlights *management* (pin/unpin) and categories. **Playlists were removed server-side**
+    (2026-12-02; nothing to build). **C5** — player control + send-to-player (2026-06-29),
     player registration & management (2026-07-17), and live notifications via SSE (2026-08-11, replacing
     the obsolete MQTT plan) shipped; the soft-player kiosk remains. **C6** moderation & extras — mod-hashtags shipped 2026-07-05; in-app moderation
     shipped 2026-08-06 (post kebab actions, comment mod menu, User Management incl. reputation +
