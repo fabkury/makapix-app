@@ -30,16 +30,17 @@ const ORANGE: &str = "#FF9F43FF";
 const MAGENTA: &str = "#E84A8AFF";
 const TEAL: &str = "#2EC4B6FF";
 
-/// Every frame carries the same seven-layer stack, bottom to top. A layer a frame does not use
+/// Every frame carries the same eight-layer stack, bottom to top. A layer a frame does not use
 /// stays empty.
-const LAYERS: [&str; 7] = ["Background", "Act tiles", "Stage", "Paint A", "Paint B", "Cursor", "Title"];
+const LAYERS: [&str; 8] = ["Background", "Act tiles", "Stage", "Paint A", "Paint B", "Outlines", "Cursor", "Title"];
 const L_BACKGROUND: usize = 0;
 const L_TILES: usize = 1;
 const L_STAGE: usize = 2;
 const L_PAINT_A: usize = 3;
 const L_PAINT_B: usize = 4;
-const L_CURSOR: usize = 5;
-const L_TITLE: usize = 6;
+const L_OUTLINES: usize = 5;
+const L_CURSOR: usize = 6;
+const L_TITLE: usize = 7;
 
 type Rect = (i32, i32, i32, i32);
 /// The stage every act plays on.
@@ -47,8 +48,10 @@ const PANEL: Rect = (16, 29, 111, 100);
 
 const FRAME_MS: u32 = 120;
 const ACT1: usize = 48; // 16 dither families x 3 frames
-const ACT: usize = 32; // acts 2, 3, 4
-const FRAMES: usize = ACT1 + 3 * ACT;
+const ACT: usize = 32; // acts 2 and 4
+const ACT3: usize = 48; // the ball, plus a hold without its outlines
+const ACT_LEN: [usize; 4] = [ACT1, ACT, ACT3, ACT];
+const FRAMES: usize = ACT1 + ACT + ACT3 + ACT;
 
 struct Script(String);
 
@@ -287,27 +290,37 @@ fn act_brush(s: &mut Script, f: usize) {
     }
 }
 
-/// Act 3: Bucket + Pattern. A ball of nested rings with ink outlines, each ring filled through
-/// a denser Bayer tile, outside in: seven shades out of two colors.
+/// Act 3: Bucket + Pattern, with "All layers" on. The cream ball is on Paint A and its ink ring
+/// outlines are on the Outlines layer above it. The Bucket reads the composite, so the outlines
+/// bound each flood, but it paints on Paint A: each ring is filled through a sparser Bayer tile,
+/// outside in, seven shades out of two colors. Once the ball is done the Outlines layer is
+/// hidden and the bare dithered ball holds.
 fn act_bucket(s: &mut Script, f: usize) {
     const RINGS: i32 = 7;
+    const STEP: usize = 4; // frames per ring
+    const LINES_OFF: usize = 34; // the Outlines layer is hidden from this frame on
     panel(s);
-    s.layer(L_PAINT_A);
     // Each ring sits about 2 px up and to the left of the one around it (the highlight side).
     // Discs of even diameter, selected by their bounding box: no 1 px nubs at the four poles.
     let ring = |k: i32| (67 - (3 * k + 1) / 2, 66 - 3 * k / 2, 33 - 5 * k);
-    for k in 0..RINGS {
+    let disc = |s: &mut Script, mode: &str, k: i32, grow: i32| {
         let (cx, cy, r) = ring(k);
-        for (grow, color) in [(0, INK), (-1, CREAM)] {
-            let r = r + grow;
-            writeln!(s.0, "SetSelectionMode(Replace); SelectTool(SelectEllipse); Stroke([({},{}),({},{})])", cx - r, cy - r, cx + r - 1, cy + r - 1)
-                .unwrap();
-            s.fill(color);
-        }
-    }
-    s.line("SelectNone()");
+        let r = r + grow;
+        writeln!(s.0, "SetSelectionMode({mode}); SelectTool(SelectEllipse); Stroke([({},{}),({},{})])", cx - r, cy - r, cx + r - 1, cy + r - 1).unwrap();
+    };
+    s.layer(L_PAINT_A);
+    disc(s, "Replace", 0, 0);
+    s.fill(CREAM);
+    s.layer(L_OUTLINES);
     for k in 0..RINGS {
-        let at = 3 + 3 * k as usize;
+        disc(s, if k == 0 { "Replace" } else { "Add" }, k, 0);
+        disc(s, "Subtract", k, -1);
+    }
+    s.fill(INK);
+    s.line("SelectNone()");
+    s.layer(L_PAINT_A);
+    for k in 0..RINGS {
+        let at = STEP * (k as usize + 1);
         if f < at {
             break;
         }
@@ -318,7 +331,7 @@ fn act_bucket(s: &mut Script, f: usize) {
         let (x, y) = (cx + d - 1, cy + d - 1);
         writeln!(
             s.0,
-            "SelectTool(Bucket); SetContiguous(true); SetPrimaryColor({MAGENTA}); {}; Tap({x},{y}); SetPattern(off)",
+            "SelectTool(Bucket); SetContiguous(true); SetFillAllLayers(true); SetPrimaryColor({MAGENTA}); {}; Tap({x},{y}); SetPattern(off); SetFillAllLayers(false)",
             bayer(14 - 2 * k as u16)
         )
         .unwrap();
@@ -328,6 +341,24 @@ fn act_bucket(s: &mut Script, f: usize) {
             s.line("SelectNone()");
             s.layer(L_PAINT_A);
         }
+    }
+    if f >= LINES_OFF {
+        // The floods stopped at the outlines, so under each one Paint A is still a 1 px cream
+        // seam. Each seam takes the tile of the ring it encloses (a non-contiguous fill clipped
+        // to the seam), then the outlines are hidden.
+        for k in 0..RINGS {
+            let (cx, cy, r) = ring(k);
+            disc(s, "Replace", k, 0);
+            disc(s, "Subtract", k, -1);
+            writeln!(
+                s.0,
+                "SelectTool(Bucket); SetContiguous(false); SetPrimaryColor({MAGENTA}); {}; Tap({},{cy}); SetPattern(off); SetContiguous(true)",
+                bayer(14 - 2 * k as u16),
+                cx - r + 1 // the disc's leftmost pixel: the oval tool keeps 1 px inside its box here
+            )
+            .unwrap();
+        }
+        writeln!(s.0, "SelectNone(); SetLayerVisible({L_OUTLINES}, false)").unwrap();
     }
 }
 
@@ -401,7 +432,11 @@ fn main() {
         backdrop(&mut s, i as i32 / 2);
         s.layer(L_TITLE);
         title(&mut s, i);
-        let (act, f) = if i < ACT1 { (0, i) } else { (1 + (i - ACT1) / ACT, (i - ACT1) % ACT) };
+        let (mut act, mut f) = (0, i);
+        while f >= ACT_LEN[act] {
+            f -= ACT_LEN[act];
+            act += 1;
+        }
         s.layer(L_TILES);
         tiles(&mut s, act);
         match act {

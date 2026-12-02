@@ -78,3 +78,28 @@ New in this request:
   break the "few flat colors" answer.
 - Act labels are pixel icons in a row of four tiles (the choice made for request 02), no words.
 - The backdrop is a Bucket fill through a small Pattern tile that shifts 1 px every 2 frames.
+
+## Follow-up (2026-12-02, after delivery)
+
+**User:** "In the part where a ball is progressively dithered-flood-filled, after the ball has
+been completely painted hold the ball's image for a bit, and without the black lines. The black
+lines can be on a separate layer that is then turned off (hid) [...] this
+source-layer-A-but-paint-in-layer-B behavior of the flood fill can be easily achieved by using
+the "All layers" option."
+
+Done that way. The cream ball is on Paint A and the ink rings are on a new **Outlines** layer
+above it (every frame now has eight layers). The Bucket runs with `SetFillAllLayers(true)`: it
+reads the composite, so the outlines bound each flood, and paints on Paint A. For the hold, the
+Outlines layer is hidden with `SetLayerVisible`, not deleted: it can be switched back on in the
+app.
+
+Decided without asking:
+
+- The floods stop at the outlines, so under each one Paint A keeps a 1 px cream seam, which
+  would show as cream circles once the outlines are hidden. On the hold frames each seam takes
+  the tile of the ring it encloses (a non-contiguous Bucket fill clipped to the seam by a
+  selection) before the layer is hidden.
+- Act 3 grows from 32 to 48 frames to make room: one ring every 4 frames (was 3), a short
+  beat with the outlines still on, then 14 frames (1.68 s) of the bare ball. The document is
+  160 frames, a 19.2 s loop (was 144 frames, 17.28 s); the title and backdrop still loop
+  exactly.
