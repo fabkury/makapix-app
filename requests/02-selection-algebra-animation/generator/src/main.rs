@@ -7,7 +7,8 @@
 //! The generator only WRITES an action script (the same DSL the app sends through `mkpx_run`)
 //! and hands it to the engine. Every pixel is a `FillSelection()` of a mask built with the
 //! selection tools and the four combine modes: the shapes, the dim "ghosts", the marching ants
-//! (ring = shape Subtract shrunken shape; dashes = ring Subtract pie wedges), the mode glyphs.
+//! (ring = shape Subtract shrunken shape; dashes = ring Subtract pie wedges), the mode glyphs,
+//! the drifting backdrop and the wobbling title.
 
 use makapix_engine::Session;
 use std::fmt::Write as _;
@@ -26,6 +27,8 @@ const SELECTED: &str = "#FFD447FF";
 const FLASH: &str = "#FFFFFFFF";
 const ANT_DARK: &str = "#000000FF";
 const ANT_LIGHT: &str = "#FFFFFFFF";
+const TITLE: &str = "#FFF4D6FF";
+const TITLE_OUTLINE: &str = "#000000FF";
 const TILE_OFF: &str = "#1D4B3CFF";
 const GLYPH_OFF: &str = "#62A68AFF";
 
@@ -191,6 +194,64 @@ fn backdrop(s: &mut Script, t: i32) {
     s.fill(BG_PATTERN);
 }
 
+/// A lowercase pixel glyph: its rows, and the row it starts on (0 = ascender line, 2 = x-height,
+/// 6 = baseline, 8 = bottom of a descender).
+fn glyph(ch: char) -> (&'static [&'static str], i32) {
+    match ch {
+        's' => (&[".####", "#....", ".###.", "....#", "####."], 2),
+        'e' => (&[".###.", "#...#", "#####", "#....", ".####"], 2),
+        'l' => (&["#.", "#.", "#.", "#.", "#.", "#.", ".#"], 0),
+        'c' => (&[".####", "#....", "#....", "#....", ".####"], 2),
+        't' => (&[".#..", ".#..", "####", ".#..", ".#..", ".#..", "..##"], 0),
+        'i' => (&["#", ".", "#", "#", "#", "#", "#"], 0),
+        'o' => (&[".###.", "#...#", "#...#", "#...#", ".###."], 2),
+        'n' => (&["####.", "#...#", "#...#", "#...#", "#...#"], 2),
+        'a' => (&[".###.", "....#", ".####", "#...#", ".####"], 2),
+        'g' => (&[".####", "#...#", "#...#", "#...#", ".####", "....#", ".###."], 2),
+        'b' => (&["#....", "#....", "####.", "#...#", "#...#", "#...#", "####."], 0),
+        'r' => (&["#.##", "##..", "#...", "#...", "#..."], 2),
+        _ => (&["...."], 0), // the word gap
+    }
+}
+
+/// The title, each letter riding a vertical wave that travels along the text and repeats every
+/// `WOBBLE` frames. Every letter is a set of pixel runs. The outline is the same runs, each grown
+/// by 1 px on all sides and combined with Add; the letters are filled over it.
+const WOBBLE: usize = 16;
+fn title(s: &mut Script, frame: usize) {
+    const TEXT: &str = "selection algebra";
+    let width: i32 = TEXT.chars().map(|c| glyph(c).0[0].len() as i32 + 1).sum::<i32>() - 1;
+    let mut runs: Vec<(i32, i32, i32, i32)> = Vec::new();
+    let mut x = (W - width) / 2;
+    for (i, ch) in TEXT.chars().enumerate() {
+        let (rows, top) = glyph(ch);
+        let turn = frame as f64 / WOBBLE as f64 - i as f64 / 6.0;
+        let y = 5 + top + (2.0 * (std::f64::consts::TAU * turn).sin()).round() as i32;
+        for (r, row) in rows.iter().enumerate() {
+            let b = row.as_bytes();
+            let mut c = 0;
+            while c < b.len() {
+                if b[c] == b'#' {
+                    let start = c;
+                    while c < b.len() && b[c] == b'#' {
+                        c += 1;
+                    }
+                    runs.push((x + start as i32, y + r as i32, x + c as i32 - 1, y + r as i32));
+                } else {
+                    c += 1;
+                }
+            }
+        }
+        x += rows[0].len() as i32 + 1;
+    }
+    for (grow, color) in [(1, TITLE_OUTLINE), (0, TITLE)] {
+        for (k, run) in runs.iter().enumerate() {
+            s.rect(if k == 0 { "Replace" } else { "Add" }, inset(*run, -grow));
+        }
+        s.fill(color);
+    }
+}
+
 /// The row of four mode tiles (= + - and the intersection sign); `active` is lit.
 fn tiles(s: &mut Script, active: usize) {
     for m in 0..4 {
@@ -257,6 +318,7 @@ fn main() {
             writeln!(s.0, "SetActiveFrame({i}); SetFrameDuration({i},{ms})").unwrap();
             let march = i as u32 % 4;
             backdrop(&mut s, i as i32 / 2);
+            title(&mut s, i);
             tiles(&mut s, m);
             match phase {
                 Phase::Before | Phase::Sweep(_) => {
@@ -297,6 +359,7 @@ fn main() {
     assert_eq!(session.doc.frames.len(), durations.len());
     assert_eq!(durations.len() % 4, 0, "the ants must loop");
     assert_eq!((durations.len() as i32 / 2) % LATTICE, 0, "the backdrop must loop");
+    assert_eq!(durations.len() % WOBBLE, 0, "the title must loop");
     for (f, &ms) in session.doc.frames.iter().zip(&durations) {
         assert_eq!(f.duration_us, ms * 1000, "a duration was clamped");
     }

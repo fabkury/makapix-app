@@ -77,3 +77,16 @@ Decided without asking:
   96 frames, an 11.52 s loop (it was 11.48 s).
 - The loop is exact: the lattice repeats every 16 px and drifts 1 px every 2 frames, so 96 frames
   move it 48 px = 3 periods; the ants cycle every 4 frames, 24 cycles. The generator asserts both.
+
+## Follow-up 3 (2026-12-02)
+
+**User:** "Add a "vertically wobbling" title with outline: "selection algebra"."
+
+Decided without asking:
+
+- The title sits centered above the stage in a hand-made lowercase pixel font (5 px x-height),
+  cream (`#FFF4D6`) with a 1 px black outline.
+- Each letter rides a vertical wave of 2 px amplitude that travels along the text; one wave
+  cycle is 16 frames (1.92 s), so the 96-frame loop holds exactly 6 cycles (asserted).
+- It is selection algebra as well: each letter is pixel runs selected with SelectRect and
+  combined with Add; the outline is the same runs grown by 1 px, filled first.
