@@ -253,6 +253,83 @@ void main() {
     });
   });
 
+  // The Reacted tab reads `reacted-posts`, whose items carry `public_visibility`, the hidden
+  // flags and `kind` since messages/0011-profile-banner/0005. Before that they carried none,
+  // and the tab dropped every artwork that was not the member's own.
+  group('banner picker, Reacted tab', () {
+    Future<void> openReacted(WidgetTester tester, List<Post> reacted) async {
+      PagedNotifier<Post> feed(List<Post> items) {
+        final n = PagedNotifier<Post>((_) async => club.Page<Post>(items: items));
+        n.loadInitial();
+        return n;
+      }
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          ownerFeedProvider('u-key-1').overrideWith((ref) => feed(const [])),
+          reactedFeedProvider('t5').overrideWith((ref) => feed(reacted)),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ProfileBannerPage(picker: BannerPickerSource(userKey: 'u-key-1', sqid: 't5')),
+        ),
+      ));
+      await tester.pump();
+      await tester.tap(find.text('Reacted'));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Finder tile(int id) => find.byKey(ValueKey<String>('p$id'));
+
+    testWidgets('two tabs: My artworks and Reacted', (tester) async {
+      await openReacted(tester, const []);
+      expect(find.byType(Tab), findsNWidgets(2));
+      expect(find.text('My artworks'), findsOneWidget);
+    });
+
+    testWidgets('offers approved artworks of other members and the member\'s own',
+        (tester) async {
+      await openReacted(tester, [
+        _post(1, ownerKey: 'other'),
+        _post(2, ownerKey: 'other-2'),
+        _post(3, public: false), // the member's own, awaiting approval
+      ]);
+      expect(tile(1), findsOneWidget);
+      expect(tile(2), findsOneWidget);
+      expect(tile(3), findsOneWidget);
+    });
+
+    testWidgets('leaves out what the server would refuse', (tester) async {
+      await openReacted(tester, [
+        _post(1, ownerKey: 'other'),
+        _post(2, ownerKey: 'other', public: false),
+        _post(3, ownerKey: 'other', hiddenByMod: true),
+        _post(4, hiddenByUser: true),
+        _post(5, ownerKey: 'other', kind: 'playlist'),
+      ]);
+      expect(tile(1), findsOneWidget);
+      for (final id in [2, 3, 4, 5]) {
+        expect(tile(id), findsNothing, reason: 'post $id');
+      }
+    });
+
+    testWidgets('an item without the fields (a server before 0005) is not offered',
+        (tester) async {
+      final bare = Post.fromJson({
+        'id': 9,
+        'public_sqid': 'p9',
+        'title': 'post 9',
+        'art_url': 'https://vault.makapix.club/x.png',
+        'owner': {'user_key': 'other', 'public_sqid': 's', 'handle': 'h'},
+      });
+      await openReacted(tester, [bare]);
+      expect(tile(9), findsNothing);
+      expect(find.text('Reacted'), findsOneWidget);
+    });
+  });
+
   group('profile header', () {
     // An empty art URL keeps the test off the network; the banner strip is still built.
     const banner = ProfileBanner(
