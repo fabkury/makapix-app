@@ -66,7 +66,7 @@ extension _EditorCanvas on _EditorPageState {
 
   // ---- Constrain pill (ADR 0050): top-left, one button, one symbol, no text ----
 
-  // A tap cycles Free → Straight → Diagonal → Free. The button shows the current mode as a
+  // A tap cycles Free → Straight → Diagonal → Isometric (ADR 0055) → Free. The button shows the current mode as a
   // symbol (ConstrainGlyphPainter) and turns green while a constraint is on; the mode's name
   // is the tooltip only (user decision 2026-12-01: no text on the pill). The mode applies from
   // the next pointer event, so a tap between two drags of the same Draft is enough.
@@ -77,6 +77,7 @@ extension _EditorCanvas on _EditorPageState {
       ConstrainMode.free => l10n.constrainFree,
       ConstrainMode.straight => l10n.constrainStraight,
       ConstrainMode.diagonal => l10n.constrainDiagonal,
+      ConstrainMode.isometric => l10n.constrainIsometric,
     };
     // On Free the whole pill is drawn at 60% opacity (user decision 2026-12-01): present and
     // tappable, but receding until a constraint is on.
@@ -1222,7 +1223,9 @@ extension _EditorCanvas on _EditorPageState {
     // but never mutating the persisted Lock Ratio settings; the pill leaves corners alone.
     final endpoint = _endpointConstrain;
     if (endpoint != ConstrainMode.free && (_tool == 'Line' || _tool == 'Gradient')) {
-      final s = constrainEndpoint(anchor, moving, endpoint);
+      // A Line's pixels include both endpoints, so Isometric snaps it to the deltas that draw
+      // even two-pixel steps (ADR 0055); a Gradient is a direction and takes the plain slope.
+      final s = constrainEndpoint(anchor, moving, endpoint, pixelSpan: _tool == 'Line');
       return _clampGenerous(Offset(s.dx.roundToDouble(), s.dy.roundToDouble()));
     }
     // Shape and Select Shape each carry their own independent lock + ratio.

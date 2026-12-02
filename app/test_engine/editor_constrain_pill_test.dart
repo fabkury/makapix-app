@@ -1,6 +1,6 @@
 // The Constrain pill on the REAL editor (ADR 0050, user request 2026-12-01): the third canvas
 // pill, top-left over the canvas. One button, one symbol, no text. A tap cycles Free, Straight,
-// Diagonal; the mode holds positioning drags to fixed directions. It is input-space only: the
+// Diagonal, Isometric (ADR 0055); the mode holds positioning drags to fixed directions. It is input-space only: the
 // engine and the journal see ordinary coordinates and no Constrain verb.
 import 'dart:io';
 
@@ -96,7 +96,7 @@ void main() {
     await closeEditor(tester);
   });
 
-  testWidgets('a tap cycles Free, Straight, Diagonal; the mode is shared by the tools', (tester) async {
+  testWidgets('a tap cycles Free, Straight, Diagonal, Isometric; the mode is shared by the tools', (tester) async {
     await pumpEditor(tester, const Locale('en'));
     await _select(tester, 'Move');
     double opacity() =>
@@ -112,6 +112,9 @@ void main() {
 
     await _select(tester, 'Line');
     expect(_mode(ConstrainMode.diagonal), findsOneWidget, reason: 'one mode for every tool');
+    await _tapPill(tester);
+    expect(_mode(ConstrainMode.isometric), findsOneWidget);
+    expect(opacity(), 1.0);
     await _tapPill(tester);
     expect(_mode(ConstrainMode.free), findsOneWidget);
     await closeEditor(tester);
@@ -150,6 +153,39 @@ void main() {
     final last = _calls(dir, 'ShapeSet').last;
     expect((last[2] - last[0]).abs(), (last[3] - last[1]).abs(), reason: '$last');
     expect(last[2] - last[0], isNot(0));
+  });
+
+  testWidgets('Isometric holds a Line to even two-pixel steps (ADR 0055)', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _select(tester, 'Line');
+    final c = tester.getCenter(_canvas);
+    for (var i = 0; i < 3; i++) {
+      await _tapPill(tester);
+    }
+    expect(_mode(ConstrainMode.isometric), findsOneWidget);
+    await _firstLine(tester, c - const Offset(60, 30), const Offset(120, 50)); // near a 2:1 slope
+    await closeEditor(tester);
+
+    final last = _calls(dir, 'ShapeSet').last;
+    final dx = (last[2] - last[0]).abs(), dy = (last[3] - last[1]).abs();
+    expect(dy, greaterThan(0), reason: '$last');
+    // Both endpoints are pixels of the line: 2n pixels across for n pixels down.
+    expect(dx + 1, 2 * (dy + 1), reason: '$last');
+  });
+
+  testWidgets('Isometric holds a steep Line plumb', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _select(tester, 'Line');
+    final c = tester.getCenter(_canvas);
+    for (var i = 0; i < 3; i++) {
+      await _tapPill(tester);
+    }
+    await _firstLine(tester, c - const Offset(10, 60), const Offset(20, 120));
+    await closeEditor(tester);
+
+    final last = _calls(dir, 'ShapeSet').last;
+    expect(last[0], last[2], reason: '$last');
+    expect(last[1], isNot(last[3]));
   });
 
   testWidgets('Free leaves a Line endpoint where the finger put it', (tester) async {
@@ -201,6 +237,22 @@ void main() {
     final dy = moves.fold<int>(0, (s, m) => s + m[1]);
     expect(dx, greaterThan(0));
     expect(dx, dy, reason: '$moves');
+  });
+
+  testWidgets('Isometric: a Move drag travels two pixels across for each one down', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final c = await lineToMove(tester);
+    for (var i = 0; i < 3; i++) {
+      await _tapPill(tester);
+    }
+    await _drag(tester, c, const Offset(70, 25));
+    await closeEditor(tester);
+
+    final moves = _calls(dir, 'MoveDraftMove');
+    final dx = moves.fold<int>(0, (s, m) => s + m[0]);
+    final dy = moves.fold<int>(0, (s, m) => s + m[1]);
+    expect(dy, greaterThan(0), reason: '$moves');
+    expect(dx, 2 * dy, reason: '$moves');
   });
 
   testWidgets('the pill constrains a whole Line Draft dragged by its body', (tester) async {

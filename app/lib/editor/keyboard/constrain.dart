@@ -6,6 +6,7 @@
 //
 // Top-level and pure for testability (the levels_math.dart precedent): the drag pathways live
 // inside _EditorPageState, but the math rows are pinned here.
+import 'dart:math' as math;
 import 'dart:ui';
 
 /// Snap `moving` so the anchor→moving vector lies on the nearest of the eight 45° directions,
@@ -41,24 +42,63 @@ enum ConstrainMode {
   straight,
 
   /// Horizontal, vertical, or one of the two 45° diagonals.
-  diagonal;
+  diagonal,
 
-  /// The mode a tap on the Constrain pill moves to: Free → Straight → Diagonal → Free.
+  /// The three axes of an isometric drawing (ADR 0055): vertical, or one of the two 2:1
+  /// slopes (two pixels across for each pixel up or down). No horizontal and no 45°.
+  isometric;
+
+  /// The mode a tap on the Constrain pill moves to: Free → Straight → Diagonal → Isometric →
+  /// Free.
   ConstrainMode get next => ConstrainMode.values[(index + 1) % ConstrainMode.values.length];
 }
 
+/// Snap a drag's TOTAL delta to the isometric directions (ADR 0055): vertical, or one of the
+/// four 2:1 slopes. A zero vector stays zero.
+///
+/// A vertical result keeps the pointer's reach, un-rounded, with an x of exactly zero. A slope
+/// result is already on the pixel lattice, because rounding the two components of a projection
+/// separately would break the 2:1 ratio:
+///
+/// - `pixelSpan: false` (a moving drag, a Gradient or Ruler endpoint): `(±2k, ±k)`. Whatever
+///   is moved travels exactly along the slope.
+/// - `pixelSpan: true` (a Line endpoint): `(±(2n−1), ±(n−1))`, n ≥ 1. The engine's line is
+///   inclusive of both endpoints, so this is the delta whose line covers 2n × n pixels and
+///   rasterizes as n even steps of two pixels: the pixel-perfect isometric line. (A `(2k, k)`
+///   delta would draw 1, 2, …, 2, 1.)
+///
+/// The boundary between a slope and the vertical is their angle bisector, whose tangent is the
+/// golden ratio. Above and below the horizontal the slopes meet, so the sign of `dy` picks one;
+/// a level drag goes down.
+Offset snapToIsometric(Offset total, {bool pixelSpan = false}) {
+  if (total == Offset.zero) return total;
+  final ax = total.dx.abs(), ay = total.dy.abs();
+  const phi = 1.618033988749895; // tan of the bisector of the 2:1 slope and the vertical
+  if (ay > ax * phi) return Offset(0, total.dy);
+  final sx = total.dx < 0 ? -1.0 : 1.0, sy = total.dy < 0 ? -1.0 : 1.0;
+  if (pixelSpan) {
+    // Project the covered box (ax+1 by ay+1 pixels) onto the 2:1 line; n is its height.
+    final n = math.max(1, ((2 * (ax + 1) + (ay + 1)) / 5).round());
+    return Offset(sx * (2 * n - 1), sy * (n - 1));
+  }
+  final k = ((2 * ax + ay) / 5).round(); // the projection onto (2, 1), in steps of that vector
+  return Offset(sx * 2 * k, sy * k);
+}
+
 /// Constrain a drag's TOTAL delta (from its origin) to the directions [mode] allows. Applied
-/// to totals — never to incremental deltas, which would drift off the direction. Un-rounded;
-/// a Diagonal result on a 45° line has equal-magnitude components, so rounding each one keeps
-/// it on the line.
-Offset constrainTotal(Offset total, ConstrainMode mode) => switch (mode) {
+/// to totals — never to incremental deltas, which would drift off the direction. Un-rounded
+/// (but see [snapToIsometric]); a Diagonal result on a 45° line has equal-magnitude components,
+/// so rounding each one keeps it on the line. [pixelSpan] matters to Isometric only.
+Offset constrainTotal(Offset total, ConstrainMode mode, {bool pixelSpan = false}) => switch (mode) {
       ConstrainMode.free => total,
       ConstrainMode.straight => axisLockTotal(total),
       ConstrainMode.diagonal => snapToOctant(Offset.zero, total),
+      ConstrainMode.isometric => snapToIsometric(total, pixelSpan: pixelSpan),
     };
 
 /// Constrain a dragged endpoint to the directions [mode] allows around its [anchor] (the
 /// opposite endpoint of a Line or Gradient, the pivot of a Ruler arm). Un-rounded, like
-/// [snapToOctant].
-Offset constrainEndpoint(Offset anchor, Offset moving, ConstrainMode mode) =>
-    anchor + constrainTotal(moving - anchor, mode);
+/// [snapToOctant]. Pass `pixelSpan: true` for a Line, whose pixels include both endpoints
+/// ([snapToIsometric]).
+Offset constrainEndpoint(Offset anchor, Offset moving, ConstrainMode mode, {bool pixelSpan = false}) =>
+    anchor + constrainTotal(moving - anchor, mode, pixelSpan: pixelSpan);

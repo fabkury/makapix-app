@@ -1194,8 +1194,9 @@ class _LevelsSliderPainter extends CustomPainter {
 
 /// The Constrain pill's symbol (ADR 0050): the directions a positioning drag may take, drawn
 /// as rays from a center. Free is a ring (any direction), Straight a plus (horizontal or
-/// vertical), Diagonal an eight-pointed star (those and the two 45° diagonals). One symbol
-/// at a time and no text: the pill has to cover as little of the canvas as possible.
+/// vertical), Diagonal an eight-pointed star (those and the two 45° diagonals), Isometric the
+/// three iso axes (a vertical and the two 2:1 slopes, ADR 0055). One symbol at a time and no
+/// text: the pill has to cover as little of the canvas as possible.
 class ConstrainGlyphPainter extends CustomPainter {
   const ConstrainGlyphPainter(this.mode, this.color);
 
@@ -1214,6 +1215,15 @@ class ConstrainGlyphPainter extends CustomPainter {
     if (mode == ConstrainMode.free) {
       canvas.drawCircle(c, r * 0.8, stroke);
       canvas.drawCircle(c, 1.5, Paint()..color = color);
+      return;
+    }
+    if (mode == ConstrainMode.isometric) {
+      // The three iso axes (ADR 0055). A 2:1 slope's unit vector is (2, 1)/√5; the slopes run
+      // a little longer than the vertical so the flat X reads at this size.
+      final sx = r * 1.15 * 0.894, sy = r * 1.15 * 0.447;
+      canvas.drawLine(c - Offset(0, r), c + Offset(0, r), stroke);
+      canvas.drawLine(c - Offset(sx, sy), c + Offset(sx, sy), stroke);
+      canvas.drawLine(c - Offset(sx, -sy), c + Offset(sx, -sy), stroke);
       return;
     }
     canvas.drawLine(c - Offset(r, 0), c + Offset(r, 0), stroke);

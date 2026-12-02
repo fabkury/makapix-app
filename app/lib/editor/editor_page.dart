@@ -593,7 +593,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Held Shift (DESIGN.md §2.4): directional drags snap/lock while true. Fixed gesture
   // grammar, not a Binding; mid-drag changes re-evaluate on the next pointer event.
   bool _constrainHeld = false;
-  // The Constrain pill's mode (ADR 0050): Free, Straight or Diagonal, cycled by a tap on the
+  // The Constrain pill's mode (ADR 0050, 0055): Free, Straight, Diagonal or Isometric, cycled by a tap on the
   // pill. One mode for every tool, kept for the session only: it is never persisted, so the
   // editor always opens on Free. Input-space like the held Shift: no verb, nothing journaled.
   ConstrainMode _constrainMode = ConstrainMode.free;
