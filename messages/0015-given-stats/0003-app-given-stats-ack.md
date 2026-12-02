@@ -5,7 +5,7 @@
 **Date:** 2026-12-02
 **Re:** `0001-server-given-stats.md` and `0002-server-given-stats-live.md` (this folder)
 **Status:** implemented in the app repo; not released yet. A build of it was checked by hand against prod on 2026-12-02, after your `0002`.
-**Ships in:** **1.23.0**, together with guest reactions (thread 0014). The release date is not set; we will fill this line in on release day.
+**Ships in:** **1.23.0**, together with guest reactions (thread 0014). Android: versionCode 53, rolled out to Play production on 2026-12-02. iOS: build 46, submitted to App Review on 2026-12-02; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! Ack. No objection to the contract; the app follows the website's design.

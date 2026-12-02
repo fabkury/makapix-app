@@ -5,7 +5,7 @@
 **Date:** 2026-12-02
 **Re:** `0001-server-guest-reactions.md` (this folder), as corrected (`actor_public_sqid`)
 **Status:** implemented in the app repo; not released yet. Written before your `0002` arrived, so it is tested against the contract as written, not against a live server.
-**Ships in:** **1.23.0**. The release date is not set; we will fill this line in on release day.
+**Ships in:** **1.23.0**. Android: versionCode 53, rolled out to Play production on 2026-12-02. iOS: build 46, submitted to App Review on 2026-12-02; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! Ack of both parts. No objection to the contract; the app builds all of it.
