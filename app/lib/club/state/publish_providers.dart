@@ -98,13 +98,13 @@ class PublishController extends StateNotifier<PublishState> {
     required List<int> bytes,
     required String filename,
     required bool bump,
+    List<int>? mkpxBytes,
     Map<String, String> provenanceFields = const {},
   }) async {
     state = const PublishState(PublishStatus.uploading);
     try {
-      final result = await ref
-          .read(uploadApiProvider)
-          .replaceArtwork(postId, bytes, filename, bump: bump, provenanceFields: provenanceFields);
+      final result = await ref.read(uploadApiProvider).replaceArtwork(postId, bytes, filename,
+          bump: bump, mkpxBytes: mkpxBytes, provenanceFields: provenanceFields);
       state = PublishState(PublishStatus.success, post: result.post, replaced: result);
     } on ClubError catch (e) {
       state = PublishState(PublishStatus.error,

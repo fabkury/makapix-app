@@ -51,6 +51,8 @@ class _PublishPageState extends ConsumerState<PublishPage> {
   bool _hidden = false;
   // Sharing the layers file is opt-out: editor publishes default to attaching it. _submit
   // re-checks the capability/size gates so the hidden-tile cases can't send it anyway.
+  // A draft made from an existing post mirrors that post instead (initState): on only if the
+  // post shares a layers file now (messages/0017-replace-with-layers, the owner's ask).
   bool _shareLayers = true;
   // The owner's Remixable choice (public, server default true). An ND license forces it off
   // (server rule L5: remixable=true + ND license is a 422) — the toggle disables then.
@@ -73,6 +75,7 @@ class _PublishPageState extends ConsumerState<PublishPage> {
     super.initState();
     final src = widget.draft.source;
     if (src != null) {
+      _shareLayers = src.hasMkpx;
       _title.text = src.title;
       _desc.text = appL10n.publishRemixDescription(src.title, src.ownerHandle);
     }
@@ -264,8 +267,9 @@ class _PublishPageState extends ConsumerState<PublishPage> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(
-                // Server-side rule: replacing a post's artwork drops its layers file.
-                d.source!.hasMkpx && cfg.upload.mkpx.enabled
+                // Server-side rule: a replacement that carries no layers file drops the
+                // one the post had. No warning when this replacement sends the new one.
+                d.source!.hasMkpx && cfg.upload.mkpx.enabled && _mkpxToSend(cfg) == null
                     ? '${l10n.publishReplaceNote}\n${l10n.publishReplaceDropsLayers}'
                     : l10n.publishReplaceNote,
                 style: const TextStyle(fontSize: 11, color: Colors.white54)),
@@ -423,6 +427,8 @@ class _PublishPageState extends ConsumerState<PublishPage> {
           bytes: d.bytes,
           filename: d.filename,
           bump: _bump,
+          mkpxBytes: _mkpxToSend(
+              ref.read(serverConfigProvider).valueOrNull ?? ClubServerConfig.fallback),
           provenanceFields: _provenanceFields(replacing: true),
         );
     if (!mounted) return;
@@ -557,13 +563,21 @@ class _PublishPageState extends ConsumerState<PublishPage> {
     );
   }
 
+  /// The layers file this publish or replace will send, or null. Mirrors the tile's
+  /// visibility/size gates: _shareLayers can be true while the tile never showed (capability
+  /// off, no document) — never send the file in those cases.
+  List<int>? _mkpxToSend(ClubServerConfig cfg) {
+    final rules = cfg.upload.mkpx;
+    final mkpx = _draft.mkpxBytes;
+    final send =
+        _shareLayers && rules.enabled && mkpx != null && mkpx.length <= rules.maxFileBytes;
+    return send ? mkpx : null;
+  }
+
   Future<void> _submit() async {
     final d = _draft;
-    // Mirror the tile's visibility/size gates: with the opt-out default, _shareLayers can be
-    // true while the tile never showed (capability off) — never send the file in those cases.
-    final rules = (ref.read(serverConfigProvider).valueOrNull ?? ClubServerConfig.fallback).upload.mkpx;
-    final mkpx = d.mkpxBytes;
-    final sendMkpx = _shareLayers && rules.enabled && mkpx != null && mkpx.length <= rules.maxFileBytes;
+    final mkpx =
+        _mkpxToSend(ref.read(serverConfigProvider).valueOrNull ?? ClubServerConfig.fallback);
     await ref.read(publishControllerProvider.notifier).submit(
           bytes: d.bytes,
           filename: d.filename,
@@ -574,7 +588,7 @@ class _PublishPageState extends ConsumerState<PublishPage> {
           hashtags: parseHashtags(_tags.text).join(','),
           hidden: _hidden,
           licenseId: _licenseId,
-          mkpxBytes: sendMkpx ? mkpx : null,
+          mkpxBytes: mkpx,
           provenanceFields: _provenanceFields(replacing: false),
         );
     if (!mounted) return;

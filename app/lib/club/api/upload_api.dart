@@ -76,15 +76,30 @@ class UploadApi {
   /// (feed bump; the server applies its weekly cooldown and, for owners without
   /// Trust, waits for moderator approval). Always sent, so the app never
   /// depends on the server's default.
+  ///
+  /// [mkpxBytes] is the layers (.mkpx) file of the NEW artwork, attached in the
+  /// same call (messages/0017-replace-with-layers): atomic — if it is refused
+  /// (`mkpx_invalid`, `mkpx_too_large`, `quota_exceeded`) the post keeps its old
+  /// artwork and its old layers file. Without it the server drops any layers
+  /// file the post had: the file must always describe the visible artwork.
   Future<ReplaceResult> replaceArtwork(int postId, List<int> bytes, String filename,
-          {required bool bump, Map<String, String> provenanceFields = const {}}) =>
+          {required bool bump,
+          List<int>? mkpxBytes,
+          Map<String, String> provenanceFields = const {}}) =>
       client.guard(() async {
         final form = FormData.fromMap({
           'image': MultipartFile.fromBytes(bytes, filename: filename),
           'bump': bump ? 'true' : 'false',
           ...provenanceFields,
+          if (mkpxBytes != null)
+            'mkpx': MultipartFile.fromBytes(mkpxBytes, filename: 'layers.mkpx'),
         });
-        final resp = await client.dio.post('/post/$postId/replace-artwork', data: form);
+        final resp = await client.dio.post('/post/$postId/replace-artwork',
+            data: form,
+            // As on upload: a layers file can reach tens of MB.
+            options: mkpxBytes == null
+                ? null
+                : Options(sendTimeout: const Duration(minutes: 5)));
         final data = (resp.data as Map?)?.cast<String, dynamic>() ?? const {};
         final postJson = (data['post'] as Map?)?.cast<String, dynamic>() ?? data;
         return ReplaceResult.fromJson(postJson);
