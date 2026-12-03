@@ -482,7 +482,7 @@
   "avatarRemoved": "アバターを削除しました。",
   "avatarRemoveFailed": "アバターを削除できませんでした。",
   "profileTagline": "ひとこと",
-  "profileTaglineHint": "ユーザー名の下に表示される短い一言",
+  "profileTaglineHint": "投稿や一覧でユーザー名と一緒に表示される短い一言",
   "fieldTooLong": "{field}が長すぎます（{count}/{max}文字）。",
   "commonSaved": "保存しました。",
   "profileSaveFailed": "プロフィールを保存できませんでした。",

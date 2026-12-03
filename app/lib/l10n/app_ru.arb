@@ -482,7 +482,7 @@
   "avatarRemoved": "Аватар удалён.",
   "avatarRemoveFailed": "Не удалось удалить аватар.",
   "profileTagline": "Девиз",
-  "profileTaglineHint": "Короткая фраза под именем пользователя",
+  "profileTaglineHint": "Рядом с именем пользователя в публикациях и списках",
   "fieldTooLong": "{field}: слишком много символов ({count}/{max}).",
   "commonSaved": "Сохранено.",
   "profileSaveFailed": "Не удалось сохранить профиль.",

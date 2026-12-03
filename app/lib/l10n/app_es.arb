@@ -482,7 +482,7 @@
   "avatarRemoved": "Avatar eliminado.",
   "avatarRemoveFailed": "No se pudo eliminar el avatar.",
   "profileTagline": "Lema",
-  "profileTaglineHint": "Una frase corta que aparece bajo tu nombre de usuario",
+  "profileTaglineHint": "Aparece con tu nombre de usuario en publicaciones y listas",
   "fieldTooLong": "{field}: demasiado largo ({count}/{max} caracteres).",
   "commonSaved": "Guardado.",
   "profileSaveFailed": "No se pudo guardar tu perfil.",

@@ -482,7 +482,7 @@
   "avatarRemoved": "Avatar retiré.",
   "avatarRemoveFailed": "Impossible de retirer l'avatar.",
   "profileTagline": "Devise",
-  "profileTaglineHint": "Une courte phrase affichée sous votre pseudo",
+  "profileTaglineHint": "Affichée avec votre pseudo sur les publications et listes",
   "fieldTooLong": "{field} : trop long ({count}/{max} caractères).",
   "commonSaved": "Enregistré.",
   "profileSaveFailed": "Impossible d'enregistrer votre profil.",

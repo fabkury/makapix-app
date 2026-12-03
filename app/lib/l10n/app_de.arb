@@ -482,7 +482,7 @@
   "avatarRemoved": "Avatar entfernt.",
   "avatarRemoveFailed": "Avatar konnte nicht entfernt werden.",
   "profileTagline": "Motto",
-  "profileTaglineHint": "Ein kurzer Satz unter deinem Benutzernamen",
+  "profileTaglineHint": "Steht in Beiträgen und Listen bei deinem Benutzernamen",
   "fieldTooLong": "{field} ist zu lang ({count}/{max} Zeichen).",
   "commonSaved": "Gespeichert.",
   "profileSaveFailed": "Dein Profil konnte nicht gespeichert werden.",

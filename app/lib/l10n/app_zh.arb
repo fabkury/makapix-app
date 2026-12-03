@@ -482,7 +482,7 @@
   "avatarRemoved": "头像已移除。",
   "avatarRemoveFailed": "无法移除头像。",
   "profileTagline": "个性签名",
-  "profileTaglineHint": "显示在用户名下方的一句话",
+  "profileTaglineHint": "在帖子和列表中与用户名一起显示的一句话",
   "fieldTooLong": "{field}过长（{count}/{max} 个字符）。",
   "commonSaved": "已保存。",
   "profileSaveFailed": "无法保存你的个人资料。",
