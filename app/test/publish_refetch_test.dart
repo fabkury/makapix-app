@@ -109,7 +109,7 @@ void main() {
     expect(lists.pulse, 1);
     expect(lists.gallery, 2);
     sub.close();
-    await tester.pump(); // the gallery's auto-dispose
+    await tester.pump(const Duration(milliseconds: 1)); // the gallery's auto-dispose timer
   });
 
   testWidgets('a replace refetches every loaded home feed', (tester) async {
