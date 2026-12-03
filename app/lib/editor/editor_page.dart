@@ -763,6 +763,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Per-tile main-axis extent of the layer strip (tile + margins), stashed by _buildLayers so
   // _warmLayerThumbs can tell which tiles are on screen without a layout query.
   double _layerTileExtent = 0;
+  // The layer strip's twin of _filmRevealPending: set by _revealActiveLayerAfterLayout, consumed
+  // by the next _buildLayers.
+  bool _layerRevealPending = false;
 
   // Whether the current tool offers a Precision toggle at all.
   bool get _precisionCapable => _precisionTools.contains(_tool);

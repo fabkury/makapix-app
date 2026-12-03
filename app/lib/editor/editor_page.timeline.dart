@@ -153,11 +153,25 @@ extension _EditorTimeline on _EditorPageState {
     setState(() => _filmRevealPending = true);
   }
 
-  void _ensureActiveFrameVisible() {
-    if (!_filmCtrl.hasClients || _filmTileExtent <= 0) return;
-    final pos = _filmCtrl.position;
-    final start = 4 + engine.activeFrame * _filmTileExtent; // 4 = the strip's leading padding
-    final end = start + _filmTileExtent;
+  void _ensureActiveFrameVisible() =>
+      _revealStripTile(_filmCtrl, _filmTileExtent, engine.activeFrame, engine.frameCount);
+
+  // The layer strip's reveal, for a layer just added or duplicated: same booking as the frame
+  // strip's (the scroll waits for the build that carries the new layer count), same ease/snap rule.
+  void _revealActiveLayerAfterLayout() {
+    if (!mounted) return;
+    setState(() => _layerRevealPending = true);
+  }
+
+  void _ensureActiveLayerVisible() =>
+      _revealStripTile(_layerStripCtrl, _layerTileExtent, _activeLayerIndex(), _layerList().length);
+
+  // Scroll a strip of `count` equal tiles just enough that tile `index` is fully visible.
+  void _revealStripTile(ScrollController ctrl, double extent, int index, int count) {
+    if (!ctrl.hasClients || extent <= 0) return;
+    final pos = ctrl.position;
+    final start = 4 + index * extent; // 4 = the strip's leading padding
+    final end = start + extent;
     double target;
     if (start < pos.pixels) {
       target = start;
@@ -166,17 +180,17 @@ extension _EditorTimeline on _EditorPageState {
     } else {
       return;
     }
-    // The range is worked out from the frame count, not read from pos.maxScrollExtent: a lazy
+    // The range is worked out from the tile count, not read from pos.maxScrollExtent: a lazy
     // list re-measures its range only when it lays out again, and a changed item count alone
     // does not make it (only a list already scrolled to its end does). After a frame is added
-    // with the strip scrolled elsewhere the position still reports the old range, one tile
-    // short, and a target clamped to it leaves the new frame hidden past the trailing edge.
-    final maxExtent = math.max(0.0, engine.frameCount * _filmTileExtent + 8 - pos.viewportDimension);
+    // (or a layer) with the strip scrolled elsewhere the position still reports the old range,
+    // one tile short, and a target clamped to it leaves the new tile hidden past the trailing edge.
+    final maxExtent = math.max(0.0, count * extent + 8 - pos.viewportDimension);
     target = target.clamp(0.0, maxExtent).toDouble();
     if ((target - pos.pixels).abs() > pos.viewportDimension) {
-      _filmCtrl.jumpTo(target);
+      ctrl.jumpTo(target);
     } else {
-      _filmCtrl.animateTo(target, duration: const Duration(milliseconds: 150), curve: Curves.easeOutCubic);
+      ctrl.animateTo(target, duration: const Duration(milliseconds: 150), curve: Curves.easeOutCubic);
     }
   }
 
@@ -688,6 +702,12 @@ extension _EditorTimeline on _EditorPageState {
     final tileMain =
         vertical ? (40.0 * s * th / tw).clamp(26.0 * s, 72.0 * s) : (40.0 * s * tw / th).clamp(26.0 * s, 72.0 * s);
     _layerTileExtent = tileMain + 10; // container (tileMain + 6) + 2+2 main-axis margins, both axes
+    if (_layerRevealPending) {
+      _layerRevealPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureActiveLayerVisible();
+      });
+    }
     return Container(
       height: vertical ? null : 56 * s,
       width: vertical ? 56 * s : null,

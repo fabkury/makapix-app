@@ -177,4 +177,68 @@ void main() {
       await closeEditor(tester);
     });
   }
+
+  // The layer strip does the same for a layer added or duplicated: the new (active) layer, the
+  // one tile with the blue active border, comes fully into view wherever the strip was scrolled.
+  for (final size in const [Size(412, 915), Size(915, 412)]) {
+    testWidgets('a new or duplicated layer is fully visible in the layer strip (${size.width.toInt()} wide)',
+        (tester) async {
+      const locale = Locale('en');
+      await pumpEditor(tester, locale, size: size);
+      final l = l10nFor(locale);
+      final addLayer = find.byTooltip(l.editorAddLayer);
+      final ctrl = tester
+          .widget<ListView>(find.ancestor(of: find.byIcon(Icons.visibility), matching: find.byType(ListView)).first)
+          .controller!;
+      final list = find.byWidgetPredicate((w) => w is ListView && w.controller == ctrl);
+      final activeTile = find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate((w) {
+          final d = w is Container ? w.decoration : null;
+          return d is BoxDecoration && d.border is Border && (d.border! as Border).top.width == 2;
+        }),
+      );
+
+      Future<void> make({required bool duplicate}) async {
+        if (duplicate) {
+          await tester.longPress(addLayer);
+          await settleReal(tester, rounds: 9);
+          await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text(l.editorDuplicateLayer)));
+          await tester.pump();
+          await settleReal(tester, rounds: 9);
+        } else {
+          await tester.tap(addLayer);
+          await tester.pump();
+          await settleReal(tester, rounds: 6);
+        }
+      }
+
+      void expectVisible(String why) {
+        expect(activeTile, findsOneWidget, reason: 'the active layer tile was built ($why)');
+        final viewport = tester.getRect(list);
+        final tile = tester.getRect(activeTile);
+        expect(tile.left, greaterThanOrEqualTo(viewport.left - 0.5), reason: 'leading edge ($why)');
+        expect(tile.top, greaterThanOrEqualTo(viewport.top - 0.5), reason: 'leading edge ($why)');
+        expect(tile.right, lessThanOrEqualTo(viewport.right + 0.5), reason: 'trailing edge ($why)');
+        expect(tile.bottom, lessThanOrEqualTo(viewport.bottom + 0.5), reason: 'trailing edge ($why)');
+      }
+
+      // Past the strip's length: each new layer lands above the active one, at the end.
+      for (var n = 2; n <= 30; n++) {
+        await make(duplicate: false);
+        expectVisible('layer $n added at the end');
+      }
+      // Active layer at the end, strip scrolled away from it by various distances.
+      for (final back in [1.0, 0.4, 2.5, 1000.0]) {
+        for (final duplicate in [false, true]) {
+          final pos = ctrl.position;
+          ctrl.jumpTo((pos.maxScrollExtent - back * pos.viewportDimension).clamp(0.0, double.infinity));
+          await tester.pump();
+          await make(duplicate: duplicate);
+          expectVisible('strip $back viewports back, duplicate: $duplicate');
+        }
+      }
+      await closeEditor(tester);
+    });
+  }
 }

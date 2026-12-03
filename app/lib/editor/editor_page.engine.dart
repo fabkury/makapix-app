@@ -742,6 +742,20 @@ extension _EditorEngine on _EditorPageState {
     // film-roll, e.g. a frame inserted at the strip's trailing edge). Reveal it once the roll has
     // laid out the new tile count — the same ease/snap rule the Play tool's frame jumps use.
     if (_isFrameStructureVerb(dsl)) _revealActiveFrameAfterLayout();
+    // Likewise a layer added or duplicated while the layer strip is scrolled elsewhere.
+    if (_isNewLayerVerb(dsl)) _revealActiveLayerAfterLayout();
+  }
+
+  /// Verbs that make one new layer and activate it — after any of these the layer strip scrolls
+  /// just enough to show it.
+  static bool _isNewLayerVerb(String dsl) {
+    for (final part in dsl.split(';')) {
+      final name = part.trim().split('(').first.trim();
+      // l10n-ignore-start: engine verbs
+      if (name == 'AddLayer' || name == 'AddLayerAt' || name == 'DuplicateLayer') return true;
+      // l10n-ignore-end
+    }
+    return false;
   }
 
   /// Verbs that add, duplicate, remove, or reorder animation frames — after any of these the
