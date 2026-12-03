@@ -66,8 +66,12 @@ extension _EditorTimeline on _EditorPageState {
           final sel = i == active;
           return GestureDetector(
             onTap: () {
+              final second = _stripSecondTap(-1 - i);
               if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
               _act('SetActiveFrame($i)');
+              // Double-tap: the Frames page, which opens scrolled to the active frame (the page's
+              // own double-tap comes back here).
+              if (second && i == engine.activeFrame) _openFramesPage();
             },
             onLongPress: () => _frameMenu(i),
             onSecondaryTap: () => _frameMenu(i),
@@ -136,6 +140,23 @@ extension _EditorTimeline on _EditorPageState {
       color: const Color(0xFF15171A),
       child: vertical ? Column(children: children) : Row(children: children),
     );
+  }
+
+  // Whether this tap on a strip tile is the second one on the same tile inside the double-tap
+  // window. Detected by hand, as on the Frames and Layers pages: a GestureDetector.onDoubleTap
+  // would hold every single tap back for that window, and switching frames must stay instant.
+  // A third tap starts a new pair.
+  bool _stripSecondTap(int key) {
+    final now = DateTime.now();
+    final at = _stripTapAt;
+    if (_stripTapKey == key && at != null && now.difference(at) < kDoubleTapTimeout) {
+      _stripTapKey = null;
+      _stripTapAt = null;
+      return true;
+    }
+    _stripTapKey = key;
+    _stripTapAt = now;
+    return false;
   }
 
   // Scroll the film-roll just enough that the active frame's tile is fully visible (no-op when it
@@ -735,7 +756,14 @@ extension _EditorTimeline on _EditorPageState {
                 final cached = _layerThumbs[key];
                 if (cached == null || cached.hash != hash) _genLayerThumb(frame, i, hash);
                 return GestureDetector(
-                  onTap: () { setState(() => _selLayers.clear()); _act('SetActiveLayer($i)'); },
+                  onTap: () {
+                    final second = _stripSecondTap(_layerKey(frame, i));
+                    setState(() => _selLayers.clear());
+                    _act('SetActiveLayer($i)');
+                    // Double-tap: the Layers page, which opens scrolled to the active layer. (The
+                    // eye below takes its own taps, so toggling visibility twice never lands here.)
+                    if (second && i == _activeLayerIndex()) _openLayersPage();
+                  },
                   onLongPress: () => _layerOptions(i),
                   onSecondaryTap: () => _layerOptions(i),
                   child: Container(

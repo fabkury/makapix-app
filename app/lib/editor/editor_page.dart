@@ -766,6 +766,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The layer strip's twin of _filmRevealPending: set by _revealActiveLayerAfterLayout, consumed
   // by the next _buildLayers.
   bool _layerRevealPending = false;
+  // The last tap on a frame-strip or layer-strip tile, for _stripSecondTap: which tile (a
+  // `_layerKey`, or a frame index below zero) and when. One pair serves both strips.
+  int? _stripTapKey;
+  DateTime? _stripTapAt;
 
   // Whether the current tool offers a Precision toggle at all.
   bool get _precisionCapable => _precisionTools.contains(_tool);
