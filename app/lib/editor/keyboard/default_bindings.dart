@@ -65,6 +65,8 @@ BindingTable defaultBindings() {
     'tool.hand': [s(LogicalKeyboardKey.keyV)], // pairs with V = Move (ADR 0048)
     'tool.echo': [s(LogicalKeyboardKey.keyE)], // ADR 0049
     'tool.mirror': [s(LogicalKeyboardKey.keyJ)], // pairs with J = cycle the mirror mode (ADR 0054)
+    // Every letter was taken by ADR 0057: Wrap pairs on Q, next to J's Mirror pair.
+    'tool.wrap': [s(LogicalKeyboardKey.keyQ)],
     'tool.onion': [c(LogicalKeyboardKey.keyN)],
     // Frames
     'frame.prev': [c(LogicalKeyboardKey.comma)],
@@ -83,6 +85,7 @@ BindingTable defaultBindings() {
     'view.zoom100': [p(LogicalKeyboardKey.digit1)],
     // Color / brush
     'symmetry.cycle': [c(LogicalKeyboardKey.keyJ)], // J and Q were the unbound letters (ADR 0026)
+    'wrap.cycle': [a(LogicalKeyboardKey.keyQ)], // ADR 0057
     'color.swap': [c(LogicalKeyboardKey.keyX)],
     'brush.sizeUp': [c(LogicalKeyboardKey.bracketRight)],
     'brush.sizeDown': [c(LogicalKeyboardKey.bracketLeft)],

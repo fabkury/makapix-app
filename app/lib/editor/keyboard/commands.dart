@@ -97,6 +97,7 @@ const toolCommandIds = <String, String>{
   'Hand': 'tool.hand',
   'Echo': 'tool.echo',
   'Mirror': 'tool.mirror',
+  'Wrap': 'tool.wrap',
   'Onion': 'tool.onion',
 };
 
@@ -289,6 +290,14 @@ List<CommandDef> buildCommands() {
       category: CommandCategory.tools,
       enabled: _always,
       invoke: (a) => a.cycleSymmetry(),
+    ),
+    // ---- Wrap (ADR 0057): cycles Off → H → V → Both while the Wrap tool is shown ----
+    CommandDef(
+      id: 'wrap.cycle',
+      label: (l) => l.cmdWrapCycle,
+      category: CommandCategory.tools,
+      enabled: _always,
+      invoke: (a) => a.cycleWrap(),
     ),
     // ---- Color / brush ----
     CommandDef(

@@ -59,9 +59,6 @@ void main() {
     await _tap(tester, _inRow(find.text(_l.optLayer)));
     expect(_bandText(tester), _tipOf(HelpTopic.moveLayer));
 
-    await _tap(tester, _inRow(find.widgetWithText(FilterChip, _l.optWrap)));
-    expect(_bandText(tester), _tipOf(HelpTopic.wrap));
-
     // The Slow chip is a symbol; the band gives it its word back, led by the same symbol.
     await _tap(tester, find.byKey(const ValueKey('slow-chip')));
     expect(_bandText(tester), _tipOf(HelpTopic.slow));

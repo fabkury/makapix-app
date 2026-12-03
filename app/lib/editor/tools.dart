@@ -88,6 +88,11 @@ const tools = <ToolDef>[
   // that mirrors. Its tile wears a border in the mode's color while mirroring is on
   // ([kMirrorModeColors]). Hidden from the grid until the user shows it (kDefaultHiddenTools).
   ToolDef('Mirror', Icons.flip),
+  // Wrap (ADR 0057): the one home of edge wrap. A shell-only tool with an inert canvas: row-1
+  // picks which edges wrap (Off, H, V, Both), and the mode then applies to every tool that
+  // writes past an edge. Its tile wears a violet border while Wrap is on ([kWrapOnColor]).
+  // Hidden from the grid until the user shows it (kDefaultHiddenTools).
+  ToolDef('Wrap', Icons.all_inclusive),
   ToolDef.custom('Onion', MpxIcons.onion),
 ];
 
@@ -144,10 +149,15 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// never having opened Show/hide tools — gets exactly this set; any saved set (even an empty
 /// one from "Show all") wins over it. Stored as hidden names, so the default only ever removes.
 /// Select by Color and Invert joined 2026-12-01; Mirror 2026-12-02 (ADR 0054: hidden on fresh
-/// installs only, so it is NOT in [kHiddenOnArrivalTools]).
+/// installs only, so it is NOT in [kHiddenOnArrivalTools]); Wrap 2026-12-03 (ADR 0057, the
+/// same rule).
 const Set<String> kDefaultHiddenTools = {
-  'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror',
+  'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror', 'Wrap',
 };
+
+/// The Wrap tile's border color while Wrap is on, whichever mode (ADR 0057, user decision
+/// 2026-12-03): violet, clear of selected blue, Onion amber, and the three Mirror colors.
+const Color kWrapOnColor = Color(0xFFA070FF);
 
 /// The Mirror tile's border color per mirror mode (ADR 0054, user decision 2026-12-02), in
 /// engine order: 0 Off (no border), 1 H green, 2 V orange, 3 Both magenta (the axis lines'

@@ -67,6 +67,7 @@ abstract class EditorAccess {
 
   // ---- symmetry (ADR 0026) ----
   void cycleSymmetry(); // Off → H → V → Both → Off; only while the Mirror tool is on row-3 (ADR 0054)
+  void cycleWrap(); // the same cycle for the Wrap tool's mode (ADR 0057)
 
   // ---- color / brush ----
   void swapWithPreviousColor();

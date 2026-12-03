@@ -484,10 +484,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // upscaling (both factors ≥ 1); downscaling is always nearest-neighbor engine-side.
   bool _resizeCleanEdge = true;
   double _resizeCleanEdgeWidth = 1.0;
-  // Move tool edge mode (off = Regular = pixels leaving the canvas clip off). The former
-  // "Protect pixels" companion was removed from the UI 2026-09-04 (ADR 0023); the engine's
-  // SetProtectPixels verb stays functional so old journals replay unchanged.
-  bool _wrap = false; // pixels leaving one edge re-enter the opposite edge
+  // Wrap (ADR 0057): which edges of the canvas wrap around, for every tool that writes past an
+  // edge. 0 off · 1 H (left and right) · 2 V (top and bottom) · 3 both, in engine order. Set
+  // only from the Wrap tool; session-only. (Until ADR 0057 this was a chip on the Move tool.
+  // The former "Protect pixels" companion was removed from the UI 2026-09-04, ADR 0023; the
+  // engine's SetProtectPixels and SetWrap verbs stay functional so old journals replay.)
+  int _wrapMode = 0;
   // Slow (ADR 0020): the Move / Move-selection / Paste draft drags are geared down (drag_gear.dart)
   // so an exact pixel is easy to land. Shared by the Move and CopyPaste tools, session-only (not
   // persisted, like Wrap) and UI-only — the engine never hears about it.
@@ -802,9 +804,24 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // finger on the canvas drags the axis. Shell-only: no engine draw tool; it sends SetSymmetry.
   bool get _isMirrorTool => _tool == 'Mirror';
 
+  // The Wrap tool (ADR 0057): row-1 sets which edges wrap for every tool; the canvas is inert.
+  // Shell-only: no engine draw tool; it sends SetWrapMode.
+  bool get _isWrapTool => _tool == 'Wrap';
+  bool get _wrapOn => _wrapMode != 0;
+  String get _wrapDsl => 'SetWrapMode(${_kSymModeTokens[_wrapMode]})';
+  String get _wrapLabel {
+    final l10n = context.l10n;
+    return switch (_wrapMode) {
+      1 => l10n.wrapChipH,
+      2 => l10n.wrapChipV,
+      3 => l10n.wrapChipBoth,
+      _ => l10n.toolWrap,
+    };
+  }
+
   // Tools whose canvas is inert (no drawing on tap/drag): the transform action groups, the Play
   // group, and Sel Lyr (whose alpha→selection actions are triggered from row-1, not the canvas).
-  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _tool == 'SelectLayer';
+  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _isWrapTool || _tool == 'SelectLayer';
 
   // Freehand selection tools — their drag grows a live marquee preview, so the outline must be
   // re-pulled on every move (unlike paint tools). Excludes the inert SelectLayer. [audit F-9/F-11]

@@ -15,14 +15,20 @@ extension _EditorToolgrid on _EditorPageState {
           hover: hover,
           active: active,
           // The Mirror tile's border says which mode is on (ADR 0054).
-          activeColor: t.dsl == 'Mirror' ? kMirrorModeColors[_symMode] : null,
+          // The Wrap tile wears one violet border for any on-mode (ADR 0057).
+          activeColor: switch (t.dsl) {
+            'Mirror' => kMirrorModeColors[_symMode],
+            'Wrap' => _wrapOn ? kWrapOnColor : null,
+            _ => null,
+          },
           enabled: enabled,
           scale: _chromeScale);
 
   // A tile that is "on" beyond being selected: Onion while onion skinning is on, and the Mirror
   // tool while mirror drawing is on (it is a selectable tool, not an action, and stays lit
   // while another tool draws).
-  bool _actionActive(String dsl) => (dsl == 'Onion' && _onion) || (dsl == 'Mirror' && _symOn);
+  bool _actionActive(String dsl) =>
+      (dsl == 'Onion' && _onion) || (dsl == 'Mirror' && _symOn) || (dsl == 'Wrap' && _wrapOn);
 
   bool _actionEnabled(String dsl) {
     // A pending move draft makes Undo/Redo live so either can discard it (see _doToolAction), even
@@ -263,7 +269,12 @@ extension _EditorToolgrid on _EditorPageState {
       if (isActive) l10n.toolNoteActive,
       // Mirror names its mode instead (its name's gender differs from Onion's "on" note in
       // several languages).
-      if (onNow) t.dsl == 'Mirror' ? _symLabel : l10n.toolNoteOn,
+      if (onNow)
+        switch (t.dsl) {
+          'Mirror' => _symLabel,
+          'Wrap' => _wrapLabel,
+          _ => l10n.toolNoteOn,
+        },
       if (locked) l10n.toolNoteLastVisible,
     ].join(' · ');
     return ListTile(

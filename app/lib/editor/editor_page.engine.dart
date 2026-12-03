@@ -233,11 +233,21 @@ extension _EditorEngine on _EditorPageState {
   // (hidden, or unpinned while hidden) mirroring turns off, silently like Onion, so nobody is
   // left mirroring with no visible way to stop. If the Mirror tool was the active tool it is
   // left too: its row-1 would otherwise switch mirroring back on with the tile still hidden.
+  // ADR 0057: the same rule for Wrap and its tile.
   void _syncMirrorToShown() {
-    if (_mirrorToolShown) return;
-    if (_symOn) _setSymmetry(0);
-    if (_isMirrorTool) _selectTool(_lastPaintTool);
+    if (!_mirrorToolShown) {
+      if (_symOn) _setSymmetry(0);
+      if (_isMirrorTool) _selectTool(_lastPaintTool);
+    }
+    if (!_wrapToolShown) {
+      if (_wrapOn) _setWrapMode(0);
+      if (_isWrapTool) _selectTool(_lastPaintTool);
+    }
   }
+
+  // Whether the Wrap tool is on screen in row-3 (grid or pinned third slot), like Mirror.
+  bool get _wrapToolShown =>
+      !_hiddenTools.contains('Wrap') || (_threeRowToolbar && _pinnedThirdTool == 'Wrap');
 
   // ☰ → View → Show/hide tools → Show all: unhide everything; the order is untouched.
   void _showAllTools() {
@@ -1003,6 +1013,7 @@ extension _EditorEngine on _EditorPageState {
     // The keyboard can select a hidden Mirror tool (Shift+J). Mirroring set there does not
     // outlive the visit: no tile would show it once another tool is active (ADR 0054).
     if (_isMirrorTool && t != 'Mirror' && !_mirrorToolShown && _symOn) _setSymmetry(0);
+    if (_isWrapTool && t != 'Wrap' && !_wrapToolShown && _wrapOn) _setWrapMode(0); // ADR 0057
     if (_penDown) {
       _send('CursorPenUp()');
       _penDown = false;
@@ -1037,7 +1048,7 @@ extension _EditorEngine on _EditorPageState {
       _tool = t;
       _helpTopic = null; // a tool tap brings the band back to the tool's own tip (ADR 0056)
     });
-    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror') {
+    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror' || t == 'Wrap') {
       // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
       // engine has no such ToolKind and the canvas is inert. But if we left Select Layer, move the
       // engine off it (any non-preview tool) and redraw so its cyan overlay clears.
@@ -1086,7 +1097,9 @@ extension _EditorEngine on _EditorPageState {
     _send('SetFillAllLayers($_fillAllLayers)');
     // SetProtectPixels is no longer emitted (ADR 0023): the engine default is off and nothing in the
     // shell can turn it on. Old journals carrying the verb still replay through the engine as before.
-    _send('SetSelectionMode($_selMode); SetWrap($_wrap)');
+    _send('SetSelectionMode($_selMode)');
+    // On its own line (the replay line-skip drops an unknown verb's whole line on an old app).
+    _send(_wrapDsl);
     _send('SetPixelPerfect($_perfect); SetOverscanView(${_overscan ? 1 : 0})');
     // On its own line: under the replay line-skip an old app drops exactly the unknown verb's
     // line, so SetAA must not carry siblings it would take down with it.
@@ -1115,7 +1128,7 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Ruler' || _tool == 'Text') {
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Ruler' || _tool == 'Text') {
       return null;
     }
     if (_tool == 'Shape') return _shapeKind;

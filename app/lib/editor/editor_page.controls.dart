@@ -265,8 +265,8 @@ extension _EditorControls on _EditorPageState {
       // Mode (ADR 0041): Frame = every unlocked layer of the frame · Layer (default) = the
       // active layer / move-group · Selection = ONLY the selection mask (the marquee, not the
       // pixels). In Frame and Layer, a selection narrows the move to the selected pixels (on all
-      // those layers, or on the active one) and the marquee follows. Edge mode: Wrap (re-enter the opposite edge) / off = Regular (pixels leaving
-      // the canvas clip off) — applies to layer, pixel AND selection-mask moves. (The former
+      // those layers, or on the active one) and the marquee follows. The Wrap tool's mode (ADR 0057)
+      // applies to layer, pixel AND selection-mask moves. (The former
       // "Protect pixels" chip was removed 2026-09-04, ADR 0023; the engine verb lives on for replay.)
       final hasSel = _outlineEdges.isNotEmpty;
       final mode = _moveSelectionMode ? 2 : (_moveFrameMode ? 0 : 1);
@@ -288,22 +288,7 @@ extension _EditorControls on _EditorPageState {
         InkWell(onTap: () => _nudgeMove(0, 1), child: const Icon(Icons.keyboard_arrow_down, size: 18)),
       ]));
       children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeRight, onPressed: () => _nudgeMove(1, 0), icon: const Icon(Icons.chevron_right)));
-      children.add(const SizedBox(width: 6));
-      // Wrap applies to layer, pixel, and selection-mask moves alike.
-      children.add(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: FilterChip(
-          selected: _wrap,
-          label: Text(l10n.optWrap),
-          tooltip: helpTopicTooltip(l10n, HelpTopic.wrap),
-          selectedColor: const Color(0xFF30A050),
-          onSelected: (v) {
-            setState(() => _wrap = v);
-            _send('SetWrap($_wrap)');
-            _showHelp(HelpTopic.wrap);
-          },
-        ),
-      ));
+      // (Wrap was a chip here until ADR 0057; it is the Wrap tool's mode now.)
       children.add(_slowChip()); // at the END of row-1 by decision (ADR 0020)
     }
     if (_tool == 'Ruler') {
@@ -1219,6 +1204,7 @@ extension _EditorControls on _EditorPageState {
       }
     }
     if (_tool == 'Mirror') children.addAll(_mirrorToolRow()); // ADR 0054
+    if (_tool == 'Wrap') children.add(_wrapToolRow()); // ADR 0057
     if (_tool == 'Echo') {
       // Echo (ADR 0049): the target switch, the frame-span switch, the advance chip, then the strip.
       children.add(KeyedSubtree(
@@ -1782,6 +1768,40 @@ extension _EditorControls on _EditorPageState {
       if (!_symOn) _axisDrag = null;
     });
     _send(_symDsl);
+    _redraw(full: false, refetchSelection: false);
+  }
+
+  // ---- Wrap (ADR 0057) -----------------------------------------------------------------------
+  // One global mode across every tool that writes past an edge of the canvas, set only in the
+  // Wrap tool. Session-only state. (Until ADR 0057 it was a chip on the Move tool, Move only.)
+
+  /// Row-1 of the Wrap tool: the four modes in engine order (0 off, 1 H, 2 V, 3 both).
+  Widget _wrapToolRow() {
+    final l10n = context.l10n;
+    return KeyedSubtree(
+      key: const ValueKey('wrap-mode'),
+      child: _toggle([l10n.optOff, l10n.mirrorSegH, l10n.mirrorSegV, l10n.mirrorModeBoth], _wrapMode,
+          help: const [HelpTopic.wrapOff, HelpTopic.wrapH, HelpTopic.wrapV, HelpTopic.wrapBoth],
+          _setWrapMode),
+    );
+  }
+
+  /// Off → H → V → Both → Off, from the keyboard. Only while the Wrap tool is on row-3, so
+  /// Wrap can never be on with no tile to show it. A toast names the new mode unless the Wrap
+  /// tool's own row shows it.
+  void _cycleWrap({bool fromKey = false}) {
+    if (!_wrapToolShown) return;
+    _setWrapMode((_wrapMode + 1) % 4);
+    if (fromKey && !_isWrapTool) {
+      _toast(_wrapOn ? _wrapLabel : context.l10n.wrapOffToast);
+    }
+  }
+
+  /// Set the mode, send the one verb, and refresh any open draft's preview (a Move, paste,
+  /// Rotate, Resize or Text draft folds live, like the commit will).
+  void _setWrapMode(int mode) {
+    setState(() => _wrapMode = mode);
+    _send(_wrapDsl);
     _redraw(full: false, refetchSelection: false);
   }
 

@@ -20,7 +20,6 @@ enum HelpTopic {
   moveLayer,
   moveSelection,
   // Row-1 chips shared by several tools.
-  wrap,
   slow,
   draft,
   aa,
@@ -90,6 +89,11 @@ enum HelpTopic {
   mirrorH,
   mirrorV,
   mirrorBoth,
+  // Wrap modes (ADR 0057).
+  wrapOff,
+  wrapH,
+  wrapV,
+  wrapBoth,
   // Text.
   textWrap,
   // Sliders: shown when the thumb moves or the label is tapped.
@@ -117,7 +121,6 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.moveFrame => l.optFrame,
       HelpTopic.moveLayer => l.optLayer,
       HelpTopic.moveSelection => l.optSelection,
-      HelpTopic.wrap => l.optWrap,
       HelpTopic.slow => l.optSlow,
       HelpTopic.draft => l.optDraft,
       HelpTopic.aa => 'AA', // l10n-ignore: never translated (GLOSSARY)
@@ -173,6 +176,10 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.mirrorH => l.helpNameMirrorH,
       HelpTopic.mirrorV => l.helpNameMirrorV,
       HelpTopic.mirrorBoth => l.mirrorModeBoth,
+      HelpTopic.wrapOff => l.optOff,
+      HelpTopic.wrapH => l.helpNameMirrorH,
+      HelpTopic.wrapV => l.helpNameMirrorV,
+      HelpTopic.wrapBoth => l.mirrorModeBoth,
       HelpTopic.textWrap => l.optTextWrap,
       HelpTopic.size => l.optSize,
       HelpTopic.intensity => l.optIntensity,
@@ -197,7 +204,6 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.moveFrame => l.helpMoveFrame,
       HelpTopic.moveLayer => l.helpMoveLayer,
       HelpTopic.moveSelection => l.helpMoveSelection,
-      HelpTopic.wrap => l.helpWrap,
       HelpTopic.slow => l.helpSlow,
       HelpTopic.draft => l.helpDraft,
       HelpTopic.aa => l.helpAa,
@@ -253,6 +259,10 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.mirrorH => l.helpMirrorH,
       HelpTopic.mirrorV => l.helpMirrorV,
       HelpTopic.mirrorBoth => l.helpMirrorBoth,
+      HelpTopic.wrapOff => l.helpWrapOff,
+      HelpTopic.wrapH => l.helpWrapH,
+      HelpTopic.wrapV => l.helpWrapV,
+      HelpTopic.wrapBoth => l.helpWrapBoth,
       HelpTopic.textWrap => l.helpTextWrap,
       HelpTopic.size => l.helpSize,
       HelpTopic.intensity => l.helpIntensity,

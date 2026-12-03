@@ -47,7 +47,7 @@ extension _EditorCanvas on _EditorPageState {
     final topic = _helpTopic;
     if (topic == null) return null;
     final shown = switch (topic) {
-      HelpTopic.moveFrame || HelpTopic.moveLayer || HelpTopic.moveSelection || HelpTopic.wrap => _tool == 'Move',
+      HelpTopic.moveFrame || HelpTopic.moveLayer || HelpTopic.moveSelection => _tool == 'Move',
       HelpTopic.draft => _kCoatTools.contains(_tool),
       HelpTopic.aa => _aaCapable,
       HelpTopic.precision => _precisionCapable,
