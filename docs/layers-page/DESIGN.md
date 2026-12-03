@@ -43,6 +43,11 @@ dozen taps each, or a scroll-and-hunt through 128 rows.
   mode when every member shares one.
 - **Shift+Y** is the Command `page.layers`; ☰ → Layers… and the layer sheet's top "Layers…" button
   are the other entries.
+- **Double-tap a layer-strip tile opens the page** (2026-12-03, with the frame strip's twin for
+  the Frames page; asked and approved): the first tap makes the layer active at once, a second
+  tap on the same tile inside the double-tap window opens the page, scrolled to that layer, with
+  nothing selected. Detected by hand (`_stripSecondTap`); the tile's eye takes its own taps, so
+  toggling visibility twice is never a double-tap.
 
 ## What it is
 

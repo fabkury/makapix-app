@@ -7,6 +7,12 @@ roll is the only way to manipulate animation frames, and it is a one-frame-at-a-
 
 ## As built (deviations from the decisions below, each asked and approved on 2026-09-10/11)
 
+- **Double-tap a film-strip tile opens the page** (2026-12-03, suggested by ThePixelXb; asked and
+  approved): the reverse of the page's own double-tap, at no cost in strip width. The first tap
+  activates the frame at once, as before; a second tap on the same tile inside the double-tap
+  window opens the page, which scrolls to the active frame and, as always, selects nothing.
+  Detected by hand (`_stripSecondTap`), like the page's own, so single taps are never held back.
+  The layer strip does the same for the Layers page.
 - **Polish pass, 2026-09-14** (each point asked and approved): the film roll's **⊞ button is
   gone** — it cost the strip width it could not spare; the entries are the frame sheet's new
   top button **"Frames…"**, ☰ → Frames…, and Shift+T (the page always opens with nothing
