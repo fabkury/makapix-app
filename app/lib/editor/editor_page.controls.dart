@@ -673,6 +673,7 @@ extension _EditorControls on _EditorPageState {
     }
     // The Text tool's own controls come before the shared Pattern and Mirror ones.
     if (_isTextTool) _buildTextOptions(children);
+    if (_isEmojiTool) _buildEmojiOptions(children);
     // The Pattern swatch (ADR 0025) rides at the END of row-1 for the four gated tools, and the
     // Gradient's Dither swatch likewise (a user placement decision, 2026-09-03).
     if (_kPatternTools.contains(_tool) || _tool == 'Gradient') {
@@ -1435,6 +1436,7 @@ extension _EditorControls on _EditorPageState {
     'Fill': 'Bucket',
     'Outline': 'Outline',
     'Stamp': 'Text',
+    'Sprite': 'Emoji',
     'Move': 'Move',
     'Erase': 'Eraser',
     'Invert': 'Invert',
@@ -1471,6 +1473,8 @@ extension _EditorControls on _EditorPageState {
         return n[0] == n[1] ? '${_echoNum(n[0])}×' : '${_echoNum(n[0])}×${_echoNum(n[1])}';
       case 'Flip':
         return n.isNotEmpty && n[0] != 0 ? '↔' : '↕';
+      case 'Sprite':
+        return n.isEmpty || n[0] <= 1 ? '' : '${n[0].round()}×';
     }
     return '';
   }
@@ -1545,7 +1549,11 @@ extension _EditorControls on _EditorPageState {
               _ => null,
             }
           : null;
-      icon = figure != null
+      // An emoji stamp wears the emoji itself (ADR 0060): the engine reports its sprite.
+      final sprite = EmojiSprite.fromEcho(e['s']);
+      icon = sprite != null
+          ? SizedBox(width: 18, height: 18, child: CustomPaint(painter: EmojiSpritePainter(sprite)))
+          : figure != null
           ? Icon(figure, size: 17, color: Colors.white)
           : (def?.iconWidget(size: 17, color: Colors.white) ?? const Icon(Icons.replay, size: 17, color: Colors.white));
       name = def == null ? op : def.name(l10n);

@@ -77,6 +77,7 @@ const toolCommandIds = <String, String>{
   'Shape': 'tool.shape',
   'Ruler': 'tool.ruler',
   'Text': 'tool.text',
+  'Emoji': 'tool.emoji',
   'Dodge': 'tool.dodge',
   'Burn': 'tool.burn',
   'Blur': 'tool.blur',

@@ -47,6 +47,9 @@ const tools = <ToolDef>[
   // Text (ADR 0039): a shell-only tool. The canvas places and moves a Text Draft; the words
   // are typed in a docked field, and the engine only ever stamps the mask they become.
   ToolDef('Text', Icons.text_fields),
+  // Emoji (ADR 0059): a shell-only tool. A picker of bundled pixel-art emoji; the canvas
+  // places and moves an Emoji Draft, and the engine only ever stamps the color sprite.
+  ToolDef('Emoji', Icons.emoji_emotions_outlined),
   ToolDef('Dodge', Icons.light_mode),
   ToolDef('Burn', Icons.dark_mode),
   // Blur (ADR 0047): a single-coat brush that softens what is already drawn. Hidden from the

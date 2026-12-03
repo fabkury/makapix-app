@@ -23,6 +23,7 @@ const Map<String, (_Msg short, _Msg name)> _names = {
   'Shape': (_shapeShort, _shape),
   'Ruler': (_rulerShort, _ruler),
   'Text': (_textShort, _text),
+  'Emoji': (_emojiShort, _emoji),
   'Dodge': (_dodgeShort, _dodge),
   'Burn': (_burnShort, _burn),
   'Blur': (_blurShort, _blur),
@@ -65,6 +66,7 @@ const Map<String, _Msg> _tips = {
   'Shape': _tipShape,
   'Ruler': _tipRuler,
   'Text': _tipText,
+  'Emoji': _tipEmoji,
   'Dodge': _tipDodge,
   'Burn': _tipBurn,
   'Blur': _tipBlur,
@@ -101,6 +103,7 @@ String _tipLine(AppLocalizations l) => l.tipLine;
 String _tipShape(AppLocalizations l) => l.tipShape;
 String _tipRuler(AppLocalizations l) => l.tipRuler;
 String _tipText(AppLocalizations l) => l.tipText;
+String _tipEmoji(AppLocalizations l) => l.tipEmoji;
 String _tipDodge(AppLocalizations l) => l.tipDodge;
 String _tipBlur(AppLocalizations l) => l.tipBlur;
 String _tipBurn(AppLocalizations l) => l.tipBurn;
@@ -163,6 +166,8 @@ String _shapeShort(AppLocalizations l) => l.toolShapeShort;
 String _ruler(AppLocalizations l) => l.toolRuler;
 String _text(AppLocalizations l) => l.toolText;
 String _textShort(AppLocalizations l) => l.toolTextShort;
+String _emoji(AppLocalizations l) => l.toolEmoji;
+String _emojiShort(AppLocalizations l) => l.toolEmojiShort;
 String _rulerShort(AppLocalizations l) => l.toolRulerShort;
 String _dodge(AppLocalizations l) => l.toolDodge;
 String _blur(AppLocalizations l) => l.toolBlur;

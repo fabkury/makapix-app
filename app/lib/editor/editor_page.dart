@@ -47,6 +47,8 @@ import 'layers/layer_model.dart';
 import 'layers/layer_names.dart';
 import 'layers/layers_host.dart';
 import 'layers/layers_page.dart';
+import 'emoji/emoji_library.dart';
+import 'emoji/emoji_picker_page.dart';
 import 'gallery/gallery_page.dart';
 import 'help_topics.dart';
 import 'levels_math.dart';
@@ -114,6 +116,7 @@ part 'editor_page.keyboard.dart';
 part 'editor_page.frames.dart';
 part 'editor_page.layers.dart';
 part 'editor_page.text.dart';
+part 'editor_page.emoji.dart';
 
 const double _kMinZoom = 0.25, _kMaxZoom = 32.0;
 // One zoom step: the keyboard Commands, the Hand tool's row-1 buttons, and its double tap.
@@ -192,10 +195,11 @@ const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Shape', 
 // tool (ADR 0054); these tools only show the axis lines and the ghost cursor.
 // Gradient, Move/Paste, the selections, Eyedropper, Ruler, the adjustments, and the transforms
 // never mirror (design decision 2026-09-04).
-// A committed text mirrors as well (ADR 0039, user decision 2026-11-19).
+// A committed text mirrors as well (ADR 0039, user decision 2026-11-19), and so does an emoji
+// (ADR 0059).
 // The single-coat tools (ADR 0007): the ones a Stroke Draft applies to (ADR 0046).
 const _kCoatTools = {'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
-const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Blur', 'Bucket', 'Line', 'Shape', 'Text'}; // l10n-ignore: tool ids
+const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Blur', 'Bucket', 'Line', 'Shape', 'Text', 'Emoji'}; // l10n-ignore: tool ids
 
 class EditorPage extends ConsumerStatefulWidget {
   const EditorPage({super.key});
@@ -641,7 +645,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
         (_tool == 'Shape' && _hasShapeDraft) ||
         (_isSelDraftTool && _hasSelDraft) ||
         (_isCopyPaste && _hasPasteDraft) ||
-        (_isTextTool && _text != null);
+        (_isTextTool && _text != null) ||
+        (_isEmojiTool && _emoji != null);
   }
   // Shared by the Move / Move-selection / Paste drags (at most one drag exists at a time):
   // the drag origin in canvas coords, the gear divisor, and the total delta already sent to
@@ -898,6 +903,19 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // mask). The Font and the typography settings persist editor-wide; the words live in a
   // top-level memory that outlasts this State (see _textWordsMemory).
   bool get _isTextTool => _tool == 'Text';
+  // ---- The Emoji tool (ADR 0059; editor_page.emoji.dart). 'Emoji' is a shell-only tool id
+  // too: the engine only hears of the color sprite an emoji is. `_emoji` is the open Emoji
+  // Draft; the current emoji, the scale and the recents persist editor-wide.
+  bool get _isEmojiTool => _tool == 'Emoji';
+  EmojiLibrary? _emojiLib; // null until the bundled emoji have loaded
+  String? _emojiId; // the current emoji (EmojiLibrary.ids)
+  int _emojiScale = 1;
+  List<String> _emojiRecents = const [];
+  _EmojiDraft? _emoji;
+  // Active canvas gesture: 0 none · 1 a tap that may open a Draft · 2 moving the Draft.
+  int _emojiDrag = 0;
+  bool _emojiMoved = false;
+  Offset? _emojiDownPos;
   PixelFontLibrary? _fontLib; // null until the bundled fonts have loaded
   String? _textFontId;
   PixelFont? _textFont;
@@ -981,6 +999,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       (_isSelDraftTool && _hasSelDraft) ||
       (_isCopyPaste && _hasPasteDraft) ||
       (_isTextTool && _text != null) ||
+      (_isEmojiTool && _emoji != null) ||
       (_tool == 'Move' && _hasMoveDraft) ||
       _hasStrokeDraft ||
       (_tool == 'Rotate' && _hasRotateDraft) ||
@@ -1015,6 +1034,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _loadToolOrder();
     _textCtrl.addListener(_onTextChanged);
     _initTextTool();
+    _initEmojiTool();
     try {
       engine = Engine(64, 64);
       _send('SelectTool(Pencil)');

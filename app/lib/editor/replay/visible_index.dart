@@ -96,7 +96,7 @@ const Set<String> _kAlwaysEvent = {
   'Rotate', 'RotateFrame', 'RotateLayer', 'ScaleFrame', 'ScaleLayer',
   // Draft commits + adjustment applies (the moment pixels land).
   'ShapeCommit', 'PasteCommit', 'MoveDraftCommit', 'RotateDraftCommit', 'ScaleDraftCommit',
-  'MaskStamp',
+  'MaskStamp', 'SpriteStamp',
   'ApplyHsvShift', 'ApplyBrightnessContrast', 'ApplyLevels',
   // Clipboard / selected-pixel operations.
   'Cut', 'Paste', 'PasteToFrame', 'FillSelection', 'ClearSelection',
@@ -248,6 +248,7 @@ int _classify(String verb, String tool, bool penHeld) {
     'ShapeSet', 'ShapeCancel',
     'PasteDraft', 'PasteMove', 'PasteCancel', 'Copy',
     'MaskDraft', 'MaskDraftMove', 'MaskDraftCancel',
+    'SpriteDraft', 'SpriteDraftMove', 'SpriteDraftCancel',
     'MoveDraftBegin', 'MoveDraftBeginFrame', 'MoveDraftMove', 'MoveDraftCancel',
     // Stroke Draft (ADR 0046): its strokes already show as they are drawn, so the commit (and
     // the mode switch, which commits) changes no pixel. Cancel and Undo do, and stay visible.

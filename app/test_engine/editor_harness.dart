@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/editor_page.dart';
+import 'package:makapix_club/editor/emoji/emoji_library.dart';
 import 'package:makapix_club/editor/text/pixel_font.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -72,6 +73,7 @@ Future<Directory> pumpEditor(
 }) async {
   if (reopen == null) SharedPreferences.setMockInitialValues(prefs);
   PixelFontLibrary.debugResetShared(); // a future from the previous test's zone would never complete
+  EmojiLibrary.debugResetShared();
   final dir = reopen ?? fakeAppDirs(tester);
   await pumpLocalized(
     tester,

@@ -255,7 +255,11 @@ class JournalRecorder {
         // Replay. The commit is one self-contained `MaskStamp`, which IS recorded.
         t.startsWith('MaskDraft(') ||
         t.startsWith('MaskDraftMove(') ||
-        t == 'MaskDraftCancel()';
+        t == 'MaskDraftCancel()' ||
+        // The Emoji Draft's preview (ADR 0059), likewise: the commit is one `SpriteStamp`.
+        t.startsWith('SpriteDraft(') ||
+        t.startsWith('SpriteDraftMove(') ||
+        t == 'SpriteDraftCancel()';
   }
 
   /// Close the current chapter and open the next, anchored on [baseBytes]. The header is

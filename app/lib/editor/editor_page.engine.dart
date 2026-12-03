@@ -997,6 +997,7 @@ extension _EditorEngine on _EditorPageState {
     // A Text Draft's box is a canvas position too; the engine drops its mask preview on a
     // geometry change like the other drafts.
     if (_text != null) _cancelText();
+    if (_emoji != null) _cancelEmoji();
     if (_hasPasteDraft) {
       _send('PasteCancel()');
       _hasPasteDraft = false;
@@ -1046,6 +1047,7 @@ extension _EditorEngine on _EditorPageState {
     if (_hasStrokeDraft) _cancelStrokeDraft();
     // A Text Draft dies with its tool like every Draft (ADR 0011); the words are remembered.
     if (_text != null) _cancelText();
+    if (_emoji != null) _cancelEmoji();
     // Likewise, a pending Select Shape draft is discarded (and its ants erased) when leaving the tool.
     if (_hasSelDraft) _cancelSelDraft();
     // Likewise, pending paste / move / rotate / resize drafts are discarded when navigating away
@@ -1086,8 +1088,8 @@ extension _EditorEngine on _EditorPageState {
     } else if (t == 'SelectShape') {
       // 'SelectShape' is a shell grouping over the engine's SelectRect/SelectEllipse/SelectFree.
       _send('SelectTool(${selectShapeEngineTool(_selShapeKind)})');
-    } else if (t != 'Ruler' && t != 'Text') {
-      _send('SelectTool($t)'); // Ruler and Text have no engine draw tool (Text stamps a mask)
+    } else if (t != 'Ruler' && t != 'Text' && t != 'Emoji') {
+      _send('SelectTool($t)'); // Ruler, Text and Emoji have no engine draw tool (the last two stamp)
     } else if (leavingSelectLayer) {
       _send('SelectTool(Move)'); // Ruler sends no draw tool — clear the Select Layer overlay
     }
@@ -1148,7 +1150,7 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Ruler' || _tool == 'Text') {
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Ruler' || _tool == 'Text' || _tool == 'Emoji') {
       return null;
     }
     if (_tool == 'Shape') return _shapeKind;

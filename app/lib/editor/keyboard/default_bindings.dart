@@ -45,6 +45,7 @@ BindingTable defaultBindings() {
     'tool.ruler': [c(LogicalKeyboardKey.keyK)],
     // T and Shift+T were taken long before the Text tool (ADR 0039); Shift+A reads as "Aa".
     'tool.text': [s(LogicalKeyboardKey.keyA)],
+    'tool.emoji': [s(LogicalKeyboardKey.keyM)], // M for eMoji; every plain letter is taken
     'tool.dodge': [c(LogicalKeyboardKey.keyO)],
     'tool.burn': [s(LogicalKeyboardKey.keyO)],
     'tool.blur': [s(LogicalKeyboardKey.keyB)], // pairs with B = Brush (ADR 0047)

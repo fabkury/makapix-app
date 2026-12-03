@@ -234,6 +234,8 @@ extension _EditorCanvas on _EditorPageState {
       _commitSelDraft();
     } else if (_isTextTool && _text != null) {
       _commitText();
+    } else if (_isEmojiTool && _emoji != null) {
+      _commitEmoji();
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCommit()');
     } else if (_hasStrokeDraft) {
@@ -260,6 +262,8 @@ extension _EditorCanvas on _EditorPageState {
       _cancelSelDraft();
     } else if (_isTextTool && _text != null) {
       _cancelText();
+    } else if (_isEmojiTool && _emoji != null) {
+      _cancelEmoji();
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCancel()');
     } else if (_hasStrokeDraft) {
@@ -505,6 +509,7 @@ extension _EditorCanvas on _EditorPageState {
                   ),
                 ],
                 if (_isTextTool) ..._textOverlays(vScale, vOff),
+                if (_isEmojiTool) ..._emojiOverlays(vScale, vOff),
                 if (_isRuler && _hasRuler)
                   // measurement line + endpoint coords + length (never drawn to the canvas);
                   // in Angle mode a second arm A→C plus the angle at the vertex
@@ -665,6 +670,10 @@ extension _EditorCanvas on _EditorPageState {
       _beginText(pos, box);
       return;
     }
+    if (_isEmojiTool) {
+      _beginEmoji(pos, box);
+      return;
+    }
     if (_isDraftTool) {
       _beginShape(pos, box);
       return;
@@ -761,6 +770,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isTextTool) {
       _continueText(pos, box);
+      return;
+    }
+    if (_isEmojiTool) {
+      _continueEmoji(pos, box);
       return;
     }
     if (_isDraftTool) {
@@ -886,6 +899,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isTextTool) {
       _endText(_lastCanvasBox);
+      return;
+    }
+    if (_isEmojiTool) {
+      _endEmoji(_lastCanvasBox);
       return;
     }
     if (_isDraftTool) {
@@ -1039,6 +1056,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isTextTool) {
       _cancelTextGesture();
+      return;
+    }
+    if (_isEmojiTool) {
+      _cancelEmojiGesture();
       return;
     }
     if (_isCopyPaste) {
