@@ -9,6 +9,7 @@ import '../models/post.dart';
 import '../models/replace_result.dart';
 import '../models/server_config.dart';
 import 'auth_controller.dart' show clubApiClientProvider;
+import 'publish_refetch.dart';
 
 final configApiProvider = Provider<ConfigApi>((ref) => ConfigApi(ref.watch(clubApiClientProvider)));
 final uploadApiProvider = Provider<UploadApi>((ref) => UploadApi(ref.watch(clubApiClientProvider)));
@@ -84,6 +85,7 @@ class PublishController extends StateNotifier<PublishState> {
             provenanceFields: provenanceFields,
           );
       state = PublishState(PublishStatus.success, post: post);
+      ref.read(publishRefetchProvider).afterPublish(post);
     } on ClubError catch (e) {
       state = PublishState(PublishStatus.error,
           error: e.describe(appL10n.publishUploadFailed), errorCode: e.code);
@@ -106,6 +108,7 @@ class PublishController extends StateNotifier<PublishState> {
       final result = await ref.read(uploadApiProvider).replaceArtwork(postId, bytes, filename,
           bump: bump, mkpxBytes: mkpxBytes, provenanceFields: provenanceFields);
       state = PublishState(PublishStatus.success, post: result.post, replaced: result);
+      ref.read(publishRefetchProvider).afterReplace(result.post);
     } on ClubError catch (e) {
       state = PublishState(PublishStatus.error,
           error: e.describe(appL10n.publishReplaceFailed), errorCode: e.code);
