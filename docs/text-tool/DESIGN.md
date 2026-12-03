@@ -113,9 +113,16 @@ to the user as a question; each is flagged so it can be reversed.
 - **"All" lists the two families apart**, Latin and CJK, each smallest first, the suited one on
   top.
 - Fonts that cannot draw the current text sink to the bottom, dimmed.
+- **Preview size** (2026-12-03). A ticker pinned above the list, `- 2x +`, sets the whole-number
+  magnification every sample is drawn at: 1x to 6x logical pixels per font pixel, 2x on a new
+  install. One value for the whole list, so the rows keep showing the Fonts' true relative
+  sizes. A sample wider than its row scrolls sideways (the user chose this over cutting it off
+  or wrapping); a tap on it still picks the Font. The value is remembered across launches, also
+  when the page is left without picking.
 - First use: Everyday Standard (6 px, has Cyrillic), or Fusion Pixel 12 in 日本語 or 简体中文 when
   the app runs in Japanese or Chinese.
-- The last used Font, alignment and spacing are remembered across launches. The words are not.
+- The last used Font, alignment, spacing and Preview size are remembered across launches. The
+  words are not.
 
 ## Starting and shaping a Text Draft
 

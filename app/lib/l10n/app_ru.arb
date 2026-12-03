@@ -1948,6 +1948,7 @@
   "fontFilterCjk": "CJK",
   "fontPickerCannotDraw": "Не подходят для этого текста",
   "fontPickerLoadFailed": "Не удалось загрузить шрифты.",
+  "fontPickerPreviewSize": "Размер образца",
   "optPickReturn": "Возврат",
   "pulseTitle": "Пульс",
   "pulseLikes": "{count, plural, one{<b>{who}</b> отреагировал(а) на {count} работу} few{<b>{who}</b> отреагировал(а) на {count} работы} many{<b>{who}</b> отреагировал(а) на {count} работ} other{<b>{who}</b> отреагировал(а) на {count} работы}}",

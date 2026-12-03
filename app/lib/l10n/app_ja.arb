@@ -1948,6 +1948,7 @@
   "fontFilterCjk": "日中韓",
   "fontPickerCannotDraw": "このテキストを表示できないフォント",
   "fontPickerLoadFailed": "フォントを読み込めませんでした。",
+  "fontPickerPreviewSize": "プレビューサイズ",
   "optPickReturn": "自動で戻る",
   "pulseTitle": "パルス",
   "pulseLikes": "{count, plural, other{<b>{who}</b>が{count}点の作品にリアクションしました}}",

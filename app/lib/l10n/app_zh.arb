@@ -1948,6 +1948,7 @@
   "fontFilterCjk": "中日韩",
   "fontPickerCannotDraw": "无法显示这段文字的字体",
   "fontPickerLoadFailed": "无法加载字体。",
+  "fontPickerPreviewSize": "预览大小",
   "optPickReturn": "自动返回",
   "pulseTitle": "脉动",
   "pulseLikes": "<b>{who}</b> 对 {count} 个作品作出了回应",

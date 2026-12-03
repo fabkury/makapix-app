@@ -42,6 +42,7 @@ const _kTextAlignPref = 'editor.textAlign_v1';
 const _kTextLetterPref = 'editor.textLetterSpacing_v1';
 const _kTextLinePref = 'editor.textLineSpacing_v1';
 const _kTextRecentsPref = 'editor.textRecentFonts_v1';
+const _kTextPreviewScalePref = 'editor.textPreviewScale_v1';
 const int _kTextLetterMin = -4, _kTextLetterMax = 24;
 const int _kTextLineMin = -48, _kTextLineMax = 48;
 
@@ -71,6 +72,8 @@ extension _EditorText on _EditorPageState {
           for (final r in prefs.getStringList(_kTextRecentsPref) ?? const <String>[])
             if (lib.entry(r) != null) r,
         ];
+        _textPreviewScale = (prefs.getInt(_kTextPreviewScalePref) ?? kFontPreviewScaleDefault)
+            .clamp(kFontPreviewScaleMin, kFontPreviewScaleMax);
       });
     } catch (e) {
       debugPrint('Text tool: fonts unavailable: $e');
@@ -86,6 +89,7 @@ extension _EditorText on _EditorPageState {
       await prefs.setInt(_kTextLetterPref, _textLetterSp);
       await prefs.setInt(_kTextLinePref, _textLineSp);
       await prefs.setStringList(_kTextRecentsPref, _textRecents);
+      await prefs.setInt(_kTextPreviewScalePref, _textPreviewScale);
     } catch (_) {}
   }
 
@@ -261,6 +265,12 @@ extension _EditorText on _EditorPageState {
         text: _textCtrl.text,
         recents: _textRecents,
         preferredLang: lang,
+        previewScale: _textPreviewScale,
+        // Remembered even when the page is left without picking a Font.
+        onPreviewScale: (v) {
+          _textPreviewScale = v;
+          _persistTextSettings();
+        },
       ),
     ));
     if (picked == null || !mounted) return;

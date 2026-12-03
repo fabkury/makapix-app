@@ -1948,6 +1948,7 @@
   "fontFilterCjk": "CJK",
   "fontPickerCannotDraw": "Ne peuvent pas afficher ce texte",
   "fontPickerLoadFailed": "Impossible de charger les polices.",
+  "fontPickerPreviewSize": "Taille de l'aperçu",
   "optPickReturn": "Retour",
   "pulseTitle": "Pouls",
   "pulseLikes": "{count, plural, one{<b>{who}</b> a réagi à une œuvre} other{<b>{who}</b> a réagi à {count} œuvres}}",

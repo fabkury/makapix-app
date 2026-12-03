@@ -892,6 +892,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   TextAlignX _textAlign = TextAlignX.left;
   int _textLetterSp = 0, _textLineSp = 0;
   List<String> _textRecents = const [];
+  int _textPreviewScale = kFontPreviewScaleDefault; // the font picker's Preview size
   final TextEditingController _textCtrl = TextEditingController();
   final FocusNode _textFocus = FocusNode(debugLabel: 'text-draft');
   _TextDraft? _text;

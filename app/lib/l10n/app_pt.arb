@@ -1948,6 +1948,7 @@
   "fontFilterCjk": "CJK",
   "fontPickerCannotDraw": "Não conseguem desenhar este texto",
   "fontPickerLoadFailed": "Não foi possível carregar as fontes.",
+  "fontPickerPreviewSize": "Tamanho da prévia",
   "optPickReturn": "Voltar",
   "pulseTitle": "Pulso",
   "pulseLikes": "{count, plural, one{<b>{who}</b> reagiu a uma arte} other{<b>{who}</b> reagiu a {count} artes}}",

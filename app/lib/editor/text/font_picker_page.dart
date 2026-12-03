@@ -5,6 +5,8 @@
 // happens to contain: every CJK Font also carries Latin letters, but they are not what one picks
 // it for, so "Latin" lists only the Fonts that are not CJK. The page opens on the chip that suits
 // the text and the current Font; "All" lists the two families apart, the suited one first.
+// A pinned "Preview size" ticker above the list sets the whole-number magnification every sample
+// is drawn at (1x to 6x); a sample wider than its row scrolls sideways.
 // The page owns no editor state: it takes
 // plain values and pops the chosen Font's id, so a widget test drives it without the engine.
 import 'package:flutter/material.dart';
@@ -62,8 +64,9 @@ String initialFontFilter({required String text, PixelFontEntry? current, require
   return cyrillic ? 'cyrillic' : 'latin'; // l10n-ignore: filter id
 }
 
-/// Logical pixels per font pixel in a row's sample.
-const double kFontSampleScale = 2;
+/// The Preview size: logical pixels per font pixel in a row's sample. Always a whole number,
+/// [kFontPreviewScaleMin] to [kFontPreviewScaleMax]; a new install starts at the default.
+const int kFontPreviewScaleMin = 1, kFontPreviewScaleMax = 6, kFontPreviewScaleDefault = 2;
 
 class FontPickerPage extends StatefulWidget {
   const FontPickerPage({
@@ -73,6 +76,8 @@ class FontPickerPage extends StatefulWidget {
     required this.text,
     required this.recents,
     this.preferredLang,
+    this.previewScale = kFontPreviewScaleDefault,
+    this.onPreviewScale,
   });
 
   final PixelFontLibrary library;
@@ -87,6 +92,12 @@ class FontPickerPage extends StatefulWidget {
   /// The language form to list first among the CJK entries of one size ('ja', 'zh-Hans', …).
   final String? preferredLang;
 
+  /// The Preview size the page opens at (clamped to the allowed range).
+  final int previewScale;
+
+  /// Told every Preview size the artist steps to, so the caller can remember it.
+  final ValueChanged<int>? onPreviewScale;
+
   @override
   State<FontPickerPage> createState() => _FontPickerPageState();
 }
@@ -96,6 +107,14 @@ class _FontPickerPageState extends State<FontPickerPage> {
 
   /// The filter the page opened on; under "All" its family is listed first.
   String _suited = 'latin'; // l10n-ignore: filter id
+  late int _scale = widget.previewScale.clamp(kFontPreviewScaleMin, kFontPreviewScaleMax);
+
+  void _stepScale(int d) {
+    final v = (_scale + d).clamp(kFontPreviewScaleMin, kFontPreviewScaleMax);
+    if (v == _scale) return;
+    setState(() => _scale = v);
+    widget.onPreviewScale?.call(v);
+  }
   late final Future<void> _loaded = widget.library.loadAll().then((_) {
     final id = widget.currentId;
     final current = id == null ? null : widget.library.entry(id);
@@ -124,9 +143,44 @@ class _FontPickerPageState extends State<FontPickerPage> {
           if (snap.hasError) {
             return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(l10n.fontPickerLoadFailed)));
           }
-          return _buildList(context);
+          // The ticker is pinned: it stays put while the list scrolls under it.
+          return Column(children: [
+            _previewSizeBar(context),
+            const Divider(height: 1),
+            Expanded(child: _buildList(context)),
+          ]);
         },
       ),
+    );
+  }
+
+  Widget _previewSizeBar(BuildContext context) {
+    Widget step(String id, IconData icon, int d, bool enabled) => IconButton(
+          key: ValueKey('font-preview-$id'),
+          onPressed: enabled ? () => _stepScale(d) : null,
+          visualDensity: VisualDensity.compact,
+          iconSize: 18,
+          icon: Icon(icon),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+      child: Row(children: [
+        Expanded(
+          child: Text(context.l10n.fontPickerPreviewSize,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: Colors.white60, fontWeight: FontWeight.w600)),
+        ),
+        step('minus', Icons.remove, -1, _scale > kFontPreviewScaleMin),
+        SizedBox(
+          width: 28,
+          child: Text('${_scale}x', // l10n-ignore: magnification
+              key: const ValueKey('font-preview-value'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 14, fontFeatures: [FontFeature.tabularFigures()])),
+        ),
+        step('plus', Icons.add, 1, _scale < kFontPreviewScaleMax),
+      ]),
     );
   }
 
@@ -232,7 +286,8 @@ class _FontPickerPageState extends State<FontPickerPage> {
     final layout = layoutText(fontSampleText(widget.text, e), font);
     // Every row is drawn at the same whole-number magnification, so the list shows the fonts'
     // true relative sizes: the one fact a pixel artist is choosing by.
-    const scale = kFontSampleScale;
+    // A sample wider than the row scrolls sideways; a tap on it still picks the Font.
+    final scale = _scale.toDouble();
     final selected = e.id == widget.currentId;
     return Material(
       color: selected ? const Color(0xFF24382A) : Colors.transparent,
@@ -257,11 +312,12 @@ class _FontPickerPageState extends State<FontPickerPage> {
                 if (selected) const Icon(Icons.check, size: 16, color: Color(0xFF6DAA2C)),
               ]),
               const SizedBox(height: 6),
-              ClipRect(
-                child: SizedBox(
-                  width: double.infinity,
-                  height: layout.boxHeight * scale,
-                  child: CustomPaint(painter: TextSamplePainter(layout, scale: scale, color: Colors.white)),
+              SingleChildScrollView(
+                key: ValueKey('font-sample-${e.id}'),
+                scrollDirection: Axis.horizontal,
+                child: CustomPaint(
+                  size: TextSamplePainter.sizeFor(layout, scale),
+                  painter: TextSamplePainter(layout, scale: scale, color: Colors.white),
                 ),
               ),
             ]),
