@@ -171,6 +171,9 @@ void main() {
       expect(find.text('42'), findsOneWidget);
       expect(find.text('500'), findsOneWidget);
       expect(find.text('example.com'), findsOneWidget); // website link, scheme stripped
+      // The tagline is not shown on the profile page (own or anyone else's); it stays
+      // editable from Edit profile and appears with the handle elsewhere.
+      expect(find.text('making tiny art'), findsNothing);
       expect(find.text('Edit profile'), findsOneWidget);
       expect(find.text('Follow'), findsNothing);
       // Your own empty gallery invites creating, not a bare "no posts".

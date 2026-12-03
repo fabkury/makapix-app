@@ -471,8 +471,10 @@ class _Body extends ConsumerWidget {
 
   // Header geometry: banner strip (when the member chose one), avatar centered on its bottom edge,
   // handle beside the avatar's protruding half, then the left-aligned info
-  // block. The name block gets fixed room (the stack bottom), so handle and
-  // tagline-free layout stay overflow-safe; tagline/bio flow below full-width.
+  // block. The name block gets fixed room (the stack bottom), so the handle
+  // stays overflow-safe; the bio flows below full-width. The tagline is not
+  // shown on the profile page: it appears with the handle on artwork pages,
+  // follow lists, and search results, and is edited from Edit profile.
   // Tablet-aware header geometry: a taller backdrop and larger avatar at ≥600dp so the header
   // keeps its proportions on tablets. The 56dp name band below the backdrop is constant, so
   // headerStackH stays derived (176 = 120 + 56 on phones).
@@ -542,8 +544,6 @@ class _Body extends ConsumerWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (p.tagline != null && p.tagline!.isNotEmpty)
-            Text(p.tagline!, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
           if (p.bio != null && p.bio!.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
