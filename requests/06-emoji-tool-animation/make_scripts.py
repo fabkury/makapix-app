@@ -85,6 +85,27 @@ def write_script(title, frames):
     return "\n".join(out) + "\n"
 
 
+def ramp(layer, y0, y1, top, bottom):
+    """A smooth vertical gradient: one color per pixel row."""
+    ta, tb = [int(top[i:i + 2], 16) for i in (1, 3, 5)], [int(bottom[i:i + 2], 16) for i in (1, 3, 5)]
+    for y in range(y0, y1 + 1):
+        k = (y - y0) / max(1, y1 - y0)
+        layer.rect(0, y, W - 1, y, "#%02X%02X%02X" % tuple(round(a + (b - a) * k) for a, b in zip(ta, tb)))
+
+
+def pixels(layer, pix):
+    """Write a {(x, y): color} map as horizontal runs."""
+    for y in sorted({q[1] for q in pix}):
+        xs = sorted(x for (x, yy) in pix if yy == y)
+        s = xs[0]
+        for i, x in enumerate(xs):
+            last = i + 1 == len(xs)
+            if last or xs[i + 1] != x + 1 or pix[(xs[i + 1], y)] != pix[(s, y)]:
+                layer.rect(s, y, x, y, pix[(s, y)])
+                if not last:
+                    s = xs[i + 1]
+
+
 def bands(layer, y0, y1, colors):
     """A vertical gradient as equal bands."""
     n = len(colors)
@@ -200,8 +221,7 @@ def party():
 def rain():
     rng = random.Random(60)
     sky = L()
-    bands(sky, 0, W - 1, ["#3B4C7A", "#46598A", "#52679A", "#5F76AA", "#6D86BA", "#7C96C9", "#8CA6D6", "#9DB6E2"])
-    cloud = have("2601", "1F327")
+    ramp(sky, 0, W - 1, "#34446F", "#A3BCE6")
     COLS, CW = 6, 21
     pool = ["1F600", "1F60D", "1F60E", "1F973", "1F47B", "1F916", "1F47D", "1F436", "1F431", "1F98A", "1F43C", "1F438",
             "1F419", "1F98B", "1F422", "1F984", "1F34E", "1F34C", "1F349", "1F353", "1F355", "1F354", "1F369", "1F36A",
@@ -222,7 +242,7 @@ def rain():
         floor[c] -= EMOJI[eid][1] * SCALE + 1
         last = c
         f += EVERY
-    START = 26  # falling starts under the clouds
+    START = 24  # falling starts behind the cloud
 
     def bottom_at(d, t):
         eid, c, spawn, land = d
@@ -233,10 +253,33 @@ def rain():
     end = max(d[2] + (d[3] - START) // SPEED + 2 for d in drops)
     frames = []
 
+    # One long rain cloud: big puffs along the top, smaller ones hanging under, each shaded as
+    # its own ball so the lobes read. Later puffs sit in front of earlier ones.
+    PUFFS = [(14, 17, 7), (112, 17, 8), (28, 13, 10), (98, 13, 10), (46, 11, 11), (80, 10, 12), (63, 12, 11),
+             (20, 21, 6), (36, 22, 7), (54, 22, 7), (72, 22, 7), (90, 22, 7), (106, 21, 6)]
+
     def clouds(t):
+        sway = (0, 1, 1, 0, 0, -1, -1, 0)[(t // 5) % 8]
+        front = {}
+        for j, (cx, cy, r) in enumerate(PUFFS):
+            cx += sway
+            cy += 1 if (t // 7 + j) % 5 == 0 else 0  # the puffs breathe, one at a time
+            for y in range(cy - r, cy + r + 1):
+                for x in range(cx - r, cx + r + 1):
+                    if (x - cx) ** 2 + (y - cy) ** 2 <= r * r + r:
+                        front[(x, y)] = (y - cy) / r
+        pix = {}
+        for (x, y), k in front.items():
+            if not (0 <= x < W and y >= 0):
+                continue
+            c = "#FFFFFF" if k < -0.35 else "#EEF2F9" if k < 0.3 else "#D5DDEC" if k < 0.7 else "#BAC6DB"
+            if (x, y + 1) not in front:
+                c = "#93A2BD"
+            elif (x, y - 1) not in front:
+                c = "#FFFFFF"
+            pix[(x, y)] = c
         cl = L()
-        for j, cx in enumerate((14, 44, 76, 108)):
-            cl.emoji(cloud, cx + (1 if (t // 4 + j) % 2 else 0), 20 + (j % 2) * 3, 3)
+        pixels(cl, pix)
         return cl
 
     for t in range(end + 1):
