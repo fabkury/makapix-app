@@ -209,6 +209,10 @@ enum DraftAct {
     MaskDraftMove(i8, i8),
     MaskDraftCancel,
     MaskStamp(i8, i8, u8, u8, [u8; 4]),
+    SpriteDraft(i8, i8, u8, u8, u8, [u8; 8]),
+    SpriteDraftMove(i8, i8),
+    SpriteDraftCancel,
+    SpriteStamp(i8, i8, u8, u8, u8, [u8; 8]),
     MoveDraftBegin,
     MoveDraftMove(i8, i8),
     MoveDraftCommit,
@@ -472,6 +476,17 @@ fn mask_args(w: u8, h: u8, bits: &[u8; 4]) -> String {
     format!("{},{},{}", w, h, hex)
 }
 
+/// `scale,w,h,hex` for a small sprite (ADR 0059): scale 1..=4, 1..=2 wide, 1..=2 tall, the
+/// eight bytes cycled over its pixels as RGBA.
+fn sprite_args(scale: u8, w: u8, h: u8, px: &[u8; 8]) -> String {
+    let (w, h) = (1 + w as usize % 2, 1 + h as usize % 2);
+    let mut hex = String::new();
+    for k in 0..w * h * 4 {
+        hex.push_str(&format!("{:02x}", px[k % 8]));
+    }
+    format!("{},{},{},{}", 1 + scale % 4, w, h, hex)
+}
+
 fn set(s: Set, n: usize) -> String {
     let lo = idx(s.0, n);
     let hi = lo + (s.1 % 4) as usize;
@@ -573,6 +588,10 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::MaskDraftMove(dx, dy) => l(format!("MaskDraftMove({},{})", dx, dy)),
             DraftAct::MaskDraftCancel => l("MaskDraftCancel()".into()),
             DraftAct::MaskStamp(x, y, w, h, bits) => l(format!("MaskStamp({},{},{})", x, y, mask_args(*w, *h, bits))),
+            DraftAct::SpriteDraft(x, y, s, w, h, px) => l(format!("SpriteDraft({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
+            DraftAct::SpriteDraftMove(dx, dy) => l(format!("SpriteDraftMove({},{})", dx, dy)),
+            DraftAct::SpriteDraftCancel => l("SpriteDraftCancel()".into()),
+            DraftAct::SpriteStamp(x, y, s, w, h, px) => l(format!("SpriteStamp({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
             DraftAct::MoveDraftBegin => l("MoveDraftBegin()".into()),
             DraftAct::MoveDraftBeginFrame => l("MoveDraftBeginFrame()".into()),
             DraftAct::MoveDraftMove(dx, dy) => l(format!("MoveDraftMove({},{})", dx, dy)),

@@ -21,6 +21,7 @@ mod canvas; // flip/rotate/resize/crop — extracted impl Session block [audit F
 mod checkpoint; // replay checkpoints (Journal scrubbing) — same private-state seam as canvas
 mod frames; // frame-set batch verbs (ADR 0031) — same seam
 mod layers; // layer-set batch verbs (ADR 0033) — same seam
+mod sprite; // the sprite stamp and its unjournaled draft (ADR 0059)
 mod mask; // the mask stamp and its unjournaled draft (ADR 0039) — same seam
 mod parse;
 pub use checkpoint::{CHECKPOINT_BYTE_BUDGET, MAX_CHECKPOINTS};
@@ -224,6 +225,9 @@ enum RepeatOp {
     /// commit. Symmetry, the pattern, and the selection are deliberately NOT frozen — a repeated
     /// stamp takes the ones in force at Repeat time (user decision).
     Mask { mask: mask::BitMask, pos: Point, color: Rgba8 },
+    /// A sprite stamp (ADR 0060): the sprite, its scale, and its CANVAS position. Symmetry and
+    /// the selection are live at Repeat time, as for the mask stamp.
+    Sprite { sprite: sprite::Sprite, scale: u32, pos: Point },
     /// A Move tool commit (ADR 0042): the draft's total offset, its scope (Frame or Layer mode),
     /// and Wrap, all frozen at the commit. What moves is live: the active frame and layer, the
     /// Move group, the locks, and the selection WHERE IT IS at Repeat time (after a selection
@@ -356,6 +360,7 @@ impl RepeatOp {
             RepeatOp::ReplaceColor { .. } => "Replace color",
             RepeatOp::Outline { .. } => "Outline",
             RepeatOp::Mask { .. } => "Stamp",
+            RepeatOp::Sprite { .. } => "Sprite",
             RepeatOp::Move { .. } => "Move",
             RepeatOp::Erase { .. } => "Erase",
             RepeatOp::Invert { .. } => "Invert",
@@ -412,6 +417,7 @@ impl RepeatOp {
             ) => color == a && inside == b && square == c && width == d && all_layers == e,
             (Erase { shape, intensity }, Erase { shape: a, intensity: i }) => Arc::ptr_eq(shape, a) && intensity == i,
             (Invert { frame }, Invert { frame: f }) => frame == f,
+            (Sprite { sprite, scale, pos }, Sprite { sprite: a, scale: b, pos: c }) => sprite == a && scale == b && pos == c,
             _ => false,
         }
     }
@@ -424,6 +430,7 @@ impl RepeatOp {
             RepeatOp::Rotate { angle, .. } => (vec![*angle], vec![]),
             RepeatOp::Scale { sx, sy, .. } => (vec![*sx, *sy], vec![]),
             RepeatOp::Flip { horizontal } => (vec![*horizontal as u8 as f32], vec![]),
+            RepeatOp::Sprite { scale, .. } => (vec![*scale as f32], vec![]),
             RepeatOp::Bucket { color, .. } | RepeatOp::Outline { color, .. } | RepeatOp::Mask { color, .. } => {
                 (vec![], vec![*color])
             }
@@ -444,12 +451,18 @@ impl RepeatOp {
         };
         let nums: Vec<String> = nums.iter().map(|n| format!("{}", n)).collect();
         let colors: Vec<String> = colors.iter().map(|c| format!("\"{}\"", c.to_hex())).collect();
+        // A sprite stamp also hands over its pixels, so the swatch can show the sprite itself.
+        let sprite = match self {
+            RepeatOp::Sprite { sprite, .. } => format!(",\"s\":[{},{},\"{}\"]", sprite.width(), sprite.height(), sprite.to_hex()),
+            _ => String::new(),
+        };
         format!(
-            "{{\"op\":\"{}\",\"pin\":{},\"n\":[{}],\"c\":[{}]}}",
+            "{{\"op\":\"{}\",\"pin\":{},\"n\":[{}],\"c\":[{}]{}}}",
             self.label(),
             pinned,
             nums.join(","),
-            colors.join(",")
+            colors.join(","),
+            sprite
         )
     }
 
@@ -642,6 +655,9 @@ pub struct Session {
     /// The open mask draft (ADR 0039): a display-only preview of a mask the shell may stamp.
     /// Never journaled, so it is outside checkpoints and `is_quiescent`. See `session/mask.rs`.
     mask_draft: Option<mask::MaskDraft>,
+    /// The open sprite draft (ADR 0059): the same kind of display-only preview, for a color
+    /// sprite. See `session/sprite.rs`.
+    sprite_draft: Option<sprite::SpriteDraft>,
     rng: SeededRng,
     clock: VirtualClock,
     playing: bool,
@@ -754,6 +770,7 @@ impl Session {
             clipboard_gen: 0,
             paste_draft: None,
             mask_draft: None,
+            sprite_draft: None,
             rng: SeededRng::default(),
             clock: VirtualClock::default(),
             playing: false,
@@ -1014,6 +1031,7 @@ impl Session {
         // frame with it applied (the document is untouched until Commit).
         let preview = self
             .mask_draft_preview_frame()
+            .or_else(|| self.sprite_draft_preview_frame())
             .or_else(|| self.move_draft_preview_frame())
             .or_else(|| self.rotate_draft_preview_frame())
             .or_else(|| self.scale_draft_preview_frame())
@@ -1028,6 +1046,7 @@ impl Session {
         let mut buf = render::render_display(frame, self.doc.storage_rect(), &ov);
         self.draw_tool_preview(&mut buf);
         self.mask_draft_paint_raw(&mut buf); // only on an uneditable layer (see session/mask.rs)
+        self.sprite_draft_paint_raw(&mut buf); // likewise (see session/sprite.rs)
         if self.settings.overscan_view {
             self.dim_gutter(&mut buf); // darken the off-canvas gutter so the canvas stands out
             buf.to_rgba_bytes()
@@ -1470,7 +1489,7 @@ impl Session {
         let st = self.doc.storage();
         let og = self.doc.origin();
         let extra = format!(
-            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\"",
+            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"sprite_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\"",
             self.clipboard.is_some(),
             self.clipboard_gen,
             match self.clipboard_size() {
@@ -1482,6 +1501,7 @@ impl Session {
             rotate_draft,
             scale_draft,
             rect(self.mask_draft_rect()),
+            rect(self.sprite_draft_rect()),
             self.coat_draft_steps.len(), // strokes in the open Stroke Draft; 0 = none (ADR 0046)
             st.w,
             st.h,
@@ -3727,6 +3747,12 @@ impl Session {
                 }
                 self.stamp_mask_recorded(&mask, pos, color);
             }
+            RepeatOp::Sprite { sprite, scale, pos } => {
+                if !self.active_editable() {
+                    return;
+                }
+                self.stamp_sprite_recorded(&sprite, scale, pos);
+            }
             RepeatOp::Move { off, frame_scope, wrap } => {
                 let frame_scope = scope.unwrap_or(frame_scope);
                 self.move_draft = None; // never stack on a half-open draft (the Rotate arm's rule)
@@ -5109,6 +5135,7 @@ impl Session {
         self.scale_draft = None;
         self.paste_draft = None;
         self.mask_draft = None;
+        self.sprite_draft = None;
         // A Stroke Draft's coat is laid out over the old canvas rect (ADR 0046).
         self.coat_draft = None;
         self.coat_draft_steps.clear();

@@ -2,6 +2,7 @@
 //! (SPEC §9). The same DSL drives the CLI harness, unit tests, and recorded sessions.
 
 use super::mask::BitMask;
+use super::sprite::{parse_scale, Sprite};
 use super::{EchoSpan, FrameSet, LayerSet, ReplaceScope, Session};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, LoopMode};
@@ -199,6 +200,14 @@ pub enum Action {
     MaskDraftCancel,
     /// Stamp a 1-bit mask at canvas (x, y) in the primary color: self-contained, one undo step.
     MaskStamp(i32, i32, BitMask),
+    /// The sprite draft (ADR 0059): open/replace at canvas (x, y) at a whole-number scale,
+    /// nudge, discard. A display-only preview the shell never journals.
+    SpriteDraft(i32, i32, u32, Sprite),
+    SpriteDraftMove(i32, i32),
+    SpriteDraftCancel,
+    /// Stamp a color sprite at canvas (x, y), enlarged by the scale: self-contained, one
+    /// undo step.
+    SpriteStamp(i32, i32, u32, Sprite),
     MoveDraftBegin,
     MoveDraftBeginFrame,
     MoveDraftMove(i32, i32),
@@ -482,6 +491,10 @@ impl Session {
             MaskDraftMove(dx, dy) => self.mask_draft_move(dx, dy),
             MaskDraftCancel => self.mask_draft_cancel(),
             MaskStamp(x, y, mask) => self.mask_stamp(x, y, mask),
+            SpriteDraft(x, y, scale, sprite) => self.sprite_draft_set(x, y, scale, sprite),
+            SpriteDraftMove(dx, dy) => self.sprite_draft_move(dx, dy),
+            SpriteDraftCancel => self.sprite_draft_cancel(),
+            SpriteStamp(x, y, scale, sprite) => self.sprite_stamp(x, y, scale, sprite),
             MoveDraftBegin => self.move_draft_begin(),
             MoveDraftBeginFrame => self.move_draft_begin_frame(),
             MoveDraftMove(dx, dy) => self.move_draft_move(dx, dy),
@@ -728,6 +741,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
     // A 1-bit mask (ADR 0039): three arguments from `k` — w, h, hexbits.
     let maska = |k: usize| -> Result<BitMask, String> {
         BitMask::parse(u32a(k)?, u32a(k + 1)?, args.get(k + 2).copied().ok_or("mask needs w, h, hexbits")?)
+    };
+    // A color sprite (ADR 0059): three arguments from `k` (w, h, RRGGBBAA hex per pixel).
+    let spritea = |k: usize| -> Result<Sprite, String> {
+        Sprite::parse(u32a(k)?, u32a(k + 1)?, args.get(k + 2).copied().ok_or("sprite needs w, h, hex pixels")?)
     };
     // A frame set is one whitespace-separated argument (ADR 0031); an empty one is an error.
     let seta = |k: usize| -> Result<FrameSet, String> { FrameSet::parse(args.get(k).copied().unwrap_or("")) };
@@ -1106,6 +1123,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "MaskDraftMove" => MaskDraftMove(i32a(0)?, i32a(1)?),
         "MaskDraftCancel" => MaskDraftCancel,
         "MaskStamp" => MaskStamp(i32a(0)?, i32a(1)?, maska(2)?),
+        "SpriteDraft" => SpriteDraft(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?),
+        "SpriteDraftMove" => SpriteDraftMove(i32a(0)?, i32a(1)?),
+        "SpriteDraftCancel" => SpriteDraftCancel,
+        "SpriteStamp" => SpriteStamp(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?),
         "MoveDraftBegin" => MoveDraftBegin,
         "MoveDraftBeginFrame" => MoveDraftBeginFrame,
         "MoveDraftMove" => MoveDraftMove(i32a(0)?, i32a(1)?),
