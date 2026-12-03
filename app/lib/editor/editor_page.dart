@@ -741,6 +741,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Set by _revealActiveFrameAfterLayout, consumed by the next _buildFilmRoll: that build is the
   // one known to carry the new frame count, so the reveal is booked from there.
   bool _filmRevealPending = false;
+  // The frame tiles' scrolling list alone (not the menu button, not the Add / Duplicate pair):
+  // the window an open layer sheet leaves in its barrier.
+  final GlobalKey _filmStripKey = GlobalKey();
+  // Non-null while the layer sheet is open (see _LayerSheetLink).
+  _LayerSheetLink? _layerSheetLink;
   // Controllers for the strips StripScroller's wheel remap drives (the film roll reuses
   // _filmCtrl above; the layer-sheet mini-stack owns its controller in the sheet). Like
   // _filmCtrl, each serves both orientations — only one instance is ever mounted.

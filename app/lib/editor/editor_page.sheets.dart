@@ -252,11 +252,31 @@ extension _EditorSheets on _EditorPageState {
       }
     }
 
+    // The frame strip stays live under this sheet (a window in its barrier): a tap on a frame
+    // tile makes that frame active and the sheet shows ITS layers, at the same index, clamped
+    // by the builder below when the new stack is shorter. A tap during an opacity drag is
+    // refused: the drag's preview and its pre-drag value belong to the frame it began on.
+    BuildContext? sheetCtx;
+    StateSetter? sheetSetState;
+    final link = _LayerSheetLink(
+      busy: () => dragOpacity != null,
+      frameChanged: () {
+        if (!(sheetCtx?.mounted ?? false)) return;
+        sheetSetState!(() {});
+        // Post-frame: the mini-stack must lay out the new frame's stack first.
+        WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
+      },
+    );
+    _layerSheetLink = link;
+
     return showAppSheet(
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
+      barrierHole: _filmStripRect,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        sheetCtx = ctx;
+        sheetSetState = setS;
         final layers = _layerList();
         if (layers.isEmpty) return const SizedBox.shrink();
         if (cur >= layers.length) cur = layers.length - 1;
@@ -551,7 +571,11 @@ extension _EditorSheets on _EditorPageState {
               : null, armKey: (cur, _sendSeq)),
         ]);
       }),
-    ).whenComplete(stripCtrl.dispose);
+    ).whenComplete(() {
+      // From here on (the sheet's exit animation included) the strip is the plain strip again.
+      if (identical(_layerSheetLink, link)) _layerSheetLink = null;
+      stripCtrl.dispose();
+    });
   }
 
   // Grouped blend-mode picker, apply-on-close: taps preview live via PreviewLayerBlend (a
@@ -743,4 +767,17 @@ extension _EditorSheets on _EditorPageState {
     if (clean.isEmpty) return;
     _act('RenameLayer($i, $clean)');
   }
+}
+
+// What the frame strip needs from an open layer sheet. The sheet leaves a window over the strip
+// in its barrier, so the strip's tiles receive taps while the sheet is up; they hand them here
+// instead of acting as they do on their own.
+class _LayerSheetLink {
+  const _LayerSheetLink({required this.busy, required this.frameChanged});
+
+  /// A drag inside the sheet is in flight; switching frames now would strand it.
+  final bool Function() busy;
+
+  /// The strip made another frame active: show that frame's layers.
+  final VoidCallback frameChanged;
 }

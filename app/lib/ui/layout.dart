@@ -43,13 +43,36 @@ class CenteredContent extends StatelessWidget {
 
 /// The app-wide replacement for [showModalBottomSheet]: identical behavior on phones, width-capped
 /// (and therefore centered) on wider viewports. Every sheet in the app goes through here.
+///
+/// [barrierHole] opens a window in the sheet's barrier: inside the rectangle it returns (in the
+/// coordinates of the navigator's overlay; null for no window) the scrim is not painted and
+/// touches reach the page below, instead of closing the sheet. A tap anywhere else outside the
+/// sheet still closes it. It is asked again whenever the window is resized.
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = false,
   bool showDragHandle = false,
   Color? backgroundColor,
+  Rect? Function()? barrierHole,
 }) {
+  if (barrierHole != null) {
+    // What showModalBottomSheet does, with the one route subclass that cuts the barrier.
+    final navigator = Navigator.of(context);
+    final localizations = MaterialLocalizations.of(context);
+    return navigator.push(_HoledSheetRoute<T>(
+      hole: barrierHole,
+      builder: builder,
+      capturedThemes: InheritedTheme.capture(from: context, to: navigator.context),
+      isScrollControlled: isScrollControlled,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(localizations.bottomSheetLabel),
+      backgroundColor: backgroundColor,
+      constraints: const BoxConstraints(maxWidth: kSheetMaxWidth),
+      modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
+      showDragHandle: showDragHandle,
+    ));
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
@@ -58,4 +81,48 @@ Future<T?> showAppSheet<T>({
     constraints: const BoxConstraints(maxWidth: kSheetMaxWidth),
     builder: builder,
   );
+}
+
+// A modal bottom sheet whose barrier has a rectangular window. The barrier is clipped to
+// "everything but the window": a clipped-away area is neither painted (no scrim there) nor hit
+// (RenderClipPath refuses hits outside its clip), so the pointer falls through to the route
+// below, which a modal route does not otherwise block.
+class _HoledSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _HoledSheetRoute({
+    required this.hole,
+    required super.builder,
+    super.capturedThemes,
+    super.isScrollControlled = false,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+    super.backgroundColor,
+    super.constraints,
+    super.modalBarrierColor,
+    super.showDragHandle,
+  });
+
+  final Rect? Function() hole;
+
+  @override
+  Widget buildModalBarrier() => ClipPath(clipper: _BarrierHoleClipper(hole), child: super.buildModalBarrier());
+}
+
+class _BarrierHoleClipper extends CustomClipper<Path> {
+  const _BarrierHoleClipper(this.hole);
+
+  final Rect? Function() hole;
+
+  // Asked at paint / hit-test time, after layout, so the page below has its final geometry.
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size);
+    final rect = hole();
+    if (rect != null && !rect.isEmpty) path.addRect(rect);
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_BarrierHoleClipper oldClipper) => true;
 }

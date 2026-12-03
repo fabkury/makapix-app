@@ -66,6 +66,16 @@ extension _EditorTimeline on _EditorPageState {
           final sel = i == active;
           return GestureDetector(
             onTap: () {
+              // Under an open layer sheet (the strip shows through its barrier): the sheet moves
+              // to the tapped frame's layers and stays open. Nothing else a tile does applies.
+              final sheet = _layerSheetLink;
+              if (sheet != null) {
+                if (sheet.busy() || i == engine.activeFrame) return;
+                _clearLayerGroup(); // the group indexed the previous frame's layers
+                _act('SetActiveFrame($i)');
+                sheet.frameChanged();
+                return;
+              }
               final second = _stripSecondTap(-1 - i);
               if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
               _act('SetActiveFrame($i)');
@@ -73,8 +83,8 @@ extension _EditorTimeline on _EditorPageState {
               // own double-tap comes back here).
               if (second && i == engine.activeFrame) _openFramesPage();
             },
-            onLongPress: () => _frameMenu(i),
-            onSecondaryTap: () => _frameMenu(i),
+            onLongPress: () => _frameMenuUnlessLayerSheet(i),
+            onSecondaryTap: () => _frameMenuUnlessLayerSheet(i),
             child: Container(
               width: vertical ? null : tileMain + 6,
               height: vertical ? tileMain + 6 : null,
@@ -117,7 +127,7 @@ extension _EditorTimeline on _EditorPageState {
     final children = [
       _editorMenuButton(), // ☰ — the former top-bar items (file/import/export/grid/fit), leading
       Container(width: vertical ? null : 1, height: vertical ? 1 : null, color: Colors.black26),
-      Expanded(child: strip),
+      Expanded(child: KeyedSubtree(key: _filmStripKey, child: strip)),
       Container(width: vertical ? null : 1, height: vertical ? 1 : null, color: Colors.black26),
       // Two one-tap buttons sharing the band's end: New frame, and Duplicate frame right below it
       // (side by side in the landscape column). Neither has a hold action.
@@ -140,6 +150,22 @@ extension _EditorTimeline on _EditorPageState {
       color: const Color(0xFF15171A),
       child: vertical ? Column(children: children) : Row(children: children),
     );
+  }
+
+  // A hold (or right-click) on a frame tile opens the frame sheet, except through the barrier
+  // window of an open layer sheet, where only a tap and a scroll do anything.
+  void _frameMenuUnlessLayerSheet(int i) {
+    if (_layerSheetLink == null) _frameMenu(i);
+  }
+
+  // Where the frame tiles' list sits in the navigator's overlay: the window an open layer sheet
+  // leaves in its barrier. Null when the strip is not on screen (the tight layout drops it).
+  Rect? _filmStripRect() {
+    if (!mounted) return null;
+    final box = _filmStripKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final overlay = Navigator.of(context).overlay?.context.findRenderObject();
+    return box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
   }
 
   // Whether this tap on a strip tile is the second one on the same tile inside the double-tap
