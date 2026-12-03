@@ -5,6 +5,7 @@
 // strip's own Add / Duplicate buttons included) closes the sheet as before.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makapix_club/editor/layers/layers_page.dart';
 
 import 'editor_harness.dart';
 
@@ -104,4 +105,48 @@ void main() {
       await closeEditor(tester);
     });
   }
+
+  // Opened from the Layers page, the sheet covers that page and the strip is not on screen: its
+  // barrier has no window, so a tap where the strip would be closes the sheet like any other.
+  testWidgets('the layer sheet opened from the Layers page keeps a whole barrier', (tester) async {
+    const locale = Locale('en');
+    await pumpEditor(tester, locale);
+    final l = l10nFor(locale);
+    final sheet = find.byType(BottomSheet);
+    await tester.tap(find.byTooltip(l.editorAddFrame));
+    await tester.pump();
+    await settleReal(tester, rounds: 6);
+    final strip = tester.getRect(find.ancestor(of: find.text('1'), matching: find.byType(ListView)).first);
+
+    // Double-tap the layer tile: the Layers page.
+    final tile = tester.getCenter(
+        find.ancestor(of: find.byIcon(Icons.visibility), matching: find.byType(GestureDetector)).at(1));
+    await tester.tapAt(tile);
+    await tester.pump();
+    await tester.tapAt(tile);
+    await tester.pump();
+    await settleReal(tester, rounds: 12);
+    expect(find.byType(LayersPage), findsOneWidget);
+
+    // Hold the row, then Layer options…: the layer sheet, over the page.
+    final row = find.descendant(
+      of: find.byType(LayersPage),
+      matching: find.byWidgetPredicate((w) => w is GestureDetector && w.onLongPress != null),
+    );
+    await tester.longPressAt(tester.getCenter(row.first));
+    await settleReal(tester, rounds: 9);
+    await tester.tap(find.text(l.layersLayerOptions));
+    await settleReal(tester, rounds: 12);
+    expect(sheet, findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text(l.layerOfCount(1, 1))), findsOneWidget);
+
+    await tester.tapAt(strip.centerLeft + const Offset(30, 0)); // frame 1's tile, were it on screen
+    await settleReal(tester, rounds: 12);
+    expect(sheet, findsNothing, reason: 'no window over a strip that is not on screen');
+    expect(find.byType(LayersPage), findsOneWidget, reason: 'the tap did not reach the page either');
+
+    await tester.pageBack();
+    await settleReal(tester, rounds: 12);
+    await closeEditor(tester);
+  });
 }

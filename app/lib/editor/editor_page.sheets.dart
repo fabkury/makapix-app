@@ -256,6 +256,9 @@ extension _EditorSheets on _EditorPageState {
     // tile makes that frame active and the sheet shows ITS layers, at the same index, clamped
     // by the builder below when the new stack is shorter. A tap during an opacity drag is
     // refused: the drag's preview and its pre-drag value belong to the frame it began on.
+    // Only when the sheet rises over the editor itself: opened from the Layers page it covers
+    // that page, the strip is not on screen, and its barrier stays whole.
+    final overEditor = ModalRoute.of(context)?.isCurrent ?? false;
     BuildContext? sheetCtx;
     StateSetter? sheetSetState;
     final link = _LayerSheetLink(
@@ -267,13 +270,13 @@ extension _EditorSheets on _EditorPageState {
         WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
       },
     );
-    _layerSheetLink = link;
+    if (overEditor) _layerSheetLink = link;
 
     return showAppSheet(
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
-      barrierHole: _filmStripRect,
+      barrierHole: overEditor ? _filmStripRect : null,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
         sheetCtx = ctx;
         sheetSetState = setS;
