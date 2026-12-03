@@ -458,10 +458,11 @@ impl Session {
     // ---- layers across frames ----
 
     /// The strict twin of `DuplicateLayerToFrames`: a copy of the active frame's active layer
-    /// pushed on top of every member's stack, refused as a whole when any member already holds
-    /// the layer cap. The active frame in the set gets a copy of its own layer (the artist chose
-    /// it); the active target is unchanged.
-    pub fn copy_layer_to_frames(&mut self, set: &FrameSet) {
+    /// pushed on top of every member's stack (or slid under it, `bottom`), refused as a whole
+    /// when any member already holds the layer cap. The active frame in the set gets a copy of
+    /// its own layer (the artist chose it); every member's active layer stays the layer it was,
+    /// so under a `bottom` copy its index moves up by one.
+    pub fn copy_layer_to_frames(&mut self, set: &FrameSet, bottom: bool) {
         if !self.frame_set_ok("CopyLayerToFrames", set) {
             return;
         }
@@ -474,7 +475,13 @@ impl Session {
             for &j in set.indices() {
                 let mut copy = src.clone();
                 copy.id = s.doc.layer_ids.alloc();
-                s.doc.frames[j].layers.push(copy);
+                let f = &mut s.doc.frames[j];
+                if bottom {
+                    f.layers.insert(0, copy);
+                    f.active_layer += 1;
+                } else {
+                    f.layers.push(copy);
+                }
             }
         });
     }
@@ -1065,6 +1072,35 @@ mod tests {
         assert_eq!(undo_len(&s), n);
         assert_eq!(s.doc.frames[0].layers.len(), 2, "nothing copied anywhere");
         assert!(s.refusal_state().1.unwrap().contains("frame 2 already has 128 layers"));
+    }
+
+    #[test]
+    fn copy_layer_to_frames_bottom_slides_under_and_keeps_the_active_layer() {
+        let mut s = roll(3);
+        s.run_script("RenameLayer(0, Backdrop)").unwrap();
+        // Frame 2 has two layers with the upper one active.
+        s.set_active_frame(2);
+        s.add_layer();
+        let active_id = s.doc.frames[2].active_layer().id;
+        s.set_active_frame(0);
+        s.run_script("CopyLayerToFrames(1-2, bottom)").unwrap();
+        assert_eq!(s.doc.frames[0].layers.len(), 1, "the source frame was not a target");
+        for fi in 1..3 {
+            assert_eq!(s.doc.frames[fi].layers[0].name, "Backdrop", "frame {} got it underneath", fi);
+        }
+        assert_eq!(s.doc.frames[2].layers.len(), 3);
+        assert_eq!(s.doc.frames[2].active_layer().id, active_id, "the active layer follows identity");
+        assert!(s.assert_undo_restores());
+        // `top` spelled out is the default; anything else is a parse error.
+        s.run_script("CopyLayerToFrames(1, Top)").unwrap();
+        assert_eq!(s.doc.frames[1].layers.last().unwrap().name, "Backdrop");
+        assert!(s.run_script("CopyLayerToFrames(1, middle)").is_err());
+        // The source frame as a target: the copy goes under, the active layer is still the source.
+        let src_id = s.doc.active_frame().active_layer().id;
+        s.run_script("CopyLayerToFrames(0, bottom)").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 2);
+        assert_eq!(s.doc.active_frame().active_layer().id, src_id);
+        assert_eq!(s.doc.active_frame().active_layer, 1);
     }
 
     #[test]

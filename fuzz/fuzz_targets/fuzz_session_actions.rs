@@ -257,7 +257,7 @@ enum FrameAct {
     FlipFramesV(Set),
     RotateFrames(Set, u8),
     InvertFrames(Set),
-    CopyLayerToFrames(Set),
+    CopyLayerToFrames(Set, bool),
     RemoveLayersNamed(Set, Name),
     SetLayersVisibleNamed(Set, bool, Name),
     SetLayersLockedNamed(Set, bool, Name),
@@ -307,7 +307,7 @@ enum LayerAct {
     RotateLayers(Set, u8),
     InvertLayers(Set),
     ClearLayers(Set),
-    CopyLayersToFrames(Set, Set),
+    CopyLayersToFrames(Set, Set, bool),
 }
 
 #[derive(Arbitrary, Debug)]
@@ -655,9 +655,11 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             FrameAct::InvertFrames(s) => l(format!("InvertFrames({})", set(*s, frames))),
             FrameAct::FlattenFrames(s) => l(format!("FlattenFrames({})", set(*s, frames))),
             FrameAct::MergeVisible(s) => l(format!("MergeVisible({})", set(*s, frames))),
-            FrameAct::CopyLayerToFrames(s) => {
-                l(format!("CopyLayerToFrames({})", set(*s, frames)))
-            }
+            FrameAct::CopyLayerToFrames(s, bottom) => l(format!(
+                "CopyLayerToFrames({},{})",
+                set(*s, frames),
+                if *bottom { "bottom" } else { "top" }
+            )),
             FrameAct::RemoveLayersNamed(s, n) => {
                 l(format!("RemoveLayersNamed({},{})", set(*s, frames), name(*n)))
             }
@@ -756,10 +758,11 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             }
             LayerAct::InvertLayers(s) => l(format!("InvertLayers({})", set(*s, layers))),
             LayerAct::ClearLayers(s) => l(format!("ClearLayers({})", set(*s, layers))),
-            LayerAct::CopyLayersToFrames(s, f) => l(format!(
-                "CopyLayersToFrames({},{})",
+            LayerAct::CopyLayersToFrames(s, f, bottom) => l(format!(
+                "CopyLayersToFrames({},{},{})",
                 set(*s, layers),
-                set(*f, frames)
+                set(*f, frames),
+                if *bottom { "bottom" } else { "top" }
             )),
         },
         Act::Setting(a) => match a {

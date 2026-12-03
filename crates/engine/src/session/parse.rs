@@ -56,7 +56,8 @@ pub enum Action {
     FlipFramesV(FrameSet),
     RotateFrames(FrameSet, u8),
     InvertFrames(FrameSet),
-    CopyLayerToFrames(FrameSet),
+    /// `true` = the copy goes under each target's stack, `false` = on top (the default).
+    CopyLayerToFrames(FrameSet, bool),
     RemoveLayersNamed(FrameSet, String),
     SetLayersVisibleNamed(FrameSet, bool, String),
     SetLayersLockedNamed(FrameSet, bool, String),
@@ -83,7 +84,8 @@ pub enum Action {
     RotateLayers(LayerSet, u8),
     InvertLayers(LayerSet),
     ClearLayers(LayerSet),
-    CopyLayersToFrames(LayerSet, FrameSet),
+    /// `true` = the copies go under each target's stack, `false` = on top (the default).
+    CopyLayersToFrames(LayerSet, FrameSet, bool),
     SelectTool(ToolKind),
     SetPrimaryColor(Rgba8),
     SetSecondaryColor(Rgba8),
@@ -352,7 +354,7 @@ impl Session {
             FlipFramesV(s) => self.flip_frames(&s, false),
             RotateFrames(s, q) => self.rotate_frames(&s, q),
             InvertFrames(s) => self.map_frames(&s, crate::color::invert),
-            CopyLayerToFrames(s) => self.copy_layer_to_frames(&s),
+            CopyLayerToFrames(s, bottom) => self.copy_layer_to_frames(&s, bottom),
             RemoveLayersNamed(s, name) => self.remove_layers_named(&s, &name),
             FlattenFrames(s) => self.flatten_frames(&s),
             MergeVisible(s) => self.merge_visible(&s),
@@ -373,7 +375,7 @@ impl Session {
             RotateLayers(s, q) => self.rotate_layers(&s, q),
             InvertLayers(s) => self.map_layers(&s, crate::color::invert),
             ClearLayers(s) => self.clear_layers(&s),
-            CopyLayersToFrames(s, f) => self.copy_layers_to_frames(&s, &f),
+            CopyLayersToFrames(s, f, bottom) => self.copy_layers_to_frames(&s, &f, bottom),
             SetLayersVisibleNamed(s, v, name) => self.set_layers_visible_named(&s, v, &name),
             SetLayersLockedNamed(s, v, name) => self.set_layers_locked_named(&s, v, &name),
             SelectTool(t) => self.tool = t,
@@ -719,6 +721,15 @@ fn parse_line(line: &str) -> Result<Action, String> {
     let seta = |k: usize| -> Result<FrameSet, String> { FrameSet::parse(args.get(k).copied().unwrap_or("")) };
     // A layer set (ADR 0033): the same grammar over the active frame's stack, capped at 128.
     let setl = |k: usize| -> Result<LayerSet, String> { LayerSet::parse(args.get(k).copied().unwrap_or("")) };
+    // Where copies land in a target frame's stack: an optional trailing `top` (the default, and
+    // what every journal written before the argument existed means) or `bottom`.
+    let placea = |k: usize| -> Result<bool, String> {
+        match args.get(k).map(|s| s.to_ascii_lowercase()).as_deref() {
+            None | Some("top") => Ok(false),
+            Some("bottom") => Ok(true),
+            Some(o) => Err(format!("bad placement '{}' (top, bottom)", o)),
+        }
+    };
     let f32a = |k: usize| -> Result<f32, String> {
         let v: f32 = args.get(k).ok_or(format!("missing arg {}", k))?.parse().map_err(|_| format!("bad f32 {}", k))?;
         if !v.is_finite() {
@@ -823,7 +834,7 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "FlipFramesV" => FlipFramesV(seta(0)?),
         "RotateFrames" => RotateFrames(seta(0)?, u8a(1)?),
         "InvertFrames" => InvertFrames(seta(0)?),
-        "CopyLayerToFrames" => CopyLayerToFrames(seta(0)?),
+        "CopyLayerToFrames" => CopyLayerToFrames(seta(0)?, placea(1)?),
         "FlattenFrames" => FlattenFrames(seta(0)?),
         "MergeVisible" => MergeVisible(seta(0)?),
         "RemoveLayersNamed" => {
@@ -875,7 +886,7 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "RotateLayers" => RotateLayers(setl(0)?, u8a(1)?),
         "InvertLayers" => InvertLayers(setl(0)?),
         "ClearLayers" => ClearLayers(setl(0)?),
-        "CopyLayersToFrames" => CopyLayersToFrames(setl(0)?, seta(1)?),
+        "CopyLayersToFrames" => CopyLayersToFrames(setl(0)?, seta(1)?, placea(2)?),
         "SelectTool" => SelectTool(parse_tool(args.first().copied().unwrap_or(""))?),
         "SetPrimaryColor" => SetPrimaryColor(color(0)?),
         "SetSecondaryColor" => SetSecondaryColor(color(0)?),

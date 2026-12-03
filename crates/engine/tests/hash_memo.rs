@@ -84,7 +84,7 @@ fn random_line(rng: &mut Lcg) -> String {
         27 => format!("FlipFramesV({})", set),
         28 => format!("RotateFrames({}, {})", set, 1 + rng.below(3)),
         29 => format!("InvertFrames({})", set),
-        30 => format!("CopyLayerToFrames({})", set),
+        30 => format!("CopyLayerToFrames({}, {})", set, if flag == 1 { "bottom" } else { "top" }),
         31 => format!("RemoveLayersNamed({}, Layer 1)", set),
         32 => format!("SetLayersVisibleNamed({}, {}, Layer 1)", set, flag),
         33 => format!("SetLayersLockedNamed({}, {}, Layer 1)", set, flag),

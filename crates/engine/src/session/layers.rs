@@ -491,10 +491,12 @@ impl Session {
 
     // ---- across frames ----
 
-    /// The members, in stack order, pushed on top of every target frame's stack (fresh ids) —
-    /// the strict `copy_layer_to_frames` generalized to a set. Refused as a whole when any target
-    /// would pass the cap; the active frame among the targets gets copies of its own layers.
-    pub fn copy_layers_to_frames(&mut self, set: &LayerSet, frames: &FrameSet) {
+    /// The members, in stack order, pushed on top of every target frame's stack (fresh ids), or
+    /// slid under it as one run in the same order (`bottom`) — the strict `copy_layer_to_frames`
+    /// generalized to a set. Refused as a whole when any target would pass the cap; the active
+    /// frame among the targets gets copies of its own layers. Every target's active layer stays
+    /// the layer it was, so under a `bottom` copy its index moves up by the member count.
+    pub fn copy_layers_to_frames(&mut self, set: &LayerSet, frames: &FrameSet, bottom: bool) {
         if !self.layer_set_ok("CopyLayersToFrames", set) || !self.frame_set_ok("CopyLayersToFrames", frames) {
             return;
         }
@@ -513,10 +515,16 @@ impl Session {
         let srcs: Vec<Layer> = set.indices().iter().map(|&i| self.doc.active_frame().layers[i].clone()).collect();
         self.edit_doc("copy_layers_to_frames", |s| {
             for &j in frames.indices() {
-                for src in &srcs {
+                for (k, src) in srcs.iter().enumerate() {
                     let mut copy = src.clone();
                     copy.id = s.doc.layer_ids.alloc();
-                    s.doc.frames[j].layers.push(copy);
+                    let f = &mut s.doc.frames[j];
+                    if bottom {
+                        f.layers.insert(k, copy);
+                        f.active_layer += 1;
+                    } else {
+                        f.layers.push(copy);
+                    }
                 }
             }
         });
@@ -849,6 +857,23 @@ mod tests {
         assert_eq!(undo_len(&s), n);
         assert_eq!(s.doc.frames[2].layers.len(), frame2_before, "nothing copied anywhere");
         assert!(s.refusal_state().1.unwrap().contains("frame 2 would exceed"));
+    }
+
+    #[test]
+    fn copy_layers_to_frames_bottom_slides_the_run_under_in_order() {
+        let mut s = stack(3);
+        s.add_frame();
+        s.set_active_frame(0);
+        s.set_active_layer(2);
+        let active_id = s.doc.active_frame().active_layer().id;
+        s.run_script("CopyLayersToFrames(0 2, 0-1, bottom)").unwrap();
+        assert_eq!(names(&s), ["L0", "L2", "L0", "L1", "L2"], "the run keeps its stack order underneath");
+        assert_eq!(s.doc.active_frame().active_layer().id, active_id, "the active layer follows identity");
+        let f1: Vec<String> = s.doc.frames[1].layers.iter().map(|l| l.name.clone()).collect();
+        assert_eq!(f1, ["L0", "L2", "Layer 1"]);
+        assert_eq!(s.doc.frames[1].active_layer, 2);
+        assert!(s.assert_undo_restores());
+        assert!(s.run_script("CopyLayersToFrames(0, 1, under)").is_err());
     }
 
     #[test]
