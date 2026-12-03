@@ -454,7 +454,8 @@ impl Session {
             let mut d = s.frame_rotate_draft(fi);
             d.layers.retain(|e| members.contains(&e.lid));
             d.angle = super::canvas::quarter_turn_mrad(q) as f32 / 1000.0;
-            super::canvas::apply_rotation_to_frame(&d, &mut s.doc.frames[fi], cw, ch);
+            let fold = s.transform_fold();
+                super::canvas::apply_rotation_to_frame(&d, &mut s.doc.frames[fi], cw, ch, fold);
         });
     }
 

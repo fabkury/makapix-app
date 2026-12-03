@@ -7,7 +7,7 @@ use crate::buffer::RgbaBuffer;
 use crate::coat::{CoatShape, PaintCtx, StrokeCoat};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, Document, Frame, LoopMode};
-use crate::geom::{IRect, Point, PointF};
+use crate::geom::{EdgeWrap, IRect, Point, PointF};
 use crate::io;
 use crate::render;
 use crate::selection::{CombineMode, Mask};
@@ -228,7 +228,7 @@ enum RepeatOp {
     /// and Wrap, all frozen at the commit. What moves is live: the active frame and layer, the
     /// Move group, the locks, and the selection WHERE IT IS at Repeat time (after a selection
     /// move that is the moved marquee, so a repeat on the same frame carries the same pixels on).
-    Move { off: Point, frame_scope: bool, wrap: bool },
+    Move { off: Point, frame_scope: bool, wrap: EdgeWrap },
     /// An Eraser step (ADR 0044): the coverage the stroke ended with, packed and
     /// canvas-relative. That is the whole record: Size, Shape, AA, the pattern, and symmetry
     /// are already in the coverage, as is the selection the stroke was drawn under. Live at
@@ -464,7 +464,7 @@ impl RepeatOp {
 /// Shared by the display preview (on a throwaway clone) and `move_draft_commit` (on the real frame),
 /// so both render identically. Returns the translated selection mask for a selection move (for the
 /// marquee + commit), else `None`.
-fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: bool, canvas: IRect) -> Option<Mask> {
+fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: EdgeWrap, canvas: IRect) -> Option<Mask> {
     if d.is_selection {
         let sel = d.sel_before.as_deref()?;
         let bb = sel.bounds()?;
@@ -480,15 +480,15 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: boo
                     }
                 }
                 let dest = Point::new(f.anchor.x + d.offset.x, f.anchor.y + d.offset.y);
-                if wrap {
-                    buf.blit_wrapped(&f.pixels, dest.x, dest.y, canvas);
+                if wrap.any() {
+                    buf.blit_wrapped(&f.pixels, dest.x, dest.y, canvas, wrap);
                 } else {
                     buf.blit_over(&f.pixels, dest);
                 }
             }
         }
-        Some(if wrap {
-            sel.translated_wrapped(d.offset.x, d.offset.y, canvas)
+        Some(if wrap.any() {
+            sel.translated_wrapped(d.offset.x, d.offset.y, canvas, wrap)
         } else {
             sel.translated(d.offset.x, d.offset.y)
         })
@@ -497,8 +497,8 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: boo
             if let Some(li) = frame.layer_index_by_id(f.lid) {
                 let buf = &mut frame.layers[li].pixels;
                 buf.clear();
-                if wrap {
-                    buf.blit_wrapped(&f.pixels, d.offset.x, d.offset.y, canvas);
+                if wrap.any() {
+                    buf.blit_wrapped(&f.pixels, d.offset.x, d.offset.y, canvas, wrap);
                 } else {
                     buf.blit_over(&f.pixels, Point::new(d.offset.x, d.offset.y));
                 }
@@ -553,13 +553,16 @@ fn pp_plot(
     buf: &mut RgbaBuffer,
     sel: Option<&Mask>,
     gate: Option<PatternGate>,
-    clip: IRect,
+    clip: tool::Clip,
     mirror: Mirror,
     c: Point,
     color: Rgba8,
 ) -> PpPixel {
     let mut e = PpPixel { p: c, at: [(c, Rgba8::TRANSPARENT); 4], n: 0 };
     for q in mirror.images(c) {
+        // Under Wrap (ADR 0057) the image lands folded, so that is the pixel to capture and,
+        // on a corner, to restore. An image outside the window writes nothing either way.
+        let q = clip.admit(q.x, q.y).map_or(q, |(x, y)| Point::new(x, y));
         let orig = buf.get(q.x, q.y);
         tool::plot(buf, sel, gate, clip, q.x, q.y, color, PaintMode::Replace);
         e.at[e.n as usize] = (q, orig);
@@ -1057,10 +1060,12 @@ impl Session {
         // Symmetry (ADR 0026): preview through the SAME mirrored coverage map the commit uses
         // (tool::shape_cover_mirrored + tool::cover_color), so preview == commit per pixel and
         // the axis overlap is composited once. The un-mirrored paths below are untouched.
+        // Wrap (ADR 0057) takes the same route: the folded figure is one coverage map.
         let mirror = self.mirror();
-        if !mirror.is_none() {
+        let clip = self.write_clip();
+        if !mirror.is_none() || clip.wrap.any() {
             let map = tool::shape_cover_mirrored(
-                self.doc.canvas_rect(),
+                clip,
                 mirror,
                 self.tool,
                 a,
@@ -1168,7 +1173,8 @@ impl Session {
                 if c.a == 0 {
                     continue;
                 }
-                let (x, y) = (pos.x + i, pos.y + j);
+                // Under Wrap (ADR 0057) the preview folds like the commit will.
+                let (x, y) = self.settings.edge_wrap.fold(self.doc.canvas_rect(), pos.x + i, pos.y + j);
                 buf.blend_over(x, y, Rgba8::new(c.r, c.g, c.b, (c.a as u16 * 3 / 5) as u8));
                 buf.blend_over(x, y, tint);
             }
@@ -1193,7 +1199,7 @@ impl Session {
         // draft's own frame is the one being displayed (the user may have switched frames).
         if let Some(d) = self.move_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id) {
             let wash = Rgba8::new(0, 200, 255, 60); // soft cyan "draft" wash (matches the paste hue)
-            let (w, h) = (self.doc.size.w as i32, self.doc.size.h as i32);
+            let canvas = self.doc.canvas_rect();
             let frame = self.doc.active_frame();
             for f in &d.floats {
                 // A frame move also lifts hidden layers (ADR 0041): they move, but nothing of
@@ -1207,10 +1213,7 @@ impl Session {
                             continue;
                         }
                         let (mut x, mut y) = (f.anchor.x + d.offset.x + i, f.anchor.y + d.offset.y + j);
-                        if self.settings.wrap {
-                            x = x.rem_euclid(w);
-                            y = y.rem_euclid(h);
-                        }
+                        (x, y) = self.move_wrap().fold(canvas, x, y);
                         buf.blend_over(x, y, wash);
                     }
                 }
@@ -1267,8 +1270,9 @@ impl Session {
                 if let (Some(float), Some(sel)) = (&stroke.floating, &self.doc.selection) {
                     if let Some(bb) = sel.bounds() {
                         let (dx, dy) = (b.x - a.x, b.y - a.y);
-                        if self.settings.wrap {
-                            buf.blit_wrapped(float, bb.x + dx, bb.y + dy, self.doc.canvas_rect());
+                        let wrap = self.move_wrap();
+                        if wrap.any() {
+                            buf.blit_wrapped(float, bb.x + dx, bb.y + dy, self.doc.canvas_rect(), wrap);
                         } else {
                             buf.blit_over(float, Point::new(bb.x + dx, bb.y + dy));
                         }
@@ -1297,8 +1301,9 @@ impl Session {
         // the document's selection isn't touched until Commit.
         if let Some(d) = self.move_draft.as_ref().filter(|d| d.is_selection) {
             if let Some(sel) = d.sel_before.as_deref() {
-                return Some(if self.settings.wrap {
-                    sel.translated_wrapped(d.offset.x, d.offset.y, self.doc.canvas_rect())
+                let wrap = self.move_wrap();
+                return Some(if wrap.any() {
+                    sel.translated_wrapped(d.offset.x, d.offset.y, self.doc.canvas_rect(), wrap)
                 } else {
                     sel.translated(d.offset.x, d.offset.y)
                 });
@@ -1461,7 +1466,7 @@ impl Session {
         let st = self.doc.storage();
         let og = self.doc.origin();
         let extra = format!(
-            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\"",
+            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\"",
             self.clipboard.is_some(),
             self.clipboard_gen,
             match self.clipboard_size() {
@@ -1487,6 +1492,8 @@ impl Session {
             self.echo_strip_json(), // the Echo strip's swatches (ADR 0049)
             // The symmetry setting as its own DSL line (ADR 0026), e.g. "SetSymmetry(h,c,c)".
             self.settings.symmetry.to_dsl(),
+            // The Wrap tool's mode (ADR 0057): off | h | v | both.
+            self.settings.edge_wrap.token(),
         );
         s.insert_str(s.len() - 1, &extra); // before the final '}'
         // Memory budget (SPEC §8.2b): fresh census + budgets + refusal telemetry, so the shell can
@@ -1904,11 +1911,31 @@ impl Session {
         l.visible && !l.locked
     }
 
+    /// The edge wrap a Move honors (ADR 0057): the Wrap tool's mode, or, when that is off, the
+    /// retired Move-tool chip (`SetWrap(true)`, both axes), which old journals still carry.
+    fn move_wrap(&self) -> EdgeWrap {
+        if self.settings.edge_wrap.any() {
+            self.settings.edge_wrap
+        } else if self.settings.wrap {
+            EdgeWrap::BOTH
+        } else {
+            EdgeWrap::OFF
+        }
+    }
+
     /// The window (storage coords) that **paint** tools may write into: always the canvas — tools
     /// never draw into the off-canvas gutter (SPEC §8, §15). The gutter is reached only by Move,
     /// paste and the canvas transforms.
     fn paint_clip(&self) -> IRect {
         self.doc.canvas_rect()
+    }
+
+    /// The paint clip with Wrap (ADR 0057): the canvas window, plus the wrap that folds a write
+    /// past a wrapping edge back in at the opposite one. What strokes, figures, the Bucket and
+    /// the Pencil write through; the whole-canvas tools keep the plain [`Self::paint_clip`].
+    fn write_clip(&self) -> tool::Clip {
+        let c = self.doc.canvas_rect();
+        tool::Clip::new(c, c, self.settings.edge_wrap)
     }
 
     /// The window (storage coords) a **selection** gesture may cover. Canvas-only today; the overscan
@@ -1966,7 +1993,7 @@ impl Session {
                     // Plot the first pixel ourselves so we can record its pre-stroke color as the
                     // seed of the pixel-perfect sequence (see `pencil_perfect_step`).
                     let color = self.settings.primary;
-                    let clip = self.paint_clip();
+                    let clip = self.write_clip();
                     let sel = self.selection_arc(); // [C-2]
                     let gate = self.pattern_gate(ToolKind::Pencil);
                     let mirror = self.mirror();
@@ -2134,6 +2161,7 @@ impl Session {
             aa,
             pattern,
             mirror: self.mirror(),
+            wrap: self.settings.edge_wrap,
             dv,
             seed,
             fid: f.id,
@@ -2358,7 +2386,7 @@ impl Session {
                 None => return,
             };
             let (mut dx, mut dy) = (p.x - start.x, p.y - start.y);
-            let wrap = self.settings.wrap;
+            let wrap = self.move_wrap();
             // Protect pixels: clamp the offset so opaque content never leaves the canvas — the
             // layer simply stops at the edge instead of being shown in an illegal position.
             if self.settings.protect_pixels {
@@ -2389,8 +2417,8 @@ impl Session {
                     let buf = &mut self.doc.frames[fi].layers[li].pixels;
                     buf.clear_in_place(); // per pointer move of a layer drag — reuse the table [C-3]
                     // Wrap: pixels leaving one edge re-enter the opposite one. Regular: clip them.
-                    if wrap {
-                        buf.blit_wrapped(snap, dx, dy, cr);
+                    if wrap.any() {
+                        buf.blit_wrapped(snap, dx, dy, cr, wrap);
                     } else {
                         buf.blit_over(snap, Point::new(dx, dy));
                     }
@@ -2491,7 +2519,7 @@ impl Session {
                     let color = self.settings.primary;
                     let (fill, lw, kind) = (self.settings.shape_fill, self.settings.line_width, self.tool);
                     let aa = self.settings.aa;
-                    let clip = self.paint_clip();
+                    let clip = self.write_clip();
                     let sel = self.selection_clone();
                     let mirror = self.mirror();
                     if let Some(buf) = self.buf_by_ids_mut(sfid, slid) {
@@ -2515,7 +2543,7 @@ impl Session {
                 ToolKind::Move => {
                     if let (Some(float), Some(sel)) = (stroke.floating, self.selection_clone()) {
                         let (dx, dy) = (last.x - start.x, last.y - start.y);
-                        let wrap = self.settings.wrap;
+                        let wrap = self.move_wrap();
                         let cr = self.doc.canvas_rect();
                         if let (Some(bb), Some(buf)) = (sel.bounds(), self.buf_by_ids_mut(sfid, slid)) {
                             // erase originals
@@ -2527,8 +2555,8 @@ impl Session {
                                 }
                             }
                             // Wrap: pixels leaving an edge re-enter the opposite one. Regular: clip.
-                            if wrap {
-                                buf.blit_wrapped(&float, bb.x + dx, bb.y + dy, cr);
+                            if wrap.any() {
+                                buf.blit_wrapped(&float, bb.x + dx, bb.y + dy, cr, wrap);
                             } else {
                                 buf.blit_over(&float, Point::new(bb.x + dx, bb.y + dy));
                             }
@@ -2537,7 +2565,7 @@ impl Session {
                         // the commit_edit() below, so the pixel move and its mask move undo as one.
                         // (Fully off-canvas without wrap ⇒ the clipped mask is empty ⇒ None.)
                         self.doc.selection =
-                            (if wrap { sel.translated_wrapped(dx, dy, cr) } else { sel.translated(dx, dy) })
+                            (if wrap.any() { sel.translated_wrapped(dx, dy, cr, wrap) } else { sel.translated(dx, dy) })
                                 .nonempty()
                                 .map(Arc::new);
                     }
@@ -2767,8 +2795,9 @@ impl Session {
             let (rot, tip) = (self.shape_rotation, self.triangle_tip);
             let aa = self.settings.aa;
             let mirror = self.mirror();
+            let wclip = self.write_clip();
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
-            tool::draw_shape(buf, sel.as_ref(), clip, mirror, kind, a, b, rot, tip, color, fill, lw, PaintMode::Over, aa);
+            tool::draw_shape(buf, sel.as_ref(), wclip, mirror, kind, a, b, rot, tip, color, fill, lw, PaintMode::Over, aa);
             let o = self.doc.origin();
             self.arm_repeat(RepeatOp::Shape {
                 kind,
@@ -2824,7 +2853,7 @@ impl Session {
 
     fn stamp_active(&mut self, p: Point, mode: PaintMode, color: Rgba8) {
         let (size, shape) = (self.settings.brush_size, self.settings.brush_shape);
-        let clip = self.paint_clip();
+        let clip = self.write_clip();
         let sel = self.selection_arc(); // Arc bump, not a 72 KiB deep copy — per stamp [C-2]
         let gate = self.pattern_gate(self.tool);
         let mirror = self.mirror(); // one stamp per image (ADR 0026), each leaning with its reflection (ADR 0036)
@@ -2835,7 +2864,7 @@ impl Session {
     }
     fn stroke_active(&mut self, a: Point, b: Point, mode: PaintMode, color: Rgba8) {
         let (size, shape) = (self.settings.brush_size, self.settings.brush_shape);
-        let clip = self.paint_clip();
+        let clip = self.write_clip();
         let sel = self.selection_arc(); // [C-2]
         let gate = self.pattern_gate(self.tool);
         let mirror = self.mirror(); // one segment per reflection, endpoints paired (ADR 0026)
@@ -2875,7 +2904,7 @@ impl Session {
     /// pre-stroke colors); the caller carries it across segments. See [`pp_corner`].
     fn pencil_perfect_segment(&mut self, a: Point, b: Point, pp: &mut Vec<PpPixel>) {
         let color = self.settings.primary;
-        let clip = self.paint_clip();
+        let clip = self.write_clip();
         let sel = self.selection_arc(); // [C-2]
         // Pixel-perfect runs first, the pattern gates the write (ADR 0025): the corner filter
         // stays purely geometric, and a gated-off pixel that gets "restored" was never written.
@@ -3026,7 +3055,7 @@ impl Session {
         let p = self.cursor_storage();
         if self.tool == ToolKind::Pencil && self.pixel_perfect_active() {
             let color = self.settings.primary;
-            let clip = self.paint_clip();
+            let clip = self.write_clip();
             let sel = self.selection_arc(); // [C-2]
             let gate = self.pattern_gate(ToolKind::Pencil);
             let mirror = self.mirror();
@@ -3226,7 +3255,7 @@ impl Session {
         // up with the storage-indexed layer buffer the flood reads. [risk: bucket ref]
         let reference =
             all_layers.then(|| render::composite_frame(self.doc.active_frame(), self.doc.storage_rect()));
-        let clip = self.paint_clip();
+        let clip = self.write_clip();
         // Symmetry (ADR 0026): one flood per image of the seed, regions decided against the
         // pre-fill buffer and written once (`flood_fill` unions them). Read live — Repeat
         // fills under the symmetry in force at Repeat time (user decision, unlike the pattern).
@@ -3341,8 +3370,9 @@ impl Session {
             Some(m) => m,
             None => return,
         };
-        let moved = if self.settings.wrap {
-            m.translated_wrapped(dx, dy, self.doc.canvas_rect())
+        let wrap = self.move_wrap();
+        let moved = if wrap.any() {
+            m.translated_wrapped(dx, dy, self.doc.canvas_rect(), wrap)
         } else if self.settings.protect_pixels {
             match m.bounds() {
                 Some(bb) => {
@@ -3432,8 +3462,9 @@ impl Session {
         }
         let before = self.begin_edit();
         {
+            let (canvas, wrap) = (self.doc.canvas_rect(), self.settings.edge_wrap);
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
-            buf.blit_over(&clip, origin);
+            buf.blit_over_folded(&clip, origin, canvas, wrap);
         }
         self.commit_edit(before);
         self.doc.active_frame = prev_active;
@@ -3465,7 +3496,8 @@ impl Session {
             .map(|(clip, pos)| IRect::new(pos.x - o.x, pos.y - o.y, clip.width(), clip.height()))
     }
 
-    /// Stamp the pending paste draft into the active layer (alpha-over, cropped to the canvas) as one
+    /// Stamp the pending paste draft into the active layer (alpha-over; what leaves the canvas is
+    /// parked in the gutter, or under Wrap, ADR 0057, re-enters at the opposite edge) as one
     /// undo edit, then clear it. No-op if no draft or the layer isn't editable.
     pub fn paste_commit(&mut self) {
         let (clip, pos) = match self.paste_draft.take() {
@@ -3480,8 +3512,9 @@ impl Session {
         self.arm_repeat(RepeatOp::Paste { pixels: clip.clone(), pos });
         let before = self.begin_edit();
         {
+            let (canvas, wrap) = (self.doc.canvas_rect(), self.settings.edge_wrap);
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
-            buf.blit_over(&clip, pos);
+            buf.blit_over_folded(&clip, pos, canvas, wrap);
         }
         self.commit_edit(before);
     }
@@ -3583,7 +3616,7 @@ impl Session {
                 let o = self.doc.origin();
                 let (a, b) = (Point::new(a.x + o.x, a.y + o.y), Point::new(b.x + o.x, b.y + o.y));
                 let before = self.begin_edit();
-                let clip = self.paint_clip();
+                let clip = self.write_clip();
                 let sel = self.selection_clone();
                 let mirror = self.mirror();
                 let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
@@ -3628,7 +3661,8 @@ impl Session {
                     return;
                 }
                 let before = self.begin_edit();
-                self.doc.active_frame_mut().active_layer_mut().pixels.blit_over(&pixels, pos);
+                let (canvas, wrap) = (self.doc.canvas_rect(), self.settings.edge_wrap);
+                self.doc.active_frame_mut().active_layer_mut().pixels.blit_over_folded(&pixels, pos, canvas, wrap);
                 self.commit_edit(before);
             }
             RepeatOp::Bucket { seed, color, threshold, contiguous, diagonal, all_layers, pattern } => {
@@ -3857,6 +3891,7 @@ impl Session {
             aa: false,
             pattern: None,
             mirror: Mirror::NONE,
+            wrap: EdgeWrap::OFF, // the recorded coverage is already folded
             dv: 0.0,
             seed: 0,
             fid: f.id,
@@ -4287,6 +4322,7 @@ impl Session {
         }
         let width = width.clamp(1, 64) as i32;
         let clip = self.paint_clip();
+        let wrap = self.settings.edge_wrap;
         let sel = self.selection_clone();
         let before = self.begin_edit();
         let (w, h) = (clip.w as i32, clip.h as i32);
@@ -4314,7 +4350,12 @@ impl Session {
         // off-canvas neighbors counting as OFF).
         let step = |src: &[bool], dilate: bool| -> Vec<bool> {
             let mut out = vec![false; src.len()];
-            let at = |x: i32, y: i32| inside_clip(x, y) && src[idx(x, y)];
+            // Under Wrap (ADR 0057) the neighbor past a wrapping edge is the pixel at the
+            // opposite edge, so the ring continues across the seam.
+            let at = |x: i32, y: i32| {
+                let (x, y) = wrap.fold(clip, x, y);
+                inside_clip(x, y) && src[idx(x, y)]
+            };
             for y in clip.y..clip.bottom() {
                 for x in clip.x..clip.right() {
                     let mut n = [
@@ -4707,15 +4748,15 @@ impl Session {
         if dx == 0 && dy == 0 {
             return;
         }
-        let wrap = self.settings.wrap;
+        let wrap = self.move_wrap();
         self.edit_frame(|s| {
             let cr = s.doc.canvas_rect();
             for &li in &layers {
                 let src = s.doc.active_frame().layers[li].pixels.clone();
                 let buf = &mut s.doc.active_frame_mut().layers[li].pixels;
                 buf.clear();
-                if wrap {
-                    buf.blit_wrapped(&src, dx, dy, cr);
+                if wrap.any() {
+                    buf.blit_wrapped(&src, dx, dy, cr, wrap);
                 } else {
                     for y in 0..src.height() as i32 {
                         for x in 0..src.width() as i32 {
@@ -4743,7 +4784,7 @@ impl Session {
             Some(b) => b,
             None => return,
         };
-        let wrap = self.settings.wrap;
+        let wrap = self.move_wrap();
         let cr = self.doc.canvas_rect();
         let before = self.begin_edit();
         {
@@ -4757,8 +4798,8 @@ impl Session {
                     }
                 }
             }
-            if wrap {
-                buf.blit_wrapped(&float, bb.x + dx, bb.y + dy, cr);
+            if wrap.any() {
+                buf.blit_wrapped(&float, bb.x + dx, bb.y + dy, cr, wrap);
             } else {
                 buf.blit_over(&float, Point::new(bb.x + dx, bb.y + dy));
             }
@@ -4768,7 +4809,7 @@ impl Session {
         // re-applies both. (Assign directly — not via set_selection — so it isn't a separate step.
         // Fully off-canvas without wrap ⇒ the clipped mask is empty ⇒ None.)
         self.doc.selection =
-            (if wrap { sel.translated_wrapped(dx, dy, cr) } else { sel.translated(dx, dy) })
+            (if wrap.any() { sel.translated_wrapped(dx, dy, cr, wrap) } else { sel.translated(dx, dy) })
                 .nonempty()
                 .map(Arc::new);
         self.commit_edit(before);
@@ -4966,7 +5007,7 @@ impl Session {
             return None;
         }
         let mut frame = self.doc.frames[fi].clone();
-        move_draft_paint(d, &mut frame, self.settings.wrap, self.doc.canvas_rect());
+        move_draft_paint(d, &mut frame, self.move_wrap(), self.doc.canvas_rect());
         Some(frame)
     }
 
@@ -4974,12 +5015,12 @@ impl Session {
     /// the selection transition). This is the ONLY path that makes the move permanent. A draft that
     /// changes neither the pixels nor the marquee commits nothing.
     pub fn move_draft_commit(&mut self) {
-        self.move_draft_commit_with(self.settings.wrap);
+        self.move_draft_commit_with(self.move_wrap());
     }
 
     /// The commit behind `move_draft_commit` and `Repeat` (ADR 0042), under the given Wrap: the
     /// live setting for a commit, the recorded one for a repeat.
-    fn move_draft_commit_with(&mut self, wrap: bool) {
+    fn move_draft_commit_with(&mut self, wrap: EdgeWrap) {
         let d = match self.move_draft.take() {
             Some(d) => d,
             None => return,

@@ -7,7 +7,7 @@
 //! dirty set is recovered by comparing tile `Arc` pointers (powers undo, SPEC §10.2).
 
 use crate::color::Rgba8;
-use crate::geom::{IRect, Point, Size};
+use crate::geom::{EdgeWrap, IRect, Point, Size};
 use crate::util::{Hash, Hasher};
 use std::cell::Cell;
 use std::sync::Arc;
@@ -479,22 +479,35 @@ impl RgbaBuffer {
         }
     }
 
-    /// Blit `src` shifted by (dx,dy) with toroidal wrap-around **within the `canvas` rect**: a source
-    /// pixel destined for `(i+dx, j+dy)` lands wrapped inside `canvas`, so nothing falls off the
-    /// canvas edges (the Move tool's Wrap mode). The wrap is around the canvas, not the larger
-    /// storage buffer, so the gutter never participates. Only non-transparent source pixels are
-    /// written, so clear `self` first.
-    pub fn blit_wrapped(&mut self, src: &RgbaBuffer, dx: i32, dy: i32, canvas: IRect) {
-        let (cw, ch) = (canvas.w as i32, canvas.h as i32);
-        if cw <= 0 || ch <= 0 {
+    /// Alpha-over blit `src` with its top-left at `at`, each pixel folded around `canvas` on the
+    /// axes `wrap` names (Wrap, ADR 0057). [`Self::blit_over`] when the wrap is off.
+    pub fn blit_over_folded(&mut self, src: &RgbaBuffer, at: Point, canvas: IRect, wrap: EdgeWrap) {
+        for j in 0..src.h as i32 {
+            for i in 0..src.w as i32 {
+                let c = src.get(i, j);
+                if c.a != 0 {
+                    let (x, y) = wrap.fold(canvas, at.x + i, at.y + j);
+                    self.blend_over(x, y, c);
+                }
+            }
+        }
+    }
+
+    /// Blit `src` shifted by (dx,dy), wrapping around the `canvas` rect on each axis `wrap` names:
+    /// on a wrapping axis a source pixel destined for `i+dx` lands folded inside `canvas`, so
+    /// nothing falls off that pair of edges (Wrap, ADR 0057); on the other axis it lands where
+    /// the shift puts it (the gutter, or nowhere past the storage plane). The wrap is around the
+    /// canvas, not the larger storage buffer. Only non-transparent source pixels are written, so
+    /// clear `self` first.
+    pub fn blit_wrapped(&mut self, src: &RgbaBuffer, dx: i32, dy: i32, canvas: IRect, wrap: EdgeWrap) {
+        if canvas.w == 0 || canvas.h == 0 {
             return;
         }
         for j in 0..src.h as i32 {
             for i in 0..src.w as i32 {
                 let c = src.get(i, j);
                 if c.a != 0 {
-                    let x = canvas.x + (i + dx - canvas.x).rem_euclid(cw);
-                    let y = canvas.y + (j + dy - canvas.y).rem_euclid(ch);
+                    let (x, y) = wrap.fold(canvas, i + dx, j + dy);
                     self.set(x, y, c);
                 }
             }
@@ -617,7 +630,7 @@ mod tests {
         check(&b, "blit");
         b.blit_over(&src, Point::new(20, 30));
         check(&b, "blit_over");
-        b.blit_wrapped(&src, 5, 7, IRect::new(0, 0, 96, 64));
+        b.blit_wrapped(&src, 5, 7, IRect::new(0, 0, 96, 64), EdgeWrap::BOTH);
         check(&b, "blit_wrapped");
         let snap = b.snapshot();
         b.fill_all(Rgba8::rgb(5, 5, 5));

@@ -7,7 +7,7 @@ pub mod dither_tables;
 
 use crate::buffer::RgbaBuffer;
 use crate::color::{self, Rgba8};
-use crate::geom::{IRect, Point};
+use crate::geom::{EdgeWrap, IRect, Point};
 use crate::raster::{self, Span};
 use crate::selection::Mask;
 
@@ -825,9 +825,16 @@ pub struct ToolSettings {
     /// **Retired from the editor UI 2026-09-04 (ADR 0023):** the shell never sets it anymore, but
     /// `SetProtectPixels` stays fully functional so journals recorded with it replay unchanged.
     pub protect_pixels: bool,
-    /// When true, a layer Move wraps pixels around the canvas edges (top↔bottom, left↔right)
-    /// instead of clipping them off. Takes precedence over `protect_pixels` wherever both are set.
+    /// The retired Move-tool Wrap chip (`SetWrap`): when true, a Move wraps pixels around the
+    /// canvas edges on both axes. Read by Move alone, and only while `edge_wrap` is off; the
+    /// shell no longer sets it (ADR 0057), journals recorded with it replay unchanged. Takes
+    /// precedence over `protect_pixels` wherever both are set.
     pub wrap: bool,
+    /// Wrap (ADR 0057, `SetWrapMode`): the Wrap tool's mode, per axis. Whatever a write pushes
+    /// past a wrapping edge re-enters at the opposite one: Move, paste, the Rotate and Resize
+    /// drafts, the Text stamp, every stroke and figure, the Bucket's flood, Outline, and the
+    /// Blur kernel. A session setting, never saved.
+    pub edge_wrap: EdgeWrap,
     /// Pencil "pixel perfect": while drawing a 1px Pencil stroke, drop the redundant "corner double"
     /// pixels (the L-shaped elbow at each turn) so the line stays a clean 1px wide. Only meaningful
     /// at `brush_size == 1`; a no-op otherwise.
@@ -912,6 +919,7 @@ impl Default for ToolSettings {
             line_width: 1,
             protect_pixels: false,
             wrap: false,
+            edge_wrap: EdgeWrap::OFF,
             pixel_perfect: false,
             aa: false,
             pattern: None,
@@ -931,25 +939,52 @@ impl Default for ToolSettings {
     }
 }
 
+/// Where a write may land (storage coordinates): the window `rect` it must fall inside, after
+/// folding around `canvas` on the axes `wrap` names (Wrap, ADR 0057). For the paint tools
+/// `rect` is the canvas itself, so with Wrap off a write past an edge is dropped and with Wrap
+/// on it re-enters at the opposite edge. A plain `IRect` converts to the unwrapped clip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clip {
+    pub rect: IRect,
+    pub canvas: IRect,
+    pub wrap: EdgeWrap,
+}
+impl Clip {
+    pub fn new(rect: IRect, canvas: IRect, wrap: EdgeWrap) -> Clip {
+        Clip { rect, canvas, wrap }
+    }
+    /// The pixel a write aimed at (x, y) lands on, or `None` when it falls outside the window.
+    #[inline]
+    pub fn admit(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        let (x, y) = self.wrap.fold(self.canvas, x, y);
+        self.rect.contains(Point::new(x, y)).then_some((x, y))
+    }
+}
+impl From<IRect> for Clip {
+    fn from(rect: IRect) -> Clip {
+        Clip { rect, canvas: rect, wrap: EdgeWrap::OFF }
+    }
+}
+
 /// Write `color` at (x,y) honoring the edit `clip` (the canvas window, in storage coords — pixels
-/// outside it are the off-canvas gutter that tools may not draw into), the selection clip, the
-/// pattern `gate` (ADR 0025 — an OFF cell leaves the pixel untouched), and the paint mode.
-/// Storage coordinates throughout.
+/// outside it are the off-canvas gutter that tools may not draw into, unless Wrap folds them
+/// back in), the selection clip, the pattern `gate` (ADR 0025 — an OFF cell leaves the pixel
+/// untouched), and the paint mode. Storage coordinates throughout.
 #[inline]
 #[allow(clippy::too_many_arguments)]
 pub fn plot(
     buf: &mut RgbaBuffer,
     sel: Option<&Mask>,
     gate: Option<PatternGate>,
-    clip: IRect,
+    clip: impl Into<Clip>,
     x: i32,
     y: i32,
     color: Rgba8,
     mode: PaintMode,
 ) {
-    if !clip.contains(Point::new(x, y)) {
+    let Some((x, y)) = clip.into().admit(x, y) else {
         return; // outside the editable window (the gutter) — never draw here
-    }
+    };
     if let Some(m) = sel {
         if !m.get(x, y) {
             return;
@@ -972,13 +1007,14 @@ pub fn stamp(
     buf: &mut RgbaBuffer,
     sel: Option<&Mask>,
     gate: Option<PatternGate>,
-    clip: IRect,
+    clip: impl Into<Clip>,
     center: Point,
     fp: Footprint,
     shape: BrushShape,
     color: Rgba8,
     mode: PaintMode,
 ) {
+    let clip = clip.into();
     let mut f = |x: i32, y: i32| plot(buf, sel, gate, clip, x, y, color, mode);
     match shape {
         BrushShape::Round => raster::stamp_disc(center, fp.x, fp.y, &mut f),
@@ -992,7 +1028,7 @@ pub fn stroke_segment(
     buf: &mut RgbaBuffer,
     sel: Option<&Mask>,
     gate: Option<PatternGate>,
-    clip: IRect,
+    clip: impl Into<Clip>,
     a: Point,
     b: Point,
     fp: Footprint,
@@ -1000,6 +1036,7 @@ pub fn stroke_segment(
     color: Rgba8,
     mode: PaintMode,
 ) {
+    let clip = clip.into();
     let mut centers = Vec::new();
     raster::line(a, b, |x, y| centers.push(Point::new(x, y)));
     for c in centers {
@@ -1018,14 +1055,15 @@ pub fn stroke_segment(
 /// gated-off pixel still propagates the flood — it only decides which pixels inside the region
 /// get written. Seeds outside `clip` (the gutter) are ignored. A contiguous flood is
 /// 4-connected, or 8-connected when `diagonal` (the region also spreads through diagonal
-/// neighbors).
+/// neighbors). Under Wrap (ADR 0057) a neighbor past a wrapping edge is the pixel at the
+/// opposite edge, so a region the seam splits fills as one.
 #[allow(clippy::too_many_arguments)]
 pub fn flood_fill(
     buf: &mut RgbaBuffer,
     reference: Option<&RgbaBuffer>,
     sel: Option<&Mask>,
     gate: Option<PatternGate>,
-    clip: IRect,
+    clip: impl Into<Clip>,
     seeds: &[Point],
     color: Rgba8,
     threshold: u8,
@@ -1033,6 +1071,8 @@ pub fn flood_fill(
     diagonal: bool,
     mode: PaintMode,
 ) {
+    let wclip: Clip = clip.into();
+    let clip = wclip.rect;
     let w = buf.width() as i32;
     let h = buf.height() as i32;
     // Sample the deciding buffer: the reference (composite) if given, else the layer being filled.
@@ -1045,17 +1085,17 @@ pub fn flood_fill(
     let mut any = false;
     for &seed in seeds {
         // Bucket is canvas-only: the flood may neither start nor spread outside `clip`.
-        if !clip.contains(seed) {
+        let Some(seed) = wclip.admit(seed.x, seed.y).map(|(x, y)| Point::new(x, y)) else {
             continue;
-        }
+        };
         let target = read(seed.x, seed.y, buf);
         if contiguous {
             let mut visited = vec![false; (w * h) as usize];
             let mut stack = vec![seed];
             while let Some(p) = stack.pop() {
-                if !clip.contains(p) {
+                let Some(p) = wclip.admit(p.x, p.y).map(|(x, y)| Point::new(x, y)) else {
                     continue;
-                }
+                };
                 let idx = (p.y * w + p.x) as usize;
                 if visited[idx] {
                     continue;
@@ -1559,6 +1599,15 @@ impl CoverMap {
             self.raise(q.x, q.y, c);
         }
     }
+    /// Raise every image of (x, y) under `mirror`, each folded by `clip`'s wrap (ADR 0057).
+    #[inline]
+    pub fn raise_clipped(&mut self, clip: Clip, mirror: Mirror, x: i32, y: i32, c: u8) {
+        for q in mirror.images(Point::new(x, y)) {
+            if let Some((fx, fy)) = clip.admit(q.x, q.y) {
+                self.raise(fx, fy, c);
+            }
+        }
+    }
     /// Visit every covered pixel (row-major).
     pub fn for_each(&self, mut f: impl FnMut(i32, i32, u8)) {
         for y in 0..self.rect.h as i32 {
@@ -1572,10 +1621,12 @@ impl CoverMap {
     }
 }
 
-/// The coverage map of a figure and all its images under `mirror`, over `rect`.
+/// The coverage map of a figure and all its images under `mirror`, over `clip`'s window. Under
+/// Wrap (ADR 0057) every plot is folded first, so a figure that crosses a wrapping edge (or
+/// laps itself) lands in one map and is composited once per pixel.
 #[allow(clippy::too_many_arguments)]
 pub fn shape_cover_mirrored(
-    rect: IRect,
+    clip: impl Into<Clip>,
     mirror: Mirror,
     kind: ToolKind,
     a: Point,
@@ -1586,8 +1637,9 @@ pub fn shape_cover_mirrored(
     line_width: u16,
     aa: bool,
 ) -> CoverMap {
-    let mut map = CoverMap::new(rect);
-    shape_plots(kind, a, b, rot, tip, fill, line_width, aa, &mut |x, y, c| map.raise_mirrored(mirror, x, y, c));
+    let clip = clip.into();
+    let mut map = CoverMap::new(clip.rect);
+    shape_plots(kind, a, b, rot, tip, fill, line_width, aa, &mut |x, y, c| map.raise_clipped(clip, mirror, x, y, c));
     map
 }
 
@@ -1602,7 +1654,7 @@ pub fn shape_cover_mirrored(
 pub fn draw_shape(
     buf: &mut RgbaBuffer,
     sel: Option<&Mask>,
-    clip: IRect,
+    clip: impl Into<Clip>,
     mirror: Mirror,
     kind: ToolKind,
     a: Point,
@@ -1615,11 +1667,12 @@ pub fn draw_shape(
     mode: PaintMode,
     aa: bool,
 ) {
-    if !mirror.is_none() {
+    let clip = clip.into();
+    if !mirror.is_none() || clip.wrap.any() {
         let map = shape_cover_mirrored(clip, mirror, kind, a, b, rot, tip, fill, line_width, aa);
         map.for_each(|x, y, c| {
             if let Some(src) = cover_color(color, c) {
-                plot(buf, sel, None, clip, x, y, src, mode);
+                plot(buf, sel, None, clip.rect, x, y, src, mode);
             }
         });
         return;

@@ -10,7 +10,7 @@
 
 use crate::buffer::RgbaBuffer;
 use crate::color::{self, Rgba8};
-use crate::geom::{IRect, Point};
+use crate::geom::{EdgeWrap, IRect, Point};
 use crate::raster;
 use crate::selection::Mask;
 use crate::tool::{BrushShape, Footprint, Mirror, PatternGate, ToolKind};
@@ -51,6 +51,11 @@ pub struct PaintCtx {
     /// same coat, so overlap at the axis max-combines and the AA rim stays exact. The speckle
     /// field hashes the canonical image so the airbrush mirror is pixel-exact.
     pub mirror: Mirror,
+    /// Wrap (ADR 0057) frozen at stroke start: coverage raised past a wrapping edge of the
+    /// coat's rect lands at the opposite edge, so the stroke continues across the seam and
+    /// overlap max-combines like any other repaint. The Blur kernel reads across the same
+    /// edges.
+    pub wrap: EdgeWrap,
     /// Dodge/Burn signed value shift; 0.0 for the paint tools.
     pub dv: f32,
     /// Per-stroke speckle-field seed (Dots/Mist; 0 otherwise). Drawn from the session RNG —
@@ -137,6 +142,7 @@ impl StrokeCoat {
         if v == 0 {
             return;
         }
+        let (x, y) = self.ctx.wrap.fold(self.rect, x, y);
         let Some(i) = self.index(x, y) else { return };
         if let Some(m) = sel {
             if !m.get(x, y) {
@@ -307,11 +313,14 @@ impl StrokeCoat {
             return;
         }
         let rect = IRect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32);
-        let key = (layer.content_hash(), self.ctx.intensity, rect);
+        // The kernel wraps only around the whole canvas: a coat whose rect is not the current
+        // canvas (a resize mid-stroke) has no opposite edge to read from.
+        let wrap = if rect == canvas { self.ctx.wrap } else { EdgeWrap::OFF };
+        let key = (layer.content_hash(), self.ctx.intensity, rect, wrap);
         if self.blur.as_ref().is_some_and(|f| f.key == key) {
             return;
         }
-        self.blur = Some(BlurField { key, px: blur_layer(layer, rect, self.ctx.intensity) });
+        self.blur = Some(BlurField { key, px: blur_layer(layer, rect, self.ctx.intensity, wrap) });
     }
 
     /// THE shared preview/commit path: the layer pixel at (x, y) after this coat applies to
@@ -530,9 +539,9 @@ impl StrokeCoat {
 
 /// A Blur coat's source: the stroke's layer, blurred, over the canvas window (ADR 0047).
 struct BlurField {
-    /// What the pixels were computed from: the layer's content hash, the Intensity, and the
-    /// rect (storage coordinates) they cover.
-    key: (Hash, u8, IRect),
+    /// What the pixels were computed from: the layer's content hash, the Intensity, the rect
+    /// (storage coordinates) they cover, and the edges the kernel wrapped around.
+    key: (Hash, u8, IRect, EdgeWrap),
     /// Row-major straight RGBA over `key.2`.
     px: Vec<Rgba8>,
 }
@@ -564,17 +573,18 @@ fn mix_pm(u: Rgba8, v: Rgba8, t: u8) -> Rgba8 {
 /// onto a tent radius of 0..=`BLUR_MAX_RADIUS` through its square (`blur_level`), so the low
 /// half of the slider stays fine-grained over gentle blurs; a radius between two integers
 /// mixes the two neighboring tents, so every Intensity step is a distinct, stronger blur.
-/// Only pixels inside `rect` are read, and the edge pixel repeats past it.
-fn blur_layer(layer: &RgbaBuffer, rect: IRect, intensity: u8) -> Vec<Rgba8> {
+/// Only pixels inside `rect` are read: past an edge the edge pixel repeats, or, on an axis
+/// `wrap` names (ADR 0057), the pixels at the opposite edge continue, so a tile stays seamless.
+fn blur_layer(layer: &RgbaBuffer, rect: IRect, intensity: u8, wrap: EdgeWrap) -> Vec<Rgba8> {
     let (w, h) = (rect.w as usize, rect.h as usize);
     let src: Vec<Rgba8> = (0..w * h).map(|i| layer.get(rect.x + (i % w) as i32, rect.y + (i / w) as i32)).collect();
     let level = blur_level(intensity);
     let (r, frac) = (level / 255, (level % 255) as u8);
-    let lo = if r == 0 { src.clone() } else { tent_blur(&src, w, h, r as usize) };
+    let lo = if r == 0 { src.clone() } else { tent_blur(&src, w, h, r as usize, wrap) };
     if frac == 0 {
         return lo;
     }
-    let hi = tent_blur(&src, w, h, r as usize + 1);
+    let hi = tent_blur(&src, w, h, r as usize + 1, wrap);
     lo.iter().zip(&hi).map(|(&a, &b)| mix_pm(a, b, frac)).collect()
 }
 
@@ -587,10 +597,10 @@ fn blur_level(intensity: u8) -> u32 {
 }
 
 /// Separable tent blur of radius `r` (weights `r + 1 - |d|` for `|d| <= r` on each axis) with
-/// edge replication, in premultiplied integers: alpha is the weighted mean, color the
+/// edge replication (or wrap-around on the axes `wrap` names), in premultiplied integers: alpha is the weighted mean, color the
 /// alpha-weighted mean. A flat area comes back byte-identical. Each axis is two running box
 /// sums of width `r + 1`, so the cost does not grow with the radius.
-fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
+fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize, wrap: EdgeWrap) -> Vec<Rgba8> {
     // Planes: [a, a*r, a*g, a*b]. Peak sums are (r+1)^4 * 255 * 255, about 7.7e10 at r = 32:
     // past u32, far inside u64.
     let mut plane: Vec<[u64; 4]> = src
@@ -603,14 +613,14 @@ fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
     let mut line = vec![[0u64; 4]; w.max(h)];
     for y in 0..h {
         line[..w].copy_from_slice(&plane[y * w..(y + 1) * w]);
-        tent_line(&mut line[..w], r);
+        tent_line(&mut line[..w], r, wrap.x);
         plane[y * w..(y + 1) * w].copy_from_slice(&line[..w]);
     }
     for x in 0..w {
         for y in 0..h {
             line[y] = plane[y * w + x];
         }
-        tent_line(&mut line[..h], r);
+        tent_line(&mut line[..h], r, wrap.y);
         for y in 0..h {
             plane[y * w + x] = line[y];
         }
@@ -631,13 +641,16 @@ fn tent_blur(src: &[Rgba8], w: usize, h: usize, r: usize) -> Vec<Rgba8> {
 }
 
 /// One line of [`tent_blur`], in place: `out[i] = sum over |d| <= r of (r + 1 - |d|) *
-/// in[clamp(i + d)]`, as a box of width `r + 1` applied twice (once leaning each way).
-fn tent_line(v: &mut [[u64; 4]], r: usize) {
+/// in[clamp(i + d)]`, as a box of width `r + 1` applied twice (once leaning each way). With
+/// `wrap` the index wraps around the line instead of clamping to its ends.
+fn tent_line(v: &mut [[u64; 4]], r: usize, wrap: bool) {
     let n = v.len();
     if n == 0 || r == 0 {
         return;
     }
-    let at = |v: &[[u64; 4]], t: isize| v[t.clamp(0, n as isize - 1) as usize];
+    let at = |v: &[[u64; 4]], t: isize| {
+        v[if wrap { t.rem_euclid(n as isize) } else { t.clamp(0, n as isize - 1) } as usize]
+    };
     // b[u + r] = in[u] + ... + in[u + r] for u in -r..n (the forward-leaning box).
     let mut b = vec![[0u64; 4]; n + r];
     let mut acc = [0u64; 4];
@@ -783,6 +796,7 @@ mod tests {
             aa: false,
             pattern: None,
             mirror: Mirror::NONE,
+            wrap: crate::geom::EdgeWrap::OFF,
             dv: 0.1,
             seed: 42,
             fid: 0,
@@ -1071,7 +1085,7 @@ mod tests {
             for n in [1usize, 2, 3, 7, 16, 33] {
                 let src: Vec<[u64; 4]> = (0..n).map(|_| [0u64; 4].map(|_| rng.next_u64() % 65026)).collect();
                 let mut got = src.clone();
-                tent_line(&mut got, r);
+                tent_line(&mut got, r, false);
                 for i in 0..n as isize {
                     let mut want = [0u64; 4];
                     for d in -(r as isize)..=r as isize {
@@ -1105,7 +1119,7 @@ mod tests {
     fn blur_at_full_radius_is_exact_on_a_large_canvas() {
         // The widest sums the kernel ever holds: full radius over opaque white, 512 wide.
         let src = vec![Rgba8::WHITE; 512 * 64];
-        let out = tent_blur(&src, 512, 64, BLUR_MAX_RADIUS as usize);
+        let out = tent_blur(&src, 512, 64, BLUR_MAX_RADIUS as usize, EdgeWrap::OFF);
         assert!(out.iter().all(|&c| c == Rgba8::WHITE));
     }
 

@@ -117,6 +117,53 @@ impl IRect {
     }
 }
 
+/// Edge wrap (ADR 0057): on which axes a write that leaves the canvas re-enters at the opposite
+/// edge instead of being clipped (paint tools) or parked in the gutter (Move, paste, the
+/// transforms, the Text stamp). `x` wraps left↔right (the Wrap tool's "H"), `y` top↔bottom
+/// ("V"). The wrap is around the **canvas** rect, never the larger storage plane.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EdgeWrap {
+    pub x: bool,
+    pub y: bool,
+}
+impl EdgeWrap {
+    pub const OFF: EdgeWrap = EdgeWrap { x: false, y: false };
+    pub const BOTH: EdgeWrap = EdgeWrap { x: true, y: true };
+    pub const fn new(x: bool, y: bool) -> Self {
+        EdgeWrap { x, y }
+    }
+    pub fn any(self) -> bool {
+        self.x || self.y
+    }
+    /// The DSL token (`SetWrapMode(off|h|v|both)`).
+    pub fn token(self) -> &'static str {
+        match (self.x, self.y) {
+            (false, false) => "off",
+            (true, false) => "h",
+            (false, true) => "v",
+            (true, true) => "both",
+        }
+    }
+    pub fn from_token(t: &str) -> Option<EdgeWrap> {
+        Some(match t {
+            "off" => EdgeWrap::OFF,
+            "h" => EdgeWrap::new(true, false),
+            "v" => EdgeWrap::new(false, true),
+            "both" => EdgeWrap::BOTH,
+            _ => return None,
+        })
+    }
+    /// (x, y) folded into `canvas` on each wrapping axis; the other axis passes through
+    /// untouched (so it can still fall outside the canvas). Identity when off, and for any
+    /// point already inside the canvas.
+    #[inline]
+    pub fn fold(self, canvas: IRect, x: i32, y: i32) -> (i32, i32) {
+        let fx = if self.x && canvas.w > 0 { canvas.x + (x - canvas.x).rem_euclid(canvas.w as i32) } else { x };
+        let fy = if self.y && canvas.h > 0 { canvas.y + (y - canvas.y).rem_euclid(canvas.h as i32) } else { y };
+        (fx, fy)
+    }
+}
+
 /// Pan + uniform zoom mapping between screen pixels and canvas pixels. Pure & unit-tested
 /// (SPEC §5.4): "I tapped here but it drew there" bugs become data tests here.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,6 +197,19 @@ mod tests {
             let p = PointF::new(x, y);
             let back = t.screen_to_canvas(t.canvas_to_screen(p));
             assert!((back.x - p.x).abs() < 1e-4 && (back.y - p.y).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn edge_wrap_folds_only_its_axes() {
+        let c = IRect::new(8, 8, 8, 8);
+        assert_eq!(EdgeWrap::OFF.fold(c, 3, 20), (3, 20));
+        assert_eq!(EdgeWrap::BOTH.fold(c, 7, 16), (15, 8));
+        assert_eq!(EdgeWrap::new(true, false).fold(c, 17, 20), (9, 20));
+        assert_eq!(EdgeWrap::new(false, true).fold(c, 17, -1), (17, 15));
+        assert_eq!(EdgeWrap::BOTH.fold(c, 10, 12), (10, 12), "inside the canvas is the identity");
+        for w in [EdgeWrap::OFF, EdgeWrap::new(true, false), EdgeWrap::new(false, true), EdgeWrap::BOTH] {
+            assert_eq!(EdgeWrap::from_token(w.token()), Some(w));
         }
     }
 

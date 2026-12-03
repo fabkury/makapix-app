@@ -174,7 +174,7 @@ impl Session {
         let origin = self.doc.origin();
         StampCtx {
             origin,
-            clip: self.doc.storage_rect(),
+            clip: tool::Clip::new(self.doc.storage_rect(), self.doc.canvas_rect(), self.settings.edge_wrap),
             sel: self.selection_clone(),
             gate: self.settings.pattern.map(|pattern| PatternGate { pattern, origin }),
             mirror: self.mirror(),
@@ -211,11 +211,12 @@ impl Session {
     }
 }
 
-/// The live selection, pattern, and symmetry a stamp is written under. The clip is the whole
-/// storage, not the canvas: off-canvas pixels are parked in the gutter (ADR 0030).
+/// The live selection, pattern, symmetry, and Wrap a stamp is written under. The clip is the
+/// whole storage, not the canvas: off-canvas pixels are parked in the gutter (ADR 0030), unless
+/// Wrap folds them back in at the opposite edge (ADR 0057).
 struct StampCtx {
     origin: Point,
-    clip: IRect,
+    clip: tool::Clip,
     sel: Option<Mask>,
     gate: Option<PatternGate>,
     mirror: Mirror,
@@ -228,15 +229,15 @@ impl StampCtx {
     fn stamp(&self, buf: &mut RgbaBuffer, mask: &BitMask, pos: Point, color: Rgba8) {
         let (bx, by) = (pos.x.saturating_add(self.origin.x), pos.y.saturating_add(self.origin.y));
         let (sel, gate, clip) = (self.sel.as_ref(), self.gate, self.clip);
-        if self.mirror.is_none() {
+        if self.mirror.is_none() && !clip.wrap.any() {
             mask.for_each_set(|x, y| {
                 tool::plot(buf, sel, gate, clip, bx.saturating_add(x), by.saturating_add(y), color, PaintMode::Over);
             });
             return;
         }
-        let mut map = CoverMap::new(clip);
-        mask.for_each_set(|x, y| map.raise_mirrored(self.mirror, bx.saturating_add(x), by.saturating_add(y), 255));
-        map.for_each(|x, y, _| tool::plot(buf, sel, gate, clip, x, y, color, PaintMode::Over));
+        let mut map = CoverMap::new(clip.rect);
+        mask.for_each_set(|x, y| map.raise_clipped(clip, self.mirror, bx.saturating_add(x), by.saturating_add(y), 255));
+        map.for_each(|x, y, _| tool::plot(buf, sel, gate, clip.rect, x, y, color, PaintMode::Over));
     }
 }
 

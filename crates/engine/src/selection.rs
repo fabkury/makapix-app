@@ -6,7 +6,7 @@
 
 use crate::buffer::RgbaBuffer;
 use crate::color::max_channel_delta;
-use crate::geom::{IRect, Point};
+use crate::geom::{EdgeWrap, IRect, Point};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CombineMode {
@@ -217,20 +217,18 @@ impl Mask {
         out
     }
 
-    /// Like [`translated`], but set bits leaving a `canvas` edge re-enter the opposite edge
-    /// (toroidal, wrapping around the canvas rect — not the larger storage grid) — so a wrapped pixel
-    /// move's selection follows the pixels.
-    pub fn translated_wrapped(&self, dx: i32, dy: i32, canvas: IRect) -> Mask {
+    /// Like [`translated`], but on each axis `wrap` names, set bits leaving a `canvas` edge
+    /// re-enter the opposite edge (wrapping around the canvas rect, not the larger storage
+    /// grid), so a wrapped pixel move's selection follows the pixels.
+    pub fn translated_wrapped(&self, dx: i32, dy: i32, canvas: IRect, wrap: EdgeWrap) -> Mask {
         let mut out = Mask::new(self.w, self.h);
-        let (cw, ch) = (canvas.w as i32, canvas.h as i32);
-        if cw <= 0 || ch <= 0 {
+        if canvas.w == 0 || canvas.h == 0 {
             return out;
         }
         for y in 0..self.h as i32 {
             for x in 0..self.w as i32 {
                 if self.get(x, y) {
-                    let nx = canvas.x + (x + dx - canvas.x).rem_euclid(cw);
-                    let ny = canvas.y + (y + dy - canvas.y).rem_euclid(ch);
+                    let (nx, ny) = wrap.fold(canvas, x + dx, y + dy);
                     out.set(nx, ny, true);
                 }
             }

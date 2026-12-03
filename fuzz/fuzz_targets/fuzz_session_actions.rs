@@ -363,6 +363,8 @@ enum SettingAct {
     StrokeDraftUndo,
     /// ADR 0051 (Eraser Intensity). Appended last, as above.
     SetEraseIntensity(u8),
+    /// ADR 0057 (the Wrap tool's per-axis mode). Appended last, as above.
+    SetWrapMode(u8),
 }
 
 #[derive(Arbitrary, Debug)]
@@ -803,6 +805,9 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             SettingAct::SetLineWidth(w) => l(format!("SetLineWidth({})", w)),
             SettingAct::SetProtectPixels(b) => l(format!("SetProtectPixels({})", b)),
             SettingAct::SetWrap(b) => l(format!("SetWrap({})", b)),
+            SettingAct::SetWrapMode(m) => {
+                l(format!("SetWrapMode({})", ["off", "h", "v", "both"][*m as usize % 4]))
+            }
             SettingAct::SetPixelPerfect(b) => l(format!("SetPixelPerfect({})", b)),
             SettingAct::SetAA(b) => l(format!("SetAA({})", b)),
             SettingAct::SetPattern(w, h, bits) => {

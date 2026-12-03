@@ -6,7 +6,7 @@ use super::{RepeatOp, RotateDraft, RotateDraftLayer, ScaleDraft, ScaleDraftLayer
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::Frame;
-use crate::geom::{IRect, Point, PointF, Size, MAX_DIM, MIN_DIM};
+use crate::geom::{EdgeWrap, IRect, Point, PointF, Size, MAX_DIM, MIN_DIM};
 use crate::selection::Mask;
 use std::sync::Arc;
 
@@ -527,6 +527,12 @@ impl Session {
         }
     }
 
+    /// The Wrap in force for a Rotate or Resize draft (ADR 0057): read live, so the preview and
+    /// the commit fold alike and Repeat folds under the mode in force when it runs.
+    pub(super) fn transform_fold(&self) -> Fold {
+        (self.doc.canvas_rect(), self.settings.edge_wrap)
+    }
+
     /// Set the open rotate draft's angle (milliradians, clockwise — matching `SetShapeRotation`).
     /// No-op if no draft is open.
     pub fn rotate_draft_set_angle(&mut self, milliradians: i32) {
@@ -594,7 +600,8 @@ impl Session {
         // so the canvas rotates in place and the gutter rotates with it. [SPEC §8]
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         let before = self.doc.frames[fi].clone();
-        let rotated_mask = apply_rotation_to_frame(&d, &mut self.doc.frames[fi], cw, ch);
+        let fold = self.transform_fold();
+        let rotated_mask = apply_rotation_to_frame(&d, &mut self.doc.frames[fi], cw, ch, fold);
         if let Some(m) = rotated_mask {
             // The marquee follows the rotated pixels; rotated fully out of storage ⇒ empty ⇒ None.
             self.doc.selection = m.nonempty().map(Arc::new);
@@ -625,7 +632,7 @@ impl Session {
         // Rotate over the whole storage about its center (= the canvas center for a centered gutter),
         // so the canvas rotates in place and the gutter rotates with it. [SPEC §8]
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
-        apply_rotation_to_frame(d, &mut frame, cw, ch);
+        apply_rotation_to_frame(d, &mut frame, cw, ch, self.transform_fold());
         Some(frame)
     }
 
@@ -643,7 +650,7 @@ impl Session {
         // wash once — not once per layer, which would read as a darker tint.
         let mut footprint = Mask::new(cw as u32, ch as u32);
         for entry in &d.layers {
-            let (out, _mask) = rotate_resample(d, &entry.src, cw, ch);
+            let (out, _mask) = rotate_resample(d, &entry.src, cw, ch, self.transform_fold());
             for y in 0..ch {
                 for x in 0..cw {
                     if out.get(x, y).a != 0 {
@@ -671,7 +678,7 @@ impl Session {
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         // A selection draft lifts exactly one layer.
         let entry = d.layers.first()?;
-        let (_out, mask) = rotate_resample(d, &entry.src, cw, ch);
+        let (_out, mask) = rotate_resample(d, &entry.src, cw, ch, self.transform_fold());
         Some(mask)
     }
 
@@ -872,7 +879,8 @@ impl Session {
         });
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         let before = self.doc.frames[fi].clone();
-        let scaled_mask = apply_scale_to_frame(&d, &mut self.doc.frames[fi], cw, ch);
+        let fold = self.transform_fold();
+        let scaled_mask = apply_scale_to_frame(&d, &mut self.doc.frames[fi], cw, ch, fold);
         if let Some(m) = scaled_mask {
             // The marquee follows the scaled pixels; shrunk to nothing ⇒ empty ⇒ None.
             self.doc.selection = m.nonempty().map(Arc::new);
@@ -926,7 +934,7 @@ impl Session {
         }
         let mut frame = self.doc.frames[fi].clone();
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
-        apply_scale_to_frame(d, &mut frame, cw, ch);
+        apply_scale_to_frame(d, &mut frame, cw, ch, self.transform_fold());
         Some(frame)
     }
 
@@ -942,7 +950,7 @@ impl Session {
         // wash once — not once per layer, which would read as a darker tint.
         let mut footprint = Mask::new(cw as u32, ch as u32);
         for entry in &d.layers {
-            let (out, _mask) = scale_resample(d, &entry.src, cw, ch);
+            let (out, _mask) = scale_resample(d, &entry.src, cw, ch, self.transform_fold());
             for y in 0..ch {
                 for x in 0..cw {
                     if out.get(x, y).a != 0 {
@@ -968,7 +976,7 @@ impl Session {
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         // A selection draft lifts exactly one layer.
         let entry = d.layers.first()?;
-        let (_out, mask) = scale_resample(d, &entry.src, cw, ch);
+        let (_out, mask) = scale_resample(d, &entry.src, cw, ch, self.transform_fold());
         Some(mask)
     }
 
@@ -993,6 +1001,23 @@ impl Session {
     }
 }
 
+/// Wrap for the Rotate and Resize drafts (ADR 0057): the canvas rect (storage coordinates) and
+/// the axes to fold around it. See [`fold_placed`].
+pub(super) type Fold = (IRect, EdgeWrap);
+
+/// The placed pixels and region mask of a rotate or scale resample, with whatever landed past a
+/// wrapping edge of the canvas folded back in at the opposite one (Wrap, ADR 0057) instead of
+/// parked in the gutter. Identity with Wrap off. Where folded content laps itself the later
+/// pixel (row-major) wins, the Move tool's rule.
+fn fold_placed(out: RgbaBuffer, mask: Mask, (canvas, wrap): Fold) -> (RgbaBuffer, Mask) {
+    if !wrap.any() {
+        return (out, mask);
+    }
+    let mut folded = RgbaBuffer::new(out.width(), out.height());
+    folded.blit_wrapped(&out, 0, 0, canvas, wrap);
+    (folded, mask.translated_wrapped(0, 0, canvas, wrap))
+}
+
 /// Rotation of one lifted source `src` (a `sw`×`sh` region whose pixel (0,0) sits at
 /// `src_origin` in canvas coords; optionally masked by `src_mask`) by `angle` radians clockwise
 /// about `pivot`, into a `cw`×`ch` canvas-sized buffer, clipped to the canvas. Samples
@@ -1001,7 +1026,7 @@ impl Session {
 /// Returns the placed pixels and a matching 1-bit mask of where they landed. Integer-exact and
 /// deterministic: at multiples of 90° on a square region it reproduces the lossless
 /// quarter-turn (the snap below makes that exact for both sampling modes).
-fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32) -> (RgbaBuffer, Mask) {
+fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fold) -> (RgbaBuffer, Mask) {
     let (sw, sh, src_origin, src_mask, pivot, angle) =
         (d.sw, d.sh, d.src_origin, d.src_mask.as_ref(), d.pivot, d.angle);
     // Whole-pixel drag-to-move offset, applied AFTER the rotation (integer, so it never
@@ -1088,7 +1113,7 @@ fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32) -> (Rgba
             }
         }
     }
-    (out, out_mask)
+    fold_placed(out, out_mask, fold)
 }
 
 /// Mirror a storage-sized layer buffer in place across the X axis (`horizontal`) or the Y axis:
@@ -1157,14 +1182,14 @@ pub(super) fn quarter_turn_mrad(q: u8) -> i32 {
 /// display preview (on a throwaway clone), `rotate_draft_commit` (on the real frame), and the
 /// frame-set `RotateFrames` so all render identically. Returns the rotated selection mask for a
 /// selection rotation, else `None`.
-pub(super) fn apply_rotation_to_frame(d: &RotateDraft, frame: &mut Frame, cw: i32, ch: i32) -> Option<Mask> {
+pub(super) fn apply_rotation_to_frame(d: &RotateDraft, frame: &mut Frame, cw: i32, ch: i32, fold: Fold) -> Option<Mask> {
     let mut rotated_mask = None;
     for entry in &d.layers {
         let li = match frame.layer_index_by_id(entry.lid) {
             Some(i) => i,
             None => continue,
         };
-        let (out, out_mask) = rotate_resample(d, &entry.src, cw, ch);
+        let (out, out_mask) = rotate_resample(d, &entry.src, cw, ch, fold);
         let buf = &mut frame.layers[li].pixels;
         // Clear the origin: the masked pixels for a selection rotation, the whole layer otherwise.
         if d.is_selection {
@@ -1205,7 +1230,7 @@ pub(super) fn apply_rotation_to_frame(d: &RotateDraft, frame: &mut Frame, cw: i3
 /// 2000 → 2.0 with zero float drift), so identity and integer scales are integer-exact: 1× is
 /// the identity and 2× NN is exact 2×2 block replication. Returns the placed pixels and a
 /// matching 1-bit region mask (`rotate_resample`'s twin).
-fn scale_resample(d: &ScaleDraft, src: &RgbaBuffer, cw: i32, ch: i32) -> (RgbaBuffer, Mask) {
+fn scale_resample(d: &ScaleDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fold) -> (RgbaBuffer, Mask) {
     let (sw, sh, src_origin, src_mask, pivot) =
         (d.sw, d.sh, d.src_origin, d.src_mask.as_ref(), d.pivot);
     let (sx, sy) = (d.scale_x, d.scale_y);
@@ -1263,7 +1288,7 @@ fn scale_resample(d: &ScaleDraft, src: &RgbaBuffer, cw: i32, ch: i32) -> (RgbaBu
             }
         }
     }
-    (out, out_mask)
+    fold_placed(out, out_mask, fold)
 }
 
 /// Apply a scale draft to `frame`: for each lifted layer, clear the origin pixels (the selected
@@ -1271,14 +1296,14 @@ fn scale_resample(d: &ScaleDraft, src: &RgbaBuffer, cw: i32, ch: i32) -> (RgbaBu
 /// display preview (on a throwaway clone) and `scale_draft_commit` (on the real frame) so both
 /// render identically. Returns the scaled selection mask for a selection scale, else `None`.
 /// (`apply_rotation_to_frame`'s twin.)
-fn apply_scale_to_frame(d: &ScaleDraft, frame: &mut Frame, cw: i32, ch: i32) -> Option<Mask> {
+fn apply_scale_to_frame(d: &ScaleDraft, frame: &mut Frame, cw: i32, ch: i32, fold: Fold) -> Option<Mask> {
     let mut scaled_mask = None;
     for entry in &d.layers {
         let li = match frame.layer_index_by_id(entry.lid) {
             Some(i) => i,
             None => continue,
         };
-        let (out, out_mask) = scale_resample(d, &entry.src, cw, ch);
+        let (out, out_mask) = scale_resample(d, &entry.src, cw, ch, fold);
         let buf = &mut frame.layers[li].pixels;
         // Clear the origin: the masked pixels for a selection scale, the whole layer otherwise.
         if d.is_selection {

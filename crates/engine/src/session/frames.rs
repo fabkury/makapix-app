@@ -435,7 +435,8 @@ impl Session {
             for &j in set.indices() {
                 let mut d = s.frame_rotate_draft(j);
                 d.angle = super::canvas::quarter_turn_mrad(q) as f32 / 1000.0; // = rotate_draft_set_angle
-                super::canvas::apply_rotation_to_frame(&d, &mut s.doc.frames[j], cw, ch);
+                let fold = s.transform_fold();
+                super::canvas::apply_rotation_to_frame(&d, &mut s.doc.frames[j], cw, ch, fold);
             }
         });
     }

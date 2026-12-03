@@ -117,6 +117,9 @@ pub enum Action {
     SetLineWidth(u16),
     SetProtectPixels(bool),
     SetWrap(bool),
+    /// Wrap (ADR 0057): `SetWrapMode(off|h|v|both)`, the Wrap tool's mode. Also clears the
+    /// retired `SetWrap` flag, so the tool's switch is the whole truth from then on.
+    SetWrapMode(crate::geom::EdgeWrap),
     SetPixelPerfect(bool),
     /// Anti-alias (ADR 0008): one shared flag for round Brush, Line/Rect/Ellipse/Triangle, and
     /// round Eraser — fractional-coverage edges instead of hard pixel steps.
@@ -411,6 +414,10 @@ impl Session {
             // Retired from the editor UI (ADR 0023) but still honored: journals replay it.
             SetProtectPixels(b) => self.settings.protect_pixels = b,
             SetWrap(b) => self.settings.wrap = b,
+            SetWrapMode(w) => {
+                self.settings.edge_wrap = w;
+                self.settings.wrap = false;
+            }
             SetPixelPerfect(b) => self.settings.pixel_perfect = b,
             SetAA(b) => self.settings.aa = b,
             SetPattern(p) => self.settings.pattern = p,
@@ -951,6 +958,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
                 Some(Pattern::parse(u8a(0)?, u8a(1)?, hex)?)
             }
         }),
+        "SetWrapMode" => {
+            let tok = args.first().copied().map(str::trim).unwrap_or("");
+            SetWrapMode(crate::geom::EdgeWrap::from_token(tok).ok_or_else(|| format!("bad wrap mode '{}' (off, h, v, both)", tok))?)
+        }
         "SetSymmetry" => {
             let mode_tok = args.first().copied().map(str::trim).unwrap_or("");
             let mode = SymMode::parse(mode_tok).ok_or_else(|| format!("bad symmetry mode '{}' (off, h, v, both)", mode_tok))?;
