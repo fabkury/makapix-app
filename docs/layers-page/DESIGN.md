@@ -96,7 +96,7 @@ Workflows the page exists for:
 | Merge preview | **None.** Merge applies at once; the status line reports; Undo is one tap away |
 | Rename | **One name, with `{n}`**: a name containing `{n}` expands to the member's 1-based rank in the set, **top first** ("Sketch {n}" → Sketch 1 … Sketch 5 from the top down). No other tokens in v1 |
 | Selection helpers | **Replace by default, with one persistent "Add to selection" switch** on the Select sheet that turns every helper into an add |
-| Copy to frames | **Both paths stay.** The layer sheet keeps its one-tap lenient "Copy to all frames" (`DuplicateLayerToFrames`, skips full frames, parses forever); the page's strict "Copy to frames…" takes the set and a frame range |
+| Copy to frames | **Both paths stay.** The layer sheet keeps its one-tap lenient "Copy to all frames" (`DuplicateLayerToFrames`, skips full frames, parses forever); the page's strict "Copy to frames…" takes the set and a frame range (since 2026-12-03 the sheet's button is a "Copy to other frames" section, Before / All / After, on the strict `CopyLayerToFrames`; the old verb only parses) |
 | Active target | **Changes only when its layer is removed or merged away** (ADR 0013 applied to sets; the Frames rule). After a Delete that removes it: **the layer now at the same index, clamped** — the single `RemoveLayer` rule. After a Merge whose run contains it: **the run's survivor** (the run's bottom member keeps its id). Batches that duplicate, reorder, rename or retag never move it |
 | Selection identity | A **set of layer ids**, never indices, so it survives reorders, undo, and redo. **Discarded when the page closes** — transient like the Move group |
 | Pixel-selection mask | Batch verbs **never touch the marquee**; content transforms are whole-storage per member, mask ignored — the frame-verb semantics restricted to the chosen layers |
@@ -124,7 +124,7 @@ Workflows the page exists for:
 | | **Rotate 90 / 180 / 270** | Each member rotates about the storage center through the same resampler as `RotateFrame`, so the overhang parks in the gutter on a non-square canvas; pinned byte-identical to rotating the frame with the other layers untouched |
 | | **Invert** | Per member — the per-layer half of `InvertFrame` |
 | | **Clear** | Every pixel of each member erased; the layer stays, empty. A new verb (no single-layer twin exists in the DSL) |
-| Across frames | **Copy to frames…** | The members, in stack order, pushed **on top** of each chosen frame's stack (the `CopyLayerToFrames` placement); a 1-based frame-range entry with an "All frames" chip. Strict: refused when any target would pass 128. The source frame may be in the range (it gets copies of its own layers on top; the artist chose it) |
+| Across frames | **Copy to frames…** | The members, in stack order, pushed **on top** of each chosen frame's stack (the `CopyLayerToFrames` placement), or, since 2026-12-03, slid **under** it: the dialog ends in two buttons, On top / At the bottom, and one tap on either copies; a 1-based frame-range entry with an "All frames" chip. Strict: refused when any target would pass 128. The source frame may be in the range (it gets copies of its own layers on top; the artist chose it) |
 | Bridges | **Use as Move group** | `SetActiveLayers(S)` — the first member becomes active, the set becomes the Move group — and pop to the editor |
 | | **Make active** | Double-tap a row, or the row menu: `SetActiveLayer` + pop |
 | | **Layer options…** | The row menu opens the single-layer sheet for that row |
@@ -191,7 +191,9 @@ ResetLayers(S)                           255 · Normal · visible · unlocked
 RenameLayers(S, name)                    trailing free text; {n} = top-first rank in S
 FlipLayersH(S)  FlipLayersV(S)  RotateLayers(S, quarters)  InvertLayers(S)  ClearLayers(S)
                                          refuse: a locked member
-CopyLayersToFrames(S, F)                 F a frame set; strict; refuse: any target past 128
+CopyLayersToFrames(S, F[, top|bottom])   F a frame set; strict; refuse: any target past 128.
+                                         `bottom` (2026-12-03) slides the run under each stack, in
+                                         stack order; the dialog's two buttons are the choice
 SetActiveLayers(S)                       exists (the Move group)
 ```
 

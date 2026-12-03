@@ -102,7 +102,7 @@ Workflows the page exists for:
 | Durations that clamp | **Apply and report:** the batch lands with the engine's 16.6–1000 ms clamp; a toast says "N frames pinned at 16.7 ms" (or 1000 ms). A scale still means a scale |
 | Layer identity across frames | **Match by name**, exact and case-sensitive, **topmost hit per frame**; the sheet shows the hit count ("14 of 20 selected frames have a layer named Shading") before the tap. Frames without a hit are skipped by the verb (the artist saw the count) |
 | A remove-by-name that empties a frame | **A blank layer replaces it** instead of blocking the batch: fresh id, the default new-layer name, visible, unlocked, opacity 255, Normal blend; it becomes that frame's active layer |
-| Layer cap on copy-to-frames | **A new strict verb, `CopyLayerToFrames(S)`, refuses** when any target already holds 128 layers (64 until ADR 0032). The shipped `DuplicateLayerToFrames` (skips such targets) keeps parsing forever and stays behind the layer sheet's "Copy to all frames" |
+| Layer cap on copy-to-frames | **A new strict verb, `CopyLayerToFrames(S)`, refuses** when any target already holds 128 layers (64 until ADR 0032). The shipped `DuplicateLayerToFrames` (skips such targets) keeps parsing forever and stays behind the layer sheet's "Copy to all frames" (since 2026-12-03 the sheet's button is a "Copy to other frames" section, Before / All / After, on the strict `CopyLayerToFrames`; the old verb only parses) |
 
 ### Operations (v1)
 
@@ -178,7 +178,9 @@ SetFrameDurationsUs(S, us us …)         one whole-µs duration per member, asc
                                         (the Frame duration page's Done, 2026-11-28)
 ScaleFrameDurations(S, permille)        us' = (us·permille + 500) / 1000, clamped
 FlipFramesH(S)  FlipFramesV(S)  RotateFrames(S, quarters)  InvertFrames(S)
-CopyLayerToFrames(S)                    strict; refuse: any target at 128 layers
+CopyLayerToFrames(S[, top|bottom])      strict; refuse: any target at 128 layers. `bottom`
+                                        (2026-12-03) slides the copy under each stack; the page
+                                        asks top or bottom before it copies
 RemoveLayersNamed(S, name)              topmost hit; blank-layer replacement when emptied
 SetLayersVisibleNamed(S, 0|1, name)
 SetLayersLockedNamed(S, 0|1, name)
@@ -304,7 +306,8 @@ identically because every refusal is a pure function of the document.
 - **Persistent selection across visits** — declined; transient like the Move group.
 - **A resizable in-editor panel** for wide viewports (≥1000 px) instead of a route — later.
 - **Migrating the layer sheet's "Copy to all frames"** to the strict verb — not needed; the old
-  verb keeps parsing forever.
+  verb keeps parsing forever. *(Done after all on 2026-12-03, when the button became the
+  "Copy to other frames" section: Before / All / After, each asking top or bottom.)*
 
 ## The Frame duration page (2026-11-28)
 
