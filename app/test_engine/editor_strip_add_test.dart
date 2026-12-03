@@ -103,4 +103,78 @@ void main() {
       await closeEditor(tester);
     });
   }
+
+  // The active frame may itself be scrolled out of the strip when the button is tapped (the
+  // strip scrolls freely, and a thumbnail tap never scrolls it). The frame the tap makes is the
+  // new active one, and it must still come fully into view, from either side and from any
+  // distance.
+  for (final size in const [Size(412, 915), Size(915, 412)]) {
+    testWidgets('a frame made while the active one is scrolled away is fully visible (${size.width.toInt()} wide)',
+        (tester) async {
+      const locale = Locale('en');
+      await pumpEditor(tester, locale, size: size);
+      final l = l10nFor(locale);
+      final buttons = [find.byTooltip(l.editorAddFrame), find.byTooltip(l.cmdDuplicateFrame)];
+      // Found by its controller: the strip's tiles come and go as it scrolls.
+      final ctrl = tester
+          .widget<ListView>(find.ancestor(of: find.text('1'), matching: find.byType(ListView)).first)
+          .controller!;
+      final list = find.byWidgetPredicate((w) => w is ListView && w.controller == ctrl);
+      Finder frame(int n) => find.descendant(of: list, matching: find.text('$n'));
+
+      var count = 1;
+      Future<void> make(int button) async {
+        await tester.tap(buttons[button]);
+        await tester.pump();
+        await settleReal(tester, rounds: 6);
+        count++;
+      }
+
+      void expectVisible(int n, String why) {
+        expect(frame(n), findsOneWidget, reason: 'frame $n was built ($why)');
+        final viewport = tester.getRect(list);
+        final tile = tester.getRect(find.ancestor(of: frame(n), matching: find.byType(GestureDetector)).first);
+        expect(tile.left, greaterThanOrEqualTo(viewport.left - 0.5), reason: 'frame $n, leading edge ($why)');
+        expect(tile.top, greaterThanOrEqualTo(viewport.top - 0.5), reason: 'frame $n, leading edge ($why)');
+        expect(tile.right, lessThanOrEqualTo(viewport.right + 0.5), reason: 'frame $n, trailing edge ($why)');
+        expect(tile.bottom, lessThanOrEqualTo(viewport.bottom + 0.5), reason: 'frame $n, trailing edge ($why)');
+      }
+
+      while (count < 40) {
+        await make(count % 2);
+      }
+      // Active frame 40 at the end; scroll the strip away from it by various distances, then
+      // make a frame: the new one (count + 1 at the end) must be revealed.
+      for (final back in [1.0, 0.6, 0.3, 0.1, 2.5]) {
+        final view = ctrl.position.viewportDimension;
+        for (var button = 0; button < 2; button++) {
+          ctrl.jumpTo((ctrl.position.maxScrollExtent - back * view).clamp(0.0, double.infinity));
+          await tester.pump();
+          await make(button);
+          expectVisible(count, 'active past the trailing edge, strip $back viewports back, button $button');
+        }
+      }
+      ctrl.jumpTo(0);
+      await tester.pump();
+      await make(1);
+      expectVisible(count, 'strip at its start, active at the far end');
+
+      // Active frame near the start, strip scrolled forward past it.
+      ctrl.jumpTo(0);
+      await tester.pump();
+      await tester.tap(frame(2));
+      await settleReal(tester, rounds: 3);
+      var act = 2;
+      for (final fwd in [0.5, 1.0, 3.0, 1000.0]) {
+        for (var button = 0; button < 2; button++) {
+          ctrl.jumpTo((fwd * ctrl.position.viewportDimension).clamp(0.0, ctrl.position.maxScrollExtent));
+          await tester.pump();
+          await make(button);
+          // The new frame sits right after the one that was active: 3, then 4, ...
+          expectVisible(++act, 'active before the leading edge, strip $fwd viewports forward, button $button');
+        }
+      }
+      await closeEditor(tester);
+    });
+  }
 }

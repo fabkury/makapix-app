@@ -166,7 +166,13 @@ extension _EditorTimeline on _EditorPageState {
     } else {
       return;
     }
-    target = target.clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
+    // The range is worked out from the frame count, not read from pos.maxScrollExtent: a lazy
+    // list re-measures its range only when it lays out again, and a changed item count alone
+    // does not make it (only a list already scrolled to its end does). After a frame is added
+    // with the strip scrolled elsewhere the position still reports the old range, one tile
+    // short, and a target clamped to it leaves the new frame hidden past the trailing edge.
+    final maxExtent = math.max(0.0, engine.frameCount * _filmTileExtent + 8 - pos.viewportDimension);
+    target = target.clamp(0.0, maxExtent).toDouble();
     if ((target - pos.pixels).abs() > pos.viewportDimension) {
       _filmCtrl.jumpTo(target);
     } else {
