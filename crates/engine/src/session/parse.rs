@@ -6,7 +6,7 @@ use super::{EchoSpan, FrameSet, LayerSet, ReplaceScope, Session};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, LoopMode};
 use crate::geom::{MAX_DIM, MIN_DIM};
-use crate::selection::CombineMode;
+use crate::selection::{CombineMode, GrowShape};
 use crate::tool::{BrushShape, DitherKind, GradientKind, Pattern, Stop, SymMode, Symmetry, ToolKind};
 
 #[derive(Clone, Debug)]
@@ -179,6 +179,8 @@ pub enum Action {
     SelectAll,
     SelectNone,
     InvertSelection,
+    ExpandSelection(u16, GrowShape),
+    ContractSelection(u16, GrowShape),
     MoveSelection(i32, i32),
     MoveSelectionBegin,
     MoveSelectionCommit,
@@ -463,6 +465,8 @@ impl Session {
             SelectAll => self.select_all(),
             SelectNone => self.select_none(),
             InvertSelection => self.invert_selection(),
+            ExpandSelection(n, shape) => self.expand_selection(n, shape),
+            ContractSelection(n, shape) => self.contract_selection(n, shape),
             MoveSelection(dx, dy) => self.move_selection(dx, dy),
             MoveSelectionBegin => self.move_selection_begin(),
             MoveSelectionCommit => self.move_selection_commit(),
@@ -1075,6 +1079,18 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "SelectAll" => SelectAll,
         "SelectNone" => SelectNone,
         "InvertSelection" => InvertSelection,
+        // (thickness[, Round | Square | Diamond]); the shape defaults to Round.
+        "ExpandSelection" | "ContractSelection" => {
+            let shape = match args.get(1).copied().map(str::trim) {
+                None | Some("") => GrowShape::Round,
+                Some(a) => GrowShape::parse(a).ok_or_else(|| format!("bad grow shape '{}'", a))?,
+            };
+            if name == "ExpandSelection" {
+                ExpandSelection(u16a(0)?, shape)
+            } else {
+                ContractSelection(u16a(0)?, shape)
+            }
+        }
         "MoveSelection" => MoveSelection(i32a(0)?, i32a(1)?),
         "MoveSelectionBegin" => MoveSelectionBegin,
         "MoveSelectionCommit" => MoveSelectionCommit,

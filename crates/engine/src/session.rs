@@ -10,7 +10,7 @@ use crate::document::{BlendMode, Document, Frame, LoopMode};
 use crate::geom::{EdgeWrap, IRect, Point, PointF};
 use crate::io;
 use crate::render;
-use crate::selection::{CombineMode, Mask};
+use crate::selection::{CombineMode, GrowShape, Mask};
 use crate::tool::{
     self, BrushShape, GradientKind, Mirror, PaintMode, Pattern, PatternGate, Stop, ToolKind, ToolSettings,
 };
@@ -250,6 +250,10 @@ enum RepeatOp {
 
 /// How many operations the Echo strip holds (ADR 0049).
 pub const ECHO_SLOTS: usize = 8;
+
+/// The largest thickness `ExpandSelection` / `ContractSelection` honor; a larger argument clamps
+/// (the same ceiling as the Outline tool's width). Bounds the O(w·h·n) grow on any input.
+pub const MAX_SELECTION_GROW: u32 = 64;
 
 /// Which frames an `Echo` runs on (ADR 0049): any combination of the active frame, the frames
 /// before it in the strip, and the frames after it.
@@ -3342,6 +3346,37 @@ impl Session {
         let mut m = self.selection_clone().unwrap_or_else(|| Mask::new(s.w as u32, s.h as u32));
         m.invert();
         m.intersect_rect(self.selection_clip()); // invert within the selectable window, not the gutter
+        self.set_selection(Some(m));
+    }
+    /// Grow the selection outward by `n` cells, measured by `shape`. The growth stops at the
+    /// selectable window (canvas, or storage under the overscan view). No selection, or `n == 0`,
+    /// is a no-op. One undo step.
+    pub fn expand_selection(&mut self, n: u16, shape: GrowShape) {
+        let Some(mut m) = self.selection_clone() else { return };
+        let n = (n as u32).min(MAX_SELECTION_GROW);
+        if n == 0 {
+            return;
+        }
+        let mut grown = m.grown(n, shape);
+        grown.intersect_rect(self.selection_clip());
+        m.combine(&grown, CombineMode::Add);
+        self.set_selection(Some(m));
+    }
+    /// Shrink the selection inward by `n` cells, measured by `shape`: drop every selected cell
+    /// within `n` of an unselected cell of the selectable window. The window's own edge is NOT a
+    /// border (user decision 2026-12-03): a selection touching the canvas edge stays glued to it,
+    /// so Select All then Contract changes nothing. Shrinking to nothing clears the selection.
+    /// No selection, or `n == 0`, is a no-op. One undo step.
+    pub fn contract_selection(&mut self, n: u16, shape: GrowShape) {
+        let Some(mut m) = self.selection_clone() else { return };
+        let n = (n as u32).min(MAX_SELECTION_GROW);
+        if n == 0 {
+            return;
+        }
+        let mut outside = m.clone();
+        outside.invert();
+        outside.intersect_rect(self.selection_clip());
+        m.combine(&outside.grown(n, shape), CombineMode::Subtract);
         self.set_selection(Some(m));
     }
     /// Translate the selection MASK (not the pixels) by (dx, dy), honoring the same off-canvas edge
@@ -9527,6 +9562,82 @@ SortPalette()");
     }
 
     // ---- selection: undoable + serialized (SPEC §12) ----
+
+    #[test]
+    fn expand_selection_grows_by_the_chosen_shape() {
+        // A 4x4 marquee grown by 3: the straight sides gain 3 everywhere; only the corners differ.
+        for (shape, count) in [("Square", 100), ("Round", 80), ("Diamond", 76)] {
+            let mut s = Session::new(16, 16);
+            s.run_script(&format!("SelectTool(SelectRect); Stroke([(6,6),(9,9)]); ExpandSelection(3, {shape})")).unwrap();
+            assert_eq!(s.bounds_of_selection(), Some(IRect::new(3, 3, 10, 10)), "{shape}");
+            assert_eq!(s.doc.selection.as_ref().unwrap().count(), count, "{shape}");
+            s.run_script("Undo()").unwrap(); // one step back to the marquee
+            assert_eq!(s.bounds_of_selection(), Some(IRect::new(6, 6, 4, 4)), "{shape}");
+        }
+        // The shape argument is optional and means Round.
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(SelectRect); Stroke([(6,6),(9,9)]); ExpandSelection(3)").unwrap();
+        assert_eq!(s.doc.selection.as_ref().unwrap().count(), 80);
+        assert!(s.run_script("ExpandSelection(3, Star)").is_err());
+    }
+
+    #[test]
+    fn expand_selection_stops_at_the_canvas() {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(SelectRect); Stroke([(0,0),(3,3)]); ExpandSelection(2, Square)").unwrap();
+        assert_eq!(s.bounds_of_selection(), Some(IRect::new(0, 0, 6, 6)));
+        assert_eq!(s.doc.selection.as_ref().unwrap().count(), 36);
+        // An over-range thickness clamps: at most the whole canvas, never the gutter.
+        s.run_script("ExpandSelection(9999, Square)").unwrap();
+        assert_eq!(s.doc.selection.as_ref().unwrap().count(), 256);
+    }
+
+    #[test]
+    fn contract_selection_shrinks_inward() {
+        // A rectangle shrinks to a rectangle whatever the shape.
+        for shape in ["Square", "Round", "Diamond"] {
+            let mut s = Session::new(16, 16);
+            s.run_script(&format!("SelectTool(SelectRect); Stroke([(2,2),(11,11)]); ContractSelection(3, {shape})")).unwrap();
+            assert_eq!(s.bounds_of_selection(), Some(IRect::new(5, 5, 4, 4)), "{shape}");
+            assert_eq!(s.doc.selection.as_ref().unwrap().count(), 16, "{shape}");
+        }
+        // Expand then Contract by the same amount returns a rectangle to itself.
+        let mut s = Session::new(32, 32);
+        s.run_script("SelectTool(SelectRect); Stroke([(10,10),(15,17)]); ExpandSelection(4, Round); ContractSelection(4, Round)").unwrap();
+        assert_eq!(s.bounds_of_selection(), Some(IRect::new(10, 10, 6, 8)));
+        assert_eq!(s.doc.selection.as_ref().unwrap().count(), 48);
+    }
+
+    #[test]
+    fn contract_selection_stays_glued_to_the_canvas_edge() {
+        // The canvas edge is not a selection border: Select All survives a Contract untouched
+        // (and records no undo step), and an edge-hugging marquee shrinks on its free sides only.
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectAll()").unwrap();
+        let depth = s.state_json();
+        s.run_script("ContractSelection(3, Round)").unwrap();
+        assert_eq!(s.doc.selection.as_ref().unwrap().count(), 256);
+        assert_eq!(s.state_json(), depth);
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(SelectRect); Stroke([(0,4),(7,11)]); ContractSelection(2, Square)").unwrap();
+        assert_eq!(s.bounds_of_selection(), Some(IRect::new(0, 6, 6, 4)));
+    }
+
+    #[test]
+    fn contract_selection_to_nothing_clears_it_and_no_selection_is_a_no_op() {
+        let mut s = Session::new(16, 16);
+        let fresh = s.state_json();
+        s.run_script("ExpandSelection(2, Round); ContractSelection(2, Round)").unwrap();
+        assert!(s.doc.selection.is_none());
+        assert_eq!(s.state_json(), fresh);
+        s.run_script("SelectTool(SelectRect); Stroke([(4,4),(5,5)]); ContractSelection(1, Diamond)").unwrap();
+        assert!(s.doc.selection.is_none()); // free to draw anywhere again
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.bounds_of_selection(), Some(IRect::new(4, 4, 2, 2)));
+        // A zero thickness changes nothing.
+        s.run_script("ExpandSelection(0, Square); ContractSelection(0, Square)").unwrap();
+        assert_eq!(s.bounds_of_selection(), Some(IRect::new(4, 4, 2, 2)));
+    }
 
     #[test]
     fn marquee_selection_is_undoable() {

@@ -16,6 +16,48 @@ pub enum CombineMode {
     Intersect,
 }
 
+/// The neighborhood a selection grows or shrinks by (`ExpandSelection` / `ContractSelection`):
+/// which cells count as "within `n`" of a cell at offset (dx, dy).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowShape {
+    /// `dx² + dy² ≤ n²`: the odd round brush stamp of size `2n + 1` (`raster::stamp_disc`).
+    Round,
+    /// `max(|dx|, |dy|) ≤ n`: corners stay sharp.
+    Square,
+    /// `|dx| + |dy| ≤ n`: corners are cut at 45°.
+    Diamond,
+}
+
+impl GrowShape {
+    pub fn parse(s: &str) -> Option<GrowShape> {
+        match s {
+            "Round" => Some(GrowShape::Round),
+            "Square" => Some(GrowShape::Square),
+            "Diamond" => Some(GrowShape::Diamond),
+            _ => None,
+        }
+    }
+
+    /// For each horizontal offset `0..=n`, the largest vertical offset still inside the shape.
+    fn column_reach(self, n: u32) -> Vec<u32> {
+        (0..=n)
+            .map(|dx| match self {
+                GrowShape::Square => n,
+                GrowShape::Diamond => n - dx,
+                GrowShape::Round => {
+                    // Integer floor(sqrt(n² − dx²)), no float (determinism doctrine).
+                    let rem = n * n - dx * dx;
+                    let mut r = 0u32;
+                    while (r + 1) * (r + 1) <= rem {
+                        r += 1;
+                    }
+                    r
+                }
+            })
+            .collect()
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Mask {
     w: u32,
@@ -236,6 +278,50 @@ impl Mask {
         out
     }
 
+    /// Morphological dilation: every cell within `n` of a set cell, measured by `shape` (the set
+    /// cells included; `n == 0` is a copy). Cells past the mask's own bounds are dropped. Erosion
+    /// is the caller's `¬grown(¬self)`, which lets it choose what the outside counts as.
+    ///
+    /// Exact for all three shapes: a column's nearest set cell (vertical distance `g`) decides
+    /// that column's best reach, so a cell is in iff some column `dx` away has `g ≤ reach[dx]`.
+    /// O(w·h·n), integer only.
+    pub fn grown(&self, n: u32, shape: GrowShape) -> Mask {
+        let (w, h) = (self.w as usize, self.h as usize);
+        if n == 0 || w == 0 || h == 0 || self.is_empty() {
+            return self.clone();
+        }
+        const FAR: u32 = u32::MAX;
+        // g[y*w + x] = vertical distance from (x, y) to the nearest set cell in column x.
+        let mut g = vec![FAR; w * h];
+        for x in 0..w {
+            let mut d = FAR;
+            for y in 0..h {
+                d = if self.get(x as i32, y as i32) { 0 } else { d.saturating_add(1) };
+                g[y * w + x] = d;
+            }
+            let mut d = FAR;
+            for y in (0..h).rev() {
+                d = if g[y * w + x] == 0 { 0 } else { d.saturating_add(1) };
+                if d < g[y * w + x] {
+                    g[y * w + x] = d;
+                }
+            }
+        }
+        let reach = shape.column_reach(n);
+        let n = n as usize;
+        let mut out = Mask::new(self.w, self.h);
+        for y in 0..h {
+            let row = &g[y * w..(y + 1) * w];
+            for x in 0..w {
+                let (lo, hi) = (x.saturating_sub(n), (x + n).min(w - 1));
+                if (lo..=hi).any(|c| row[c] <= reach[c.abs_diff(x)]) {
+                    out.set(x as i32, y as i32, true);
+                }
+            }
+        }
+        out
+    }
+
     // ---- shape constructors (a temporary mask to combine) ----
 
     pub fn from_plot(w: u32, h: u32, f: impl FnOnce(&mut dyn FnMut(i32, i32))) -> Mask {
@@ -356,5 +442,49 @@ mod tests {
         assert_eq!(cont.count(), 9);
         let glob = Mask::from_color(8, 8, &buf, IRect::new(0, 0, 8, 8), Point::new(0, 0), 0, false, false);
         assert_eq!(glob.count(), 13);
+    }
+
+    #[test]
+    fn grown_matches_the_brute_force_neighborhood() {
+        // A scattered seed pattern on a non-square mask, checked cell by cell against the
+        // definition of each shape.
+        let (w, h) = (23u32, 17u32);
+        let mut m = Mask::new(w, h);
+        for (x, y) in [(0, 0), (5, 3), (6, 3), (11, 9), (22, 16), (15, 2), (3, 14), (4, 14), (4, 15)] {
+            m.set(x, y, true);
+        }
+        for shape in [GrowShape::Round, GrowShape::Square, GrowShape::Diamond] {
+            for n in 0..=6i32 {
+                let got = m.grown(n as u32, shape);
+                for y in 0..h as i32 {
+                    for x in 0..w as i32 {
+                        let mut want = false;
+                        for dy in -n..=n {
+                            for dx in -n..=n {
+                                let inside = match shape {
+                                    GrowShape::Round => dx * dx + dy * dy <= n * n,
+                                    GrowShape::Square => true,
+                                    GrowShape::Diamond => dx.abs() + dy.abs() <= n,
+                                };
+                                want |= inside && m.get(x + dx, y + dy);
+                            }
+                        }
+                        assert_eq!(got.get(x, y), want, "{shape:?} n={n} at ({x},{y})");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grown_of_one_cell_is_the_odd_round_brush_stamp() {
+        // Round by n == the size-(2n+1) disc of `raster::stamp_disc`: 1, 5, 13, 29, 49 cells.
+        let mut m = Mask::new(31, 31);
+        m.set(15, 15, true);
+        for (n, area) in [(0u32, 1u64), (1, 5), (2, 13), (3, 29), (4, 49)] {
+            assert_eq!(m.grown(n, GrowShape::Round).count(), area, "n={n}");
+        }
+        assert_eq!(m.grown(3, GrowShape::Square).count(), 49);
+        assert_eq!(m.grown(3, GrowShape::Diamond).count(), 25);
     }
 }
