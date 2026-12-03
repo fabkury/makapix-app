@@ -261,10 +261,52 @@ extension _EditorSheets on _EditorPageState {
     final overEditor = ModalRoute.of(context)?.isCurrent ?? false;
     BuildContext? sheetCtx;
     StateSetter? sheetSetState;
+    // The thumbnails the sheet will show for the frame just switched to: the header's, and the
+    // mini-stack tiles in view now and where showCur is about to scroll. Null when all are
+    // cached and current. A sheet rebuilt before they exist shows empty tiles until they load,
+    // a flash on every first visit to a frame (the layer strip's own case, _warmLayerThumbs).
+    Future<void>? warmFrameThumbs() {
+      final count = _layerList().length;
+      if (count == 0) return null;
+      final frame = engine.activeFrame;
+      final at = cur.clamp(0, count - 1);
+      var first = at, last = at;
+      if (count > 1) {
+        final ext = stripTileW + 4;
+        // No mini-stack yet (the frame left had one layer): it will be built at offset 0.
+        final view = stripCtrl.hasClients ? stripCtrl.position.viewportDimension : kSheetMaxWidth;
+        final maxOffset = math.max(0.0, count * ext - view);
+        final from = stripCtrl.hasClients ? stripCtrl.position.pixels.clamp(0.0, maxOffset) : 0.0;
+        final to = (at * ext - (view - ext) / 2).clamp(0.0, maxOffset);
+        const margin = 2;
+        first = ((math.min(from, to)) / ext).floor() - margin;
+        last = ((math.max(from, to) + view) / ext).ceil() + margin;
+        if (last - first > 64) {
+          // A long scroll across a big stack: only where it ends; the tiles passed load lazily.
+          first = (to / ext).floor() - margin;
+          last = ((to + view) / ext).ceil() + margin;
+        }
+        first = first.clamp(0, count - 1);
+        last = last.clamp(0, count - 1);
+      }
+      final loads = <Future<void>>[];
+      for (var i = first; i <= last; i++) {
+        final hash = engine.layerHash(frame, i);
+        if (_layerThumbs[_layerKey(frame, i)]?.hash != hash) loads.add(_ensureLayerThumb(frame, i, hash));
+      }
+      return loads.isEmpty ? null : Future.wait(loads);
+    }
+
     final link = _LayerSheetLink(
       busy: () => dragOpacity != null,
-      frameChanged: () {
-        if (!(sheetCtx?.mounted ?? false)) return;
+      frameChanged: () async {
+        // The sheet keeps showing the frame it was on until the new one's thumbnails are in
+        // (a few milliseconds), then changes in one piece.
+        final frame = engine.activeFrame;
+        final warm = warmFrameThumbs();
+        if (warm != null) await warm;
+        // A later tap went to another frame meanwhile: its own call does the rebuild.
+        if (!(sheetCtx?.mounted ?? false) || engine.activeFrame != frame) return;
         sheetSetState!(() {});
         // Post-frame: the mini-stack must lay out the new frame's stack first.
         WidgetsBinding.instance.addPostFrameCallback((_) => showCur());

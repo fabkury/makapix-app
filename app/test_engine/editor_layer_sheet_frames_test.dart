@@ -106,6 +106,55 @@ void main() {
     });
   }
 
+  // The sheet changes frames in one piece: on a first visit to a frame, whose layer thumbnails
+  // are not cached yet, no screen frame shows the header or a mini-stack tile without its image.
+  testWidgets('a frame tap under the layer sheet never shows a blank thumbnail', (tester) async {
+    const locale = Locale('en');
+    final dir = await pumpEditor(tester, locale);
+    final l = l10nFor(locale);
+    final sheet = find.byType(BottomSheet);
+
+    // Three frames of three layers each.
+    for (var n = 0; n < 2; n++) {
+      await tester.tap(find.byTooltip(l.editorAddLayer));
+      await settleReal(tester, rounds: 3);
+    }
+    for (var n = 0; n < 2; n++) {
+      await tester.tap(find.byTooltip(l.cmdDuplicateFrame));
+      await settleReal(tester, rounds: 3);
+    }
+    // Start the editor again on the same drawing, so the thumbnail cache is empty.
+    await settleReal(tester, rounds: 6);
+    await closeEditor(tester);
+    await pumpEditor(tester, locale, reopen: dir);
+    for (var i = 0; i < 50 && find.text('3').evaluate().isEmpty; i++) {
+      await settleReal(tester, rounds: 1);
+    }
+    await settleReal(tester, rounds: 6);
+    expect(find.text('3'), findsOneWidget, reason: 'the drawing came back with its three frames');
+
+    final frameCenters = [for (final n in const ['1', '2', '3']) tester.getCenter(find.text(n))];
+    final tile = find.ancestor(of: find.byIcon(Icons.visibility), matching: find.byType(GestureDetector)).at(1);
+    await tester.longPressAt(tester.getCenter(tile));
+    await settleReal(tester, rounds: 9);
+    expect(sheet, findsOneWidget);
+    // The header's thumbnail plus the three mini-stack tiles.
+    int thumbs() => find.descendant(of: sheet, matching: find.byType(RawImage)).evaluate().length;
+    expect(thumbs(), 4, reason: 'the sheet is complete once it has settled');
+
+    // Whichever frame the editor reopened on, at least two of these taps change the frame.
+    for (var f = 0; f < 3; f++) {
+      await tester.tapAt(frameCenters[f]);
+      for (var step = 0; step < 16; step++) {
+        await tester.pump(const Duration(milliseconds: 8));
+        expect(thumbs(), 4, reason: 'frame ${f + 1}, screen frame $step after the tap');
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      }
+      expect(sheet, findsOneWidget);
+    }
+    await closeEditor(tester);
+  });
+
   // Opened from the Layers page, the sheet covers that page and the strip is not on screen: its
   // barrier has no window, so a tap where the strip would be closes the sheet like any other.
   testWidgets('the layer sheet opened from the Layers page keeps a whole barrier', (tester) async {
