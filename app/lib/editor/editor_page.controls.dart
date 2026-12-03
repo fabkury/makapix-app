@@ -1227,9 +1227,7 @@ extension _EditorControls on _EditorPageState {
       ));
       children.add(KeyedSubtree(
         key: const ValueKey('echo-span'),
-        child: _toggle([l10n.optEchoThisFrame, l10n.optEchoOtherFrames, l10n.optAllFrames], _echoSpan,
-            help: const [HelpTopic.echoThisFrame, HelpTopic.echoOtherFrames, HelpTopic.echoAllFrames],
-            (i) => setState(() => _echoSpan = i)),
+        child: _echoSpanToggle(l10n),
       ));
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -1237,15 +1235,15 @@ extension _EditorControls on _EditorPageState {
           message: helpTopicTooltip(l10n, HelpTopic.echoAdvance),
           child: FilterChip(
             key: const ValueKey('echo-advance'),
-            selected: _echoAdvance && _echoSpan == 0,
+            selected: _echoAdvance && _echoThisOnly,
             showCheckmark: false,
             label: Icon(Icons.skip_next, size: 16,
-                color: _echoAdvance && _echoSpan == 0 ? Colors.white : Colors.white60,
+                color: _echoAdvance && _echoThisOnly ? Colors.white : Colors.white60,
                 semanticLabel: l10n.optEchoAdvance),
             labelPadding: EdgeInsets.zero,
             selectedColor: const Color(0xFF30A050),
             // A tap that spans frames leaves no next frame to step to.
-            onSelected: _echoSpan != 0
+            onSelected: !_echoThisOnly
                 ? null
                 : (v) {
                     setState(() => _echoAdvance = v);
@@ -1477,6 +1475,49 @@ extension _EditorControls on _EditorPageState {
     return '';
   }
   // l10n-ignore-end
+
+  // The Echo tool's frame span (ADR 0049): three on/off segments, This frame, Before and After,
+  // lit in any combination. One always stays lit, so a tap on the only lit segment does
+  // nothing. Before dims on the first frame and After on the last, where they have no frames
+  // to run on; a dimmed segment keeps its state and takes no taps, so "Before + After" goes on
+  // meaning "every other frame" while the artist walks the strip.
+  Widget _echoSpanToggle(AppLocalizations l10n) {
+    final lit = [_echoThis, _echoBefore, _echoAfter];
+    final dim = [false, engine.activeFrame <= 0, engine.activeFrame + 1 >= engine.frameCount];
+    const help = [HelpTopic.echoThisFrame, HelpTopic.echoBefore, HelpTopic.echoAfter];
+    final labels = [l10n.optEchoThisFrame, l10n.optEchoBefore, l10n.optEchoAfter];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: ToggleButtons(
+        isSelected: lit,
+        onPressed: (i) {
+          if (dim[i]) return;
+          if (lit[i] && lit.where((v) => v).length == 1) return;
+          setState(() {
+            switch (i) {
+              case 0:
+                _echoThis = !_echoThis;
+              case 1:
+                _echoBefore = !_echoBefore;
+              default:
+                _echoAfter = !_echoAfter;
+            }
+          });
+          _showHelp(help[i]);
+        },
+        constraints: const BoxConstraints(minHeight: 30, minWidth: 44),
+        borderRadius: BorderRadius.circular(6),
+        children: [
+          for (var i = 0; i < 3; i++)
+            Opacity(
+              key: ValueKey('echo-span-$i'),
+              opacity: dim[i] ? 0.38 : 1,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text(labels[i], style: const TextStyle(fontSize: 11))),
+            ),
+        ],
+      ),
+    );
+  }
 
   // One swatch of the Echo strip (ADR 0049): the operation's tool icon over its key parameter
   // (a caption, or the colors it used). A tap re-applies it; a long-press or right-click pins

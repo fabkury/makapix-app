@@ -572,11 +572,17 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // left the tap slop and became a pan. `_handTapPos`/`_handTapStamp` remember the last tap for
   // the double tap; `_pointerStamp` is the timestamp of the pointer event being handled.
   // Echo tool (ADR 0049), session-only like the Move mode: the target its swatches apply to
-  // (Frame, or the active layer), the frames a tap runs on (0 = this frame, 1 = every other
-  // frame, 2 = all frames), and whether a tap then steps to the next frame.
+  // (Frame, or the active layer), the frames a tap runs on (this frame, the ones before it,
+  // the ones after it, in any combination but never none), and whether a tap then steps to
+  // the next frame.
   bool _echoFrame = false;
-  int _echoSpan = 0;
+  bool _echoThis = true;
+  bool _echoBefore = false;
+  bool _echoAfter = false;
   bool _echoAdvance = false;
+  // The advance chip works only while a tap runs on this frame alone: a tap that spans frames
+  // leaves no next frame to step to.
+  bool get _echoThisOnly => _echoThis && !_echoBefore && !_echoAfter;
   Offset? _handDown;
   bool _handMoved = false;
   Offset? _handTapPos;

@@ -1661,17 +1661,19 @@ extension _EditorEngine on _EditorPageState {
   }
 
   // Echo (ADR 0049): re-apply swatch [slot] of the strip to the target the row-1 switch names.
-  // With "Other frames" or "All frames" the engine runs the span in one undo step; otherwise the
-  // advance chip steps to the next frame afterwards (stopping at the last one, never wrapping,
-  // so a run of taps cannot start the animation over).
+  // The span is whichever of This frame, Before and After are lit; the engine runs it in one
+  // undo step. A lit segment with no frames on its side (Before on the first frame) adds
+  // nothing, and a span that holds no frame at all sends nothing, so the journal records no
+  // empty Echo. On this frame alone, the advance chip steps to the next frame afterwards
+  // (stopping at the last one, never wrapping, so a run of taps cannot start the animation over).
   void _echoApply(int slot) {
     final scope = _echoFrame ? 'frame' : 'layer';
-    _act(switch (_echoSpan) {
-      1 => 'Echo($slot, $scope, others)',
-      2 => 'Echo($slot, $scope, all)',
-      _ => 'Echo($slot, $scope)',
-    });
-    if (_echoAdvance && _echoSpan == 0 && engine.activeFrame + 1 < engine.frameCount) {
+    final before = _echoBefore && engine.activeFrame > 0;
+    final after = _echoAfter && engine.activeFrame + 1 < engine.frameCount;
+    if (!_echoThis && !before && !after) return;
+    final span = [if (before) 'before', if (_echoThis) 'this', if (after) 'after'].join('+');
+    _act(span == 'this' ? 'Echo($slot, $scope)' : 'Echo($slot, $scope, $span)');
+    if (_echoAdvance && _echoThisOnly && engine.activeFrame + 1 < engine.frameCount) {
       _clearLayerGroup(); // the move-group indexed the previous frame's layer stack
       _act('SetActiveFrame(${engine.activeFrame + 1})');
       _ensureActiveFrameVisible();
