@@ -211,7 +211,13 @@ store listings, slides and release notes in every language, and the flip (`kTran
    readout, Slow; a canvas drag moves the axis, replacing Move-axis mode). Its tile wears a
    green / orange / magenta border for H / V / Both while mirroring is on, whichever tool is active.
    Hidden on fresh installs; hiding it turns mirroring off; J cycles only while the tile is on
-   row-3, Shift+J selects the tool. Plus
+   row-3, Shift+J selects the tool.
+   **The Wrap tool (2026-12-03, ADR 0057):** the Wrap chip leaves the Move tool for a row-3 **Wrap**
+   tool (Off · H · V · Both: which edges of the canvas wrap; inert canvas; a violet tile border
+   while on). The mode now reaches every tool that writes past an edge: the strokes, Line, Shape,
+   Bucket, Outline, Blur, Move, Copy/Paste, Rotate, Resize and Text (`SetWrapMode`; the chip's
+   `SetWrap` still replays, Move only). Hidden on fresh installs; hiding it turns Wrap off;
+   Shift+Q selects the tool, Alt+Q cycles the mode. Plus
    the riders **Replace color** (swatch sheet) and the **Outline** tool (Q). **Outline, All layers
    (2026-11-28, shipped in 1.17.0):** a row-1 chip makes the ring go around what every visible layer of the
    frame draws together (stored alpha above zero; opacity and blend ignored; hidden layers skipped),

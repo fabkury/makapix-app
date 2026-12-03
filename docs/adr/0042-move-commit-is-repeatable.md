@@ -14,7 +14,8 @@ the same shift on each frame of a scroll or a walk, or re-aligning a run of fram
 
 - **Snapshot at commit:** the draft's total offset (a drag and any number of row-1 arrow taps sum
   into one record), the scope (Frame or Layer mode, ADR 0041), and **Wrap**. Wrap follows the
-  ADR 0017 rule that parameters never drift.
+  ADR 0017 rule that parameters never drift. (Since ADR 0057 Wrap is per axis and set in the
+  Wrap tool; the record keeps the axes it was committed with.)
 - **Live at Repeat time:** the active frame and layer, the Move group (Layer scope), the layer
   locks (Frame scope), and the selection.
 
