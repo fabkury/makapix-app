@@ -32,7 +32,8 @@ void main() {
       expect(dslForOp(const FlipOp(horizontal: false), idx), 'FlipFramesV(0-2 5)');
       expect(dslForOp(const RotateOp(3), idx), 'RotateFrames(0-2 5, 3)');
       expect(dslForOp(const InvertOp(), idx), 'InvertFrames(0-2 5)');
-      expect(dslForOp(const CopyLayerOp(), idx), 'CopyLayerToFrames(0-2 5)');
+      expect(dslForOp(const CopyLayerOp(), idx), 'CopyLayerToFrames(0-2 5, top)');
+      expect(dslForOp(const CopyLayerOp(), idx, bottom: true), 'CopyLayerToFrames(0-2 5, bottom)');
       expect(dslForOp(const FlattenOp(), idx), 'FlattenFrames(0-2 5)');
       expect(dslForOp(const MergeVisibleOp(), idx), 'MergeVisible(0-2 5)');
       expect(dslForOp(const RemoveLayerNamedOp(), idx, layerName: 'Sky, dawn'), 'RemoveLayersNamed(0-2 5, Sky, dawn)');

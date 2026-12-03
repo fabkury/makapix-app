@@ -10,6 +10,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import 'package:makapix_club/ui/layout.dart';
 
+import '../dialogs/copy_placement_dialog.dart';
 import 'frame_model.dart';
 import 'frame_set.dart';
 
@@ -93,8 +94,8 @@ class SetLayersLockedOp extends FramesOp {
 
 /// The verb line for [op] over [indices]. Ops that need more input take it as named args: the
 /// layer name for the by-name ops, the (already clamped) delta for ShiftBy, the per-mille for
-/// Scale, the milliseconds for SetDuration.
-String dslForOp(FramesOp op, List<int> indices, {String? layerName, int? delta, int? permille, double? ms}) {
+/// Scale, the milliseconds for SetDuration, the stack placement ([bottom]) for CopyLayer.
+String dslForOp(FramesOp op, List<int> indices, {String? layerName, int? delta, int? permille, double? ms, bool bottom = false}) {
   final name = sanitizeLayerName(layerName ?? '');
   return switch (op) {
     RepeatAfterOp() => frameSetDsl('RepeatFramesAfter', indices),
@@ -106,7 +107,7 @@ String dslForOp(FramesOp op, List<int> indices, {String? layerName, int? delta, 
     FlipOp(:final horizontal) => frameSetDsl(horizontal ? 'FlipFramesH' : 'FlipFramesV', indices),
     RotateOp(:final quarters) => frameSetDsl('RotateFrames', indices, ['$quarters']),
     InvertOp() => frameSetDsl('InvertFrames', indices),
-    CopyLayerOp() => frameSetDsl('CopyLayerToFrames', indices),
+    CopyLayerOp() => frameSetDsl('CopyLayerToFrames', indices, [copyPlacementArg(bottom: bottom)]),
     FlattenOp() => frameSetDsl('FlattenFrames', indices),
     MergeVisibleOp() => frameSetDsl('MergeVisible', indices),
     RemoveLayerNamedOp() => frameSetDsl('RemoveLayersNamed', indices, [name]),

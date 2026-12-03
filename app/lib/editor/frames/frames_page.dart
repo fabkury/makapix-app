@@ -18,6 +18,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import 'package:makapix_club/ui/layout.dart';
 
+import '../dialogs/copy_placement_dialog.dart';
 import '../keyboard/chords.dart';
 import '../tap_again.dart';
 import '../thumbnail.dart';
@@ -304,8 +305,14 @@ class _FramesPageState extends State<FramesPage> {
         _runBatch(dslForOp(op, idx), _BatchKind.repeat);
       case InsertBlankOp() || ReverseOp():
         _runBatch(dslForOp(op, idx), _BatchKind.structural);
-      case FlipOp() || RotateOp() || InvertOp() || CopyLayerOp():
+      case FlipOp() || RotateOp() || InvertOp():
         _runBatch(dslForOp(op, idx), _BatchKind.content);
+      case CopyLayerOp():
+        // Top or bottom of each stack; the answer is the go-ahead.
+        final bottom = await showCopyPlacementDialog(context, frameCount: idx.length);
+        if (bottom == null || !mounted) return;
+        _runBatch(dslForOp(op, idx, bottom: bottom), _BatchKind.content,
+            report: context.l10n.layersCopiedToFrames(idx.length));
       case FlattenOp():
         // The frames the verb has work on; the rest of the set is skipped (ADR 0038).
         final n = idx.where((i) => canFlattenLayers(_frames[i].layers)).length;

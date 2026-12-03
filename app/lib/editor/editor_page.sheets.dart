@@ -68,7 +68,9 @@ extension _EditorSheets on _EditorPageState {
       );
 
   // One action button; every non-destructive action in the sheets uses this idiom.
-  Widget _sheetBtn(IconData icon, String label, VoidCallback? onTap) => FilledButton.tonalIcon(
+  // [iconAtEnd] puts the icon after the label (a forward arrow reads best there).
+  Widget _sheetBtn(IconData icon, String label, VoidCallback? onTap, {bool iconAtEnd = false}) => FilledButton.tonalIcon(
+        iconAlignment: iconAtEnd ? IconAlignment.end : IconAlignment.start,
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           visualDensity: VisualDensity.compact,
@@ -216,7 +218,7 @@ extension _EditorSheets on _EditorPageState {
         ),
       );
 
-  // Long-press menu of a layer tile. Everything except rename and Copy to all frames keeps the
+  // Long-press menu of a layer tile. Everything except rename and Copy to other frames keeps the
   // sheet open so repeated taps chain: `cur` tracks the layer as Up/Down move it through the
   // stack, follows a duplicate/new layer/merge result, and the builder's clamp catches it after
   // a delete. Each rebuild re-reads the layer's state from the engine (the captured map would
@@ -511,17 +513,31 @@ extension _EditorSheets on _EditorPageState {
               WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
             }),
           ]),
-          const SizedBox(height: 8),
-          _sheetBtn(Icons.dynamic_feed, ctx.l10n.layerCopyToAllFrames, () {
-            Navigator.pop(ctx);
-            final all = List.generate(engine.frameCount, (k) => k)
-                .where((k) => k != engine.activeFrame)
-                .join(',');
-            if (all.isNotEmpty) {
-              _clearLayerGroup(); // SetActiveLayer collapses the engine group to [cur]
-              _act('SetActiveLayer($cur); DuplicateLayerToFrames($all)');
-            }
-          }),
+          // This layer into the frames before the active one on the film strip, into every
+          // other frame, or into the frames after it. Each button asks top or bottom of the
+          // stack first; that answer is the go-ahead, and the sheet closes on it. Strict
+          // (CopyLayerToFrames): a target at the layer cap refuses the whole copy with a toast.
+          _sheetSection(ctx.l10n.layerCopyToOtherFrames),
+          () {
+            final at = engine.activeFrame, n = engine.frameCount;
+            final before = [for (var k = 0; k < at; k++) k];
+            final after = [for (var k = at + 1; k < n; k++) k];
+            VoidCallback? copyTo(List<int> targets) => targets.isEmpty
+                ? null
+                : () async {
+                    final bottom = await showCopyPlacementDialog(ctx, frameCount: targets.length);
+                    if (bottom == null || !ctx.mounted) return; // dismissed: the sheet stays
+                    Navigator.pop(ctx);
+                    _clearLayerGroup(); // SetActiveLayer collapses the engine group to [cur]
+                    final copy = frameSetDsl('CopyLayerToFrames', targets, [copyPlacementArg(bottom: bottom)]); // l10n-ignore: engine verb
+                    _act('SetActiveLayer($cur); $copy');
+                  };
+            return _sheetBtnRow([
+              _sheetBtn(Icons.arrow_back, ctx.l10n.layerCopyBefore, copyTo(before)),
+              _sheetBtn(Icons.dynamic_feed, ctx.l10n.layerCopyAllOthers, copyTo([...before, ...after])),
+              _sheetBtn(Icons.arrow_forward, ctx.l10n.layerCopyAfter, copyTo(after), iconAtEnd: true),
+            ]);
+          }(),
           const SizedBox(height: 8),
           const Divider(height: 1),
           const SizedBox(height: 4),

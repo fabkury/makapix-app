@@ -122,6 +122,10 @@ void main() {
     await _tapIcon(tester, Icons.moving);
     await tester.enterText(find.byType(TextField), '99');
   });
+  sweepScreen('Frames page, copy placement dialog', build: _frames, act: (tester) async {
+    await _framesMore(tester);
+    await _tapIcon(tester, Icons.layers);
+  });
   sweepScreen('Frame duration page', build: _frames, act: (tester) async {
     await _framesMore(tester);
     await _tapIcon(tester, Icons.timer_outlined);

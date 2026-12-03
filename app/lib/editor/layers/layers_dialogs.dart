@@ -11,6 +11,7 @@ import 'package:makapix_club/ui/layout.dart';
 
 import '../blend_l10n.dart';
 import '../blend_modes.dart';
+import '../dialogs/copy_placement_dialog.dart';
 import '../frames/frame_set.dart' show parseFrameRangeEntry, formatFrameSetHuman;
 import 'layer_model.dart';
 
@@ -155,17 +156,18 @@ Future<String?> showLayersRenameDialog(BuildContext context, {required int selec
   );
 }
 
-/// "Copy to frames…": a 1-based frame range with an "All frames" chip. Resolves to 0-based
-/// frame indices, or `null`.
-Future<List<int>?> showCopyToFramesDialog(BuildContext context, {required int frameCount, required int activeFrameIndex, required int selectedCount}) {
-  return showDialog<List<int>>(
+/// "Copy to frames…": a 1-based frame range with an "All frames" chip, then the two placement
+/// answers (top or bottom of each stack) as the buttons that run the copy. Resolves to 0-based
+/// frame indices and the placement, or `null`.
+Future<({List<int> frames, bool bottom})?> showCopyToFramesDialog(BuildContext context, {required int frameCount, required int activeFrameIndex, required int selectedCount}) {
+  return showDialog<({List<int> frames, bool bottom})>(
     context: context,
     builder: (ctx) {
       final ctrl = TextEditingController(text: frameCount == 1 ? '1' : '');
       return StatefulBuilder(builder: (ctx, setS) {
         final parsed = parseFrameRangeEntry(ctrl.text, frameCount: frameCount);
-        void submit() {
-          if (parsed.indices != null) Navigator.pop(ctx, parsed.indices);
+        void submit(bool bottom) {
+          if (parsed.indices != null) Navigator.pop(ctx, (frames: parsed.indices!, bottom: bottom));
         }
         return AlertDialog(
           scrollable: true,
@@ -183,7 +185,8 @@ Future<List<int>?> showCopyToFramesDialog(BuildContext context, {required int fr
                 isDense: true,
               ),
               onChanged: (_) => setS(() {}),
-              onSubmitted: (_) => submit(),
+              // Enter keeps the placement this dialog always had: on top.
+              onSubmitted: (_) => submit(false),
             ),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 4, children: [
@@ -195,10 +198,13 @@ Future<List<int>?> showCopyToFramesDialog(BuildContext context, {required int fr
                     : () => setS(() => ctrl.text = formatFrameSetHuman([for (var i = 0; i < frameCount; i++) if (i != activeFrameIndex) i])),
               ),
             ]),
+            const SizedBox(height: 16),
+            Text(ctx.l10n.copyPlacementPrompt),
+            const SizedBox(height: 8),
+            CopyPlacementButtons(onPick: parsed.indices == null ? null : submit),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.commonCancel)),
-            FilledButton(onPressed: parsed.indices == null ? null : submit, child: Text(ctx.l10n.commonCopy)),
           ],
         );
       });

@@ -129,7 +129,8 @@ void main() {
       expect(dslForLayerOp(const RotateLayersOp(2), idx), 'RotateLayers(0-2 5, 2)');
       expect(dslForLayerOp(const InvertLayersOp(), idx), 'InvertLayers(0-2 5)');
       expect(dslForLayerOp(const ClearLayersOp(), idx), 'ClearLayers(0-2 5)');
-      expect(dslForLayerOp(const CopyToFramesOp(), idx, frames: [0, 1, 2, 4]), 'CopyLayersToFrames(0-2 5, 0-2 4)');
+      expect(dslForLayerOp(const CopyToFramesOp(), idx, frames: [0, 1, 2, 4]), 'CopyLayersToFrames(0-2 5, 0-2 4, top)');
+      expect(dslForLayerOp(const CopyToFramesOp(), idx, frames: [1], bottom: true), 'CopyLayersToFrames(0-2 5, 1, bottom)');
       expect(dslForLayerOp(const UseAsMoveGroupOp(), idx), 'SetActiveLayers(0-2 5)');
     });
     test('content classification', () {

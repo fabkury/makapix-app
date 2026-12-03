@@ -9,6 +9,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import 'package:makapix_club/ui/layout.dart';
 
+import '../dialogs/copy_placement_dialog.dart';
 import 'layer_model.dart';
 
 /// Above this retained payload, the Content section shows the memory note (warn-only).
@@ -96,8 +97,9 @@ class UseAsMoveGroupOp extends LayersOp {
 
 /// The verb line for [op] over [indices] (engine order). Ops that need more input take it as
 /// named args: the clamped [delta] for a To-edge shift, [opacity], the [blend] token, the
-/// sanitized [name] pattern, the target [frames] for Copy to frames.
-String dslForLayerOp(LayersOp op, List<int> indices, {int? delta, int? opacity, String? blend, String? name, List<int>? frames}) {
+/// sanitized [name] pattern, the target [frames] and stack placement ([bottom]) for Copy to
+/// frames.
+String dslForLayerOp(LayersOp op, List<int> indices, {int? delta, int? opacity, String? blend, String? name, List<int>? frames, bool bottom = false}) {
   return switch (op) {
     DuplicateLayersOp() => layerSetDsl('DuplicateLayers', indices),
     ToEdgeOp() => layerSetDsl('ShiftLayers', indices, ['${delta ?? 0}']),
@@ -113,7 +115,7 @@ String dslForLayerOp(LayersOp op, List<int> indices, {int? delta, int? opacity, 
     RotateLayersOp(:final quarters) => layerSetDsl('RotateLayers', indices, ['$quarters']),
     InvertLayersOp() => layerSetDsl('InvertLayers', indices),
     ClearLayersOp() => layerSetDsl('ClearLayers', indices),
-    CopyToFramesOp() => layerSetDsl('CopyLayersToFrames', indices, [formatLayerSet(frames ?? const [0])]),
+    CopyToFramesOp() => layerSetDsl('CopyLayersToFrames', indices, [formatLayerSet(frames ?? const [0]), copyPlacementArg(bottom: bottom)]),
     UseAsMoveGroupOp() => layerSetDsl('SetActiveLayers', indices),
   };
 }

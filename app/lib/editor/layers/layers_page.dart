@@ -313,10 +313,10 @@ class _LayersPageState extends State<LayersPage> {
         }
         _runBatch(dslForLayerOp(op, idx), _BatchKind.content);
       case CopyToFramesOp():
-        final frames = await showCopyToFramesDialog(context, frameCount: host.frameCount, activeFrameIndex: host.activeFrameIndex, selectedCount: idx.length);
-        if (frames == null || frames.isEmpty || !mounted) return;
-        _runBatch(dslForLayerOp(op, idx, frames: frames), _BatchKind.structural,
-            report: context.l10n.layersCopiedToFrames(frames.length));
+        final pick = await showCopyToFramesDialog(context, frameCount: host.frameCount, activeFrameIndex: host.activeFrameIndex, selectedCount: idx.length);
+        if (pick == null || pick.frames.isEmpty || !mounted) return;
+        _runBatch(dslForLayerOp(op, idx, frames: pick.frames, bottom: pick.bottom), _BatchKind.structural,
+            report: context.l10n.layersCopiedToFrames(pick.frames.length));
       case UseAsMoveGroupOp():
         Navigator.pop(context, LayersPageResult.moveGroup(idx));
     }
