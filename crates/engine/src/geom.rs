@@ -158,9 +158,15 @@ impl EdgeWrap {
     /// point already inside the canvas.
     #[inline]
     pub fn fold(self, canvas: IRect, x: i32, y: i32) -> (i32, i32) {
-        let fx = if self.x && canvas.w > 0 { canvas.x + (x - canvas.x).rem_euclid(canvas.w as i32) } else { x };
-        let fy = if self.y && canvas.h > 0 { canvas.y + (y - canvas.y).rem_euclid(canvas.h as i32) } else { y };
-        (fx, fy)
+        // In i64: a far-off coordinate (a fuzzed stamp position) must not overflow the subtraction.
+        let f = |on: bool, v: i32, lo: i32, n: u32| {
+            if on && n > 0 {
+                (lo as i64 + (v as i64 - lo as i64).rem_euclid(n as i64)) as i32
+            } else {
+                v
+            }
+        };
+        (f(self.x, x, canvas.x, canvas.w), f(self.y, y, canvas.y, canvas.h))
     }
 }
 
@@ -198,6 +204,13 @@ mod tests {
             let back = t.screen_to_canvas(t.canvas_to_screen(p));
             assert!((back.x - p.x).abs() < 1e-4 && (back.y - p.y).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn edge_wrap_fold_survives_extreme_coordinates() {
+        let c = IRect::new(8, 8, 8, 8);
+        let (x, y) = EdgeWrap::BOTH.fold(c, i32::MIN, i32::MAX);
+        assert!((8..16).contains(&x) && (8..16).contains(&y));
     }
 
     #[test]
