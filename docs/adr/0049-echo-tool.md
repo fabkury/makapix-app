@@ -13,8 +13,8 @@ Echo is close to one word in all eight languages.
 **What.** A new row-3 tool, **Echo**, hidden by default. Its options row holds, left to right:
 
 - a **Frame · Layer** switch, the target of every swatch (Layer by default, session-only);
-- a **This frame · Other frames · All frames** switch, the frames a tap runs on (This frame by
-  default, session-only);
+- **This frame · ← Before · After →**, three on/off segments for the frames a tap runs on (This
+  frame alone by default, session-only);
 - an **advance** chip (an icon): after each tap, step to the next frame, stopping at the last;
 - the **Echo strip**: up to eight swatches, one per recorded operation, newest first.
 
@@ -46,16 +46,25 @@ pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can to
 - **A pinned swatch keeps its slot.** New operations flow through the unpinned slots around it,
   and the oldest unpinned one falls off a full strip. With eight pins nothing new is taken.
   Declined: pins gathering at the end of the strip.
-- **The frames are a three-way switch of their own** (user decision, 2026-12-01, the day the tool
-  shipped; it replaces the first build's All frames chip): **This frame**, **Other frames** (every
-  frame except the current one), **All frames**. The engine verb is
-  `Echo(slot, frame|layer[, all|others])`. Across frames, Layer is the layer at the active
-  layer's index on each frame that has one, and Frame is everything. Other frames on a one-frame
-  animation is a silent no-op with no undo step; the segment stays selectable. Declined: the
-  labels "Frame · All except current · All frames" (Frame would name two different things on one
-  row), and graying the segment out on one frame.
+- **The frames are three on/off segments** (user decision, 2026-12-03): **This frame**,
+  **← Before** (every frame to the left of the current one in the film strip) and **After →**
+  (every frame to its right), lit in any combination. Before + After is every other frame and
+  all three are every frame, so the row needs no segment for either. One segment always stays
+  lit: a tap on the only lit one does nothing. Before dims on the first frame and After on the
+  last, where they have nothing to run on; a dimmed segment takes no taps and keeps its state,
+  so Before + After goes on meaning every other frame along the strip. A span that holds no
+  frame sends nothing. The arrows are part of the labels in all eight languages, which read
+  left to right. This replaces the three-way switch This frame · Other frames · All frames
+  (2026-12-01, itself in place of the first build's All frames chip). Declined: five exclusive
+  segments, the spatial order ← Before · This frame · After →, and letting all three go dark.
+  The engine verb is `Echo(slot, frame|layer[, span])`, the span being `this` (the default),
+  `before` and `after` joined by `+`; `others` and `all`, the spellings of the first builds,
+  parse forever. No journal epoch bump: no shipped journal changes meaning. Across frames, Layer is the layer at the active
+  layer's index on each frame that has one, and Frame is everything. In the engine a span that holds no frame
+  is a silent no-op with no undo step. Declined in 2026-12-01: the labels "Frame · All except
+  current · All frames" (Frame would name two different things on one row).
 - **An Echo is one undo step, whatever it spans.** One frame-content record for a per-layer run,
-  one document record for Other frames or All frames. Every run starts from the selection as it stood, so a move
+  one document record for any span beyond this frame. Every run starts from the selection as it stood, so a move
   with a selection lifts the same region on every frame instead of chasing the moved marquee
   (the ADR 0042 limit applies to Repeat, not to a spanning Echo). The marquee ends where the
   active frame's run left it.
@@ -88,6 +97,6 @@ pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can to
 - Symmetry and the selection are read live for a gradient or figure echo, as for the text stamp
   (ADR 0040).
 - Undoing an Echo that spans frames returns to the frame it was made from, like every document record.
-- The advance chip is off unless the switch says This frame: a tap that spans frames leaves no
+- The advance chip is off unless This frame alone is lit: a tap that spans frames leaves no
   next frame to step to.
-- Under Other frames the active frame does not run, so the marquee stays where it was.
+- With This frame off the active frame does not run, so the marquee stays where it was.
