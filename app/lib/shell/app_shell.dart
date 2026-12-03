@@ -23,7 +23,13 @@ import '../club/edit/club_edit_request.dart';
 import '../club/state/edit_bridge.dart';
 import '../club/ui/club_pillar.dart';
 import '../editor/editor_page.dart';
+import '../editor/tap_again.dart';
+import '../l10n/l10n.dart';
 import 'launch_pillar.dart';
+
+/// How long the first system back at the editor's root waits for the second one that leaves
+/// for the Club; also how long the hint stays up.
+const Duration kExitToClubBackWindow = Duration(seconds: 2);
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
@@ -48,6 +54,9 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   late int _index; // the launch pillar: Club, or the editor when last used recently
 
+  /// Armed by the first system back at the editor's root (see [_backFromEditor]).
+  final _exitArm = TapAgainArm(window: kExitToClubBackWindow);
+
   AppPillar get _pillar => _index == _editor ? AppPillar.editor : AppPillar.club;
 
   @override
@@ -63,6 +72,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _exitArm.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -76,7 +86,28 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     }
   }
 
+  /// The system back gesture at the editor's root, which leaves for the Club. Leaving unmounts
+  /// the editor and frees its engine: the drawing survives through autosave, the undo history
+  /// does not. A back swipe is easy to make by accident mid-drawing, so the first one only arms
+  /// the exit and says so; a second one inside the window leaves. The ☰ → "Exit to Club" item
+  /// is deliberate and stays immediate.
+  void _backFromEditor() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (_exitArm.tap()) {
+      messenger?.removeCurrentSnackBar(); // the hint must not ride along onto the Club
+      _select(_club);
+      return;
+    }
+    messenger
+      ?..removeCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(context.l10n.editorBackAgainToExit),
+        duration: kExitToClubBackWindow,
+      ));
+  }
+
   void _select(int i) {
+    _exitArm.disarm(); // any pillar switch ends a pending back-to-exit
     if (_index != i) {
       setState(() => _index = i);
       // Mirror the mounted pillar for pillar-gated providers (player poll etc.). [battery F8]
@@ -106,14 +137,15 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     // own Scaffold). Keeping both Scaffolds mounted at once crashes the Windows AX bridge.
     //
     // The Club is the app's base screen. When the editor pillar is active, intercept the
-    // Android system back so it returns to the Club instead of exiting the app. (Sub-routes
+    // Android system back so it returns to the Club instead of exiting the app — on the second
+    // back of a pair, see [_backFromEditor]. (Sub-routes
     // pushed on top of the shell — dialogs, pickers, profile pages — pop normally first; this
     // only fires once the editor is at its root with nothing else to pop.)
     final inEditor = _index == _editor;
     return PopScope(
       canPop: !inEditor,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && inEditor) _select(_club);
+        if (!didPop && inEditor) _backFromEditor();
       },
       child: inEditor ? widget.editorPillar : widget.clubPillar,
     );

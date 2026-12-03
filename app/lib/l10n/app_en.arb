@@ -2549,6 +2549,8 @@
   "@menuLanguage": {"description": "Menu item: choose the app's language. The ellipsis means a page opens."},
   "menuExitToClub": "Exit to Club",
   "@menuExitToClub": {"description": "Menu item, shown twice (at the bottom of the editor's main menu and in its Social submenu): leave the editor for the Club. \"Exit\" because users look for a way out of the editor."},
+  "editorBackAgainToExit": "Go back again to exit to Club",
+  "@editorBackAgainToExit": {"description": "Short message shown at the bottom of the editor after the first system back gesture or back button press: a second one within two seconds leaves the editor for the Club. \"Go back\" must fit both a swipe and a button. Uses the same wording for leaving as menuExitToClub."},
   "menuShare": "Share…",
   "@menuShare": {"description": "Menu item: share the drawing through the system share sheet. The ellipsis means a dialog opens."},
   "fileNew": "New",

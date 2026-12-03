@@ -155,6 +155,85 @@ void main() {
     expect(container.read(activePillarProvider), AppPillar.club);
   });
 
+  // The system back at the editor's root leaves for the Club, which frees the engine and with
+  // it the undo history. One accidental back swipe must not cost that: the first back only arms
+  // the exit and shows a hint.
+  const backHint = 'Go back again to exit to Club';
+
+  testWidgets('one system back in the editor stays in the editor and says how to leave',
+      (tester) async {
+    await tester.pumpWidget(_harness(launch: AppPillar.editor));
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(_editorShowing, findsOneWidget, reason: 'a single back must not unmount the editor');
+    expect(find.text(backHint), findsOneWidget);
+
+    // Let the hint run its course. Its own clock starts when its entrance animation ends, so
+    // step past the entrance first, then past the window.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(kExitToClubBackWindow);
+    await tester.pumpAndSettle();
+    expect(find.text(backHint), findsNothing);
+    expect(_editorShowing, findsOneWidget);
+  });
+
+  testWidgets('a second system back inside the window exits to the Club', (tester) async {
+    await tester.pumpWidget(_harness(launch: AppPillar.editor));
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(_editorShowing, findsNothing);
+    expect(find.text(backHint), findsNothing, reason: 'the hint does not follow onto the Club');
+    final container = ProviderScope.containerOf(tester.element(find.byType(AppShell)));
+    expect(container.read(activePillarProvider), AppPillar.club);
+  });
+
+  testWidgets('a second system back after the window only arms the exit again', (tester) async {
+    await tester.pumpWidget(_harness(launch: AppPillar.editor));
+    await tester.pump();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(kExitToClubBackWindow + const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(_editorShowing, findsOneWidget, reason: 'two slow backs are two accidents, not a pair');
+    expect(find.text(backHint), findsOneWidget);
+
+    await tester.pump(kExitToClubBackWindow);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a pillar switch ends a pending back-to-exit', (tester) async {
+    await tester.pumpWidget(_harness(launch: AppPillar.editor));
+    await tester.pump();
+    final container = ProviderScope.containerOf(tester.element(find.byType(AppShell)));
+
+    // Back once (armed), leave through the menu signal, come straight back to the editor.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    container.read(openClubProvider.notifier).state++;
+    await tester.pump();
+    container.read(openEditorProvider.notifier).state++;
+    await tester.pump();
+    expect(_editorShowing, findsOneWidget);
+
+    // Still inside the first back's window: this back must arm, not leave.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(_editorShowing, findsOneWidget);
+
+    await tester.pump(kExitToClubBackWindow);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('"My Drawings" on the welcome page reaches the editor without signing in',
       (tester) => expectMyDrawingsReachesTheEditor(tester, resolving: false));
 

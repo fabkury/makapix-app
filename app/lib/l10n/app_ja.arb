@@ -1268,6 +1268,7 @@
   "menuKeyboard": "キーボード",
   "menuLanguage": "言語…",
   "menuExitToClub": "終了して Club へ",
+  "editorBackAgainToExit": "もう一度戻ると、終了して Club へ移動します",
   "menuShare": "共有…",
   "fileNew": "新規",
   "fileMyDrawings": "マイイラスト",
