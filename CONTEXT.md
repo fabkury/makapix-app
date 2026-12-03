@@ -242,6 +242,24 @@ The hollow box a Text Draft shows in place of a character its Font cannot draw. 
 commit leaves a blank space there and never writes the box.
 _Avoid_: tofu (in UI copy), fallback glyph, placeholder
 
+### Emoji vocabulary (Editor)
+
+**Emoji tool**:
+The editor tool that places a bundled pixel-art emoji on the canvas in full color (ADR 0059).
+The pictures are the SerenityOS emoji set. Once committed an emoji is ordinary pixels.
+_Avoid_: stickers, sticker picker, stamps (the engine's sprite stamp is an implementation term)
+
+**Emoji Draft**:
+One emoji shown on the canvas at a whole-number scale and not yet committed: the sixth Draft
+family. A tap opens it, a drag moves it, and it dies like any Draft. The Pattern never gates
+it; the selection, Symmetry and Wrap do.
+_Avoid_: sticker, floating emoji, emoji layer
+
+**Emoji picker**:
+The page that chooses the current emoji: a tab per Unicode group, the recently used emoji, and
+a search by name in the app's language. Emoji names are data from Unicode CLDR, not UI strings.
+_Avoid_: emoji keyboard, sticker sheet
+
 ### Animator vocabulary
 
 **Scene**:
