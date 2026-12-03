@@ -41,3 +41,35 @@ Asked 2026-12-03, after studying the `mkpx` harness, the DSL verb catalog and re
 - A bundled bitmap font, rasterized by the generator and stamped with Pencil taps.
 
 **A.** Custom chunky pixel letters.
+
+## How it is built
+
+    python make_scripts.py                                   # writes forge.txt, ant.txt, nightshift.txt
+    mkpx run forge.txt      save:work-hard-forge.mkpx
+    mkpx run ant.txt        save:work-hard-ant.mkpx
+    mkpx run nightshift.txt save:work-hard-nightshift.mkpx
+
+`make_scripts.py` composes each frame as a stack of named layers and writes DSL only; the
+engine paints every pixel (rectangle selections, one `FillSelection` per color). All three
+scripts pass `assert.roundtrip`, and no frame of any file carries an empty layer.
+
+## Decided without asking
+
+- **Lettering.** One 5x7 face for the seven letters the phrase needs, drawn at scale 3 in the
+  forge (two lines) and scale 2 in the other two. The words always read WORK HARD.
+- **Forge** (`work-hard-forge.mkpx`, 69 frames, 6.47 s, 6 to 9 layers a frame). A smith strikes
+  an ingot eight times; each blow throws sparks and one more letter appears white-hot, then
+  cools through yellow, orange and red to beveled steel. A gleam crosses the finished phrase
+  and the loop restarts. Layers: Workshop, Furnace, Fire, Steel letters, Hot letters, Gleam,
+  Anvil, Ingot, Smith, Sparks.
+- **Ant** (`work-hard-ant.mkpx`, 156 frames, 11.71 s, 6 to 10 layers). An ant pushes the letters
+  in from the left one at a time, D first so the row fills right to left, sweating and raising
+  dust, and trots back for the next. At the end the phrase does a wave and the ant jumps.
+  Layers: Sky, Sun, Clouds, Hills, Ground, Letters, Carried letter, Dust, Ant, Sweat, Cheer.
+- **Night shift** (`work-hard-nightshift.mkpx`, 62 frames, 7.54 s, 13 to 17 layers). Seen from
+  behind, a worker types WORK HARD on a CRT, one letter every six frames, while in the window
+  the moon crosses, the city lights go out and the sun rises; the wall clock runs from 22:00 to
+  06:00, the coffee stops steaming, the lamp goes off, and the worker stretches. Layers: Wall,
+  Window sky, Stars, Moon and sun, Skyline, Window frame, Clock, Desk, Lamp light, Lamp, Mug,
+  Steam, Monitor, Screen text, Cursor, Keyboard, Worker.
+- No preview image is committed; open a `.mkpx` in the Editor to play or export it.
