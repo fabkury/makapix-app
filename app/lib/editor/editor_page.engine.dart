@@ -524,7 +524,13 @@ extension _EditorEngine on _EditorPageState {
         (w, h) = playing ? (_canvasW, _canvasH) : (_dispW, _dispH);
         assert(bytes.length == w * h * 4, 'display bytes ${bytes.length} vs ${w}x$h');
       }
+      // A full present rebuilds the layer strip. Its thumbnails are fetched now, from the same
+      // engine state as the canvas bytes, and decoded alongside the canvas, so the strip never
+      // shows a frame's tiles before their images exist (they used to arrive a screen frame or
+      // two late: empty tiles flashed on every frame switch).
+      final warm = full ? _warmLayerThumbs() : null;
       final img = await _decode(bytes, w, h);
+      if (warm != null) await warm;
       if (!mounted) {
         img.dispose(); // we navigated away mid-decode; don't leak the GPU image [audit F-10]
         return;

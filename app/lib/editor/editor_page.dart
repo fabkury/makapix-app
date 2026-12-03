@@ -743,10 +743,21 @@ class _EditorPageState extends ConsumerState<EditorPage>
   final ScrollController _optionsRowCtrl = ScrollController();
   final ScrollController _paletteStripCtrl = ScrollController();
   final ScrollController _toolGridCtrl = ScrollController();
-  // layers film-strip thumbnails, keyed by (frame,layer) and invalidated by per-layer content hash
+  // layers film-strip thumbnails, keyed by (frame,layer) and invalidated by per-layer content hash.
+  // The map's insertion order is its recency order (least recently used first): a stored or
+  // warmed entry moves to the end, and eviction takes from the front.
   final Map<int, ThumbCache> _layerThumbs = {};
-  final Set<int> _layerThumbInFlight = {};
-  int _layerKey(int frame, int layer) => frame * 100000 + layer;
+  // Loads under way, by key. The future completes once the thumbnail is in the cache, so the
+  // presenter can wait for a load the strip's build already started.
+  final Map<int, Future<bool>> _layerThumbInFlight = {};
+  static const int _kLayerKeyStride = 100000;
+  int _layerKey(int frame, int layer) => frame * _kLayerKeyStride + layer;
+  // At most 16 KiB each (64x64 RGBA), so about 8 MiB when full. Far above one frame's 128-layer
+  // cap (ADR 0032): revisiting a frame of a many-layered animation usually finds it cached.
+  static const int _kLayerThumbCap = 512;
+  // Per-tile main-axis extent of the layer strip (tile + margins), stashed by _buildLayers so
+  // _warmLayerThumbs can tell which tiles are on screen without a layout query.
+  double _layerTileExtent = 0;
 
   // Whether the current tool offers a Precision toggle at all.
   bool get _precisionCapable => _precisionTools.contains(_tool);

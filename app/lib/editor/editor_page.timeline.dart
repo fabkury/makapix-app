@@ -560,31 +560,109 @@ extension _EditorTimeline on _EditorPageState {
     _redraw();
   }
 
-  Future<void> _genLayerThumb(int frame, int layer, int hash) async {
+  // Fetch one layer thumbnail and decode it into the cache, without rebuilding anything. True
+  // when an image was stored. A second request for a key whose load is under way gets that load.
+  Future<bool> _loadLayerThumb(int frame, int layer, int hash) {
     final key = _layerKey(frame, layer);
-    if (_layerThumbInFlight.contains(key)) return;
-    _layerThumbInFlight.add(key);
+    final pending = _layerThumbInFlight[key];
+    if (pending != null) return pending;
     final (tw, th) = _thumbSize();
     final bytes = engine.layerThumb(frame, layer, tw, th);
-    if (bytes.length < tw * th * 4) {
-      _layerThumbInFlight.remove(key);
-      return;
-    }
-    final img = await _decode(bytes, tw, th);
-    _layerThumbInFlight.remove(key);
-    if (!mounted) {
-      img.dispose();
-      return;
-    }
-    _layerThumbs[key]?.img.dispose();
+    if (bytes.length < tw * th * 4) return Future.value(false);
+    late final Future<bool> load;
+    load = () async {
+      final ui.Image img;
+      try {
+        img = await _decode(bytes, tw, th);
+      } finally {
+        // A document switch clears the guards mid-decode; only drop our own entry.
+        if (identical(_layerThumbInFlight[key], load)) _layerThumbInFlight.remove(key);
+      }
+      if (!mounted) {
+        img.dispose();
+        return false;
+      }
+      _storeLayerThumb(key, hash, img);
+      return true;
+    }();
+    _layerThumbInFlight[key] = load;
+    return load;
+  }
+
+  // Put a thumbnail in the cache as its most recently used entry, then evict the least recently
+  // used ones past the cap. The active frame's thumbnails are never evicted: they are what the
+  // strip is showing, and dropping one makes its tile blank until it is fetched again.
+  void _storeLayerThumb(int key, int hash, ui.Image img) {
+    _layerThumbs.remove(key)?.img.dispose();
     _layerThumbs[key] = ThumbCache(hash, img);
-    // Room for every layer of the active frame (the 128-layer cap, ADR 0032) plus a margin, so a
-    // tall strip that shows the whole stack never evicts what it is about to redraw.
-    if (_layerThumbs.length > 160) {
-      final victim = _layerThumbs.keys.firstWhere((k) => k != key, orElse: () => -1);
-      if (victim >= 0) _layerThumbs.remove(victim)?.img.dispose();
+    if (_layerThumbs.length <= _EditorPageState._kLayerThumbCap) return;
+    final active = engine.activeFrame;
+    final victims = <int>[];
+    for (final k in _layerThumbs.keys) {
+      if (_layerThumbs.length - victims.length <= _EditorPageState._kLayerThumbCap) break;
+      if (k != key && k ~/ _EditorPageState._kLayerKeyStride != active) victims.add(k);
     }
-    setState(() {});
+    for (final k in victims) {
+      _layerThumbs.remove(k)?.img.dispose();
+    }
+  }
+
+  // The strip's and the layer sheet's lazy path: load, then rebuild the page.
+  Future<void> _genLayerThumb(int frame, int layer, int hash) async {
+    if (await _loadLayerThumb(frame, layer, hash) && mounted) setState(() {});
+  }
+
+  // Bring one thumbnail up to [hash]. A load already under way may have started from older
+  // content, so its result is checked and the thumbnail fetched once more if it is behind.
+  Future<void> _ensureLayerThumb(int frame, int layer, int hash) async {
+    final key = _layerKey(frame, layer);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (!mounted || _layerThumbs[key]?.hash == hash) return;
+      await _loadLayerThumb(frame, layer, hash);
+    }
+  }
+
+  // Called by the presenter before a full rebuild: make the thumbnails of the layer tiles on
+  // screen (and a few on either side) current for the active frame, missing and out-of-date ones
+  // alike. Null when there is nothing to wait for. Tiles farther along a long strip keep the
+  // lazy path, so a 128-layer frame does not hold the canvas back.
+  Future<void>? _warmLayerThumbs() {
+    const margin = 2; // tiles warmed past each end of the viewport
+    const fallback = 12; // tiles warmed when the strip has not been laid out yet
+    final count = _layerList().length;
+    if (count == 0) return null;
+    final frame = engine.activeFrame;
+    var first = 0, last = math.min(count, fallback) - 1;
+    final ext = _layerTileExtent;
+    if (ext > 0 && _layerStripCtrl.positions.length == 1) {
+      final pos = _layerStripCtrl.position;
+      if (pos.hasPixels && pos.hasViewportDimension) {
+        final view = pos.viewportDimension;
+        // The new frame may have fewer layers than the one the strip is scrolled for: the list
+        // clamps its offset on the next layout, so measure from the clamped one. (4 = the
+        // list's leading padding.)
+        final maxOffset = math.max(0.0, count * ext + 8 - view);
+        final offset = pos.pixels.clamp(0.0, maxOffset);
+        first = ((offset - 4) / ext).floor() - margin;
+        last = ((offset + view - 4) / ext).ceil() + margin;
+      }
+    }
+    first = first.clamp(0, count - 1);
+    last = last.clamp(0, count - 1);
+    final loads = <Future<void>>[];
+    for (var i = first; i <= last; i++) {
+      final hash = engine.layerHash(frame, i);
+      final key = _layerKey(frame, i);
+      final cached = _layerThumbs[key];
+      if (cached != null && cached.hash == hash) {
+        // On screen and current: mark it recently used.
+        _layerThumbs.remove(key);
+        _layerThumbs[key] = cached;
+      } else {
+        loads.add(_ensureLayerThumb(frame, i, hash));
+      }
+    }
+    return loads.isEmpty ? null : Future.wait(loads);
   }
 
   // Layers film-strip (mirrors the frame film-roll): each tile shows just that layer on a
@@ -603,6 +681,7 @@ extension _EditorTimeline on _EditorPageState {
     final s = _chromeScale;
     final tileMain =
         vertical ? (40.0 * s * th / tw).clamp(26.0 * s, 72.0 * s) : (40.0 * s * tw / th).clamp(26.0 * s, 72.0 * s);
+    _layerTileExtent = tileMain + 10; // container (tileMain + 6) + 2+2 main-axis margins, both axes
     return Container(
       height: vertical ? null : 56 * s,
       width: vertical ? 56 * s : null,
