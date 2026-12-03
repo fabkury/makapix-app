@@ -1158,7 +1158,7 @@
   "optContract": "縮小",
   "selGrowExpandTitle": "選択範囲を拡張",
   "selGrowContractTitle": "選択範囲を縮小",
-  "selGrowThickness": "太さ (1 – {max})",
+  "selGrowThickness": "幅（1 – {max}）",
   "selGrowDiamond": "菱形",
   "optRect": "四角",
   "optOval": "楕円",

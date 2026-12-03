@@ -1158,7 +1158,7 @@
   "optContract": "收缩",
   "selGrowExpandTitle": "扩展选区",
   "selGrowContractTitle": "收缩选区",
-  "selGrowThickness": "粗细 (1 – {max})",
+  "selGrowThickness": "像素数（1 – {max}）",
   "selGrowDiamond": "菱形",
   "optRect": "矩形",
   "optOval": "椭圆",
