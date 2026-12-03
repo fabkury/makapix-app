@@ -208,10 +208,11 @@ pub enum Action {
     ClearSelection,
     /// Re-execute the last repeatable committed op on the live target (ADR 0017).
     Repeat,
-    /// `Echo(slot, frame|layer[, all|others])` (ADR 0049): re-execute swatch `slot` (0 = the first) of
+    /// `Echo(slot, frame|layer[, span])` (ADR 0049): re-execute swatch `slot` (0 = the first) of
     /// the Echo strip on the whole frame or the active layer, whatever scope it was recorded
-    /// with; `all` runs it on every frame, `others` on every frame but the active one. One
-    /// undo step.
+    /// with. `span` names the frames: `this` (the default), `before`, `after`, or any of them
+    /// joined by `+` (`before+this`); `others` (= `before+after`) and `all` are the older
+    /// spellings and parse forever. One undo step.
     Echo(usize, bool, EchoSpan),
     /// `EchoPin(slot, bool)` (ADR 0049): pin or unpin a swatch of the Echo strip.
     EchoPin(usize, bool),
@@ -1163,11 +1164,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
                 "layer" => false,
                 other => return Err(format!("bad echo scope '{}'", other)),
             },
-            match args.get(2).copied() {
-                Some("all") => EchoSpan::All,
-                Some("others") => EchoSpan::Others,
-                _ => EchoSpan::Current,
-            },
+            // An unknown span has always meant the active frame; shipped journals rely on it.
+            args.get(2).and_then(|t| EchoSpan::parse(t)).unwrap_or(EchoSpan::CURRENT),
         ),
         "EchoPin" => EchoPin(usza(0)?, boola(1)?),
         "ClearHistory" => ClearHistory,

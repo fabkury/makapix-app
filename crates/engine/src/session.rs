@@ -251,13 +251,51 @@ enum RepeatOp {
 /// How many operations the Echo strip holds (ADR 0049).
 pub const ECHO_SLOTS: usize = 8;
 
-/// Which frames an `Echo` runs on (ADR 0049): the active one, every frame but the active
-/// one, or every frame of the animation.
+/// Which frames an `Echo` runs on (ADR 0049): any combination of the active frame, the frames
+/// before it in the strip, and the frames after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EchoSpan {
-    Current,
-    Others,
-    All,
+pub struct EchoSpan {
+    pub before: bool,
+    pub this: bool,
+    pub after: bool,
+}
+
+impl EchoSpan {
+    /// The active frame alone.
+    pub const CURRENT: EchoSpan = EchoSpan { before: false, this: true, after: false };
+    /// Every frame but the active one.
+    pub const OTHERS: EchoSpan = EchoSpan { before: true, this: false, after: true };
+    /// Every frame of the animation.
+    pub const ALL: EchoSpan = EchoSpan { before: true, this: true, after: true };
+
+    /// Parse the DSL token: `all`, `others`, or `this`, `before` and `after` joined by `+`
+    /// (`before+this`). `None` for anything else, the empty set included.
+    pub fn parse(tok: &str) -> Option<EchoSpan> {
+        match tok {
+            "all" => return Some(EchoSpan::ALL),
+            "others" => return Some(EchoSpan::OTHERS),
+            _ => {}
+        }
+        let mut span = EchoSpan { before: false, this: false, after: false };
+        for part in tok.split('+') {
+            match part.trim() {
+                "this" => span.this = true,
+                "before" => span.before = true,
+                "after" => span.after = true,
+                _ => return None,
+            }
+        }
+        Some(span)
+    }
+
+    /// Whether frame `i` is in the span around the active frame `active`.
+    fn holds(self, i: usize, active: usize) -> bool {
+        match i.cmp(&active) {
+            std::cmp::Ordering::Less => self.before,
+            std::cmp::Ordering::Equal => self.this,
+            std::cmp::Ordering::Greater => self.after,
+        }
+    }
 }
 
 /// One swatch of the Echo strip (ADR 0049): a recorded operation and whether it is pinned.
@@ -3700,9 +3738,10 @@ impl Session {
 
     /// Re-execute swatch `slot` of the Echo strip (ADR 0049) with the scope the caller chose,
     /// whatever scope the operation was recorded with: `frame_scope` = the whole frame, else the
-    /// active layer. `span` names the frames it runs on: the active one, every other one, or
-    /// all of them; across frames, Layer scope is the layer at the active layer's index in
-    /// each frame that has one. `Others` on a one-frame animation is a no-op. An operation with no
+    /// active layer. `span` names the frames it runs on: any combination of the active one, the
+    /// ones before it and the ones after it; across frames, Layer scope is the layer at the
+    /// active layer's index in each frame that has one. A span that holds no frame (the frames
+    /// before the first one, `OTHERS` on a one-frame animation) is a no-op. An operation with no
     /// Frame mode of its own runs once per visible, unlocked layer in Frame scope. Whatever it
     /// spans, an Echo is ONE undo step, starts every run from the selection as it stood, and
     /// changes neither the strip nor the Repeat record. Out-of-range slots are a no-op.
@@ -3715,7 +3754,7 @@ impl Session {
         let saved_record = self.repeat_record.clone();
         self.echo_replaying = true;
         let per_layer = frame_scope && !op.native_frame_scope();
-        if span == EchoSpan::Current && !per_layer {
+        if span == EchoSpan::CURRENT && !per_layer {
             self.run_op(op, Some(frame_scope)); // one run records its own single undo step
         } else {
             self.echo_spanning(&op, frame_scope, span, per_layer);
@@ -3733,11 +3772,7 @@ impl Session {
         let (active_before, size_before) = (self.doc.active_frame, self.doc.size);
         let sel_before = self.doc.selection.clone();
         let layer_index = self.doc.active_frame().active_layer;
-        let targets: Vec<usize> = match span {
-            EchoSpan::Current => vec![active_before],
-            EchoSpan::Others => (0..self.doc.frames.len()).filter(|&i| i != active_before).collect(),
-            EchoSpan::All => (0..self.doc.frames.len()).collect(),
-        };
+        let targets: Vec<usize> = (0..self.doc.frames.len()).filter(|&i| span.holds(i, active_before)).collect();
         let mut sel_after = sel_before.clone();
         for &fi in &targets {
             self.doc.active_frame = fi;
@@ -3782,7 +3817,7 @@ impl Session {
             self.mem_refuse("'echo' exceeds the document memory budget");
             return;
         }
-        if span != EchoSpan::Current {
+        if span != EchoSpan::CURRENT {
             self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before);
         } else {
             let fid = self.doc.frames[active_before].id;
@@ -10560,6 +10595,40 @@ SortPalette()");
         s.run_script("SetActiveLayer(1); MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
         s.run_script("Echo(0, layer, others); Undo()").unwrap();
         assert_eq!(layer_px(&s, 1, 5, 5).a, 255, "the undo took the move back, not an empty echo");
+    }
+
+    #[test]
+    fn echo_before_and_after_run_the_frames_on_one_side() {
+        let mut s = three_layer_session();
+        s.run_script("DuplicateFrame(0); DuplicateFrame(0); DuplicateFrame(0); SetActiveFrame(1); SetActiveLayer(1)").unwrap();
+        s.run_script("MoveDraftBegin(); MoveDraftMove(1,0); MoveDraftCommit()").unwrap();
+        let x_of = |s: &mut Session, f: usize| {
+            s.run_script(&format!("SetActiveFrame({})", f)).unwrap();
+            (0..16).find(|&x| layer_px(s, 1, x, 5).a == 255).unwrap()
+        };
+        // Before: frame 0 alone.
+        s.run_script("Echo(0, layer, before)").unwrap();
+        assert_eq!([x_of(&mut s, 0), x_of(&mut s, 1), x_of(&mut s, 2), x_of(&mut s, 3)], [6, 6, 5, 5]);
+        s.run_script("SetActiveFrame(1); Undo()").unwrap();
+        assert_eq!(x_of(&mut s, 0), 5, "one undo step");
+        // This frame and the ones after it.
+        s.run_script("SetActiveFrame(1); Echo(0, layer, this+after)").unwrap();
+        assert_eq!([x_of(&mut s, 0), x_of(&mut s, 1), x_of(&mut s, 2), x_of(&mut s, 3)], [5, 7, 6, 6]);
+        // Nothing before the first frame, nothing after the last: no run and no undo step.
+        s.run_script("SetActiveFrame(0); Echo(0, layer, before); SetActiveFrame(3); Echo(0, layer, after); Undo()").unwrap();
+        assert_eq!([x_of(&mut s, 0), x_of(&mut s, 1), x_of(&mut s, 2), x_of(&mut s, 3)], [5, 6, 5, 5], "the undo took the this+after echo back");
+    }
+
+    #[test]
+    fn echo_span_tokens_parse_and_the_old_spellings_stay() {
+        assert_eq!(EchoSpan::parse("others"), Some(EchoSpan::OTHERS));
+        assert_eq!(EchoSpan::parse("before+after"), Some(EchoSpan::OTHERS));
+        assert_eq!(EchoSpan::parse("all"), Some(EchoSpan::ALL));
+        assert_eq!(EchoSpan::parse("after+this+before"), Some(EchoSpan::ALL));
+        assert_eq!(EchoSpan::parse("this"), Some(EchoSpan::CURRENT));
+        assert_eq!(EchoSpan::parse("before"), Some(EchoSpan { before: true, this: false, after: false }));
+        assert_eq!(EchoSpan::parse("sideways"), None);
+        assert_eq!(EchoSpan::parse(""), None);
     }
 
     #[test]
