@@ -139,6 +139,9 @@ const BLENDS: [&str; 11] = [
 
 const COMBINE: [&str; 4] = ["Replace", "Add", "Subtract", "Intersect"];
 
+/// The grow shapes of ExpandSelection / ContractSelection (ADR 0058).
+const GROW: [&str; 3] = ["Round", "Square", "Diamond"];
+
 const DITHERS: [&str; 19] = [
     "0", "2", "4", "8", "3", "blue", "halftone4", "halftone8", "hlines2", "hlines4", "hlines8",
     "vlines2", "vlines4", "vlines8", "diag4", "diag8", "noise", "ign", "junk",
@@ -194,6 +197,8 @@ enum DraftAct {
     SelectNone,
     InvertSelection,
     SelectByAlpha(u8),
+    ExpandSelection(u8, u8),
+    ContractSelection(u8, u8),
     MoveSelection(i8, i8),
     MoveSelectionBegin,
     MoveSelectionCommit,
@@ -570,6 +575,8 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::SelectAll => l("SelectAll()".into()),
             DraftAct::SelectNone => l("SelectNone()".into()),
             DraftAct::InvertSelection => l("InvertSelection()".into()),
+            DraftAct::ExpandSelection(n, s) => l(format!("ExpandSelection({},{})", n, GROW[*s as usize % GROW.len()])),
+            DraftAct::ContractSelection(n, s) => l(format!("ContractSelection({},{})", n, GROW[*s as usize % GROW.len()])),
             DraftAct::SelectByAlpha(m) => {
                 l(format!("SelectByAlpha({})", COMBINE[*m as usize % COMBINE.len()]))
             }
