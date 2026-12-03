@@ -60,15 +60,19 @@ String describeException(Object err) {
 
 /// Pumps the real editor in [locale] on a [size] screen and waits for its first drawing.
 /// Returns the temp folder its drawings (and their journals) are written to.
+///
+/// Pass the folder a previous call returned as [reopen] to start the editor again on the same
+/// drawings and preferences, as a relaunch of the app would (after [closeEditor]).
 Future<Directory> pumpEditor(
   WidgetTester tester,
   Locale locale, {
   Size size = const Size(412, 915),
   Map<String, Object> prefs = const {},
+  Directory? reopen,
 }) async {
-  SharedPreferences.setMockInitialValues(prefs);
+  if (reopen == null) SharedPreferences.setMockInitialValues(prefs);
   PixelFontLibrary.debugResetShared(); // a future from the previous test's zone would never complete
-  final dir = fakeAppDirs(tester);
+  final dir = reopen ?? fakeAppDirs(tester);
   await pumpLocalized(
     tester,
     locale,
