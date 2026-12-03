@@ -1717,6 +1717,19 @@ extension _EditorEngine on _EditorPageState {
     _ensureActiveFrameVisible();
   }
 
+  // The Select tool's Expand / Contract buttons: ask for the thickness and shape, then grow or
+  // shrink the selection mask (one undo step). The dialog opens on the values used last; both
+  // buttons share them, session-only. Cancel changes nothing.
+  Future<void> _growSelectionDialog({required bool expand}) async {
+    final r = await showSelectionGrowDialog(context, expand: expand, thickness: _selGrowBy, shape: _selGrowShape);
+    if (r == null || !mounted) return;
+    setState(() {
+      _selGrowBy = r.thickness;
+      _selGrowShape = r.shape;
+    });
+    _act('${expand ? 'ExpandSelection' : 'ContractSelection'}(${r.thickness}, ${r.shape})'); // l10n-ignore: DSL
+  }
+
   // "Go to…" — prompt for a 1-based frame number and jump to it. Auto-pauses playback first; an
   // empty/out-of-range entry is clamped, and Cancel leaves the active frame unchanged.
   Future<void> _gotoFrameDialog() async {

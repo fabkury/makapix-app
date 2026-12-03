@@ -243,6 +243,7 @@ int _classify(String verb, String tool, bool penHeld) {
   const invisible = {
     'SelectTool', 'SetCursor',
     'SelectAll', 'SelectNone', 'InvertSelection', 'SelectByAlpha',
+    'ExpandSelection', 'ContractSelection',
     'MoveSelection', 'MoveSelectionBegin', 'MoveSelectionCommit',
     'ShapeSet', 'ShapeCancel',
     'PasteDraft', 'PasteMove', 'PasteCancel', 'Copy',

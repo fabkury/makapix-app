@@ -121,13 +121,15 @@ void main() {
       final v = visiblePositions(flatOf([
         'SelectAll()',
         'InvertSelection()',
+        'ExpandSelection(2, Round)',
+        'ContractSelection(1, Diamond)',
         'MoveSelection(2,0)',
         'NewPalette()',
         'EditPaletteColor(0, #112233FF)',
         'SelectNone()',
         'FillSelection()', // VISIBLE (paints pixels)
       ]));
-      expect(v, [7]);
+      expect(v, [9]);
     });
   });
 

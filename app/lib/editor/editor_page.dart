@@ -35,6 +35,7 @@ import 'package:makapix_club/ui/layout.dart';
 
 import 'blend_modes.dart';
 import 'blend_l10n.dart';
+import 'dialogs/selection_grow_dialog.dart';
 import 'refusal_l10n.dart';
 import 'drag_gear.dart';
 import 'frames/frame_grid_geometry.dart';
@@ -425,6 +426,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
       _intensityByTool[_tool] ?? switch (_tool) { 'Airbrush' => 50, 'Dodge' || 'Burn' => 128, 'Blur' => 90, _ => 25 };
   set _intensity(int v) => _intensityByTool[_tool] = v;
   String _selMode = 'Replace'; // l10n-ignore: engine mode
+  // Select tool, Expand / Contract dialog: the thickness and shape used last (session-only,
+  // shared by both buttons). The shape is the engine token: 'Round' | 'Square' | 'Diamond'.
+  int _selGrowBy = 1;
+  String _selGrowShape = 'Round'; // l10n-ignore: engine token
   int _alphaCutoff = 0; // Sel Lyr: alpha cutoff (0..254); pixels with alpha > this (opaque) are "selected"
   // Gradient: the first color is ALWAYS the primary color; the remaining (count-1) colors are
   // independent (_gradExtra). _gradCount is the total number of evenly-spaced colors, 2 up to

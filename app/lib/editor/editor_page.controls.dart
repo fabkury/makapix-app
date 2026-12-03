@@ -761,6 +761,20 @@ extension _EditorControls on _EditorPageState {
         _send('SetSelectionMode($_selMode)');
       }));
       children.add(_miniBtn(l10n.optAll, () => _act('SelectAll()')));
+      if (_tool == 'SelectShape') {
+        // Expand / Contract the committed selection (user request 2026-12-03): each opens a small
+        // dialog for the thickness and shape. Grayed out until a selection exists; one-shot
+        // actions, so no control tip.
+        final hasSel = _selectionEdges.isNotEmpty;
+        children.add(KeyedSubtree(
+          key: const ValueKey('sel-expand'),
+          child: _miniBtn(l10n.optExpand, hasSel ? () => _growSelectionDialog(expand: true) : null),
+        ));
+        children.add(KeyedSubtree(
+          key: const ValueKey('sel-contract'),
+          child: _miniBtn(l10n.optContract, hasSel ? () => _growSelectionDialog(expand: false) : null),
+        ));
+      }
       // Select None / Invert live on the Selection pill over the canvas (they act on an
       // existing selection, which is exactly when that menu shows). Clipboard ops (Copy/Cut/Paste)
       // and Clear live in the dedicated Copy & Paste tool.
