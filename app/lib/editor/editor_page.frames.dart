@@ -97,9 +97,7 @@ extension _EditorFrames on _EditorPageState {
       _refreshState();
       _redraw();
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _ensureActiveFrameVisible();
-    });
+    _revealActiveFrameAfterLayout();
   }
 
   Future<void> _persistFramesColumns() async {

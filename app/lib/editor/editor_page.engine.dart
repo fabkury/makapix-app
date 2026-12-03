@@ -725,11 +725,7 @@ extension _EditorEngine on _EditorPageState {
     // A frame-structure verb may move the active frame (or leave it partially scrolled out of the
     // film-roll, e.g. a frame inserted at the strip's trailing edge). Reveal it once the roll has
     // laid out the new tile count — the same ease/snap rule the Play tool's frame jumps use.
-    if (_isFrameStructureVerb(dsl)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _ensureActiveFrameVisible();
-      });
-    }
+    if (_isFrameStructureVerb(dsl)) _revealActiveFrameAfterLayout();
   }
 
   /// Verbs that add, duplicate, remove, or reorder animation frames — after any of these the

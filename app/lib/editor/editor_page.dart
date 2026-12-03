@@ -723,6 +723,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // by _buildFilmRoll so _ensureActiveFrameVisible can compute tile offsets without layout queries.
   final ScrollController _filmCtrl = ScrollController();
   double _filmTileExtent = 0;
+  // Set by _revealActiveFrameAfterLayout, consumed by the next _buildFilmRoll: that build is the
+  // one known to carry the new frame count, so the reveal is booked from there.
+  bool _filmRevealPending = false;
   // Controllers for the strips StripScroller's wheel remap drives (the film roll reuses
   // _filmCtrl above; the layer-sheet mini-stack owns its controller in the sheet). Like
   // _filmCtrl, each serves both orientations — only one instance is ever mounted.

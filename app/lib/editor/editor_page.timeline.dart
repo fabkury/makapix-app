@@ -33,7 +33,7 @@ extension _EditorTimeline on _EditorPageState {
 
   // "Film roll" of frame thumbnails: a horizontal band at the top of the canvas area in portrait,
   // or a vertical strip left of the canvas in landscape (same content, transposed — the ☰ menu
-  // stays the leading item, the + button the trailing one).
+  // stays the leading item, the New frame / Duplicate frame button pair the trailing one).
   Widget _buildFilmRoll({Axis axis = Axis.horizontal}) {
     final vertical = axis == Axis.vertical;
     final count = engine.frameCount;
@@ -45,71 +45,69 @@ extension _EditorTimeline on _EditorPageState {
     final tileMain =
         vertical ? (46.0 * s * th / tw).clamp(28.0 * s, 84.0 * s) + 12 : (46.0 * s * tw / th).clamp(28.0 * s, 84.0 * s);
     _filmTileExtent = tileMain + 10; // container (tileMain + 6) + 2+2 main-axis margins, both axes
-    final strip = GestureDetector(
-      // Long-press (or right-click) the empty area near the frames → the Add frame / Duplicate
-      // frame sheet, the same one the + button's hold opens (the thumbnails keep their own
-      // long-press/right-click menu, which wins as the deeper gesture).
-      behavior: HitTestBehavior.translucent,
-      onLongPress: _addFrameMenu,
-      onSecondaryTap: _addFrameMenu,
-      child: StripScroller(
-        axis: axis,
+    if (_filmRevealPending) {
+      _filmRevealPending = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureActiveFrameVisible();
+      });
+    }
+    final strip = StripScroller(
+      axis: axis,
+      controller: _filmCtrl,
+      child: ListView.builder(
         controller: _filmCtrl,
-        child: ListView.builder(
-          controller: _filmCtrl,
-          scrollDirection: axis,
-          itemCount: count,
-          padding: vertical ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.symmetric(horizontal: 4),
-          itemBuilder: (_, i) {
-            final hash = engine.frameHash(i);
-            final cached = _frameThumbs[i];
-            if (cached == null || cached.hash != hash) _genFrameThumb(i, hash);
-            final sel = i == active;
-            return GestureDetector(
-              onTap: () {
-                if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
-                _act('SetActiveFrame($i)');
-              },
-              onLongPress: () => _frameMenu(i),
-              onSecondaryTap: () => _frameMenu(i),
-              child: Container(
-                width: vertical ? null : tileMain + 6,
-                height: vertical ? tileMain + 6 : null,
-                margin: vertical
-                    ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
-                    : const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF101214),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: sel ? const Color(0xFF4080C0) : Colors.black26, width: sel ? 2 : 1),
-                ),
-                child: Column(children: [
-                  Expanded(
-                    child: Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.all(2),
-                      color: const Color(0xFF3A3D42),
-                      alignment: Alignment.center,
-                      // Transparent pixels read as transparent, like the layer strip — but the
-                      // checker is confined to the artwork's own rect (the tile's aspect follows
-                      // the artwork, so any letterbox left by rounding stays the flat gray).
-                      child: cached != null
-                          ? AspectRatio(
-                              aspectRatio: cached.img.width / cached.img.height,
-                              child: CustomPaint(
-                                painter: const CheckerPainter(),
-                                child: RawImage(image: cached.img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ),
-                  Text('${i + 1}', style: TextStyle(fontSize: 9, color: sel ? Colors.white : Colors.white54)),
-                ]),
+        scrollDirection: axis,
+        itemCount: count,
+        padding: vertical ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.symmetric(horizontal: 4),
+        itemBuilder: (_, i) {
+          final hash = engine.frameHash(i);
+          final cached = _frameThumbs[i];
+          if (cached == null || cached.hash != hash) _genFrameThumb(i, hash);
+          final sel = i == active;
+          return GestureDetector(
+            onTap: () {
+              if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
+              _act('SetActiveFrame($i)');
+            },
+            onLongPress: () => _frameMenu(i),
+            onSecondaryTap: () => _frameMenu(i),
+            child: Container(
+              width: vertical ? null : tileMain + 6,
+              height: vertical ? tileMain + 6 : null,
+              margin: vertical
+                  ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
+                  : const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFF101214),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: sel ? const Color(0xFF4080C0) : Colors.black26, width: sel ? 2 : 1),
               ),
-            );
-          },
-        ),
+              child: Column(children: [
+                Expanded(
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.all(2),
+                    color: const Color(0xFF3A3D42),
+                    alignment: Alignment.center,
+                    // Transparent pixels read as transparent, like the layer strip — but the
+                    // checker is confined to the artwork's own rect (the tile's aspect follows
+                    // the artwork, so any letterbox left by rounding stays the flat gray).
+                    child: cached != null
+                        ? AspectRatio(
+                            aspectRatio: cached.img.width / cached.img.height,
+                            child: CustomPaint(
+                              painter: const CheckerPainter(),
+                              child: RawImage(image: cached.img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                Text('${i + 1}', style: TextStyle(fontSize: 9, color: sel ? Colors.white : Colors.white54)),
+              ]),
+            ),
+          );
+        },
       ),
     );
     final children = [
@@ -117,8 +115,18 @@ extension _EditorTimeline on _EditorPageState {
       Container(width: vertical ? null : 1, height: vertical ? 1 : null, color: Colors.black26),
       Expanded(child: strip),
       Container(width: vertical ? null : 1, height: vertical ? 1 : null, color: Colors.black26),
-      // Tap adds a blank frame; hold (or right-click) offers Add frame / Duplicate frame.
-      _addButton(tooltip: context.l10n.editorAddFrame, onTap: _addFrame, onHold: _addFrameMenu),
+      // Two one-tap buttons sharing the band's end: New frame, and Duplicate frame right below it
+      // (side by side in the landscape column). Neither has a hold action.
+      SizedBox(
+        width: vertical ? null : 48,
+        height: vertical ? 48 : null,
+        child: Flex(direction: vertical ? Axis.horizontal : Axis.vertical, children: [
+          Expanded(child: _frameStripButton(context.l10n.editorAddFrame, Icons.add_box, _addFrame)),
+          Expanded(
+            child: _frameStripButton(context.l10n.cmdDuplicateFrame, Icons.control_point_duplicate, _duplicateFrame),
+          ),
+        ]),
+      ),
       // The Frames page (ADR 0031) is reached from the frame sheet and Shift+T;
       // its former ⊞ button here was dropped 2026-09-14 to give the strip its width back.
     ];
@@ -134,6 +142,17 @@ extension _EditorTimeline on _EditorPageState {
   // already is). Called by the Play tool's frame-jump controls (prev/next/Go to…) — deliberately
   // not by playback ticks or thumbnail taps. Near moves ease briefly; anything farther than one
   // viewport (the last↔first wrap, a distant Go to…) snaps instantly instead of sweeping the strip.
+  // Reveal the active frame after the frame count may have changed (a frame added, duplicated,
+  // removed, reordered). The scroll must wait for the strip to lay out the new count: its scroll
+  // range still has the old length until then, and a reveal measured against it stops one tile
+  // short, leaving a frame added at the end hidden past the strip's trailing edge. The page
+  // rebuild that normally follows a command comes only after an asynchronous canvas decode, later
+  // than the next frame, so this asks for a rebuild now and lets that build book the scroll.
+  void _revealActiveFrameAfterLayout() {
+    if (!mounted) return;
+    setState(() => _filmRevealPending = true);
+  }
+
   void _ensureActiveFrameVisible() {
     if (!_filmCtrl.hasClients || _filmTileExtent <= 0) return;
     final pos = _filmCtrl.position;
@@ -155,7 +174,21 @@ extension _EditorTimeline on _EditorPageState {
     }
   }
 
-  // The + button of the frame strip and of the layer strip. A tap adds; a hold (or a desktop
+  // One of the frame strip's two trailing buttons: it fills its half of the pair, so the whole
+  // half is the touch target.
+  Widget _frameStripButton(String tooltip, IconData icon, VoidCallback onTap) {
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        containedInkWell: true,
+        highlightShape: BoxShape.rectangle,
+        child: Center(child: Icon(icon, size: 20)),
+      ),
+    );
+  }
+
+  // The + button of the layer strip. A tap adds; a hold (or a desktop
   // right-click, the app's long-press convention) opens the Add / Duplicate sheet. The tooltip is
   // hover-only (manual trigger): a Tooltip's own long-press would win the gesture over the hold.
   Widget _addButton({required String tooltip, required VoidCallback onTap, required VoidCallback onHold}) {
@@ -209,18 +242,10 @@ extension _EditorTimeline on _EditorPageState {
     _act('AddFrameAt(${engine.activeFrame + 1})');
   }
 
-  // Holding the frame strip's + button, or long-pressing the strip's empty area: Add frame (what
-  // a tap on + does) or Duplicate frame (a copy of the active frame, right after it).
-  void _addFrameMenu() {
-    _addOrDuplicateSheet(
-      addLabel: context.l10n.editorAddFrame,
-      onAdd: _addFrame,
-      duplicateLabel: context.l10n.cmdDuplicateFrame,
-      onDuplicate: () {
-        _clearLayerGroup(); // a different frame becomes active
-        _act('DuplicateFrame(${engine.activeFrame})');
-      },
-    );
+  // A copy of the active frame, right after it.
+  void _duplicateFrame() {
+    _clearLayerGroup(); // a different frame becomes active
+    _act('DuplicateFrame(${engine.activeFrame})');
   }
 
   // A blank layer just above the active one (not at the top of the stack), like the layer

@@ -154,11 +154,7 @@ void main() {
         await check('frame sheet');
         await dismiss();
 
-        // Holding a strip's + button: the Add / Duplicate sheet, for frames and for layers.
-        await tester.longPress(find.byTooltip(l.editorAddFrame));
-        await settleReal(tester, rounds: 9);
-        await check('add frame sheet');
-        await dismiss();
+        // Holding the layer strip's + button: the Add / Duplicate sheet.
         await tester.longPress(find.byTooltip(l.editorAddLayer));
         await settleReal(tester, rounds: 9);
         await check('add layer sheet');
