@@ -119,6 +119,10 @@ flutter:
     # font licenses. Built by tools/fonts/build_fonts.py; the source fonts are not in the repo.
     - assets/pixel_fonts/
     - assets/pixel_fonts/licenses/
+    # The Emoji tool's sprites and names (ADR 0059): built by tools/emoji/build_emoji.py from
+    # the SerenityOS emoji set and Unicode CLDR; the sources are not in the repo.
+    - assets/emoji/
+    - assets/emoji/licenses/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
