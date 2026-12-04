@@ -32,6 +32,8 @@ const double _kSourceSz = 28, _kSourceGap = 6;
 
 // Which trio of sliders is shown; the choice is a lasting user preference.
 const String kColorPickerModePref = 'editor.colorPickerMode_v1';
+// The harmony kind the Harmonies strip shows: a lasting preference too.
+const String kColorPickerHarmonyPref = 'editor.colorPickerHarmony_v1';
 
 enum _ColorFieldMode { rgb, hsv }
 
@@ -84,6 +86,7 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
   // tap on one of those derived swatches, so the strips hold still while they are explored
   // (tap a shade, tap another, tap the base again).
   late Color _anchor;
+  HarmonyKind _harmony = HarmonyKind.analogous;
   final FocusNode _pageFocus = FocusNode(debugLabel: 'colorPickerPage');
   late final TextEditingController _hexCtrl,
       _rCtrl,
@@ -120,9 +123,15 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
   Future<void> _loadModePref() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString(kColorPickerModePref) == _ColorFieldMode.hsv.name &&
-          mounted) {
-        setState(() => _mode = _ColorFieldMode.hsv);
+      if (!mounted) return;
+      final hsv = prefs.getString(kColorPickerModePref) == _ColorFieldMode.hsv.name;
+      final stored = prefs.getString(kColorPickerHarmonyPref);
+      final kind = HarmonyKind.values.where((k) => k.name == stored).firstOrNull;
+      if (hsv || (kind != null && kind != _harmony)) {
+        setState(() {
+          if (hsv) _mode = _ColorFieldMode.hsv;
+          _harmony = kind ?? _harmony;
+        });
       }
     } catch (_) {
       // No prefs (or a bad value): keep the RGB default.
@@ -135,6 +144,17 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
     unawaited(
       SharedPreferences.getInstance()
           .then((p) => p.setString(kColorPickerModePref, m.name))
+          .catchError((_) => true),
+    );
+  }
+
+  void _setHarmony(HarmonyKind k) {
+    if (k == _harmony) return;
+    _unfocus();
+    setState(() => _harmony = k);
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((p) => p.setString(kColorPickerHarmonyPref, k.name))
           .catchError((_) => true),
     );
   }
@@ -645,12 +665,14 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
 
   // A labeled strip of derived swatches sharing the width equally. A tap adopts the swatch but
   // leaves the strip as it is (see [_anchor]); the white ring marks the working color.
-  Widget _derivedStrip(String label, Key key, List<Color> colors) => Column(
+  // [chooser] sits between the label and the swatches (the harmony kinds).
+  Widget _derivedStrip(String label, Key key, List<Color> colors, {Widget? chooser}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
       Text(label, style: const TextStyle(fontSize: 12, color: Colors.white60)),
       const SizedBox(height: 4),
+      if (chooser != null) ...[chooser, const SizedBox(height: 6)],
       LayoutBuilder(
         builder: (context, cons) {
           const gap = 4.0;
@@ -731,6 +753,32 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
     ),
   );
 
+  String _harmonyLabel(HarmonyKind k) => switch (k) {
+    HarmonyKind.analogous => context.l10n.pickHarmonyAnalogous,
+    HarmonyKind.complement => context.l10n.pickHarmonyComplement,
+    HarmonyKind.triad => context.l10n.pickHarmonyTriad,
+    HarmonyKind.square => context.l10n.pickHarmonySquare,
+  };
+
+  // Which harmony the strip below shows. A Wrap: the longer translations take a second line
+  // on a narrow phone instead of being cut.
+  Widget _buildHarmonyChips() => Wrap(
+    spacing: 6,
+    runSpacing: 4,
+    children: [
+      for (final k in HarmonyKind.values)
+        ChoiceChip(
+          key: Key('pickerHarmony_${k.name}'),
+          label: Text(_harmonyLabel(k)),
+          selected: _harmony == k,
+          selectedColor: const Color(0xFF30A050),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onSelected: (_) => _setHarmony(k),
+        ),
+    ],
+  );
+
   // Everything but the picker area, shared verbatim by both arrangements.
   List<Widget> _buildControls() => [
     _buildModeChips(),
@@ -748,7 +796,8 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
     _derivedStrip(
       context.l10n.pickHarmonies,
       const Key('pickerHarmonies'),
-      harmonies(_anchor),
+      harmonies(_anchor, _harmony),
+      chooser: _buildHarmonyChips(),
     ),
   ];
 

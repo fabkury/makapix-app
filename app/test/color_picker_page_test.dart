@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makapix_club/editor/color_derive.dart';
 import 'package:makapix_club/editor/color_picker_page.dart';
 import 'package:makapix_club/editor/widgets/geared_slider.dart';
 import 'package:makapix_club/l10n/app_localizations.dart';
@@ -360,18 +361,75 @@ void main() {
       expect(field(tester, 'hex'), 'FF0000');
     });
 
-    testWidgets('a harmony is adopted; any other edit rebuilds the strips', (tester) async {
-      await pumpAt(tester, const Size(430, 932));
-      expect(swatches('Harmonies'), findsNWidgets(6));
-      await tester.tap(swatches('Harmonies').at(3)); // the complement
+    String hexOf(Color c) =>
+        (c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+
+    Future<void> tapSwatch(WidgetTester tester, int i) async {
+      await tester.ensureVisible(swatches('Harmonies').at(i));
       await tester.pump();
-      expect(field(tester, 'hex'), '00FFFF');
+      await tester.tap(swatches('Harmonies').at(i));
+      await tester.pump();
+    }
+
+    Future<void> pickKind(WidgetTester tester, HarmonyKind k) async {
+      final chip = find.byKey(Key('pickerHarmony_${k.name}'));
+      await tester.ensureVisible(chip);
+      await tester.pump();
+      await tester.tap(chip);
+      await tester.pump();
+    }
+
+    testWidgets('a harmony is adopted; any other edit rebuilds the strips', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await pumpAt(tester, const Size(430, 932));
+      const red = Color(0xFFFF0000);
+      await pickKind(tester, HarmonyKind.complement);
+      expect(swatches('Harmonies'), findsNWidgets(2));
+      await tapSwatch(tester, 1);
+      expect(field(tester, 'hex'), hexOf(harmonies(red, HarmonyKind.complement)[1]));
+      // The strip held still: its first swatch is still the color it was built from.
+      await tapSwatch(tester, 0);
+      expect(field(tester, 'hex'), 'FF0000');
       // An edit from elsewhere re-anchors: the strip's base becomes the new color.
+      await tester.ensureVisible(find.byKey(const Key('pickerHueRamp')));
+      await tester.pump();
       await tester.tapAt(tester.getCenter(find.byKey(const Key('pickerHueRamp'))));
       await tester.pump();
-      await tester.tap(swatches('Harmonies').at(3));
+      final moved = field(tester, 'hex');
+      expect(moved, isNot('FF0000'));
+      await tapSwatch(tester, 1);
+      expect(
+        field(tester, 'hex'),
+        hexOf(harmonies(Color(0xFF000000 | int.parse(moved, radix: 16)), HarmonyKind.complement)[1]),
+      );
+    });
+
+    testWidgets('the chips switch the harmony kind, and the choice persists', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await pumpAt(tester, const Size(430, 932));
+      expect(swatches('Harmonies'), findsNWidgets(HarmonyKind.analogous.offsets.length));
+      for (final k in HarmonyKind.values.reversed) {
+        await pickKind(tester, k);
+        expect(swatches('Harmonies'), findsNWidgets(k.offsets.length), reason: k.name);
+      }
+      await pickKind(tester, HarmonyKind.square);
+      expect(field(tester, 'hex'), 'FF0000', reason: 'choosing a kind does not change the color');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(kColorPickerHarmonyPref), 'square');
+    });
+
+    testWidgets('a stored harmony kind is restored', (tester) async {
+      SharedPreferences.setMockInitialValues({kColorPickerHarmonyPref: 'triad'});
+      await pumpAt(tester, const Size(430, 932));
       await tester.pump();
-      expect(field(tester, 'hex'), 'FF0000', reason: 'the complement of cyan');
+      expect(swatches('Harmonies'), findsNWidgets(3));
+    });
+
+    testWidgets('the chips fit a 320 px phone in every arrangement', (tester) async {
+      await pumpAt(tester, const Size(320, 568));
+      expect(tester.takeException(), isNull);
+      await pumpAt(tester, const Size(844, 390));
+      expect(tester.takeException(), isNull);
     });
   });
 
