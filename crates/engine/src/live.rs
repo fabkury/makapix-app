@@ -22,9 +22,68 @@ pub const MAX_LIVE_COORD: i32 = 4096;
 /// spec from asking for unbounded work).
 pub const MAX_LIVE_LINE_WIDTH: u16 = 512;
 
+/// Bytes of shell-owned settings a Text or Emoji layer may carry (the words of a long text
+/// fit many times over).
+pub const MAX_HELD_DATA: usize = 64 * 1024;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Live {
     Shape(ShapeSpec),
+    /// Typed words. The engine does not lay text out (the shell does, ADR 0039), so it holds
+    /// what it needs and no more: where the text sits, and the shell's own settings (words,
+    /// font, color…) as bytes it never reads.
+    Text(Held),
+    /// One emoji at a whole-number scale; held the same way (ADR 0059).
+    Emoji(Held),
+}
+
+/// What the engine keeps of a Live layer whose pixels the SHELL draws: the top-left of the
+/// drawn block in canvas coordinates, and the shell's settings, opaque. The layer's pixels are
+/// the block stamped plain at `pos`: no selection, pattern, mirror, or wrap, so the shell can
+/// redraw it bit for bit from its settings and a Move is a pure shift.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Held {
+    pub pos: Point,
+    pub data: Vec<u8>,
+}
+
+fn hex_of(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push_str(&format!("{:02x}", b));
+    }
+    s
+}
+
+/// Lowercase hex, an even number of digits, at most [`MAX_HELD_DATA`] bytes.
+pub fn parse_hex_bytes(hex: &str) -> Result<Vec<u8>, String> {
+    let h = hex.as_bytes();
+    if !h.len().is_multiple_of(2) || h.len() / 2 > MAX_HELD_DATA {
+        return Err("live data: bad length".into());
+    }
+    let digit = |c: u8| match c {
+        b'0'..=b'9' => Ok(c - b'0'),
+        b'a'..=b'f' => Ok(c - b'a' + 10),
+        _ => Err(format!("live data: bad hex digit '{}'", c as char)),
+    };
+    h.chunks_exact(2).map(|p| Ok(digit(p[0])? << 4 | digit(p[1])?)).collect()
+}
+
+impl Held {
+    fn spec(&self, kind: &str) -> String {
+        format!("{},{},{},{}", kind, self.pos.x, self.pos.y, hex_of(&self.data))
+    }
+
+    fn parse(t: &[&str]) -> Result<Held, String> {
+        if t.len() != 4 {
+            return Err(format!("{} takes 3 arguments, got {}", t[0], t.len().saturating_sub(1)));
+        }
+        let lim = MAX_LIVE_COORD;
+        let int = |i: usize| -> Result<i32, String> {
+            t[i].parse::<i32>().map(|v| v.clamp(-lim, lim)).map_err(|_| format!("{}: bad number '{}'", t[0], t[i]))
+        };
+        Ok(Held { pos: Point::new(int(1)?, int(2)?), data: parse_hex_bytes(t[3])? })
+    }
 }
 
 /// A figure of the Shape or Line tool with every setting that shaped it, including the Mirror
@@ -177,6 +236,8 @@ impl Live {
         match self {
             Live::Shape(s) if s.kind == ToolKind::Line => "line",
             Live::Shape(_) => "shape",
+            Live::Text(_) => "text",
+            Live::Emoji(_) => "emoji",
         }
     }
 
@@ -186,6 +247,8 @@ impl Live {
         match self {
             Live::Shape(s) if s.kind == ToolKind::Line => "Line",
             Live::Shape(_) => "Shape",
+            Live::Text(_) => "Text",
+            Live::Emoji(_) => "Emoji",
         }
     }
 
@@ -193,6 +256,8 @@ impl Live {
     pub fn spec(&self) -> String {
         match self {
             Live::Shape(s) => s.spec(),
+            Live::Text(h) => h.spec("text"),
+            Live::Emoji(h) => h.spec("emoji"),
         }
     }
 
@@ -201,6 +266,8 @@ impl Live {
     pub fn parse(tokens: &[&str]) -> Result<Live, String> {
         match tokens.first().copied() {
             Some("shape") => Ok(Live::Shape(ShapeSpec::parse(tokens)?)),
+            Some("text") => Ok(Live::Text(Held::parse(tokens)?)),
+            Some("emoji") => Ok(Live::Emoji(Held::parse(tokens)?)),
             Some(other) => Err(format!("unknown live layer kind '{}'", other)),
             None => Err("a live layer needs a kind".into()),
         }
@@ -215,6 +282,7 @@ impl Live {
     pub fn engine_drawn(&self) -> bool {
         match self {
             Live::Shape(_) => true,
+            Live::Text(_) | Live::Emoji(_) => false,
         }
     }
 
@@ -222,6 +290,7 @@ impl Live {
     pub fn render(&self, storage: Size, canvas: IRect) -> Option<RgbaBuffer> {
         match self {
             Live::Shape(s) => Some(s.render(storage, canvas)),
+            Live::Text(_) | Live::Emoji(_) => None,
         }
     }
 
@@ -235,6 +304,7 @@ impl Live {
                 shift(&mut s.a);
                 shift(&mut s.b);
             }
+            Live::Text(h) | Live::Emoji(h) => shift(&mut h.pos),
         }
     }
 
@@ -264,6 +334,14 @@ mod tests {
         assert!(Live::parse_spec("shape,Rectangle,2,3,9,8,0,0,#FF0000FF,solid,1,crisp,off,c,c,off").is_err());
         assert!(Live::parse_spec("shape,Rectangle,2,3,9,8").is_err());
         assert!(Live::parse_spec("sticker,1").is_err());
+        for spec in ["text,3,-2,68656c6c6f", "emoji,0,0,", "text,4096,-4096,00ff"] {
+            assert_eq!(Live::parse_spec(spec).unwrap().spec(), spec);
+        }
+        assert!(Live::parse_spec("text,1,2,ABCD").is_err(), "data hex is lowercase");
+        assert!(Live::parse_spec("text,1,2,abc").is_err());
+        assert!(Live::parse_spec("emoji,1,2").is_err());
+        assert_eq!(Live::parse_spec("text,1,2,").unwrap().name(), "text");
+        assert!(!Live::parse_spec("emoji,1,2,").unwrap().engine_drawn());
         // Out-of-range numbers are clamped, never refused: the result is drawable.
         let wide = Live::parse_spec("shape,Line,0,0,99999,0,0,0,#FF0000FF,hollow,60000,crisp,off,c,c,off").unwrap();
         assert_eq!(wide.spec(), "shape,Line,0,0,4096,0,0,0,#FF0000FF,hollow,512,crisp,off,c,c,off");

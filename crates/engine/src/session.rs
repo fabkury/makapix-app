@@ -562,6 +562,9 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: Edg
                 if frame.layers[li].move_live(d.offset.x, d.offset.y, canvas) {
                     continue;
                 }
+                // A Text or Emoji layer moves as a pure shift, never wrapped: its pixels must
+                // stay what a redraw from its settings would draw.
+                let wrap = if frame.layers[li].live.is_some() { EdgeWrap::OFF } else { wrap };
                 let buf = &mut frame.layers[li].pixels;
                 buf.clear();
                 if wrap.any() {
@@ -810,6 +813,9 @@ pub struct Session {
     /// The Effect list `CopyEffects` remembered for `PasteEffects` (ADR 0064). Dies with the
     /// document and rides replay checkpoints, like the Repeat record.
     effects_clipboard: Option<Vec<crate::fx::Effect>>,
+    /// True while a Live verb rewrites its own layer's pixels, so the paint guard
+    /// (`keep_live_pixels`) does not take the write for a stray paint.
+    live_write: bool,
 }
 
 impl Session {
@@ -863,6 +869,7 @@ impl Session {
             echo_replaying: false,
             effect_preview: None,
             effects_clipboard: None,
+            live_write: false,
         }
     }
 
@@ -1094,6 +1101,7 @@ impl Session {
         // frame with it applied (the document is untouched until Commit).
         let preview = self
             .live_edit_preview_frame() // a Shape layer under edit is drawn from its Draft
+            .or_else(|| self.held_edit_preview_frame()) // likewise a Text or Emoji layer
             .or_else(|| self.mask_draft_preview_frame())
             .or_else(|| self.sprite_draft_preview_frame())
             .or_else(|| self.move_draft_preview_frame())
@@ -2076,6 +2084,8 @@ impl Session {
             // A Live layer names its kind, so the artist knows what they are looking at.
             match l.live.as_ref().map(|v| v.name()) {
                 Some("line") => Some("this is a line layer, rasterize it to paint on it"),
+                Some("text") => Some("this is a text layer, rasterize it to paint on it"),
+                Some("emoji") => Some("this is an emoji layer, rasterize it to paint on it"),
                 Some(_) => Some("this is a shape layer, rasterize it to paint on it"),
                 None => None,
             }
@@ -5114,6 +5124,7 @@ impl Session {
                     continue;
                 }
                 let src = s.doc.active_frame().layers[li].pixels.clone();
+                let wrap = if s.doc.active_frame().layers[li].live.is_some() { EdgeWrap::OFF } else { wrap };
                 let buf = &mut s.doc.active_frame_mut().layers[li].pixels;
                 buf.clear();
                 if wrap.any() {

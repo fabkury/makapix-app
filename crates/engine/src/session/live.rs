@@ -25,11 +25,25 @@
 //!   only moves the canvas under them, so they are shifted and stay Live.
 //!
 //! Move is not painting: a layer move shifts the settings and the layer is redrawn.
+//!
+//! **Text and Emoji layers** work the same way with one difference: the SHELL draws them (it
+//! owns fonts, layout, and the emoji set), so their verbs carry the drawn block next to the
+//! settings. `MaskKeepLive` / `SpriteKeepLive` are the Commit pill's third choice on a Text or
+//! Emoji Draft; over an active Text or Emoji layer they replace what it holds (the in-place
+//! edit). The block is stamped PLAIN: no selection, pattern, mirror, or wrap, so the shell can
+//! redraw it bit for bit and a Move is a pure shift. `LiveRedrawMask` / `LiveRedrawSprite` are
+//! that redraw: the shell sends them for every such layer right after a load (user decision,
+//! ADR 0065: the settings are the truth, the stored pixels a working copy). They change pixels
+//! outside undo, so they act only while the history is empty, which it is after a load.
 
+use super::mask::BitMask;
+use super::sprite::Sprite;
 use super::Session;
+use crate::buffer::RgbaBuffer;
+use crate::color::Rgba8;
 use crate::document::Frame;
 use crate::geom::Point;
-use crate::live::{Live, ShapeSpec};
+use crate::live::{Held, Live, ShapeSpec};
 use crate::tool::ToolKind;
 
 impl Session {
@@ -119,6 +133,138 @@ impl Session {
         self.clear_shape_draft();
     }
 
+    // ---- Text and Emoji layers ----
+
+    /// The active layer's index when it is a Text layer (`text`) or an Emoji layer: the layer a
+    /// Text or Emoji Draft edits in place.
+    pub(super) fn held_target(&self, text: bool) -> Option<usize> {
+        let f = self.doc.active_frame();
+        let hit = match &f.active_layer().live {
+            Some(Live::Text(_)) => text,
+            Some(Live::Emoji(_)) => !text,
+            _ => false,
+        };
+        hit.then_some(f.active_layer)
+    }
+
+    /// A layer buffer holding `mask` stamped plain at canvas `pos` in `color`.
+    fn mask_pixels(&self, mask: &BitMask, pos: Point, color: Rgba8) -> RgbaBuffer {
+        let mut buf = RgbaBuffer::from_size(self.doc.storage());
+        let o = self.doc.origin();
+        mask.for_each_set(|x, y| buf.set(pos.x.saturating_add(o.x).saturating_add(x), pos.y.saturating_add(o.y).saturating_add(y), color));
+        buf
+    }
+
+    /// A layer buffer holding `sprite`, enlarged `scale` times, stamped plain at canvas `pos`.
+    fn sprite_pixels(&self, sprite: &Sprite, scale: u32, pos: Point) -> RgbaBuffer {
+        let mut buf = RgbaBuffer::from_size(self.doc.storage());
+        let o = self.doc.origin();
+        sprite.for_each_scaled(scale, |x, y, c| {
+            buf.set(pos.x.saturating_add(o.x).saturating_add(x), pos.y.saturating_add(o.y).saturating_add(y), c)
+        });
+        buf
+    }
+
+    /// The shared body of `MaskKeepLive` and `SpriteKeepLive`: `pixels` and `live` become a new
+    /// layer above the active one, or replace what the active layer holds when it is of the
+    /// same kind (`target`). One undo step.
+    fn keep_held(&mut self, verb: &str, target: Option<usize>, live: Live, pixels: RgbaBuffer) {
+        match target {
+            Some(li) => {
+                let l = &self.doc.active_frame().layers[li];
+                if l.locked {
+                    self.refuse("the layer is locked, unlock it to change it");
+                    return;
+                }
+                if l.live.as_ref() == Some(&live) && l.pixels.content_hash() == pixels.content_hash() {
+                    return; // already so
+                }
+                self.live_write = true; // same settings, new pixels: not a stray paint (the guard)
+                self.edit_frame(|s| {
+                    let l = &mut s.doc.active_frame_mut().layers[li];
+                    l.live = Some(live);
+                    l.pixels = pixels;
+                });
+                self.live_write = false;
+            }
+            None => {
+                if self.doc.active_frame().layers.len() >= crate::document::MAX_LAYERS {
+                    self.refuse_layer_cap(verb);
+                    return;
+                }
+                self.edit_frame(|s| {
+                    let mut l = s.doc.new_layer(live.default_layer_name());
+                    l.live = Some(live);
+                    l.pixels = pixels;
+                    let f = s.doc.active_frame_mut();
+                    f.layers.insert(f.active_layer + 1, l);
+                });
+            }
+        }
+    }
+
+    /// `MaskKeepLive(x, y, w, h, bits, #color, data)`: typed words kept as a Text layer (see
+    /// the module doc). `data` is the shell's settings, hex. Any open mask draft is dropped.
+    pub fn mask_keep_live(&mut self, x: i32, y: i32, mask: BitMask, color: Rgba8, data: Vec<u8>) {
+        self.mask_draft = None;
+        let pos = Point::new(x, y);
+        let pixels = self.mask_pixels(&mask, pos, color);
+        self.keep_held("MaskKeepLive", self.held_target(true), Live::Text(Held { pos, data }), pixels);
+    }
+
+    /// `SpriteKeepLive(x, y, scale, w, h, pixels, data)`: an emoji kept as an Emoji layer.
+    pub fn sprite_keep_live(&mut self, x: i32, y: i32, scale: u32, sprite: Sprite, data: Vec<u8>) {
+        self.sprite_draft = None;
+        let pos = Point::new(x, y);
+        let pixels = self.sprite_pixels(&sprite, scale, pos);
+        self.keep_held("SpriteKeepLive", self.held_target(false), Live::Emoji(Held { pos, data }), pixels);
+    }
+
+    /// Replace the working-copy pixels of a Text or Emoji layer (see the module doc). Only
+    /// while the history is empty: an untracked pixel change under existing undo records would
+    /// break them. `frame` and `layer` are indices; the kind must match.
+    fn live_redraw(&mut self, frame: usize, layer: usize, text: bool, pixels: impl FnOnce(&Session, Point) -> RgbaBuffer) {
+        if self.doc.can_undo() || self.doc.can_redo() {
+            return;
+        }
+        let Some(l) = self.doc.frames.get(frame).and_then(|f| f.layers.get(layer)) else { return };
+        let pos = match &l.live {
+            Some(Live::Text(h)) if text => h.pos,
+            Some(Live::Emoji(h)) if !text => h.pos,
+            _ => return,
+        };
+        let px = pixels(self, pos);
+        if px.content_hash() != self.doc.frames[frame].layers[layer].pixels.content_hash() {
+            self.doc.frames[frame].layers[layer].pixels = px;
+            self.mem_recalibrate();
+        }
+    }
+
+    /// `LiveRedrawMask(frame, layer, w, h, bits, #color)`.
+    pub fn live_redraw_mask(&mut self, frame: usize, layer: usize, mask: BitMask, color: Rgba8) {
+        self.live_redraw(frame, layer, true, |s, pos| s.mask_pixels(&mask, pos, color));
+    }
+
+    /// `LiveRedrawSprite(frame, layer, scale, w, h, pixels)`.
+    pub fn live_redraw_sprite(&mut self, frame: usize, layer: usize, scale: u32, sprite: Sprite) {
+        self.live_redraw(frame, layer, false, |s, pos| s.sprite_pixels(&sprite, scale, pos));
+    }
+
+    /// The active frame with the Text or Emoji layer under edit drawn from the open Draft, for
+    /// the display. `None` when no such edit is under way.
+    pub(super) fn held_edit_preview_frame(&self) -> Option<Frame> {
+        let (li, pixels) = if let (Some(d), Some(li)) = (&self.mask_draft, self.held_target(true)) {
+            (li, self.mask_pixels(&d.mask, d.pos, self.settings.primary))
+        } else if let (Some(d), Some(li)) = (&self.sprite_draft, self.held_target(false)) {
+            (li, self.sprite_pixels(&d.sprite, d.scale, d.pos))
+        } else {
+            return None;
+        };
+        let mut frame = self.doc.active_frame().clone(); // copy-on-write
+        frame.layers[li].pixels = pixels;
+        Some(frame)
+    }
+
     /// `RasterizeLayer(layer)`: turn a Live layer of the active frame into a Pixel layer that
     /// looks the same. Its Effects stay (they work on any layer). One undo step; refused on a
     /// locked layer; a no-op on a Pixel layer.
@@ -160,7 +306,7 @@ impl Session {
     /// storage geometry changed (a resize, crop, or scale rebuilt every buffer: those verbs
     /// deal with Live layers themselves).
     pub(super) fn keep_live_pixels(&mut self, before: &[Frame], storage_before: crate::geom::Size) -> usize {
-        if self.doc.storage() != storage_before {
+        if self.doc.storage() != storage_before || self.live_write {
             return 0;
         }
         let mut kept = 0;
@@ -457,6 +603,96 @@ mod tests {
         assert_eq!(why, Some("1 live layer was rasterized by this change"));
         s.run_script("Undo()").unwrap();
         assert!(s.doc.active_frame().layers[1].live.is_some(), "one undo brings it back Live");
+    }
+
+    // A 3×2 mask ("#.#" / ".#.") and a 2×1 sprite (red, blue).
+    const MASK: &str = "3,2,15";
+    const SPRITE: &str = "2,1,ff0000ff0000ffff";
+
+    #[test]
+    fn text_and_emoji_keep_live_make_layers_and_edit_in_place() {
+        let mut s = Session::new(16, 16);
+        s.run_script(&format!("MaskKeepLive(2,3,{},#00ff00,6869)", MASK)).unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (2, 0));
+        assert_eq!(f.layers[1].name, "Text");
+        assert_eq!(spec(&s, 1).unwrap(), "text,2,3,6869");
+        assert_eq!(shown(&s, 2, 3), Rgba8::rgb(0, 255, 0));
+        assert_eq!(shown(&s, 3, 3), Rgba8::TRANSPARENT);
+        assert_eq!(shown(&s, 3, 4), Rgba8::rgb(0, 255, 0));
+        // Over the active Text layer the same verb replaces what it holds.
+        s.run_script("SetActiveLayer(1)").unwrap();
+        let depth = s.doc.history.undo.len();
+        s.run_script(&format!("MaskDraft(8,8,{})", MASK)).unwrap();
+        let preview = s.held_edit_preview_frame().expect("a Text layer is under edit");
+        let flat = render::composite_frame(&preview, s.doc.canvas_rect());
+        assert!(flat.get(8, 8).a != 0 && flat.get(2, 3).a == 0, "the layer is drawn from the Draft alone");
+        s.run_script(&format!("MaskKeepLive(8,8,{},#ff0000,686f)", MASK)).unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 2);
+        assert_eq!(spec(&s, 1).unwrap(), "text,8,8,686f");
+        assert_eq!(shown(&s, 8, 8), RED);
+        assert_eq!(shown(&s, 2, 3), Rgba8::TRANSPARENT);
+        assert_eq!(s.doc.history.undo.len(), depth + 1);
+        // The same settings with new pixels (a font was redrawn) is still an edit, not a paint.
+        s.run_script(&format!("MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
+        assert_eq!(shown(&s, 8, 8), Rgba8::rgb(0, 0, 255));
+        assert_eq!(s.doc.history.undo.len(), depth + 2);
+        s.run_script(&format!("MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth + 2, "identical: no step");
+        // A plain stamp on a Text layer is painting: refused with its kind.
+        s.run_script(&format!("MaskStamp(0,0,{})", MASK)).unwrap();
+        assert_eq!(s.refusal_state().1, Some("this is a text layer, rasterize it to paint on it"));
+        // An emoji: a layer above the active Text layer; a second one edits nothing in place.
+        s.run_script(&format!("SpriteKeepLive(1,1,2,{},f09f9880)", SPRITE)).unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!(f.layers.len(), 3);
+        assert_eq!(f.layers[2].name, "Emoji");
+        assert_eq!(spec(&s, 2).unwrap(), "emoji,1,1,f09f9880");
+        assert_eq!(shown(&s, 2, 2), RED, "scaled twice: the red pixel covers (1..3, 1..3)");
+        assert_eq!(shown(&s, 3, 1), Rgba8::rgb(0, 0, 255));
+        s.run_script(&format!("SetActiveLayer(2); SpriteKeepLive(5,5,1,{},f09f9880)", SPRITE)).unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        assert_eq!(spec(&s, 2).unwrap(), "emoji,5,5,f09f9880");
+        s.run_script("SelectTool(Pencil); Tap(0,0)").unwrap();
+        assert_eq!(s.refusal_state().1, Some("this is an emoji layer, rasterize it to paint on it"));
+    }
+
+    #[test]
+    fn a_text_layer_moves_as_a_pure_shift_and_survives_a_resize() {
+        let mut s = Session::new(16, 16);
+        s.run_script(&format!("MaskKeepLive(14,3,{},#00ff00,6869); SetActiveLayer(1)", MASK)).unwrap();
+        // Half off the canvas: the rest is parked in the gutter, and Wrap does not fold it.
+        s.run_script("SetWrapMode(both); NudgeLayers(-4,0)").unwrap();
+        assert_eq!(spec(&s, 1).unwrap(), "text,10,3,6869");
+        assert_eq!(shown(&s, 12, 3), Rgba8::rgb(0, 255, 0), "the third column came back from the gutter");
+        s.run_script("NudgeLayers(-12,0)").unwrap();
+        assert_eq!(shown(&s, 0, 3), Rgba8::rgb(0, 255, 0));
+        assert_eq!(shown(&s, 15, 3), Rgba8::TRANSPARENT, "no wrap-around: a redraw would not make one");
+        s.run_script("SetWrapMode(off); ResizeCanvas(20,20,center)").unwrap();
+        assert_eq!(spec(&s, 1).unwrap(), "text,0,5,6869");
+        assert_eq!(shown(&s, 2, 5), Rgba8::rgb(0, 255, 0));
+    }
+
+    #[test]
+    fn redraw_replaces_the_working_copy_only_before_any_history() {
+        let mut s = Session::new(16, 16);
+        s.run_script(&format!("MaskKeepLive(2,3,{},#00ff00,6869)", MASK)).unwrap();
+        // With history, a redraw is ignored.
+        s.run_script("LiveRedrawMask(0,1,1,1,01,#ff0000)").unwrap();
+        assert_eq!(shown(&s, 2, 3), Rgba8::rgb(0, 255, 0));
+        // After a load (v11) the history is empty: the shell redraws from its settings.
+        let bytes = crate::io::save_to_bytes_as(&s.doc, crate::io::FORMAT_VERSION_LIVE);
+        let mut t = Session::new(1, 1);
+        t.doc = crate::io::load_from_bytes_tolerant_as(&bytes, crate::document::MEM_HARD_BUDGET, true).unwrap().doc;
+        let depth = t.doc.history.undo.len();
+        t.run_script("LiveRedrawMask(0,1,1,1,01,#ff0000)").unwrap();
+        assert_eq!(shown(&t, 2, 3), RED, "one pixel, where the text sits");
+        assert_eq!(shown(&t, 3, 4), Rgba8::TRANSPARENT);
+        assert_eq!(t.doc.history.undo.len(), depth, "no undo step");
+        // The kind must match; a Pixel layer is never redrawn.
+        t.run_script(&format!("LiveRedrawSprite(0,1,1,{}); LiveRedrawMask(0,0,1,1,01,#ff0000)", SPRITE)).unwrap();
+        assert_eq!(shown(&t, 2, 3), RED);
+        assert!(t.doc.frames[0].layers[0].pixels.is_empty());
     }
 
     #[test]

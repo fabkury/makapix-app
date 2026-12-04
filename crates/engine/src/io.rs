@@ -534,11 +534,12 @@ fn encode_lyrx(doc: &Document) -> Option<Vec<u8>> {
                 sections.bytes(&fx.buf);
             }
             if let Some(live) = &l.live {
-                let mut lv = Writer::new();
-                lv.str(&live.spec());
+                // The spec is the whole section body: its length is the section's (a Text
+                // layer's words can run past what `str` allows).
+                let spec = live.spec();
                 sections.u8(LYRX_LIVE);
-                sections.varint(lv.buf.len() as u32);
-                sections.bytes(&lv.buf);
+                sections.varint(spec.len() as u32);
+                sections.bytes(spec.as_bytes());
             }
             entries.push((fi, li, sections.buf));
         }
@@ -614,9 +615,9 @@ fn decode_lyrx(pl: &[u8], frames: &mut [Frame]) -> Result<(), IoError> {
                     }
                 }
                 LYRX_LIVE => {
-                    let spec = b.str()?;
-                    let live = crate::live::Live::parse_spec(&spec).map_err(|_| BAD)?;
-                    if live.spec() != spec || b.remaining() != 0 {
+                    let spec = std::str::from_utf8(b.take(b.remaining())?).map_err(|_| BAD)?;
+                    let live = crate::live::Live::parse_spec(spec).map_err(|_| BAD)?;
+                    if live.spec() != spec {
                         return Err(BAD); // not canonical
                     }
                     layer.live = Some(live);

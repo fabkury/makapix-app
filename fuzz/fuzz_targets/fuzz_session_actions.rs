@@ -222,6 +222,12 @@ enum DraftAct {
     SpriteDraftMove(i8, i8),
     SpriteDraftCancel,
     SpriteStamp(i8, i8, u8, u8, u8, [u8; 8]),
+    /// Text and Emoji layers (ADR 0064): the Draft kept live, with two bytes of shell data,
+    /// and the shell's redraw of a layer (which acts only while the history is empty).
+    MaskKeepLive(i8, i8, u8, u8, [u8; 4], u32, [u8; 2]),
+    SpriteKeepLive(i8, i8, u8, u8, u8, [u8; 8], [u8; 2]),
+    LiveRedrawMask(u8, u8, u8, u8, [u8; 4], u32),
+    LiveRedrawSprite(u8, u8, u8, u8, u8, [u8; 8]),
     MoveDraftBegin,
     MoveDraftMove(i8, i8),
     MoveDraftCommit,
@@ -657,6 +663,29 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::SpriteDraftMove(dx, dy) => l(format!("SpriteDraftMove({},{})", dx, dy)),
             DraftAct::SpriteDraftCancel => l("SpriteDraftCancel()".into()),
             DraftAct::SpriteStamp(x, y, s, w, h, px) => l(format!("SpriteStamp({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
+            DraftAct::MaskKeepLive(x, y, w, h, bits, c, d) => l(format!(
+                "MaskKeepLive({},{},{},#{:08X},{:02x}{:02x})",
+                x,
+                y,
+                mask_args(*w, *h, bits),
+                c,
+                d[0],
+                d[1]
+            )),
+            DraftAct::SpriteKeepLive(x, y, s, w, h, px, d) => l(format!(
+                "SpriteKeepLive({},{},{},{:02x}{:02x})",
+                x,
+                y,
+                sprite_args(*s, *w, *h, px),
+                d[0],
+                d[1]
+            )),
+            DraftAct::LiveRedrawMask(f, li, w, h, bits, c) => {
+                l(format!("LiveRedrawMask({},{},{},#{:08X})", f % 4, li % 4, mask_args(*w, *h, bits), c))
+            }
+            DraftAct::LiveRedrawSprite(f, li, s, w, h, px) => {
+                l(format!("LiveRedrawSprite({},{},{})", f % 4, li % 4, sprite_args(*s, *w, *h, px)))
+            }
             DraftAct::MoveDraftBegin => l("MoveDraftBegin()".into()),
             DraftAct::MoveDraftBeginFrame => l("MoveDraftBeginFrame()".into()),
             DraftAct::MoveDraftMove(dx, dy) => l(format!("MoveDraftMove({},{})", dx, dy)),

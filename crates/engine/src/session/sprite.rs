@@ -83,7 +83,7 @@ impl Sprite {
 
     /// Visit every pixel of the sprite enlarged `scale` times that is not fully transparent,
     /// as (x, y, color) relative to the scaled sprite's top-left, row-major.
-    fn for_each_scaled(&self, scale: u32, mut f: impl FnMut(i32, i32, Rgba8)) {
+    pub(super) fn for_each_scaled(&self, scale: u32, mut f: impl FnMut(i32, i32, Rgba8)) {
         for y in 0..self.h {
             for x in 0..self.w {
                 let c = self.get(x, y);
@@ -113,9 +113,9 @@ pub fn parse_scale(scale: u32) -> Result<u32, String> {
 /// storage-geometry change cancels it (`cancel_transform_drafts`), so the position never needs
 /// re-basing.
 pub struct SpriteDraft {
-    sprite: Sprite,
-    scale: u32,
-    pos: Point,
+    pub(super) sprite: Sprite,
+    pub(super) scale: u32,
+    pub(super) pos: Point,
 }
 
 impl Session {
@@ -193,7 +193,8 @@ impl Session {
     /// what they are placing: paint the bare sprite over the finished display instead.
     pub(super) fn sprite_draft_paint_raw(&self, display: &mut RgbaBuffer) {
         let d = match &self.sprite_draft {
-            Some(d) if !self.active_editable() => d,
+            // An Emoji layer under edit shows through its own preview frame (session/live.rs).
+            Some(d) if !self.active_editable() && self.held_target(false).is_none() => d,
             _ => return,
         };
         let o = self.doc.origin();

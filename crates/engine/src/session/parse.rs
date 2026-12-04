@@ -84,6 +84,12 @@ pub enum Action {
     /// and a Live layer turned into pixels.
     ShapeKeepLive,
     RasterizeLayer(usize),
+    /// Text and Emoji layers: the Draft kept live (position, the drawn block, the shell's
+    /// settings as bytes), and the shell's redraw of a layer's working copy after a load.
+    MaskKeepLive(i32, i32, BitMask, Rgba8, Vec<u8>),
+    SpriteKeepLive(i32, i32, u32, Sprite, Vec<u8>),
+    LiveRedrawMask(usize, usize, BitMask, Rgba8),
+    LiveRedrawSprite(usize, usize, u32, Sprite),
     /// Layer-set batch verbs (ADR 0033): one `LayerSet` over the active frame's stack (`0-3 7`,
     /// 0-based bottom-first), one undo record each, all-or-nothing (`session/layers.rs`).
     RemoveLayers(LayerSet),
@@ -357,8 +363,8 @@ impl Session {
             AirbrushCursor => Op::Airbrush,
             FillCursor | FillSelection => Op::Bucket, // a fill is a fill, tapped or not
             BlurLayer => Op::Blur,
-            MaskStamp(..) => Op::Text,
-            SpriteStamp(..) => Op::Emoji,
+            MaskStamp(..) | MaskKeepLive(..) => Op::Text,
+            SpriteStamp(..) | SpriteKeepLive(..) => Op::Emoji,
             SelectAll | SelectNone | InvertSelection | ExpandSelection(..) | ContractSelection(..)
             | SelectByAlpha(_) | SelectColorCursor | MoveSelection(..) | MoveSelectionBegin
             | MoveSelectionCommit => Op::Select,
@@ -422,6 +428,7 @@ impl Session {
             | SetEraseScope(_) | EyedropCursor | Copy | MaskDraft(..) | MaskDraftMove(..)
             | MaskDraftCancel | SpriteDraft(..) | SpriteDraftMove(..) | SpriteDraftCancel
             | PreviewEffect(..) | CancelEffectPreview | CopyEffects(_)
+            | LiveRedrawMask(..) | LiveRedrawSprite(..)
             | FillNoise(_) | Repeat | Echo(..) | EchoPin(..) | AddPaletteColor(_)
             | RemovePaletteColor(_) | EditPaletteColor(..) | DuplicatePaletteColor(_)
             | NamePaletteColor(..) | SwapPaletteColors(..) | NewPalette(_) | RenamePalette(_)
@@ -738,6 +745,10 @@ impl Session {
             ClearEffects(s) => self.clear_effects(&s),
             ShapeKeepLive => self.shape_keep_live(),
             RasterizeLayer(l) => self.rasterize_layer(l),
+            MaskKeepLive(x, y, mask, color, data) => self.mask_keep_live(x, y, mask, color, data),
+            SpriteKeepLive(x, y, scale, sprite, data) => self.sprite_keep_live(x, y, scale, sprite, data),
+            LiveRedrawMask(f, l, mask, color) => self.live_redraw_mask(f, l, mask, color),
+            LiveRedrawSprite(f, l, scale, sprite) => self.live_redraw_sprite(f, l, scale, sprite),
             ClearHistory => self.doc.history = crate::history::History::new(),
             SetMemBudget(soft, hard) => self.set_mem_budgets(soft as usize, hard as usize),
             Play => self.play(),
@@ -941,6 +952,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
     let color = |k: usize| -> Result<Rgba8, String> {
         Rgba8::from_hex(args.get(k).copied().unwrap_or("")).ok_or("bad color".into())
     };
+    // The shell's settings for a Text or Emoji layer: lowercase hex, absent = none.
+    let held_data = |k: usize| -> Result<Vec<u8>, String> { crate::live::parse_hex_bytes(args.get(k).copied().unwrap_or("")) };
     let blend = |k: usize| -> Result<BlendMode, String> {
         let s = args.get(k).copied().unwrap_or("");
         BlendMode::from_name(s).ok_or_else(|| format!("bad blend mode '{}'", s))
@@ -1043,6 +1056,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "ClearEffects" => ClearEffects(setl(0)?),
         "ShapeKeepLive" => ShapeKeepLive,
         "RasterizeLayer" => RasterizeLayer(usza(0)?),
+        "MaskKeepLive" => MaskKeepLive(i32a(0)?, i32a(1)?, maska(2)?, color(5)?, held_data(6)?),
+        "SpriteKeepLive" => SpriteKeepLive(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?, held_data(6)?),
+        "LiveRedrawMask" => LiveRedrawMask(usza(0)?, usza(1)?, maska(2)?, color(5)?),
+        "LiveRedrawSprite" => LiveRedrawSprite(usza(0)?, usza(1)?, parse_scale(u32a(2)?)?, spritea(3)?),
         "MergeVisible" => MergeVisible(seta(0)?),
         "RemoveLayersNamed" => {
             // set, then the rest is the (free-text) name — the RenameLayer rule, commas allowed.

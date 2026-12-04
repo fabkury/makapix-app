@@ -105,7 +105,7 @@ impl BitMask {
     }
 
     /// Visit every set bit as (x, y), row-major.
-    fn for_each_set(&self, mut f: impl FnMut(i32, i32)) {
+    pub(super) fn for_each_set(&self, mut f: impl FnMut(i32, i32)) {
         for y in 0..self.h {
             for x in 0..self.w {
                 if self.get(x, y) {
@@ -119,8 +119,8 @@ impl BitMask {
 /// The open mask draft: the mask and its top-left in CANVAS coordinates. A storage-geometry
 /// change cancels it (`cancel_transform_drafts`), so the position never needs re-basing.
 pub struct MaskDraft {
-    mask: BitMask,
-    pos: Point,
+    pub(super) mask: BitMask,
+    pub(super) pos: Point,
 }
 
 impl Session {
@@ -200,7 +200,8 @@ impl Session {
     /// what they are typing: paint the bare mask over the finished display instead.
     pub(super) fn mask_draft_paint_raw(&self, display: &mut RgbaBuffer) {
         let d = match &self.mask_draft {
-            Some(d) if !self.active_editable() => d,
+            // A Text layer under edit shows through its own preview frame (session/live.rs).
+            Some(d) if !self.active_editable() && self.held_target(true).is_none() => d,
             _ => return,
         };
         let o = self.doc.origin();
