@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/post.dart';
 import '../state/account_providers.dart';
+import '../state/api_providers.dart';
 import '../state/auth_controller.dart';
 import '../state/feed_providers.dart';
+import '../state/live_hints.dart';
 import '../state/notifications_providers.dart';
 import '../state/player_providers.dart';
 import '../state/pulse_providers.dart';
@@ -31,6 +33,7 @@ import 'settings_page.dart';
 import 'widgets/feed_filter.dart';
 import 'widgets/feed_grid.dart';
 import 'widgets/hashtag_bar.dart';
+import 'widgets/live_news.dart';
 import 'widgets/send_target_binder.dart';
 
 /// The social hub. Top bar (left → right): the Makapix Club menu · my profile · notifications,
@@ -185,16 +188,33 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
   Widget _feedBody(FeedKind kind) {
     final state = ref.watch(feedProvider(kind));
     final n = ref.read(feedProvider(kind).notifier);
-    final grid = FeedGrid(
+    final superPostId = ref.watch(superPostIdProvider(kind));
+    final api = ref.read(feedApiProvider);
+    // Live: a hint that the feed may have changed is checked against its first page, and
+    // "New artworks" appears over the grid when it did (messages/0018-live-updates-push/).
+    final grid = LiveFeedNews(
+        feedKey: kind.name,
         state: state,
-        onLoadMore: n.loadMore,
-        onRefresh: () async {
-          // A pull-to-refresh also re-rolls the trending hashtag strip.
-          ref.invalidate(topHashtagsProvider);
-          await n.refresh();
-        },
-        superPostId: ref.watch(superPostIdProvider(kind)),
-        onTap: (p) => _openPost(kind, p));
+        rule: kind == FeedKind.promoted ? FeedNewsRule.anyNewItem : FeedNewsRule.newestFirst,
+        concerns: (h) => h.topic ==
+            (kind == FeedKind.promoted ? LiveHint.feedPromoted : LiveHint.feedRecent),
+        probe: () => switch (kind) {
+              FeedKind.recent => api.recent(filters: ref.read(feedFiltersProvider('recent'))),
+              FeedKind.promoted => api.promoted(),
+              FeedKind.following => api.following(),
+            },
+        onShow: n.refresh,
+        builder: (controller) => FeedGrid(
+            controller: controller,
+            state: state,
+            onLoadMore: n.loadMore,
+            onRefresh: () async {
+              // A pull-to-refresh also re-rolls the trending hashtag strip.
+              ref.invalidate(topHashtagsProvider);
+              await n.refresh();
+            },
+            superPostId: superPostId,
+            onTap: (p) => _openPost(kind, p)));
     // Only Recent is filterable (website parity: no FilterButton on the
     // Recommended page; the following-feed endpoint takes no filters).
     if (kind != FeedKind.recent) return grid;

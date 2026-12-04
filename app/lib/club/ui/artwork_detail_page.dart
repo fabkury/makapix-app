@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:makapix_club/l10n/l10n.dart';
@@ -18,6 +20,7 @@ import '../state/api_providers.dart';
 import '../state/auth_controller.dart';
 import '../state/edit_bridge.dart';
 import '../state/feed_providers.dart';
+import '../state/live_hints.dart';
 import '../state/paged.dart';
 import '../state/player_providers.dart';
 import '../state/pmd_providers.dart';
@@ -184,6 +187,50 @@ class _ArtworkDetailView extends ConsumerStatefulWidget {
 class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
   final _commentsKey = GlobalKey();
 
+  // Live: the server hints when this artwork, its reactions or its comments changed, and the
+  // page refetches that part quietly, a random 0–2 s later (messages/0018-live-updates-push/).
+  StreamSubscription<LiveHint>? _hints;
+  late final HintDebouncer _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _debounce = HintDebouncer(ref.read(liveHintJitterProvider));
+    _hints = ref.read(liveHintBusProvider).stream.listen(_onHint);
+  }
+
+  @override
+  void dispose() {
+    _hints?.cancel();
+    _debounce.dispose();
+    super.dispose();
+  }
+
+  void _onHint(LiveHint h) {
+    if (!h.isResync && h.post != widget.sqid) return;
+    if (h.isResync || h.topic == LiveHint.postChanged) {
+      _debounce.run('post', () {
+        if (mounted) refetchPostQuietly(ref, widget.sqid);
+      });
+    }
+    if (h.isResync || h.topic == LiveHint.postReactions) {
+      _debounce.run('reactions', () {
+        final id = _loadedPostId;
+        if (id != null) ref.read(reactionsProvider(id).notifier).reloadQuietly();
+      });
+    }
+    if (h.isResync || h.topic == LiveHint.postComments) {
+      _debounce.run('comments', () {
+        final id = _loadedPostId;
+        if (id != null) ref.read(commentsProvider(id).notifier).reloadQuietly();
+      });
+    }
+  }
+
+  /// The artwork's numeric id once the page has loaded it; null before, and when unmounted.
+  int? get _loadedPostId =>
+      mounted ? ref.read(postDetailProvider(widget.sqid)).valueOrNull?.id : null;
+
   /// Play-despite-animations-off override for THIS artwork, while its page is open.
   bool _playOverride = false;
 
@@ -197,7 +244,14 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(postDetailProvider(widget.sqid));
+    // The artwork was open and is gone now (deleted, or hidden from this viewer): take it off
+    // the screen. Any other failed refetch keeps what is shown.
+    final failure = async.error;
+    if (async.hasValue && failure is ClubError && failure.status == 404) {
+      return ClubEmpty(message: context.l10n.artworkGone, icon: Icons.image_not_supported_outlined);
+    }
     return async.when(
+      skipError: true,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => ClubErrorRetry(
         message: clubErrorText(e, context.l10n.artworkLoadError),

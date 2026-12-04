@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +11,13 @@ import '../config/club_config.dart';
 import '../models/badge_text.dart';
 import '../models/post.dart';
 import '../models/pulse_card.dart';
+import '../state/live_hints.dart';
 import '../state/paged.dart';
 import '../state/pulse_providers.dart';
 import 'artwork_detail_page.dart';
 import 'profile_page.dart';
 import 'widgets/common.dart';
+import 'widgets/live_news.dart';
 import 'widgets/pixel_scaled_image.dart';
 
 /// The icon of the Pulse page, in the top bar and wherever the page is named.
@@ -32,6 +36,12 @@ class PulseView extends ConsumerStatefulWidget {
 class _PulseViewState extends ConsumerState<PulseView> {
   final _sc = ScrollController();
 
+  // Live: a `pulse` hint says there is new activity. The timeline never changes under the
+  // reader; "New activity" appears over it and reloads it when used
+  // (messages/0018-live-updates-push/).
+  StreamSubscription<LiveHint>? _hints;
+  bool _news = false;
+
   @override
   void initState() {
     super.initState();
@@ -40,12 +50,28 @@ class _PulseViewState extends ConsumerState<PulseView> {
         ref.read(pulseProvider.notifier).loadMore();
       }
     });
+    final bus = ref.read(liveHintBusProvider);
+    _hints = bus.stream.listen((h) {
+      if (!(h.isResync || h.topic == LiveHint.pulse) || _news || !mounted) return;
+      setState(() => _news = true);
+    });
+    // Back on Pulse: a hint may have come while it was not on screen.
+    final hintedAt = bus.pulseAt;
+    final fetchedAt = ref.read(pulseFetchedAtProvider);
+    _news = hintedAt != null && fetchedAt != null && hintedAt.isAfter(fetchedAt);
   }
 
   @override
   void dispose() {
+    _hints?.cancel();
     _sc.dispose();
     super.dispose();
+  }
+
+  Future<void> _showNews() async {
+    setState(() => _news = false);
+    await ref.read(pulseProvider.notifier).refresh();
+    if (mounted && _sc.hasClients) _sc.jumpTo(0);
   }
 
   /// Open a page from a card; back on Pulse, refetch if what is shown has grown old.
@@ -69,6 +95,10 @@ class _PulseViewState extends ConsumerState<PulseView> {
     final s = ref.watch(pulseProvider);
     final n = ref.read(pulseProvider.notifier);
     final l10n = context.l10n;
+    // Any reload (pull to refresh, a new filter, coming back after a minute) shows the newest.
+    ref.listen(pulseProvider.select((s) => s.generation), (_, _) {
+      if (_news) setState(() => _news = false);
+    });
 
     // A server from before Pulse: say so, with nothing to filter.
     if (ref.watch(pulseAvailableProvider) == false && s.items.isEmpty) {
@@ -88,6 +118,15 @@ class _PulseViewState extends ConsumerState<PulseView> {
       return _scrollable(n, [const _FilterChips(), SizedBox(height: 280, child: placeholder)]);
     }
 
+    return NewsPillOverlay(
+      show: _news,
+      label: l10n.pulseNewActivity,
+      onTap: _showNews,
+      child: _timeline(s, n),
+    );
+  }
+
+  Widget _timeline(PagedState<PulseCard> s, PagedNotifier<PulseCard> n) {
     return RefreshIndicator(
       onRefresh: n.refresh,
       child: ListView.builder(

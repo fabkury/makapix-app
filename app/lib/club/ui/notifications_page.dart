@@ -209,6 +209,11 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         // Content fields name the artwork the actor now shows across their profile
         // (messages/0011-profile-banner/); the tile opens it.
         return title != null ? l10n.notifBannerTitled(who, title) : l10n.notifBanner(who);
+      case 'followed_post':
+        // An artist the member follows published; a batch upload makes one notification
+        // (messages/0018-live-updates-push/ §2.5).
+        final count = x.contentCount ?? 1;
+        return count > 1 ? l10n.notifFollowedPosts(count, who) : l10n.notifFollowedPost(who);
       case 'post_promoted':
         return withPreview(l10n.notifPromoted, title);
       case 'post_approved':

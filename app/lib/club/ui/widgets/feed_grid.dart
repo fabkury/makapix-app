@@ -33,6 +33,10 @@ class FeedGrid extends StatefulWidget {
   /// Post id displayed as a 2×2 "super post" tile (home feeds only); null —
   /// or an id absent from [state] — keeps the grid uniform.
   final int? superPostId;
+
+  /// The grid's scroll controller when the host needs one (to go back to the top); the grid
+  /// makes its own otherwise. Unused when [nested]. The host disposes it.
+  final ScrollController? controller;
   const FeedGrid({
     super.key,
     required this.state,
@@ -43,6 +47,7 @@ class FeedGrid extends StatefulWidget {
     this.empty,
     this.nested = false,
     this.superPostId,
+    this.controller,
   });
 
   @override
@@ -56,17 +61,25 @@ class _FeedGridState extends State<FeedGrid> {
   void initState() {
     super.initState();
     if (!widget.nested) {
-      final sc = ScrollController();
-      sc.addListener(() {
-        if (sc.position.pixels > sc.position.maxScrollExtent - 600) widget.onLoadMore();
-      });
+      final sc = widget.controller ?? ScrollController();
+      sc.addListener(_nearEnd);
       _sc = sc;
     }
   }
 
+  void _nearEnd() {
+    final sc = _sc;
+    if (sc == null || !sc.hasClients) return;
+    if (sc.position.pixels > sc.position.maxScrollExtent - 600) widget.onLoadMore();
+  }
+
   @override
   void dispose() {
-    _sc?.dispose();
+    if (widget.controller == null) {
+      _sc?.dispose();
+    } else {
+      _sc?.removeListener(_nearEnd);
+    }
     super.dispose();
   }
 

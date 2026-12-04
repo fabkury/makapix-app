@@ -18,9 +18,11 @@ import '../models/report.dart';
 import '../models/safety_copy.dart';
 import '../models/server_config.dart';
 import '../models/user_profile.dart';
+import '../state/api_providers.dart';
 import '../state/auth_controller.dart';
 import '../state/edit_bridge.dart';
 import '../state/feed_providers.dart';
+import '../state/live_hints.dart';
 import '../state/player_providers.dart';
 import '../state/profile_providers.dart';
 import '../state/publish_providers.dart';
@@ -40,6 +42,7 @@ import 'widgets/feed_filter.dart';
 import 'widgets/markdown_bio.dart';
 import 'widgets/pixel_scaled_image.dart';
 import 'widgets/feed_grid.dart';
+import 'widgets/live_news.dart';
 import 'widgets/send_target_binder.dart';
 
 /// A user's profile: header + stats + follow + gallery. When the moderation
@@ -988,24 +991,34 @@ class _GalleryTab extends ConsumerWidget {
     final n = ref.read(ownerFeedProvider(profile.userKey).notifier);
     return FilterFabOverlay(
       filterKey: 'owner:${profile.userKey}', // l10n-ignore: provider key
-      child: FeedGrid(
-        key: const PageStorageKey('profile-gallery'),
+      // Live: only this member's newly listed artworks concern the gallery.
+      child: LiveFeedNews(
+        feedKey: 'owner:${profile.userKey}', // l10n-ignore: provider key
         nested: true,
         state: state,
-        onLoadMore: n.loadMore,
-        onRefresh: () async {}, // the page owns refresh
-        emptyMessage: context.l10n.profileNoPosts,
-        // Your own empty gallery is the best moment to start creating.
-        empty: profile.isOwnProfile ? const _CreateFirstArtEmpty() : null,
-        onTap: (Post p) => Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => ArtworkDetailPage(
-                      sqid: p.sqid,
-                      feed: pagedArtworkSource(ownerFeedProvider(profile.userKey),
-                          ownerFeedProvider(profile.userKey).notifier,
-                          name: '@${profile.handle}'),
-                    ))),
+        concerns: (h) => h.topic == LiveHint.feedRecent && h.author == profile.sqid,
+        probe: () => ref.read(feedApiProvider).byOwner(profile.userKey,
+            filters: ref.read(feedFiltersProvider('owner:${profile.userKey}'))), // l10n-ignore: provider key
+        onShow: n.refresh,
+        builder: (_) => FeedGrid(
+          key: const PageStorageKey('profile-gallery'),
+          nested: true,
+          state: state,
+          onLoadMore: n.loadMore,
+          onRefresh: () async {}, // the page owns refresh
+          emptyMessage: context.l10n.profileNoPosts,
+          // Your own empty gallery is the best moment to start creating.
+          empty: profile.isOwnProfile ? const _CreateFirstArtEmpty() : null,
+          onTap: (Post p) => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => ArtworkDetailPage(
+                        sqid: p.sqid,
+                        feed: pagedArtworkSource(ownerFeedProvider(profile.userKey),
+                            ownerFeedProvider(profile.userKey).notifier,
+                            name: '@${profile.handle}'),
+                      ))),
+        ),
       ),
     );
   }

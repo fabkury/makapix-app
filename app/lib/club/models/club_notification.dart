@@ -16,6 +16,11 @@ class ClubNotification {
   final String? commentId;
   final String? commentPreview;
 
+  /// `followed_post` only (messages/0018-live-updates-push/): how many artworks the artist
+  /// published in the batch this notification stands for; null on every other type. The
+  /// content_* fields then describe the newest of them.
+  final int? contentCount;
+
   // Report notifications only (`new_report` / `report_resolved`; report-artwork
   // message 0001, additive). `reasonCode` is the D3 report reason; the
   // `targetUser*` trio describes a reported *user* (resolved at read time, all
@@ -40,6 +45,7 @@ class ClubNotification {
     this.emoji,
     this.commentId,
     this.commentPreview,
+    this.contentCount,
     this.reasonCode,
     this.targetUserHandle,
     this.targetUserPublicSqid,
@@ -71,6 +77,13 @@ class ClubNotification {
       (actorPublicSqid == null || actorPublicSqid!.isEmpty);
 
   NotificationLink? get link {
+    // An artist's batch of several artworks opens the artist; one artwork opens itself.
+    if (type == 'followed_post' &&
+        (contentCount ?? 1) > 1 &&
+        actorPublicSqid != null &&
+        actorPublicSqid!.isNotEmpty) {
+      return NotificationLink.profile(actorPublicSqid!);
+    }
     if (hasContentLink) return NotificationLink.post(contentSqid!);
     if (hasTargetUser) return NotificationLink.profile(targetUserPublicSqid!);
     return null;
@@ -90,6 +103,7 @@ class ClubNotification {
         emoji: j['emoji'] as String?,
         commentId: j['comment_id']?.toString(),
         commentPreview: j['comment_preview'] as String?,
+        contentCount: (j['content_count'] as num?)?.toInt(),
         reasonCode: j['reason_code'] as String?,
         targetUserHandle: j['target_user_handle'] as String?,
         targetUserPublicSqid: j['target_user_public_sqid'] as String?,
@@ -110,6 +124,7 @@ class ClubNotification {
         emoji: emoji,
         commentId: commentId,
         commentPreview: commentPreview,
+        contentCount: contentCount,
         reasonCode: reasonCode,
         targetUserHandle: targetUserHandle,
         targetUserPublicSqid: targetUserPublicSqid,

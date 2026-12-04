@@ -9,6 +9,7 @@ import '../api/sse.dart';
 import '../models/club_notification.dart';
 import 'auth_controller.dart'
     show authControllerProvider, clubApiClientProvider, currentUserSubProvider;
+import 'live_hints.dart';
 import 'notifications_providers.dart';
 
 /// The live notification channel: holds `GET /realtime/notifications` (SSE)
@@ -22,6 +23,12 @@ import 'notifications_providers.dart';
 /// immediately). Unexpected errors back off exponentially and give up after a
 /// few tries — the 60 s poll then keeps the badge honest, and the next
 /// foreground resume or account switch re-arms the stream.
+///
+/// The stream is opened with `?hints=1` (messages/0018-live-updates-push/): it then also
+/// carries `hint` events, which go to [LiveHintBus] for the pages on screen. Hints are not
+/// replayed, so a greeting that follows an unexpected gap (the app was in the background, the
+/// link dropped) sends one [LiveHint.resync]. The routine ~300 s `timeout` reconnect does
+/// not: its gap is a fraction of a second.
 class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
   final Ref ref;
 
@@ -40,6 +47,12 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
   int _attempts = 0;
   Timer? _retry;
   CancelToken? _cancel;
+
+  /// False until the first greeting: what is on screen at launch was just fetched.
+  bool _greetedOnce = false;
+
+  /// True while the reconnect under way follows a `timeout` close.
+  bool _routineReconnect = false;
 
   NotificationsSse(this.ref) : super(false) {
     WidgetsBinding.instance.addObserver(this);
@@ -61,6 +74,7 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
     try {
       final resp = await ref.read(clubApiClientProvider).dio.get<ResponseBody>(
             '/realtime/notifications',
+            queryParameters: const {'hints': 1},
             options: Options(
               responseType: ResponseType.stream,
               headers: {'Accept': 'text/event-stream'},
@@ -80,10 +94,12 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
       if (_disposed || cancel.isCancelled) return;
       if (mounted) state = false;
       // A close right after `timeout` is the normal bounded lifetime.
+      _routineReconnect = sawTimeout;
       _scheduleReconnect(immediate: sawTimeout);
     } catch (_) {
       if (_disposed || cancel.isCancelled) return;
       if (mounted) state = false;
+      _routineReconnect = false;
       _scheduleReconnect(immediate: false);
     } finally {
       _connecting = false;
@@ -111,6 +127,15 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
         case 'connected':
           final n = ((jsonDecode(e.data) as Map?)?['unread_count'] as num?)?.toInt();
           if (n != null) ref.read(unreadCountProvider.notifier).reconcile(n);
+          if (_greetedOnce && !_routineReconnect) {
+            ref.read(liveHintBusProvider).add(LiveHint.resync);
+          }
+          _greetedOnce = true;
+          _routineReconnect = false;
+        case 'hint':
+          final hint =
+              LiveHint.fromJson((jsonDecode(e.data) as Map).cast<String, dynamic>());
+          if (hint != null) ref.read(liveHintBusProvider).add(hint);
         case 'notification':
           final item = ClubNotification.fromJson(
               (jsonDecode(e.data) as Map).cast<String, dynamic>());
@@ -130,6 +155,7 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
     _retry = null;
     _cancel?.cancel();
     _cancel = null;
+    _routineReconnect = false;
     if (!_disposed && mounted) state = false;
   }
 

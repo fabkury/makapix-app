@@ -11,14 +11,27 @@ import 'auth_controller.dart';
 import 'paged.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
+/// Sqids whose next [postDetailProvider] fetch is a live-hint refetch, not a visit: it must
+/// not count as a view. Filled by [refetchPostQuietly], emptied by the fetch it causes.
+final _quietPostFetches = <String>{};
+
 /// Full post by sqid; also fires a (debounced, server-side) view registration.
 // autoDispose: one entry per opened post; released when the detail page closes. [audit F-19]
 final postDetailProvider = FutureProvider.autoDispose.family<Post, String>((ref, sqid) async {
+  final quiet = _quietPostFetches.remove(sqid);
   final api = ref.watch(postApiProvider);
   final post = await api.getBySqid(sqid);
-  api.registerView(post.id, channel: 'artwork', intent: 'view');
+  if (!quiet) api.registerView(post.id, channel: 'artwork', intent: 'view');
   return post;
 });
+
+/// Refetch an open artwork because the server hinted that it changed (`post` hint,
+/// messages/0018-live-updates-push/). The page keeps showing what it has while the fresh copy
+/// loads, and no view is registered: nobody opened anything.
+void refetchPostQuietly(WidgetRef ref, String sqid) {
+  _quietPostFetches.add(sqid);
+  ref.invalidate(postDetailProvider(sqid));
+}
 
 // ---- Reactions (optimistic add/remove, ≤5/user) ----
 
@@ -29,18 +42,63 @@ class ReactionsController extends StateNotifier<AsyncValue<ReactionTotals>> {
     _load();
   }
 
+  // Writes of the viewer's own in flight, and a count of all of them so far. A live refetch
+  // that overlaps one would put back totals from before it, so it waits for the last to land.
+  int _writes = 0;
+  int _epoch = 0;
+  bool _reloadWanted = false;
+
+  Future<ReactionTotals> _fetch() async {
+    var totals = await ref.read(postApiProvider).reactions(postId);
+    // If the viewer just liked/unliked this post on the grid, reflect that 👍 here even when the
+    // server read raced ahead of that still-in-flight write — the grid override is the intent.
+    final override = ref.read(gridLikesProvider)[postId];
+    if (override != null && override.liked != totals.hasMine('👍')) {
+      totals = totals.withLocal(emoji: '👍', add: override.liked);
+    }
+    return totals;
+  }
+
   Future<void> _load() async {
     try {
-      var totals = await ref.read(postApiProvider).reactions(postId);
-      // If the viewer just liked/unliked this post on the grid, reflect that 👍 here even when the
-      // server read raced ahead of that still-in-flight write — the grid override is the intent.
-      final override = ref.read(gridLikesProvider)[postId];
-      if (override != null && override.liked != totals.hasMine('👍')) {
-        totals = totals.withLocal(emoji: '👍', add: override.liked);
-      }
-      state = AsyncValue.data(totals);
+      final totals = await _fetch();
+      if (mounted) state = AsyncValue.data(totals);
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (mounted) state = AsyncValue.error(e, st);
+    }
+  }
+
+  /// Refetch because someone, anywhere, reacted (a `post.reactions` hint). What is shown stays
+  /// until the fresh totals arrive, and stays if the fetch fails.
+  Future<void> reloadQuietly() async {
+    if (!mounted) return;
+    if (_writes > 0) {
+      _reloadWanted = true;
+      return;
+    }
+    if (!state.hasValue) return _load();
+    final epoch = _epoch;
+    final ReactionTotals totals;
+    try {
+      totals = await _fetch();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (_writes > 0) {
+      _reloadWanted = true;
+    } else if (epoch != _epoch) {
+      await reloadQuietly(); // a write came and went meanwhile: these totals may predate it
+    } else {
+      state = AsyncValue.data(totals);
+    }
+  }
+
+  void _writeDone() {
+    _writes--;
+    if (_writes == 0 && _reloadWanted) {
+      _reloadWanted = false;
+      reloadQuietly();
     }
   }
 
@@ -51,6 +109,8 @@ class ReactionsController extends StateNotifier<AsyncValue<ReactionTotals>> {
     final add = !cur.hasMine(emoji);
     if (add && cur.mineCount >= 5) return appL10n.reactionsLimit;
     state = AsyncValue.data(cur.withLocal(emoji: emoji, add: add));
+    _writes++;
+    _epoch++;
     try {
       final api = ref.read(postApiProvider);
       if (add) {
@@ -61,11 +121,13 @@ class ReactionsController extends StateNotifier<AsyncValue<ReactionTotals>> {
       _syncGrid(); // keep the grid tile's 👍 like + count in step with the detail
       return null;
     } on ClubError catch (e) {
-      state = AsyncValue.data(cur); // rollback
+      if (mounted) state = AsyncValue.data(cur); // rollback
       return e.isBlocked ? blockedInteractionMessage : e.describe(appL10n.reactionUpdateFailed);
     } catch (_) {
-      state = AsyncValue.data(cur);
+      if (mounted) state = AsyncValue.data(cur);
       return appL10n.reactionUpdateFailed;
+    } finally {
+      _writeDone();
     }
   }
 
@@ -201,6 +263,53 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
     }
   }
 
+  // The viewer's own writes in flight, and a count of all of them so far (see
+  // [ReactionsController]): a live refetch never overwrites an optimistic edit.
+  int _writes = 0;
+  int _epoch = 0;
+  bool _reloadWanted = false;
+
+  /// Refetch because the thread changed for someone, anywhere (a `post.comments` hint). While
+  /// one of the viewer's own writes is in flight it waits: that write's optimistic edit is on
+  /// screen, and a copy fetched now might not have it yet.
+  Future<void> reloadQuietly() async {
+    if (!mounted) return;
+    if (_writes > 0) {
+      _reloadWanted = true;
+      return;
+    }
+    if (!state.hasValue) return load();
+    final epoch = _epoch;
+    final List<Comment> fresh;
+    try {
+      fresh = await ref.read(postApiProvider).comments(postId);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (_writes > 0) {
+      _reloadWanted = true;
+    } else if (epoch != _epoch) {
+      await reloadQuietly();
+    } else {
+      state = AsyncValue.data(fresh);
+    }
+  }
+
+  Future<T> _write<T>(Future<T> Function() body) async {
+    _writes++;
+    _epoch++;
+    try {
+      return await body();
+    } finally {
+      _writes--;
+      if (_writes == 0 && _reloadWanted) {
+        _reloadWanted = false;
+        reloadQuietly();
+      }
+    }
+  }
+
   /// Puts [tree] back after an optimistic edit the server refused, in case the reload that
   /// follows fails too.
   void _restore(List<Comment>? tree) {
@@ -212,6 +321,10 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
   /// the optimistic copy correctly — without them the tile would flash raw
   /// markup until the reload lands.
   Future<String?> add(String body,
+          {String? parentId, List<MentionRef> mentions = const []}) =>
+      _write(() => _add(body, parentId: parentId, mentions: mentions));
+
+  Future<String?> _add(String body,
       {String? parentId, List<MentionRef> mentions = const []}) async {
     // Optimistically show the new comment (and bump the count) before the round-trip; `load()`
     // reconciles with the server copy afterwards.
@@ -250,7 +363,9 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
     }
   }
 
-  Future<void> delete(String commentId) async {
+  Future<void> delete(String commentId) => _write(() => _delete(commentId));
+
+  Future<void> _delete(String commentId) async {
     // Optimistically mark it deleted so the count drops at once; reconcile on reload.
     final cur = state.value;
     if (cur != null) state = AsyncValue.data(_withDeleted(cur, commentId));
@@ -282,7 +397,10 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
       () => ref.read(moderationApiProvider).purgeCommentOriginal(commentId),
       appL10n.commentPurgeFailed);
 
-  Future<String?> _modAction(Future<void> Function() call, String fallback) async {
+  Future<String?> _modAction(Future<void> Function() call, String fallback) =>
+      _write(() => _runModAction(call, fallback));
+
+  Future<String?> _runModAction(Future<void> Function() call, String fallback) async {
     try {
       await call();
       await load();
@@ -334,7 +452,9 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
   /// Flips the viewer's like on [c] at once and tells the server; a refusal flips it back.
   /// The thread is not reloaded. Returns [blockedInteractionMessage] when refused by a
   /// block, else null: other errors stay silent.
-  Future<String?> toggleLike(Comment c) async {
+  Future<String?> toggleLike(Comment c) => _write(() => _toggleLike(c));
+
+  Future<String?> _toggleLike(Comment c) async {
     final liked = !c.likedByMe;
     _setLike(c.id, liked);
     try {

@@ -334,6 +334,9 @@ List<Map<String, dynamic>> fixtureNotificationsJson() {
     n('remix', titled),
     n('profile_banner', titled),
     n('profile_banner'),
+    // An artist the member follows published: one artwork, then a batch of three.
+    n('followed_post', {...titled, 'content_count': 1}),
+    n('followed_post', {...titled, 'content_count': 3, 'batch': true}),
     n('post_promoted', titled),
     n('post_approved', titled),
     n('trust_granted'),
