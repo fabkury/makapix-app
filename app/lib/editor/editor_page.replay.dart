@@ -28,6 +28,11 @@ extension _EditorReplay on _EditorPageState {
   /// Attach the Journal for drawing [id]. Called from `_adopt` (the universal switch
   /// funnel) BEFORE `_startAutosave`, whose `preWrite` awaits [_journalAttaching] so the
   /// first marker can never race the attach.
+  ///
+  /// The editor can unmount during any await here, and dispose() frees the engine. After an
+  /// await, touch the engine only behind a fresh `_engineReady` check (`_send` and
+  /// [_emitReplayBaseline] carry their own). A baseline skipped that way is not lost: the
+  /// next open resumes this Journal and emits one.
   Future<void> _attachJournal(String id, _JournalMode mode, {String reason = 'fresh'}) async {
     final store = _store;
     if (store == null) return;
@@ -52,6 +57,10 @@ extension _EditorReplay on _EditorPageState {
           if (!mounted || !_engineReady) return;
           if (_isBlankDocument()) {
             await j.attachFresh();
+            // Unmounted during the write: the origin line below can no longer be sent. Leave
+            // the recorder unadopted, so the teardown flush writes no marker for it and the
+            // next open re-anchors on the saved document.
+            if (!_engineReady) return;
             _journal = _journalWriter = j;
             // From-empty chapter: the recorded NewDocument is the replay's origin. The live
             // engine takes the same (blank→blank) reset so both worlds share it.

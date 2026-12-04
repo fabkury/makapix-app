@@ -242,7 +242,11 @@ class Engine {
   static const int maxDim = 512;
 
   final DynamicLibrary _lib;
-  late final Pointer<Void> _s;
+
+  // The engine session. Null once [dispose] has run: every export checks for a null session
+  // (`session()` in crates/ffi), so a call that arrives late fails cleanly instead of reading
+  // freed memory.
+  late Pointer<Void> _s;
 
   // Reused native scratch buffer for the per-pointer-move display/composite reads (see [display]).
   // Grown on demand, freed in [dispose]; never shrunk.
@@ -886,7 +890,8 @@ class Engine {
       _scratch = nullptr;
       _scratchCap = 0;
     }
-    _freeS(_s);
+    _freeS(_s); // a null session is a no-op there, so a second dispose is harmless
+    _s = nullptr;
   }
 
   // ---- process-wide export progress, readable without owning an Engine ----

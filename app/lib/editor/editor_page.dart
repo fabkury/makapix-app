@@ -210,6 +210,10 @@ class EditorPage extends ConsumerStatefulWidget {
 class _EditorPageState extends ConsumerState<EditorPage>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late Engine engine;
+
+  /// Set by dispose() as it frees [engine]. An async continuation can resume after the widget is
+  /// gone (the Journal attach awaits file writes), and [_engineReady] is what it checks first.
+  bool _engineFreed = false;
   // ---- Local persistence: the current library drawing + its autosave (see editor_page.persistence)
   DrawingStore? _store;
   SharedPreferences? _prefs;
@@ -1015,7 +1019,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool get _hasBcDraft => _bcBright != 0 || _bcContrast != 0;
   bool get _hasLevelsDraft => _lvLow != 0 || _lvGammaTh != 1000 || _lvHigh != 255;
 
-  bool get _engineReady => _error == null;
+  /// The engine exists and has not been freed: false when it failed to load, and from dispose()
+  /// on. `_send` and every direct engine call are gated on it, so a call that arrives after the
+  /// unmount is dropped instead of reaching a freed session.
+  bool get _engineReady => _error == null && !_engineFreed;
 
   // ---- Physical keyboard (DESIGN.md; ADR 0009): the Command registry, the default Binding
   // table, and the EditorAccess adapter the EditorKeyboard dispatcher drives. All fixed
@@ -1140,7 +1147,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _toolGridCtrl.dispose();
     _textCtrl.dispose();
     _textFocus.dispose();
-    if (_engineReady) engine.dispose();
+    if (_engineReady) {
+      engine.dispose();
+      _engineFreed = true;
+    }
     super.dispose();
   }
 
