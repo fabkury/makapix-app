@@ -176,7 +176,7 @@ today. ✅ present · ◑ partial · ○ absent.
 | Rect/ellipse/lasso/magic-wand selection with add/sub/intersect | ✅ (magic wand = Select by color, contiguous) | — |
 | RotSprite-class rotation + scale | ✅ cleanEdge | — |
 | Text tool | ✅ (2026-11-23, 1.14.0) | B13 |
-| Indexed mode / apply palette | ○ | B7 / D3 |
+| Indexed mode / apply palette | ✅ apply palette (Palettize, 2026-12-04, ADR 0061, unreleased); indexed mode ○ | B7 / D3 |
 | Palette from image | ✅ From artwork colors | — |
 | Palette ramps | ○ | B8 |
 | Hue/sat · brightness/contrast · levels | ✅ | — |
