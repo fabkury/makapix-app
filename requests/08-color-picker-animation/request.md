@@ -1,0 +1,1 @@
+Now, to showcase the new color picker page to our Makapix Editor users, create an animation that is all about the color picker page. The output format must be a layered .mkpx file. Bonus points if the animation loops, but not a hard requirement.
