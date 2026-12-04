@@ -44,3 +44,35 @@ clock readout.
 - Same stack every frame.
 
 **A.** Named, no empties.
+
+## How it is built
+
+    python make_scripts.py                       # writes clock.txt and globe.txt
+    mkpx run clock.txt save:sync-two-phones.mkpx
+    mkpx run globe.txt save:sync-far-apart.mkpx
+
+`make_scripts.py` composes each frame as a stack of named layers and writes DSL only; the
+engine paints every pixel (rectangle selections, one `FillSelection` per rectangle). Both
+scripts pass `assert.roundtrip`, and no frame of either file carries an empty layer.
+
+## Decided without asking
+
+- **The post on the screens.** Both files show the same little "post": a yellow hopper that
+  jumps once every two clock ticks, in a world whose colors change on every landing (noon,
+  sunset, dusk, night, beach, candy), with a progress bar along the bottom of the screen. One
+  function draws it and its output is copied onto both screens, so the two always match.
+- **Seamless loop.** 48 frames of 125 ms (6 s) = 12 clock ticks = 6 hops = one full turn of the
+  clock hand = one fill of the progress bar. Every moving part has a period that divides 48, so
+  the last frame flows into the first.
+- **Two phones, one clock** (`sync-two-phones.mkpx`, 11 to 13 layers a frame). A teal phone and
+  a coral phone stand either side of a pocket clock, with an equals sign under it. On every
+  tick the hand steps, a ring leaves the clock and fades as it grows, and when it reaches the
+  phones their outlines and LEDs flash. Layers: Backdrop, Grid, Stars, Pulse, Phones, Screens,
+  Shadows, Hoppers, Sparkles, Progress bars, Clock, Clock hand, Equals.
+- **Far apart, same frame** (`sync-far-apart.mkpx`, 13 to 16 layers). Two people stand on
+  opposite sides of a small globe, one in daylight by the sun and one at night by the moon,
+  each looking at a phone. A speech bubble above each shows their screen enlarged, with the
+  clock ticking between the bubbles; both people nod on the tick. Layers: Sky, Stars, Sun,
+  Moon, Globe, City lights, People, Bubbles, Screens, Shadows, Hoppers, Sparkles, Progress
+  bars, Clock, Clock hand, Tick.
+- No preview image is committed; open a `.mkpx` in the Editor to play or export it.
