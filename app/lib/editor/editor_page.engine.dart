@@ -605,6 +605,11 @@ extension _EditorEngine on _EditorPageState {
     if (!_engineReady) return;
     try {
       _state = json.decode(engine.stateJson()) as Map<String, dynamic>;
+      if (_revealAfterLoad) {
+        _revealAfterLoad = false;
+        _revealActiveFrameAfterLayout();
+        _revealActiveLayerAfterLayout();
+      }
       // The Ruler's endpoints are canvas pixels; if the canvas dimensions changed (New / resize /
       // crop / open / import / a loaded Club artwork), the line is stale, so clear it.
       final w = engine.width, h = engine.height;

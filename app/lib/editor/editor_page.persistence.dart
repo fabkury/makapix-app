@@ -186,6 +186,9 @@ extension _EditorPersistence on _EditorPageState {
     // pending figure or transform could commit into an entirely different document [G-17].
     _cancelDraftsForContextChange();
     _resetThumbCaches();
+    // The strips still sit at the previous document's scroll offset, and the incoming one opens on
+    // whatever frame and layer it was saved with: reveal both once its state has been read.
+    _revealAfterLoad = true;
     _drawingId = id;
     _drawingTitle = title;
     _drawingCreatedAt = createdAt;
