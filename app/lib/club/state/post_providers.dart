@@ -187,13 +187,24 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
     load();
   }
 
+  /// Fetches the thread. Once a thread is on screen it stays there while the fresh copy is
+  /// on its way, and stays if the fetch fails: swapping it for a spinner or an error would
+  /// shorten the page and throw the reader back up it. Only the first load shows either.
   Future<void> load() async {
-    state = const AsyncValue.loading();
+    final shown = state.hasValue;
+    if (!shown) state = const AsyncValue.loading();
     try {
-      state = AsyncValue.data(await ref.read(postApiProvider).comments(postId));
+      final fresh = await ref.read(postApiProvider).comments(postId);
+      if (mounted) state = AsyncValue.data(fresh);
     } catch (e, st) {
-      state = AsyncValue.error(e, st);
+      if (mounted && !shown) state = AsyncValue.error(e, st);
     }
+  }
+
+  /// Puts [tree] back after an optimistic edit the server refused, in case the reload that
+  /// follows fails too.
+  void _restore(List<Comment>? tree) {
+    if (tree != null && mounted) state = AsyncValue.data(tree);
   }
 
   /// Posts a comment. [body] is the wire text, which may carry `<@sqid>` mention
@@ -229,9 +240,11 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
       await load();
       return null;
     } on ClubError catch (e) {
-      await load(); // drop the optimistic comment
+      _restore(cur); // drop the optimistic comment
+      await load();
       return e.isBlocked ? blockedInteractionMessage : e.describe(appL10n.commentPostFailed);
     } catch (_) {
+      _restore(cur);
       await load();
       return appL10n.commentPostFailed;
     }
@@ -245,6 +258,7 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
       await ref.read(postApiProvider).deleteComment(commentId);
       await load();
     } catch (_) {
+      _restore(cur);
       await load();
     }
   }
@@ -307,21 +321,35 @@ class CommentsController extends StateNotifier<AsyncValue<List<Comment>>> {
   static List<Comment> _withDeleted(List<Comment> tree, String id) =>
       [for (final c in tree) c.id == id ? c.markDeleted() : c.withReplies(_withDeleted(c.replies, id))];
 
-  /// Returns [blockedInteractionMessage] when refused by a block, else null.
-  /// Other errors stay silent (fire-and-forget, as before).
+  static List<Comment> _withLike(List<Comment> tree, String id, bool liked) => [
+        for (final c in tree)
+          c.id == id ? c.withLike(liked) : c.withReplies(_withLike(c.replies, id, liked))
+      ];
+
+  void _setLike(String id, bool liked) {
+    final cur = state.value;
+    if (cur != null && mounted) state = AsyncValue.data(_withLike(cur, id, liked));
+  }
+
+  /// Flips the viewer's like on [c] at once and tells the server; a refusal flips it back.
+  /// The thread is not reloaded. Returns [blockedInteractionMessage] when refused by a
+  /// block, else null: other errors stay silent.
   Future<String?> toggleLike(Comment c) async {
+    final liked = !c.likedByMe;
+    _setLike(c.id, liked);
     try {
       final api = ref.read(postApiProvider);
-      if (c.likedByMe) {
-        await api.unlikeComment(c.id);
-      } else {
+      if (liked) {
         await api.likeComment(c.id);
+      } else {
+        await api.unlikeComment(c.id);
       }
-      await load();
       return null;
     } on ClubError catch (e) {
+      _setLike(c.id, !liked);
       return e.isBlocked ? blockedInteractionMessage : null;
     } catch (_) {
+      _setLike(c.id, !liked);
       return null;
     }
   }

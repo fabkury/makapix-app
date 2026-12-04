@@ -131,6 +131,29 @@ class Comment {
         replies: replies,
       );
 
+  /// A copy with the viewer's like flipped and the count moved with it. Used for the
+  /// optimistic like, and to take it back.
+  Comment withLike(bool liked) => Comment(
+        id: id,
+        parentId: parentId,
+        depth: depth,
+        body: body,
+        bodyMarkup: bodyMarkup,
+        mentions: mentions,
+        createdAt: createdAt,
+        author: author,
+        likeCount: liked == likedByMe
+            ? likeCount
+            : liked
+                ? likeCount + 1
+                : (likeCount > 0 ? likeCount - 1 : 0),
+        likedByMe: liked,
+        deleted: deleted,
+        deletedByMod: deletedByMod,
+        hiddenByMod: hiddenByMod,
+        replies: replies,
+      );
+
   Comment withReplies(List<Comment> r) => Comment(
         id: id,
         parentId: parentId,
