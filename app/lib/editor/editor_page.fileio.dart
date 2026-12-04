@@ -1122,9 +1122,9 @@ extension _EditorFileIo on _EditorPageState {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m), duration: duration));
   }
 
-  // The one way any editable color reaches the picker. The dialog is the primary-to-target
-  // contract (see ColorPickerDialog): it always gets the primary, the previous primary, and the
-  // palette as one-tap sources. [forPrimary] = the dialog is picking the primary itself, so the
+  // The one way any editable color reaches the picker. The page is the primary-to-target
+  // contract (see ColorPickerPage): it always gets the primary, the previous primary, and the
+  // palette as one-tap sources. [forPrimary] = the page is picking the primary itself, so the
   // Primary source is withheld (it would be a no-op); Prev and the palette stay.
   Future<void> _pickColor({
     required Color initial,
@@ -1135,17 +1135,16 @@ extension _EditorFileIo on _EditorPageState {
     if (c != null) onPick(c);
   }
 
-  /// The Pick color dialog as a value: the chosen color, or null when dismissed. Pages that own
+  /// The color picker page as a value: the chosen color, or null when left with Back. Pages that own
   /// their own state (the Patterns page's preview colors) take this as a callback.
   Future<Color?> _pickColorValue(Color initial, {bool forPrimary = false}) {
-    return showDialog<Color>(
-      context: context,
-      builder: (_) => ColorPickerDialog(
+    return Navigator.of(context).push<Color>(MaterialPageRoute(
+      builder: (_) => ColorPickerPage(
         initial: initial,
         primary: forPrimary ? null : _primary,
         previous: _previousPrimary,
         palette: List<Color>.unmodifiable(_palette),
       ),
-    );
+    ));
   }
 }

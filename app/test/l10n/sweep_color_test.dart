@@ -1,11 +1,11 @@
-// T4 sweeps: the Palettes page, the Artwork colors page, the color dialog, and the Patterns
+// T4 sweeps: the Palettes page, the Artwork colors page, the color picker page, and the Patterns
 // and Dither pages — batch E5. All of them run on fakes: no engine.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/artwork_colors_page.dart';
-import 'package:makapix_club/editor/dialogs/color_picker_dialog.dart';
+import 'package:makapix_club/editor/color_picker_page.dart';
 import 'package:makapix_club/editor/palette_io.dart';
 import 'package:makapix_club/editor/palette_page.dart';
 import 'package:makapix_club/editor/patterns/gradient_dither.dart';
@@ -108,18 +108,17 @@ void main() {
     await tester.tap(find.byIcon(Icons.add));
   }, drain: const Duration(seconds: 3));
 
-  // ---- color dialog ----
+  // ---- color picker page ----
   sweepScreen(
-    'Color dialog, with sources',
-    build: () => Opener((context, ref) => showDialog<Color>(
-          context: context,
-          builder: (_) => const ColorPickerDialog(
+    'Color picker page, with sources',
+    build: () => Opener((context, ref) => Navigator.of(context).push<Color>(MaterialPageRoute(
+          builder: (_) => const ColorPickerPage(
             initial: _red,
             primary: _green,
             previous: _blue,
             palette: [_red, _green, _blue],
           ),
-        )),
+        ))),
     act: tapOpener,
     drain: const Duration(seconds: 1),
   );
