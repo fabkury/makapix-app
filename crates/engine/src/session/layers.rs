@@ -67,7 +67,7 @@ impl LayerSet {
 
 impl Session {
     /// Refuse when the set reaches beyond the active frame's stack. The first check of every verb.
-    fn layer_set_ok(&mut self, verb: &str, set: &LayerSet) -> bool {
+    pub(super) fn layer_set_ok(&mut self, verb: &str, set: &LayerSet) -> bool {
         let n = self.doc.active_frame().layers.len();
         if set.last() >= n {
             self.refuse(&format!(
@@ -92,7 +92,7 @@ impl Session {
     }
 
     /// Refuse a content batch (or Merge) over a locked member: the lock guards pixels.
-    fn no_locked_members(&mut self, verb: &str, set: &LayerSet) -> bool {
+    pub(super) fn no_locked_members(&mut self, verb: &str, set: &LayerSet) -> bool {
         let locked = set.indices().iter().filter(|&&i| self.doc.active_frame().layers[i].locked).count();
         if locked > 0 {
             self.refuse(&format!(

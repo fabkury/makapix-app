@@ -12,12 +12,20 @@
 //! * **A no-op records nothing**: setting an Effect to what it already is, moving it onto
 //!   itself, switching it to the state it has.
 //!
+//! **Copy and paste** (`CopyEffects` / `PasteEffects` / `ClearEffects`) are how a look is
+//! reused, since a layer belongs to one frame: copy one layer's list, then paste it onto any
+//! set of layers of whichever frame is active. A paste REPLACES each member's list (pasting
+//! twice changes nothing more). The two set verbs follow the layer-set rules (ADR 0033): one
+//! undo step, all-or-nothing, a locked member refuses the whole set. The copied list lives on
+//! the session, not in the document; it dies with the document like the Repeat record and
+//! rides replay checkpoints, so a journaled paste replays as it happened.
+//!
 //! **The preview** (`PreviewEffect` / `CancelEffectPreview`) is display-only, like every draft:
 //! it lives on the session, never in the document, so a save, an undo, or an export during a
 //! slider drag sees the committed list. It shows through `display_bytes` alone and dies when any
 //! other verb runs. `SetEffect` / `AddEffect` then commit ONE undo step from the true "before".
 
-use super::Session;
+use super::{LayerSet, Session};
 use crate::document::Frame;
 use crate::fx::{Effect, EffectKind, MAX_EFFECTS};
 
@@ -117,6 +125,50 @@ impl Session {
             return;
         }
         self.edit_frame(|s| s.doc.active_frame_mut().layers[li].bake_effects());
+    }
+
+    /// `CopyEffects(layer)`: remember a layer's Effect list (switches included) for
+    /// `PasteEffects`. Reading is not changing: a locked layer can be copied from. A layer
+    /// without Effects copies an empty list, which pastes as "no Effects".
+    pub fn copy_effects(&mut self, layer: usize) {
+        if let Some(l) = self.doc.active_frame().layers.get(layer) {
+            self.effects_clipboard = Some(l.effects.clone());
+        }
+    }
+
+    /// Whether `PasteEffects` has anything to paste.
+    pub fn can_paste_effects(&self) -> bool {
+        self.effects_clipboard.is_some()
+    }
+
+    /// `PasteEffects(set)`: give every member the copied list, replacing its own. Nothing
+    /// copied, or every member already has exactly that list: nothing happens.
+    pub fn paste_effects(&mut self, set: &LayerSet) {
+        self.effect_preview = None;
+        let Some(list) = self.effects_clipboard.clone() else { return };
+        self.replace_effects("PasteEffects", set, list);
+    }
+
+    /// `ClearEffects(set)`: remove every Effect from every member.
+    pub fn clear_effects(&mut self, set: &LayerSet) {
+        self.effect_preview = None;
+        self.replace_effects("ClearEffects", set, Vec::new());
+    }
+
+    fn replace_effects(&mut self, verb: &str, set: &LayerSet, list: Vec<Effect>) {
+        if !self.layer_set_ok(verb, set) || !self.no_locked_members(verb, set) {
+            return;
+        }
+        let layers = &self.doc.active_frame().layers;
+        if set.indices().iter().all(|&i| layers[i].effects == list) {
+            return;
+        }
+        self.edit_frame(|s| {
+            let f = s.doc.active_frame_mut();
+            for &i in set.indices() {
+                f.layers[i].effects = list.clone();
+            }
+        });
     }
 
     /// `PreviewEffect(layer, index, spec…)`: show an Effect's settings without committing them.
@@ -343,6 +395,72 @@ mod tests {
         s.run_script("PointerUp()").unwrap();
         assert_eq!(s.composite_frame_bytes(0), mid, "preview equals commit, effects included");
         assert_eq!(shown(&s, 6, 3), Rgba8::rgb(255, 0, 0), "the ring follows the stroke");
+    }
+
+    #[test]
+    fn copy_then_paste_replaces_the_lists_of_a_set_in_one_step() {
+        let mut s = dot();
+        s.run_script("AddLayer(); AddLayer()").unwrap();
+        s.run_script(&format!("AddEffect(0,{}); AddEffect(0,shadow,#000000,1,1); SetEffectOn(0,1,false)", OUTLINE))
+            .unwrap();
+        s.run_script("AddEffect(2,shadow,#FF00FF,4,4)").unwrap();
+        let depth = s.doc.history.undo.len();
+        // Nothing copied yet: a paste does nothing.
+        s.run_script("PasteEffects(1-2)").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth);
+        s.run_script("CopyEffects(0); PasteEffects(1-2)").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth + 1, "copy records nothing, the paste one step");
+        let f = s.doc.active_frame();
+        assert_eq!(f.layers[1].effects, f.layers[0].effects);
+        assert_eq!(f.layers[2].effects, f.layers[0].effects, "replaced, not appended");
+        assert!(!f.layers[2].effects[1].on, "switches travel with the list");
+        // Pasting again changes nothing and records nothing.
+        s.run_script("PasteEffects(1-2)").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth + 1);
+        s.run_script("Undo()").unwrap();
+        assert!(s.doc.active_frame().layers[1].effects.is_empty());
+        assert_eq!(s.doc.active_frame().layers[2].effects.len(), 1);
+        // The copy crosses frames (a layer belongs to one frame; this is how a look is reused).
+        s.run_script("AddFrame(); SetActiveFrame(1); PasteEffects(0)").unwrap();
+        assert_eq!(s.doc.frames[1].layers[0].effects, s.doc.frames[0].layers[0].effects);
+    }
+
+    #[test]
+    fn clear_effects_and_the_locked_member_rule() {
+        let mut s = dot();
+        s.run_script("AddLayer()").unwrap();
+        s.run_script(&format!("AddEffect(0,{}); AddEffect(1,{}); CopyEffects(0)", OUTLINE, OUTLINE)).unwrap();
+        s.run_script("SetLayerLocked(1,true)").unwrap();
+        let (seq0, _) = s.refusal_state();
+        s.run_script("ClearEffects(0-1)").unwrap();
+        let (seq, why) = s.refusal_state();
+        assert_eq!(seq, seq0 + 1);
+        assert_eq!(why, Some("ClearEffects: 1 selected layer is locked — unlock it first"));
+        assert_eq!(s.doc.active_frame().layers[0].effects.len(), 1, "all or nothing");
+        s.run_script("PasteEffects(0-1)").unwrap();
+        assert_eq!(s.refusal_state().0, seq0 + 2);
+        s.run_script("ClearEffects(0-5)").unwrap();
+        assert_eq!(s.refusal_state().0, seq0 + 3, "a set past the stack is refused");
+        s.run_script("SetLayerLocked(1,false); ClearEffects(0-1)").unwrap();
+        assert!(s.doc.active_frame().layers.iter().all(|l| l.effects.is_empty() && l.look.is_none()));
+        let depth = s.doc.history.undo.len();
+        s.run_script("ClearEffects(0-1)").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth, "nothing to clear, no step");
+    }
+
+    #[test]
+    fn the_copied_list_dies_with_the_document_and_rides_checkpoints() {
+        let mut s = dot();
+        s.run_script(&format!("AddEffect(0,{}); CopyEffects(0)", OUTLINE)).unwrap();
+        assert!(s.can_paste_effects());
+        let id = s.take_checkpoint().expect("quiescent");
+        s.run_script("AddEffect(0,shadow,#000000,2,2); CopyEffects(0)").unwrap();
+        assert!(s.restore_checkpoint(id));
+        s.run_script("AddLayer(); PasteEffects(1)").unwrap();
+        assert_eq!(s.doc.active_frame().layers[1].effects.len(), 1, "the list as it was at the checkpoint");
+        let bytes = s.save_bytes();
+        s.load_bytes(&bytes).unwrap();
+        assert!(!s.can_paste_effects());
     }
 
     #[test]

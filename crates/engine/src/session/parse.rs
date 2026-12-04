@@ -77,6 +77,9 @@ pub enum Action {
     MoveEffect(usize, usize, usize),
     SetEffectOn(usize, usize, bool),
     ApplyEffects(usize),
+    CopyEffects(usize),
+    PasteEffects(LayerSet),
+    ClearEffects(LayerSet),
     /// Layer-set batch verbs (ADR 0033): one `LayerSet` over the active frame's stack (`0-3 7`,
     /// 0-based bottom-first), one undo record each, all-or-nothing (`session/layers.rs`).
     RemoveLayers(LayerSet),
@@ -380,7 +383,8 @@ impl Session {
             RemoveLayer(_) | RemoveLayers(_) | RemoveLayersNamed(..) => Op::DeleteLayer,
             DuplicateLayer(_) | DuplicateLayers(_) => Op::DuplicateLayer,
             MergeDown(_) | MergeLayers(_) | FlattenFrames(_) | MergeVisible(_) => Op::MergeLayers,
-            AddEffect(..) | SetEffect(..) | RemoveEffect(..) | MoveEffect(..) | SetEffectOn(..) => Op::Effects,
+            AddEffect(..) | SetEffect(..) | RemoveEffect(..) | MoveEffect(..) | SetEffectOn(..)
+            | PasteEffects(_) | ClearEffects(_) => Op::Effects,
             ApplyEffects(_) => Op::ApplyEffects,
             ReorderLayer(..) | ShiftLayers(..) | ReverseLayers(_) => Op::ReorderLayers,
             SetLayerOpacity(..) | SetLayerOpacityPreview(..) | SetLayerVisible(..)
@@ -411,7 +415,7 @@ impl Session {
             | SetSelectColorSource(_) | SetCopySource(_) | SetEraseIntensity(_)
             | SetEraseScope(_) | EyedropCursor | Copy | MaskDraft(..) | MaskDraftMove(..)
             | MaskDraftCancel | SpriteDraft(..) | SpriteDraftMove(..) | SpriteDraftCancel
-            | PreviewEffect(..) | CancelEffectPreview
+            | PreviewEffect(..) | CancelEffectPreview | CopyEffects(_)
             | FillNoise(_) | Repeat | Echo(..) | EchoPin(..) | AddPaletteColor(_)
             | RemovePaletteColor(_) | EditPaletteColor(..) | DuplicatePaletteColor(_)
             | NamePaletteColor(..) | SwapPaletteColors(..) | NewPalette(_) | RenamePalette(_)
@@ -723,6 +727,9 @@ impl Session {
             MoveEffect(l, from, to) => self.move_effect(l, from, to),
             SetEffectOn(l, i, on) => self.set_effect_on(l, i, on),
             ApplyEffects(l) => self.apply_effects(l),
+            CopyEffects(l) => self.copy_effects(l),
+            PasteEffects(s) => self.paste_effects(&s),
+            ClearEffects(s) => self.clear_effects(&s),
             ClearHistory => self.doc.history = crate::history::History::new(),
             SetMemBudget(soft, hard) => self.set_mem_budgets(soft as usize, hard as usize),
             Play => self.play(),
@@ -1022,6 +1029,9 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "MoveEffect" => MoveEffect(usza(0)?, usza(1)?, usza(2)?),
         "SetEffectOn" => SetEffectOn(usza(0)?, usza(1)?, boola(2)?),
         "ApplyEffects" => ApplyEffects(usza(0)?),
+        "CopyEffects" => CopyEffects(usza(0)?),
+        "PasteEffects" => PasteEffects(setl(0)?),
+        "ClearEffects" => ClearEffects(setl(0)?),
         "MergeVisible" => MergeVisible(seta(0)?),
         "RemoveLayersNamed" => {
             // set, then the rest is the (free-text) name — the RenameLayer rule, commas allowed.

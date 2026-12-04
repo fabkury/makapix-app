@@ -799,6 +799,9 @@ pub struct Session {
     echo_replaying: bool,
     /// The pending Effect preview (ADR 0064): display-only, dropped by the next verb.
     effect_preview: Option<effects::EffectPreview>,
+    /// The Effect list `CopyEffects` remembered for `PasteEffects` (ADR 0064). Dies with the
+    /// document and rides replay checkpoints, like the Repeat record.
+    effects_clipboard: Option<Vec<crate::fx::Effect>>,
 }
 
 impl Session {
@@ -851,6 +854,7 @@ impl Session {
             echo_strip: Vec::new(),
             echo_replaying: false,
             effect_preview: None,
+            effects_clipboard: None,
         }
     }
 
@@ -1546,7 +1550,7 @@ impl Session {
         let st = self.doc.storage();
         let og = self.doc.origin();
         let extra = format!(
-            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"sprite_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\"",
+            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"sprite_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\",\"can_paste_effects\":{}",
             self.clipboard.is_some(),
             self.clipboard_gen,
             match self.clipboard_size() {
@@ -1575,6 +1579,7 @@ impl Session {
             self.settings.symmetry.to_dsl(),
             // The Wrap tool's mode (ADR 0057): off | h | v | both.
             self.settings.edge_wrap.token(),
+            self.can_paste_effects(), // CopyEffects has run (ADR 0064)
         );
         s.insert_str(s.len() - 1, &extra); // before the final '}'
         // Memory budget (SPEC §8.2b): fresh census + budgets + refusal telemetry, so the shell can
@@ -5643,6 +5648,8 @@ impl Session {
         self.clipboard_gen = self.clipboard_gen.wrapping_add(1); // the swatch cache must drop too
         self.repeat_record = None; // Repeat does not cross documents (ADR 0017)
         self.echo_strip.clear(); // nor does the Echo strip (ADR 0049)
+        self.effects_clipboard = None; // nor the copied Effect list (ADR 0064)
+        self.effect_preview = None;
         self.cancel_transform_drafts(); // a stale draft would reference the previous document's frame [F-29]
         self.move_sel_before = None; // drop any half-open selection-move drag
         self.clear_move_group(); // the Move group does not cross documents

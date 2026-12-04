@@ -52,6 +52,8 @@ struct Checkpoint {
     repeat_record: Option<RepeatOp>,
     // A journaled `Echo()` after a scrub seek must see the same strip it saw live (ADR 0049).
     echo_strip: Vec<super::EchoSlot>,
+    // A journaled `PasteEffects` after a scrub seek must paste what it pasted live (ADR 0064).
+    effects_clipboard: Option<Vec<crate::fx::Effect>>,
     mem_budget_override: Option<(usize, usize)>,
 }
 
@@ -224,6 +226,7 @@ impl Session {
             last_gradient: self.last_gradient.clone(),
             repeat_record: self.repeat_record.clone(),
             echo_strip: self.echo_strip.clone(),
+            effects_clipboard: self.effects_clipboard.clone(),
             mem_budget_override: self.mem_budget_override,
         };
         let doc_delta = match self.checkpoints.entries.last() {
@@ -271,6 +274,8 @@ impl Session {
         self.last_gradient = cp.last_gradient.clone();
         self.repeat_record = cp.repeat_record.clone();
         self.echo_strip = cp.echo_strip.clone();
+        self.effects_clipboard = cp.effects_clipboard.clone();
+        self.effect_preview = None;
         self.mem_budget_override = cp.mem_budget_override;
         // Transient gesture/draft state was empty at take (quiescence) — reset to defaults.
         // (Any live coat dies with `stroke`/`pen_segment`.)

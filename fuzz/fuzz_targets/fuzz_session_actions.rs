@@ -323,6 +323,9 @@ enum LayerAct {
     MoveEffect(u8, u8, u8),
     SetEffectOn(u8, u8, bool),
     ApplyEffects(u8),
+    CopyEffects(u8),
+    PasteEffects(Set),
+    ClearEffects(Set),
     RenameLayers(Set, Name),
     FlipLayersH(Set),
     FlipLayersV(Set),
@@ -830,6 +833,9 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 l(format!("SetEffectOn({},{},{})", idx(*i, layers), e % 4, on))
             }
             LayerAct::ApplyEffects(i) => l(format!("ApplyEffects({})", idx(*i, layers))),
+            LayerAct::CopyEffects(i) => l(format!("CopyEffects({})", idx(*i, layers))),
+            LayerAct::PasteEffects(s) => l(format!("PasteEffects({})", set(*s, layers))),
+            LayerAct::ClearEffects(s) => l(format!("ClearEffects({})", set(*s, layers))),
             LayerAct::RenameLayers(s, n) => {
                 l(format!("RenameLayers({},{})", set(*s, layers), name(*n)))
             }
