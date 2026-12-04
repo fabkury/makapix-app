@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -20,6 +21,20 @@ class CountingStore extends DrawingStore {
     await super.writeDoc(id, bytes);
   }
 }
+
+/// A store whose doc writes wait for [gate], to hold one in flight.
+class GatedStore extends CountingStore {
+  GatedStore(super.base);
+  Completer<void>? gate;
+  @override
+  Future<void> writeDoc(String id, Uint8List bytes) async {
+    await gate?.future;
+    await super.writeDoc(id, bytes);
+  }
+}
+
+/// Long enough for a future that is going to complete without the gate to have done so.
+Future<void> letRun() => Future<void>.delayed(const Duration(milliseconds: 30));
 
 DrawingMeta metaFor(String id) => DrawingMeta(
       id: id,
@@ -169,6 +184,64 @@ void main() {
       current = bytesOf('late');
       await c.flushNow();
       expect(store.docWrites, 0);
+    });
+  });
+
+  // Callers sequence on these futures: dispose() holds the drawing folder's lock on its final
+  // flush, and a switch deletes the folder after stop(). Each must outlast a write in flight.
+  group('a write already in flight', () {
+    late GatedStore gated;
+    late AutosaveController g;
+    late Future<void> cycle;
+
+    setUp(() {
+      gated = GatedStore(base)..gate = Completer<void>();
+      g = AutosaveController(
+        id: 'd1',
+        store: gated,
+        serialize: () => current,
+        buildMeta: () => metaFor('d1'),
+      );
+      g.markActivity();
+      cycle = g.debugCycle(); // the periodic save of v1, held at the gate
+    });
+    tearDown(() async {
+      if (!gated.gate!.isCompleted) gated.gate!.complete();
+      await g.stop();
+    });
+
+    test('flushNow of newer bytes completes only once they are on disk', () async {
+      current = bytesOf('v2');
+      var done = false;
+      final flush = g.flushNow().then((_) => done = true);
+      await letRun();
+      expect(done, isFalse, reason: 'flushNow returned while the write was still in flight');
+      gated.gate!.complete();
+      await flush;
+      await cycle;
+      expect(await gated.readDoc('d1'), bytesOf('v2'));
+      expect(gated.docWrites, 2);
+    });
+
+    test('flushNow of the same bytes waits for the write that carries them', () async {
+      var done = false;
+      final flush = g.flushNow().then((_) => done = true);
+      await letRun();
+      expect(done, isFalse, reason: 'the bytes are not on disk yet');
+      gated.gate!.complete();
+      await flush;
+      expect(await gated.readDoc('d1'), bytesOf('v1'));
+      expect(gated.docWrites, 1, reason: 'identical content is still written once');
+    });
+
+    test('stop completes only once the write has landed', () async {
+      var done = false;
+      final stop = g.stop().then((_) => done = true);
+      await letRun();
+      expect(done, isFalse, reason: 'stop returned while the write was still in flight');
+      gated.gate!.complete();
+      await stop;
+      expect(await gated.readDoc('d1'), bytesOf('v1'));
     });
   });
 

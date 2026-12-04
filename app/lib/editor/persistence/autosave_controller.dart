@@ -68,6 +68,7 @@ class AutosaveController {
   bool _hasSaved = false;
   ({Uint8List bytes, DrawingMeta meta, int fnv})? _pending; // latest write waiting (latest-wins)
   bool _draining = false;
+  Future<void> _drainDone = Future<void>.value(); // the drain in flight (or the last one)
   bool _stopped = false;
 
   void start() {
@@ -96,14 +97,17 @@ class AutosaveController {
   /// `engine.dispose()` without awaiting. Returns once the write completes (callers that can await
   /// — e.g. switching drawings — should). Byte-identical state skips the write — the same hash
   /// short-circuit as the periodic cycle, so lifecycle-transition bursts don't rewrite (and
-  /// re-fsync) an unchanged document. [battery F11]
+  /// re-fsync) an unchanged document. [battery F11] If a write is already in flight, the returned
+  /// future completes only when it has landed, whether or not this call added one: dispose()
+  /// holds the drawing folder's lock on this future, and a mount that got in before the document
+  /// reached disk would find no drawing to restore.
   /// A no-op once [stop] has been called or once [isCurrent] turns false.
   Future<void> flushNow() {
     if (_stopped || _refuseStale()) return Future<void>.value();
     final bytes = serialize(); // sync: captured before the first await / engine free
     if (bytes.isEmpty) return Future<void>.value();
     final h = fnv1a64(bytes);
-    if (_hasSaved && h == _lastHash) return Future<void>.value(); // already on disk
+    if (_hasSaved && h == _lastHash) return _drain(); // on disk already, or on its way there
     final meta = buildMeta(); // sync: also captured before any engine free
     _lastHash = h;
     _hasSaved = true;
@@ -140,9 +144,18 @@ class AutosaveController {
 
   // Single-flight, latest-wins: only one writer runs; bursts coalesce to the newest bytes. No engine
   // access here — bytes and meta were captured synchronously by the caller.
-  Future<void> _drain() async {
-    if (_draining) return;
-    _draining = true;
+  //
+  // A caller that arrives while the writer is running gets THAT run's future. Its loop takes the
+  // newest pending job before it ends, so the future completes only once the caller's bytes (or
+  // newer ones) are on disk. Returning early here instead let a folder delete, or the next
+  // editor mount, overtake the write.
+  Future<void> _drain() {
+    if (_draining) return _drainDone;
+    _draining = true; // cleared by the loop itself, synchronously, as it ends
+    return _drainDone = _drainLoop();
+  }
+
+  Future<void> _drainLoop() async {
     try {
       while (_pending != null) {
         final job = _pending!;
