@@ -2085,5 +2085,8 @@
   "refuseLiveShape": "Esta es una capa de forma. Rasterízala para pintar en ella.",
   "refuseLiveLine": "Esta es una capa de línea. Rasterízala para pintar en ella.",
   "liveLayersSkipped": "{count, plural, one{{count} capa dinámica quedó sin cambios. Rasterízala para cambiarla.} other{{count} capas dinámicas quedaron sin cambios. Rasterízalas para cambiarlas.}}",
-  "liveLayersRasterized": "{count, plural, one{Este cambio rasterizó {count} capa dinámica} other{Este cambio rasterizó {count} capas dinámicas}}"
+  "liveLayersRasterized": "{count, plural, one{Este cambio rasterizó {count} capa dinámica} other{Este cambio rasterizó {count} capas dinámicas}}",
+  "refuseLiveText": "Esta es una capa de texto. Rasterízala para pintar en ella.",
+  "refuseLiveEmoji": "Esta es una capa de emoji. Rasterízala para pintar en ella.",
+  "refuseOneTransform": "Esta capa ya tiene una transformación. Cambia esa en su lugar."
 }

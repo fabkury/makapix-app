@@ -335,6 +335,8 @@ enum LayerAct {
     /// Live layers (ADR 0064): keep the figure Draft as a Live layer; rasterize a layer.
     ShapeKeepLive,
     RasterizeLayer(u8),
+    /// A Draft kept live as an Effect (0..=5: rotate, scale, HSV, B/C, Levels, gradient).
+    DraftKeepLive(u8),
     RenameLayers(Set, Name),
     FlipLayersH(Set),
     FlipLayersV(Set),
@@ -532,7 +534,7 @@ fn set(s: Set, n: usize) -> String {
 
 fn fx(f: Fx) -> String {
     let Fx(kind, color, a, b) = f;
-    match kind % 9 {
+    match kind % 10 {
         0 => format!(
             "outline,#{:08X},{},{},{}",
             color,
@@ -544,7 +546,7 @@ fn fx(f: Fx) -> String {
         2 => format!("color,#{:08X},{}", color, blend(a as u8)),
         3 => format!(
             "gradient,{},{},{},{},{},{},{},{},{},#{:08X}@0,#{:08X}@{}",
-            ["Linear", "Reflected", "Radial", "Diamond", "Conical"][(kind / 9) as usize % 5],
+            ["Linear", "Reflected", "Radial", "Diamond", "Conical"][(kind / 10) as usize % 5],
             a % 40,
             b % 40,
             b % 33,
@@ -562,7 +564,21 @@ fn fx(f: Fx) -> String {
         6 => format!("bc,{},{}", a as i32 * 2, color % 4001),
         7 => "invert".into(),
         // The palette index is all a caller gives: the session fills the colors in.
-        _ => format!("palettize,{},{}", a % 3, if b < 0 { "dither" } else { "plain" }),
+        8 => format!("palettize,{},{}", a % 3, if b < 0 { "dither" } else { "plain" }),
+        _ => format!(
+            "transform,{},{},{},{},{},{},{},{},{},{},{},1000",
+            a as i32 * 2,
+            b as i32 * 2,
+            a % 9,
+            b % 9,
+            100 + color % 3000,
+            100 + (color >> 8) % 3000,
+            (color >> 4) % 6283,
+            a as i32 * 20,
+            b as i32 * 20,
+            ["none", "h", "v", "both"][(color % 4) as usize],
+            if a & 1 == 0 { "plain" } else { "clean" }
+        ),
     }
 }
 
@@ -892,6 +908,14 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             LayerAct::ClearEffects(s) => l(format!("ClearEffects({})", set(*s, layers))),
             LayerAct::ShapeKeepLive => l("ShapeKeepLive()".into()),
             LayerAct::RasterizeLayer(i) => l(format!("RasterizeLayer({})", idx(*i, layers))),
+            LayerAct::DraftKeepLive(k) => l(match k % 6 {
+                0 => "RotateDraftKeepLive()".into(),
+                1 => "ScaleDraftKeepLive()".into(),
+                2 => "HsvKeepLive()".into(),
+                3 => "BcKeepLive()".into(),
+                4 => "LevelsKeepLive()".into(),
+                _ => "GradientKeepLive()".into(),
+            }),
             LayerAct::RenameLayers(s, n) => {
                 l(format!("RenameLayers({},{})", set(*s, layers), name(*n)))
             }

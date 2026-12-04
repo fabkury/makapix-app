@@ -84,6 +84,13 @@ pub enum Action {
     /// and a Live layer turned into pixels.
     ShapeKeepLive,
     RasterizeLayer(usize),
+    /// Keep live on a Draft that makes an Effect (`session/effects.rs`).
+    RotateDraftKeepLive,
+    ScaleDraftKeepLive,
+    HsvKeepLive,
+    BcKeepLive,
+    LevelsKeepLive,
+    GradientKeepLive,
     /// Text and Emoji layers: the Draft kept live (position, the drawn block, the shell's
     /// settings as bytes), and the shell's redraw of a layer's working copy after a load.
     MaskKeepLive(i32, i32, BitMask, Rgba8, Vec<u8>),
@@ -379,6 +386,9 @@ impl Session {
             ApplyHsvShift => Op::Hsv,
             ApplyBrightnessContrast => Op::BrightnessContrast,
             ApplyLevels => Op::Levels,
+            // A Draft kept live records a change to the layer's Effects.
+            RotateDraftKeepLive | ScaleDraftKeepLive | HsvKeepLive | BcKeepLive | LevelsKeepLive
+            | GradientKeepLive => Op::Effects,
             Invert | InvertFrame | InvertFrames(_) | InvertLayers(_) => Op::Invert,
             FlipH | FlipV | FlipFrameH | FlipFrameV | FlipCanvasH | FlipCanvasV | FlipFramesH(_)
             | FlipFramesV(_) | FlipLayersH(_) | FlipLayersV(_) => Op::Flip,
@@ -745,6 +755,12 @@ impl Session {
             ClearEffects(s) => self.clear_effects(&s),
             ShapeKeepLive => self.shape_keep_live(),
             RasterizeLayer(l) => self.rasterize_layer(l),
+            RotateDraftKeepLive => self.rotate_draft_keep_live(),
+            ScaleDraftKeepLive => self.scale_draft_keep_live(),
+            HsvKeepLive => self.hsv_keep_live(),
+            BcKeepLive => self.bc_keep_live(),
+            LevelsKeepLive => self.levels_keep_live(),
+            GradientKeepLive => self.gradient_keep_live(),
             MaskKeepLive(x, y, mask, color, data) => self.mask_keep_live(x, y, mask, color, data),
             SpriteKeepLive(x, y, scale, sprite, data) => self.sprite_keep_live(x, y, scale, sprite, data),
             LiveRedrawMask(f, l, mask, color) => self.live_redraw_mask(f, l, mask, color),
@@ -1056,6 +1072,12 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "ClearEffects" => ClearEffects(setl(0)?),
         "ShapeKeepLive" => ShapeKeepLive,
         "RasterizeLayer" => RasterizeLayer(usza(0)?),
+        "RotateDraftKeepLive" => RotateDraftKeepLive,
+        "ScaleDraftKeepLive" => ScaleDraftKeepLive,
+        "HsvKeepLive" => HsvKeepLive,
+        "BcKeepLive" => BcKeepLive,
+        "LevelsKeepLive" => LevelsKeepLive,
+        "GradientKeepLive" => GradientKeepLive,
         "MaskKeepLive" => MaskKeepLive(i32a(0)?, i32a(1)?, maska(2)?, color(5)?, held_data(6)?),
         "SpriteKeepLive" => SpriteKeepLive(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?, held_data(6)?),
         "LiveRedrawMask" => LiveRedrawMask(usza(0)?, usza(1)?, maska(2)?, color(5)?),

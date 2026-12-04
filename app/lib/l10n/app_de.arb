@@ -2085,5 +2085,8 @@
   "refuseLiveShape": "Dies ist eine Formebene. Zum Bemalen rastern.",
   "refuseLiveLine": "Dies ist eine Linienebene. Zum Bemalen rastern.",
   "liveLayersSkipped": "{count, plural, one{{count} dynamische Ebene blieb unverändert. Zum Ändern rastern.} other{{count} dynamische Ebenen blieben unverändert. Zum Ändern rastern.}}",
-  "liveLayersRasterized": "{count, plural, one{{count} dynamische Ebene wurde durch diese Änderung gerastert} other{{count} dynamische Ebenen wurden durch diese Änderung gerastert}}"
+  "liveLayersRasterized": "{count, plural, one{{count} dynamische Ebene wurde durch diese Änderung gerastert} other{{count} dynamische Ebenen wurden durch diese Änderung gerastert}}",
+  "refuseLiveText": "Dies ist eine Textebene. Zum Bemalen rastern.",
+  "refuseLiveEmoji": "Dies ist eine Emoji-Ebene. Zum Bemalen rastern.",
+  "refuseOneTransform": "Diese Ebene hat bereits eine Transformation. Ändere diese stattdessen."
 }

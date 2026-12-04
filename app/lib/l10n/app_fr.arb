@@ -2085,5 +2085,8 @@
   "refuseLiveShape": "Ceci est un calque de forme. Pixellisez-le pour peindre dessus.",
   "refuseLiveLine": "Ceci est un calque de ligne. Pixellisez-le pour peindre dessus.",
   "liveLayersSkipped": "{count, plural, one{{count} calque dynamique est resté inchangé. Pixellisez-le pour le modifier.} other{{count} calques dynamiques sont restés inchangés. Pixellisez-les pour les modifier.}}",
-  "liveLayersRasterized": "{count, plural, one{Cette modification a pixellisé {count} calque dynamique} other{Cette modification a pixellisé {count} calques dynamiques}}"
+  "liveLayersRasterized": "{count, plural, one{Cette modification a pixellisé {count} calque dynamique} other{Cette modification a pixellisé {count} calques dynamiques}}",
+  "refuseLiveText": "Ceci est un calque de texte. Pixellisez-le pour peindre dessus.",
+  "refuseLiveEmoji": "Ceci est un calque d'emoji. Pixellisez-le pour peindre dessus.",
+  "refuseOneTransform": "Ce calque a déjà une transformation. Modifiez plutôt celle-ci."
 }

@@ -2085,5 +2085,8 @@
   "refuseLiveShape": "これはシェイプレイヤーです。描き込むにはラスタライズしてください。",
   "refuseLiveLine": "これはラインレイヤーです。描き込むにはラスタライズしてください。",
   "liveLayersSkipped": "{count, plural, other{{count} 個のライブレイヤーは変更されませんでした。変更するにはラスタライズしてください。}}",
-  "liveLayersRasterized": "{count, plural, other{この変更で {count} 個のライブレイヤーがラスタライズされました}}"
+  "liveLayersRasterized": "{count, plural, other{この変更で {count} 個のライブレイヤーがラスタライズされました}}",
+  "refuseLiveText": "これはテキストレイヤーです。描き込むにはラスタライズしてください。",
+  "refuseLiveEmoji": "これは絵文字レイヤーです。描き込むにはラスタライズしてください。",
+  "refuseOneTransform": "このレイヤーにはすでに変形があります。そちらを変更してください。"
 }

@@ -30,6 +30,12 @@ pub const MAX_SHADOW_OFFSET: i32 = 512;
 /// Gradient overlay: stops per gradient, and how far (canvas pixels) an endpoint may lie.
 pub const MAX_GRADIENT_STOPS: usize = 16;
 pub const MAX_GRADIENT_COORD: i32 = 2048;
+/// Transform: how far (canvas pixels) the pivot and the offset may lie, the scale range in
+/// thousandths (the Resize tool's 0.1 to 8, widened to 16), and the skew range in thousandths.
+pub const MAX_TRANSFORM_COORD: i32 = 2048;
+pub const MIN_TRANSFORM_SCALE: i32 = 100;
+pub const MAX_TRANSFORM_SCALE: i32 = 16_000;
+pub const MAX_TRANSFORM_SKEW: i32 = 4000;
 /// Colors a Palettize effect carries (a palette's cap).
 pub const MAX_PALETTIZE_COLORS: usize = 256;
 
@@ -69,6 +75,68 @@ pub enum EffectKind {
     /// `palette` is the index of the document palette it follows (the session keeps `colors`
     /// equal to it), or -1 once that palette is gone and the colors are simply kept.
     Palettize { palette: i32, dither: bool, colors: Arc<[Rgba8]> },
+    /// The layer's content moved, scaled, rotated, flipped, and skewed about a pivot, in ONE
+    /// resampling (a chain of separate transforms would each soften pixel art). A layer carries
+    /// at most one. See [`Transform`].
+    Transform(Transform),
+}
+
+/// The settings of the Transform effect. A content point `p` lands at
+/// `pivot + offset + R(rot) · K(skew) · S(scale, flips) · (p − pivot)`.
+///
+/// Integers throughout, so the spec is canonical and a redraw is bit-identical on every
+/// platform (the trigonometry goes through `util::det_sincos`): the pivot in **half pixels**
+/// of canvas coordinates (a content box of even width has its center between two pixels), the
+/// offset in pixels, the scales and skews in thousandths, the rotation in milliradians,
+/// clockwise. `clean` resamples with cleanEdge (at `clean_width` thousandths) when no axis
+/// shrinks; otherwise, and always when shrinking, nearest neighbor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Transform {
+    pub pivot2: (i32, i32),
+    pub offset: (i32, i32),
+    pub scale: (i32, i32),
+    pub rot: i32,
+    pub skew: (i32, i32),
+    pub flip_h: bool,
+    pub flip_v: bool,
+    pub clean: bool,
+    pub clean_width: i32,
+}
+
+impl Transform {
+    /// The transform that changes nothing, about `pivot2`.
+    pub fn identity(pivot2: (i32, i32)) -> Transform {
+        Transform {
+            pivot2,
+            offset: (0, 0),
+            scale: (1000, 1000),
+            rot: 0,
+            skew: (0, 0),
+            flip_h: false,
+            flip_v: false,
+            clean: false,
+            clean_width: 1000,
+        }
+    }
+
+    /// Whether the content is left exactly where and as it is.
+    pub fn is_identity(&self) -> bool {
+        self.offset == (0, 0) && self.scale == (1000, 1000) && self.rot == 0 && self.skew == (0, 0) && !self.flip_h && !self.flip_v
+    }
+
+    /// Bring every setting into its range (see the constants). Rotation wraps to one turn.
+    pub fn clamped(mut self) -> Transform {
+        let c = MAX_TRANSFORM_COORD;
+        self.pivot2 = (self.pivot2.0.clamp(-2 * c, 2 * c), self.pivot2.1.clamp(-2 * c, 2 * c));
+        self.offset = (self.offset.0.clamp(-c, c), self.offset.1.clamp(-c, c));
+        let s = |v: i32| v.clamp(MIN_TRANSFORM_SCALE, MAX_TRANSFORM_SCALE);
+        self.scale = (s(self.scale.0), s(self.scale.1));
+        self.rot = self.rot.rem_euclid(6283);
+        let k = MAX_TRANSFORM_SKEW;
+        self.skew = (self.skew.0.clamp(-k, k), self.skew.1.clamp(-k, k));
+        self.clean_width = self.clean_width.clamp(0, 2000);
+        self
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +159,7 @@ impl EffectKind {
             EffectKind::BrightnessContrast { .. } => "bc",
             EffectKind::Invert => "invert",
             EffectKind::Palettize { .. } => "palettize",
+            EffectKind::Transform(_) => "transform",
         }
     }
 
@@ -120,6 +189,28 @@ impl EffectKind {
             EffectKind::Levels { lo, gamma, hi } => return format!("levels,{},{},{}", lo, gamma, hi),
             EffectKind::BrightnessContrast { brightness, contrast } => return format!("bc,{},{}", brightness, contrast),
             EffectKind::Invert => return "invert".to_string(),
+            EffectKind::Transform(t) => {
+                return format!(
+                    "transform,{},{},{},{},{},{},{},{},{},{},{},{}",
+                    t.pivot2.0,
+                    t.pivot2.1,
+                    t.offset.0,
+                    t.offset.1,
+                    t.scale.0,
+                    t.scale.1,
+                    t.rot,
+                    t.skew.0,
+                    t.skew.1,
+                    match (t.flip_h, t.flip_v) {
+                        (false, false) => "none",
+                        (true, false) => "h",
+                        (false, true) => "v",
+                        (true, true) => "both",
+                    },
+                    if t.clean { "clean" } else { "plain" },
+                    t.clean_width
+                )
+            }
             EffectKind::Palettize { palette, dither, colors } => {
                 let mut s = format!("palettize,{},{}", palette, if *dither { "dither" } else { "plain" });
                 for c in colors.iter() {
@@ -243,6 +334,35 @@ impl EffectKind {
                 want(1)?;
                 Ok(EffectKind::Invert)
             }
+            "transform" => {
+                want(13)?;
+                let (flip_h, flip_v) = match arg(10)? {
+                    "none" => (false, false),
+                    "h" => (true, false),
+                    "v" => (false, true),
+                    "both" => (true, true),
+                    o => return Err(format!("transform: bad flip '{}'", o)),
+                };
+                let clean = match arg(11)? {
+                    "clean" => true,
+                    "plain" => false,
+                    o => return Err(format!("transform: 'plain' or 'clean', got '{}'", o)),
+                };
+                Ok(EffectKind::Transform(
+                    Transform {
+                        pivot2: (int(1)?, int(2)?),
+                        offset: (int(3)?, int(4)?),
+                        scale: (int(5)?, int(6)?),
+                        rot: int(7)?,
+                        skew: (int(8)?, int(9)?),
+                        flip_h,
+                        flip_v,
+                        clean,
+                        clean_width: int(12)?,
+                    }
+                    .clamped(),
+                ))
+            }
             "palettize" => {
                 if tokens.len() < 3 {
                     return Err("palettize: palette index, plain|dither, then the colors".into());
@@ -310,6 +430,7 @@ impl EffectKind {
                 Some(mut pz) => map_pixels(src, |x, y, p| pz.map(x, y, p)),
                 None => src.clone(), // an empty palette changes nothing
             },
+            EffectKind::Transform(t) => transform(src, t),
         }
     }
 }
@@ -326,10 +447,19 @@ impl Effect {
 pub fn translate(effects: &mut [Effect], dx: i32, dy: i32) {
     let lim = MAX_GRADIENT_COORD;
     for e in effects.iter_mut() {
-        if let EffectKind::GradientOverlay { p0, p1, .. } = &mut e.kind {
-            for p in [p0, p1] {
-                *p = ((p.0 + dx).clamp(-lim, lim), (p.1 + dy).clamp(-lim, lim));
+        match &mut e.kind {
+            EffectKind::GradientOverlay { p0, p1, .. } => {
+                for p in [p0, p1] {
+                    *p = ((p.0 + dx).clamp(-lim, lim), (p.1 + dy).clamp(-lim, lim));
+                }
             }
+            // The pivot travels with the content, so the transformed result shifts by exactly
+            // the move (T about p+d of content+d = T about p of content, +d).
+            EffectKind::Transform(t) => {
+                t.pivot2 = (t.pivot2.0 + 2 * dx, t.pivot2.1 + 2 * dy);
+                *t = t.clamped();
+            }
+            _ => {}
         }
     }
 }
@@ -407,6 +537,85 @@ fn map_pixels(src: &RgbaBuffer, mut f: impl FnMut(i32, i32, Rgba8) -> Rgba8) -> 
 fn lay_over(p: Rgba8, top: Rgba8, blend: BlendMode, opacity: u8) -> Rgba8 {
     let c = color::composite(blend, top, Rgba8::rgb(p.r, p.g, p.b), opacity);
     Rgba8::new(c.r, c.g, c.b, p.a)
+}
+
+// ---- Transform ----
+
+fn transform(src: &RgbaBuffer, t: &Transform) -> RgbaBuffer {
+    if t.is_identity() {
+        return src.clone();
+    }
+    let mut out = RgbaBuffer::new(src.width(), src.height());
+    let Some(b) = src.opaque_bounds() else { return out };
+    let o = origin_of(src);
+    let (pvx, pvy) = (o.x as f64 + t.pivot2.0 as f64 / 2.0, o.y as f64 + t.pivot2.1 as f64 / 2.0);
+    let (ox, oy) = (t.offset.0 as f64, t.offset.1 as f64);
+    // Quarter turns are made exact (as the Rotate tool's are): a rounded milliradian value is
+    // never precisely a multiple of π/2, and the drift would walk samples off pixel centers.
+    let angle = t.rot as f64 / 1000.0;
+    let quarter = (angle / std::f64::consts::FRAC_PI_2).round();
+    let (sin, cos) = if (angle - quarter * std::f64::consts::FRAC_PI_2).abs() < 2e-3 {
+        match (quarter as i64).rem_euclid(4) {
+            0 => (0.0, 1.0),
+            1 => (1.0, 0.0),
+            2 => (0.0, -1.0),
+            _ => (-1.0, 0.0),
+        }
+    } else {
+        crate::util::det_sincos(angle)
+    };
+    let sx = t.scale.0 as f64 / 1000.0 * if t.flip_h { -1.0 } else { 1.0 };
+    let sy = t.scale.1 as f64 / 1000.0 * if t.flip_v { -1.0 } else { 1.0 };
+    let (kx, ky) = (t.skew.0 as f64 / 1000.0, t.skew.1 as f64 / 1000.0);
+    // M = R · K · S, with K = [[1, kx], [ky, 1]] and S = diag(sx, sy).
+    let (k11, k12, k21, k22) = (sx, kx * sy, ky * sx, sy);
+    let (m11, m12, m21, m22) = (cos * k11 - sin * k21, cos * k12 - sin * k22, sin * k11 + cos * k21, sin * k12 + cos * k22);
+    let det = m11 * m22 - m12 * m21;
+    if det.abs() < 1e-9 {
+        return out; // the two skews cancel the plane into a line: nothing shows
+    }
+    let (i11, i12, i21, i22) = (m22 / det, -m12 / det, -m21 / det, m11 / det);
+    let fwd = |px: f64, py: f64| {
+        let (dx, dy) = (px - pvx, py - pvy);
+        (pvx + ox + m11 * dx + m12 * dy, pvy + oy + m21 * dx + m22 * dy)
+    };
+    let (mut minx, mut miny, mut maxx, mut maxy) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for (px, py) in [
+        (b.x as f64, b.y as f64),
+        (b.right() as f64, b.y as f64),
+        (b.x as f64, b.bottom() as f64),
+        (b.right() as f64, b.bottom() as f64),
+    ] {
+        let (fx, fy) = fwd(px, py);
+        minx = minx.min(fx);
+        miny = miny.min(fy);
+        maxx = maxx.max(fx);
+        maxy = maxy.max(fy);
+    }
+    // cleanEdge reads a small neighborhood and can color a cell just outside the mapped box.
+    let use_clean = t.clean && t.scale.0 >= 1000 && t.scale.1 >= 1000;
+    let pad = if use_clean { 2 } else { 0 };
+    let x0 = (minx.floor() as i64 - pad).max(0) as i32;
+    let y0 = (miny.floor() as i64 - pad).max(0) as i32;
+    let x1 = (maxx.ceil() as i64 + pad).min(src.width() as i64) as i32;
+    let y1 = (maxy.ceil() as i64 + pad).min(src.height() as i64) as i32;
+    let width = t.clean_width as f32 / 1000.0;
+    for dy in y0..y1 {
+        for dx in x0..x1 {
+            let (ddx, ddy) = (dx as f64 + 0.5 - ox - pvx, dy as f64 + 0.5 - oy - pvy);
+            let sxf = pvx + i11 * ddx + i12 * ddy;
+            let syf = pvy + i21 * ddx + i22 * ddy;
+            let c = if use_clean {
+                crate::cleanedge::sample(src, sxf as f32, syf as f32, width)
+            } else {
+                src.get(sxf.floor() as i32, syf.floor() as i32)
+            };
+            if c.a != 0 {
+                out.set(dx, dy, c);
+            }
+        }
+    }
+    out
 }
 
 // ---- Outline ----
@@ -721,6 +930,99 @@ mod tests {
         }
     }
 
+    /// A 12×12 canvas with an L of three pixels: (4,4) red, (5,4) green, (4,5) blue. Its box
+    /// is (4,4)-(6,6), center (5,5) = half-pixel pivot (10,10).
+    fn ell() -> (RgbaBuffer, Point) {
+        let mut b = RgbaBuffer::new(36, 36);
+        let o = origin_of(&b);
+        b.set(o.x + 4, o.y + 4, Rgba8::rgb(255, 0, 0));
+        b.set(o.x + 5, o.y + 4, Rgba8::rgb(0, 255, 0));
+        b.set(o.x + 4, o.y + 5, Rgba8::rgb(0, 0, 255));
+        (b, o)
+    }
+
+    fn at(buf: &RgbaBuffer, o: Point, x: i32, y: i32) -> Rgba8 {
+        buf.get(o.x + x, o.y + y)
+    }
+
+    #[test]
+    fn transform_is_exact_for_moves_flips_quarter_turns_and_whole_scales() {
+        let (b, o) = ell();
+        let (r, g, bl) = (Rgba8::rgb(255, 0, 0), Rgba8::rgb(0, 255, 0), Rgba8::rgb(0, 0, 255));
+        assert_eq!(fx1(&b, "transform,10,10,0,0,1000,1000,0,0,0,none,plain,1000").content_hash_uncached(), b.content_hash_uncached());
+        let moved = fx1(&b, "transform,10,10,3,-2,1000,1000,0,0,0,none,plain,1000");
+        assert_eq!((at(&moved, o, 7, 2), at(&moved, o, 8, 2), at(&moved, o, 7, 3)), (r, g, bl));
+        assert_eq!(at(&moved, o, 4, 4), Rgba8::TRANSPARENT, "the content is not also where it was");
+        let flipped = fx1(&b, "transform,10,10,0,0,1000,1000,0,0,0,h,plain,1000");
+        assert_eq!((at(&flipped, o, 5, 4), at(&flipped, o, 4, 4), at(&flipped, o, 5, 5)), (r, g, bl));
+        // A quarter turn clockwise about the box center: (4,4)→(5,4), (5,4)→(5,5), (4,5)→(4,4).
+        let turned = fx1(&b, "transform,10,10,0,0,1000,1000,1571,0,0,none,plain,1000");
+        assert_eq!((at(&turned, o, 5, 4), at(&turned, o, 5, 5), at(&turned, o, 4, 4)), (r, g, bl));
+        // Twice the size about the center: each pixel becomes a 2×2 block; the box (4..6) maps to (3..7).
+        let doubled = fx1(&b, "transform,10,10,0,0,2000,2000,0,0,0,none,plain,1000");
+        for (x, y) in [(3, 3), (4, 3), (3, 4), (4, 4)] {
+            assert_eq!(at(&doubled, o, x, y), r, "({}, {})", x, y);
+        }
+        assert_eq!(at(&doubled, o, 5, 3), g);
+        assert_eq!(at(&doubled, o, 3, 6), bl);
+        assert_eq!(at(&doubled, o, 6, 6), Rgba8::TRANSPARENT, "the L's empty corner stays empty");
+        // Four quarter turns chained as four effects equal one identity (resampling is exact).
+        let quarter = Effect::new(EffectKind::parse_spec("transform,10,10,0,0,1000,1000,1571,0,0,none,plain,1000").unwrap());
+        let four = apply(&b, &[quarter.clone(), quarter.clone(), quarter.clone(), quarter]);
+        assert_eq!(four.content_hash_uncached(), b.content_hash_uncached());
+    }
+
+    #[test]
+    fn transform_skews_rotates_freely_and_adds_no_colors() {
+        let mut b = RgbaBuffer::new(72, 72);
+        let o = origin_of(&b);
+        b.fill_rect(IRect::new(o.x + 8, o.y + 8, 8, 8), Rgba8::rgb(10, 20, 30));
+        // A horizontal skew of 1 shifts each row by its distance from the pivot row.
+        let skewed = fx1(&b, "transform,24,24,0,0,1000,1000,0,1000,0,none,plain,1000");
+        assert_eq!(skewed.get(o.x + 4, o.y + 8), Rgba8::rgb(10, 20, 30), "the top row slid left");
+        assert_eq!(skewed.get(o.x + 15, o.y + 8), Rgba8::TRANSPARENT);
+        assert_eq!(skewed.get(o.x + 18, o.y + 15), Rgba8::rgb(10, 20, 30), "the bottom row slid right");
+        // A free rotation, with and without cleanEdge: only colors that were there, and a square
+        // keeps its area within a pixel or two of rounding per edge.
+        for spec in ["transform,24,24,0,0,1000,1000,400,0,0,none,plain,1000", "transform,24,24,0,0,1500,1500,400,0,0,none,clean,1000"] {
+            let r = fx1(&b, spec);
+            let mut n = 0;
+            for y in 0..72 {
+                for x in 0..72 {
+                    let c = r.get(x, y);
+                    if c.a != 0 {
+                        assert_eq!(c, Rgba8::rgb(10, 20, 30), "{}", spec);
+                        n += 1;
+                    }
+                }
+            }
+            let want = if spec.contains("1500") { 144 } else { 64 };
+            assert!((n as i32 - want).abs() <= want / 4, "{}: {} pixels", spec, n);
+        }
+        // Skews that cancel the plane show nothing rather than panic.
+        assert!(fx1(&b, "transform,24,24,0,0,1000,1000,0,1000,1000,none,plain,1000").opaque_bounds().is_none());
+    }
+
+    #[test]
+    fn a_move_carries_the_transform_pivot() {
+        let (b, o) = ell();
+        let t = Effect::new(EffectKind::parse_spec("transform,10,10,0,0,1000,1000,1571,0,0,none,plain,1000").unwrap());
+        let before = apply(&b, std::slice::from_ref(&t));
+        // Shift the content by (3, 1) and the effect with it: the result is the old one, shifted.
+        let mut moved = RgbaBuffer::new(36, 36);
+        for (x, y) in [(4, 4), (5, 4), (4, 5)] {
+            moved.set(o.x + x + 3, o.y + y + 1, b.get(o.x + x, o.y + y));
+        }
+        let mut list = vec![t];
+        translate(&mut list, 3, 1);
+        let after = apply(&moved, &list);
+        for y in 0..12 {
+            for x in 0..12 {
+                assert_eq!(at(&after, o, x + 3, y + 1), at(&before, o, x, y), "({}, {})", x, y);
+            }
+        }
+    }
+
     #[test]
     fn palettize_snaps_to_its_colors_and_an_empty_palette_is_inert() {
         let (b, o) = block();
@@ -744,11 +1046,18 @@ mod tests {
             "invert",
             "palettize,2,dither,#000000FF,#FFFFFFFF",
             "palettize,-1,plain",
+            "transform,10,-7,3,-2,1500,750,785,250,-125,both,clean,1250",
         ] {
             let k = EffectKind::parse_spec(spec).unwrap();
             assert_eq!(k.spec(), spec);
         }
         assert_eq!(EffectKind::parse_spec("levels,250,50,10").unwrap().spec(), "levels,250,100,251", "clamped to a drawable Levels");
+        assert_eq!(
+            EffectKind::parse_spec("transform,0,0,0,0,5,99999,-1571,9000,0,none,plain,5000").unwrap().spec(),
+            "transform,0,0,0,0,100,16000,4712,4000,0,none,plain,2000",
+            "clamped; a negative angle wraps to the same turn"
+        );
+        assert!(EffectKind::parse_spec("transform,0,0,0,0,1000,1000,0,0,0,sideways,plain,1000").is_err());
         assert!(EffectKind::parse_spec("color,#000,Shiny").is_err());
         assert!(EffectKind::parse_spec("gradient,Linear,0,0,1,1,255,Normal,linear,0,#000@0").is_err(), "one stop is not a gradient");
         assert!(EffectKind::parse_spec("gradient,Spiral,0,0,1,1,255,Normal,linear,0,#000@0,#fff@1000").is_err());

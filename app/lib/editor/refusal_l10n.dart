@@ -42,6 +42,9 @@ final List<_Rule> _rules = [
   // skip them; a canvas-wide transform rasterizes them.
   (RegExp(r'^this is a shape layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveShape),
   (RegExp(r'^this is a line layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveLine),
+  (RegExp(r'^this is a text layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveText),
+  (RegExp(r'^this is an emoji layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveEmoji),
+  (RegExp(r'^effects: this layer already has a transform$'), (l, m) => l.refuseOneTransform),
   (RegExp(r'^(\d+) live layers? left unchanged, rasterize to change$'),
       (l, m) => l.liveLayersSkipped(int.parse(m[1]!))),
   (RegExp(r'^(\d+) live layers? (?:was|were) rasterized by this change$'),

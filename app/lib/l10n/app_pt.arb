@@ -2085,5 +2085,8 @@
   "refuseLiveShape": "Esta é uma camada de forma. Rasterize-a para pintar nela.",
   "refuseLiveLine": "Esta é uma camada de linha. Rasterize-a para pintar nela.",
   "liveLayersSkipped": "{count, plural, one{{count} camada dinâmica ficou inalterada. Rasterize-a para alterá-la.} other{{count} camadas dinâmicas ficaram inalteradas. Rasterize-as para alterá-las.}}",
-  "liveLayersRasterized": "{count, plural, one{Esta alteração rasterizou {count} camada dinâmica} other{Esta alteração rasterizou {count} camadas dinâmicas}}"
+  "liveLayersRasterized": "{count, plural, one{Esta alteração rasterizou {count} camada dinâmica} other{Esta alteração rasterizou {count} camadas dinâmicas}}",
+  "refuseLiveText": "Esta é uma camada de texto. Rasterize-a para pintar nela.",
+  "refuseLiveEmoji": "Esta é uma camada de emoji. Rasterize-a para pintar nela.",
+  "refuseOneTransform": "Esta camada já tem uma transformação. Altere essa em vez disso."
 }

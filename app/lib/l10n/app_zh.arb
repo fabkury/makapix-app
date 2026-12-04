@@ -2085,5 +2085,8 @@
   "refuseLiveShape": "这是形状图层，请先栅格化再绘制。",
   "refuseLiveLine": "这是线条图层，请先栅格化再绘制。",
   "liveLayersSkipped": "{count, plural, other{{count} 个动态图层未更改，请先栅格化再修改。}}",
-  "liveLayersRasterized": "{count, plural, other{此更改栅格化了 {count} 个动态图层}}"
+  "liveLayersRasterized": "{count, plural, other{此更改栅格化了 {count} 个动态图层}}",
+  "refuseLiveText": "这是文字图层，请先栅格化再绘制。",
+  "refuseLiveEmoji": "这是表情图层，请先栅格化再绘制。",
+  "refuseOneTransform": "此图层已有一个变换，请直接修改它。"
 }

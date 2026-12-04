@@ -608,6 +608,12 @@ fn decode_lyrx(pl: &[u8], frames: &mut [Frame]) -> Result<(), IoError> {
                         if kind.spec() != spec {
                             return Err(BAD); // not canonical
                         }
+                        // One Transform per layer (ADR 0064).
+                        if matches!(kind, crate::fx::EffectKind::Transform(_))
+                            && layer.effects.iter().any(|e| matches!(e.kind, crate::fx::EffectKind::Transform(_)))
+                        {
+                            return Err(BAD);
+                        }
                         layer.effects.push(crate::fx::Effect { on, kind });
                     }
                     if b.remaining() != 0 {

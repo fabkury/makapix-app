@@ -20,6 +20,14 @@
 //! the session, not in the document; it dies with the document like the Repeat record and
 //! rides replay checkpoints, so a journaled paste replays as it happened.
 //!
+//! **Keep live on a Draft** (`RotateDraftKeepLive`, `ScaleDraftKeepLive`, `HsvKeepLive`,
+//! `BcKeepLive`, `LevelsKeepLive`, `GradientKeepLive`): the Commit pill's third choice on a
+//! Draft that would change the active layer's pixels turns the Draft into an Effect on that
+//! layer instead, so it can be tuned or removed later. An Effect covers the whole layer, so
+//! these do nothing while a selection exists or the Draft is in Frame scope (the shell shows
+//! no third choice then). A layer has ONE Transform: a second rotate or scale Draft adds its
+//! angle, factors, and offset to the one already there.
+//!
 //! **The preview** (`PreviewEffect` / `CancelEffectPreview`) is display-only, like every draft:
 //! it lives on the session, never in the document, so a save, an undo, or an export during a
 //! slider drag sees the committed list. It shows through `display_bytes` alone and dies when any
@@ -27,7 +35,8 @@
 
 use super::{LayerSet, Session};
 use crate::document::Frame;
-use crate::fx::{Effect, EffectKind, MAX_EFFECTS};
+use crate::fx::{Effect, EffectKind, Transform, MAX_EFFECTS};
+use crate::tool::ToolKind;
 
 /// A pending, uncommitted change to one Effect of one layer (see the module doc). `index` equal
 /// to the list's length previews an Effect about to be added.
@@ -63,7 +72,183 @@ impl Session {
             self.refuse(&format!("effects: this layer already has {} effects", MAX_EFFECTS));
             return;
         }
+        // One Transform per layer (ADR 0064): two would resample the content twice.
+        if matches!(kind, EffectKind::Transform(_)) && self.transform_index(li).is_some() {
+            self.refuse("effects: this layer already has a transform");
+            return;
+        }
         self.edit_frame(|s| s.doc.active_frame_mut().layers[li].effects.push(Effect::new(kind)));
+    }
+
+    /// Where the Transform sits in a layer's list, if it has one.
+    fn transform_index(&self, layer: usize) -> Option<usize> {
+        self.doc.active_frame().layers[layer].effects.iter().position(|e| matches!(e.kind, EffectKind::Transform(_)))
+    }
+
+    /// Whether a selection exists (an Effect cannot be limited to one).
+    fn has_selection(&self) -> bool {
+        self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some()
+    }
+
+    /// Fold `change` into layer `li`'s Transform, adding one about `pivot2` when it has none.
+    /// One undo step; nothing when the result equals what is there.
+    fn fold_transform(&mut self, li: usize, pivot2: (i32, i32), change: impl FnOnce(&mut Transform)) -> bool {
+        if self.effect_target(li).is_none() {
+            return false;
+        }
+        let at = self.transform_index(li);
+        let mut t = match at {
+            Some(i) => match &self.doc.active_frame().layers[li].effects[i].kind {
+                EffectKind::Transform(t) => *t,
+                _ => unreachable!("transform_index names a Transform"),
+            },
+            None => Transform::identity(pivot2),
+        };
+        change(&mut t);
+        let t = t.clamped();
+        match at {
+            Some(i) => {
+                self.set_effect(li, i, EffectKind::Transform(t));
+                true
+            }
+            None if t.is_identity() => true, // a Draft that changed nothing leaves no Effect
+            None => {
+                let n = self.doc.active_frame().layers[li].effects.len();
+                self.add_effect(li, EffectKind::Transform(t));
+                self.doc.active_frame().layers[li].effects.len() > n
+            }
+        }
+    }
+
+    /// The layer a whole-layer transform Draft of frame `fid` lifted, as an index into the
+    /// active frame: `None` unless that frame is the active one and the layer is still there.
+    fn draft_layer(&self, fid: u32, lid: u32) -> Option<usize> {
+        let f = self.doc.active_frame();
+        (f.id == fid).then(|| f.layer_index_by_id(lid)).flatten()
+    }
+
+    /// A Draft's pivot (storage coordinates, continuous) as canvas half-pixels.
+    fn pivot2_of(&self, pivot: crate::geom::PointF) -> (i32, i32) {
+        let o = self.doc.origin();
+        (((pivot.x - o.x as f32) * 2.0).round() as i32, ((pivot.y - o.y as f32) * 2.0).round() as i32)
+    }
+
+    /// `RotateDraftKeepLive()`: the open rotate Draft becomes (or adds to) the layer's
+    /// Transform, and the Draft closes. Nothing for a selection or Frame-scope Draft.
+    pub fn rotate_draft_keep_live(&mut self) {
+        let Some(d) = self.rotate_draft.as_ref() else { return };
+        if d.is_selection || d.frame_scope || d.layers.len() != 1 {
+            return;
+        }
+        let Some(li) = self.draft_layer(d.fid, d.layers[0].lid) else { return };
+        let (pivot2, mrad, off) = (self.pivot2_of(d.pivot), (d.angle * 1000.0).round() as i32, d.off);
+        let (clean, width) = (d.clean_edge, (d.clean_edge_width * 1000.0).round() as i32);
+        self.rotate_draft = None; // the Draft never touched the document: closing it is enough
+        self.fold_transform(li, pivot2, |t| {
+            t.rot += mrad;
+            t.offset = (t.offset.0 + off.x, t.offset.1 + off.y);
+            t.clean = clean;
+            t.clean_width = width;
+        });
+    }
+
+    /// `ScaleDraftKeepLive()`: likewise for the scale Draft (the Resize tool).
+    pub fn scale_draft_keep_live(&mut self) {
+        let Some(d) = self.scale_draft.as_ref() else { return };
+        if d.is_selection || d.frame_scope || d.layers.len() != 1 {
+            return;
+        }
+        let Some(li) = self.draft_layer(d.fid, d.layers[0].lid) else { return };
+        let (pivot2, off) = (self.pivot2_of(d.pivot), d.off);
+        let (sx, sy) = ((d.scale_x * 1000.0).round() as i64, (d.scale_y * 1000.0).round() as i64);
+        let (clean, width) = (d.clean_edge, (d.clean_edge_width * 1000.0).round() as i32);
+        self.scale_draft = None;
+        self.fold_transform(li, pivot2, |t| {
+            t.scale = ((t.scale.0 as i64 * sx / 1000) as i32, (t.scale.1 as i64 * sy / 1000) as i32);
+            t.offset = (t.offset.0 + off.x, t.offset.1 + off.y);
+            t.clean = clean;
+            t.clean_width = width;
+        });
+    }
+
+    /// Add `kind` to the active layer for an adjustment Draft's Keep live. Returns whether it
+    /// was added (the caller then drops the pending adjustment, as Apply does).
+    fn keep_adjustment(&mut self, frame_scope: bool, kind: EffectKind) -> bool {
+        if frame_scope || self.has_selection() {
+            return false;
+        }
+        let f = self.doc.active_frame();
+        let (li, n) = (f.active_layer, f.active_layer().effects.len());
+        self.add_effect(li, kind);
+        self.doc.active_frame().layers[li].effects.len() > n
+    }
+
+    /// `HsvKeepLive()`: the pending HSV adjustment becomes an HSV Effect on the active layer and
+    /// is consumed (so the display never shows it twice). Nothing for an identity adjustment.
+    pub fn hsv_keep_live(&mut self) {
+        let (dh, ds, dv) = self.settings.hsv;
+        if dh == 0.0 && ds == 0.0 && dv == 0.0 {
+            return;
+        }
+        let kind =
+            EffectKind::Hsv { h: (dh * 10.0).round() as i32, s: (ds * 1000.0).round() as i32, v: (dv * 1000.0).round() as i32 };
+        if self.keep_adjustment(self.settings.hsv_frame, kind) {
+            self.settings.hsv = (0.0, 0.0, 0.0);
+        }
+    }
+
+    /// `BcKeepLive()`: likewise for Brightness/Contrast.
+    pub fn bc_keep_live(&mut self) {
+        let (db, cf) = self.settings.bc;
+        if db == 0 && cf == 1.0 {
+            return;
+        }
+        let kind = EffectKind::BrightnessContrast { brightness: db.clamp(-255, 255), contrast: ((cf * 1000.0).round() as i32).clamp(0, 4000) };
+        if self.keep_adjustment(self.settings.bc_frame, kind) {
+            self.settings.bc = (0, 1.0);
+        }
+    }
+
+    /// `LevelsKeepLive()`: likewise for Levels.
+    pub fn levels_keep_live(&mut self) {
+        let (lo, g, hi) = self.settings.levels;
+        if lo == 0 && g == 1000 && hi == 255 {
+            return;
+        }
+        let lo = lo.min(254);
+        let kind = EffectKind::Levels { lo, gamma: g.clamp(100, 10_000), hi: hi.max(lo + 1) };
+        if self.keep_adjustment(self.settings.levels_frame, kind) {
+            self.settings.levels = (0, 1000, 255);
+        }
+    }
+
+    /// `GradientKeepLive()`: the open gradient Draft becomes a Gradient overlay on the active
+    /// layer (full opacity, Normal), with the Gradient tool's current settings and the Draft's
+    /// endpoints. The Draft closes when the Effect was added.
+    pub fn gradient_keep_live(&mut self) {
+        let Some((a, b)) = self.shape_draft else { return };
+        if self.tool != ToolKind::Gradient || self.has_selection() {
+            return;
+        }
+        let (o, g) = (self.doc.origin(), &self.settings.gradient);
+        let lim = crate::fx::MAX_GRADIENT_COORD;
+        let pt = |p: crate::geom::Point| ((p.x - o.x).clamp(-lim, lim), (p.y - o.y).clamp(-lim, lim));
+        let kind = EffectKind::GradientOverlay {
+            kind: g.kind,
+            p0: pt(a),
+            p1: pt(b),
+            opacity: 255,
+            blend: crate::document::BlendMode::Normal,
+            smooth: g.smoothstep,
+            dither: g.dither,
+            stops: g.stops.iter().take(crate::fx::MAX_GRADIENT_STOPS).map(|s| (s.color, (s.t * 1000.0).round() as u16)).collect(),
+        };
+        let f = self.doc.active_frame();
+        let (li, n) = (f.active_layer, f.active_layer().effects.len());
+        self.add_effect(li, kind);
+        if self.doc.active_frame().layers[li].effects.len() > n {
+            self.shape_draft = None;
+        }
     }
 
     /// `SetEffect(layer, index, spec…)`: replace an Effect's settings (its switch is kept).
@@ -553,6 +738,70 @@ mod tests {
         s.run_script("MoveDraftCommit()").unwrap();
         assert_eq!(render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect()).content_hash(), preview);
         assert_eq!(shown(&s, 5, 3), Rgba8::rgb(255, 0, 0));
+    }
+
+    fn list(s: &Session) -> Vec<String> {
+        s.doc.active_frame().active_layer().effects.iter().map(|e| e.kind.spec()).collect()
+    }
+
+    #[test]
+    fn a_rotate_or_scale_draft_kept_live_becomes_one_transform() {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(4,4,7,5); ShapeCommit()").unwrap();
+        s.run_script("SetCleanEdge(false); SetScaleCleanEdge(false)").unwrap();
+        let pixels = s.doc.active_frame().layers[0].pixels.content_hash();
+        // A quarter turn, previewed then kept: the look is the preview's, the pixels untouched.
+        s.run_script("RotateDraftBegin(); RotateDraftSetAngle(1571); RotateDraftMove(2,0)").unwrap();
+        let preview = s.rotate_draft_preview_frame().expect("a rotate draft is open");
+        let preview = render::composite_frame(&preview, s.doc.canvas_rect()).content_hash();
+        let depth = s.doc.history.undo.len();
+        s.run_script("RotateDraftKeepLive()").unwrap();
+        assert_eq!(list(&s), vec!["transform,16,16,2,0,1000,1000,1571,0,0,none,plain,1000"]);
+        assert_eq!(s.doc.active_frame().layers[0].pixels.content_hash(), pixels);
+        assert_eq!(render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect()).content_hash(), preview);
+        assert_eq!(s.doc.history.undo.len(), depth + 1);
+        // A scale Draft on the same layer folds into that Transform: still one, one resampling.
+        s.run_script("ScaleDraftBegin(); ScaleDraftSet(2000,2000); ScaleDraftKeepLive()").unwrap();
+        assert_eq!(list(&s), vec!["transform,16,16,2,0,2000,2000,1571,0,0,none,plain,1000"]);
+        s.run_script("RotateDraftBegin(); RotateDraftSetAngle(1571); RotateDraftKeepLive()").unwrap();
+        assert_eq!(list(&s), vec!["transform,16,16,2,0,2000,2000,3142,0,0,none,plain,1000"]);
+        // A second Transform cannot be added by hand either.
+        s.run_script("AddEffect(0,transform,0,0,1,1,1000,1000,0,0,0,none,plain,1000)").unwrap();
+        assert_eq!(list(&s).len(), 1);
+        assert_eq!(s.refusal_state().1, Some("effects: this layer already has a transform"));
+        // An untouched Draft leaves no Effect; a selection Draft is not kept at all.
+        let mut t = Session::new(16, 16);
+        t.run_script("SelectTool(Pencil); Tap(3,3); RotateDraftBegin(); RotateDraftKeepLive()").unwrap();
+        assert!(list(&t).is_empty());
+        t.run_script("SelectAll(); RotateDraftBegin(); RotateDraftSetAngle(500); RotateDraftKeepLive()").unwrap();
+        assert!(list(&t).is_empty());
+        assert!(t.rotate_draft_preview_frame().is_some(), "the selection Draft is still open");
+    }
+
+    #[test]
+    fn adjustment_and_gradient_drafts_kept_live_become_effects() {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#c86432); ShapeSet(2,2,9,9); ShapeCommit()").unwrap();
+        let pixels = s.doc.active_frame().layers[0].pixels.content_hash();
+        s.run_script("SelectTool(HsvShift); SetHsvShift(120,-0.25,0.1)").unwrap();
+        let preview = s.display_bytes(false, false, false);
+        s.run_script("HsvKeepLive()").unwrap();
+        assert_eq!(list(&s), vec!["hsv,1200,-250,100"]);
+        assert_eq!(s.display_bytes(false, false, false), preview, "kept: the display is what the Draft showed, once");
+        s.run_script("SelectTool(BrightnessContrast); SetBrightnessContrast(20,1.5); BcKeepLive()").unwrap();
+        s.run_script("SelectTool(Levels); SetLevels(10,1400,240); LevelsKeepLive()").unwrap();
+        assert_eq!(list(&s), vec!["hsv,1200,-250,100", "bc,20,1500", "levels,10,1400,240"]);
+        // Identity adjustments, Frame scope, and a selection keep nothing.
+        s.run_script("HsvKeepLive(); SetHsvScope(frame); SetHsvShift(10,0,0); HsvKeepLive()").unwrap();
+        s.run_script("SetHsvScope(layer); SelectAll(); HsvKeepLive(); SelectNone()").unwrap();
+        assert_eq!(list(&s).len(), 3);
+        s.run_script("SetHsvShift(0,0,0)").unwrap();
+        // The gradient Draft: endpoints and the tool's stops, as an overlay on the content only.
+        s.run_script("SelectTool(Gradient); SetGradientStops([#ff0000@0,#0000ff@1]); ShapeSet(2,2,9,2); GradientKeepLive()").unwrap();
+        assert_eq!(list(&s)[3], "gradient,Linear,2,2,9,2,255,Normal,linear,0,#FF0000FF@0,#0000FFFF@1000");
+        assert!(s.shape_draft().is_none());
+        assert_eq!(shown(&s, 0, 0), Rgba8::TRANSPARENT, "an overlay tints the content only");
+        assert_eq!(s.doc.active_frame().layers[0].pixels.content_hash(), pixels, "nothing was painted");
     }
 
     #[test]

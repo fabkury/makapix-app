@@ -4184,5 +4184,11 @@
   "liveLayersSkipped": "{count, plural, one{{count} Live layer left unchanged. Rasterize it to change it.} other{{count} Live layers left unchanged. Rasterize them to change them.}}",
   "@liveLayersSkipped": {"description": "Editor, short message: an operation that changes several layers at once (for example invert or flip every layer of the frame) ran, but left {count} Live layers untouched. A Live layer holds an editable shape, line, text or emoji instead of painted pixels; 'rasterize' turns it into ordinary pixels.", "placeholders": {"count": {"type": "int"}}},
   "liveLayersRasterized": "{count, plural, one{{count} Live layer was rasterized by this change} other{{count} Live layers were rasterized by this change}}",
-  "@liveLayersRasterized": {"description": "Editor, short message: the artist flipped, rotated or rescaled the whole canvas, and {count} Live layers (layers that hold an editable shape, line, text or emoji) had to be turned into ordinary pixels to follow. Undo brings them back.", "placeholders": {"count": {"type": "int"}}}
+  "@liveLayersRasterized": {"description": "Editor, short message: the artist flipped, rotated or rescaled the whole canvas, and {count} Live layers (layers that hold an editable shape, line, text or emoji) had to be turned into ordinary pixels to follow. Undo brings them back.", "placeholders": {"count": {"type": "int"}}},
+  "refuseLiveText": "This is a Text layer. Rasterize it to paint on it.",
+  "@refuseLiveText": {"description": "Editor, short message at the bottom of the screen: the artist tried to paint on a Text layer (a Live layer: it holds editable typed words, not painted pixels), so nothing happened. Tells them what the layer is and that 'Rasterize' turns it into ordinary pixels they can paint on."},
+  "refuseLiveEmoji": "This is an Emoji layer. Rasterize it to paint on it.",
+  "@refuseLiveEmoji": {"description": "Editor, short message at the bottom of the screen: the artist tried to paint on an Emoji layer (a Live layer: it holds one editable emoji, not painted pixels), so nothing happened. Tells them what the layer is and that 'Rasterize' turns it into ordinary pixels they can paint on."},
+  "refuseOneTransform": "This layer already has a Transform. Change that one instead.",
+  "@refuseOneTransform": {"description": "Editor, short message: the artist tried to add a second Transform effect to a layer. A layer can carry only one Transform (the effect that moves, scales, rotates, flips or skews the layer's content); they should change the one it has."}
 }
