@@ -121,50 +121,77 @@ complete and tested. Store releases are built without the switch until launch.
 
 | Slice | State |
 |---|---|
-| 1. Groundwork, Outline, Drop shadow | Engine, format, build switch done. Full gates NOT yet green: see "Where I stopped". |
+| 1. Groundwork, Outline, Drop shadow | Engine, format, build switch done. |
 | 2. Effects sheet | Engine done (copy, paste, clear). Flutter sheet not started. |
-| 3. Overlays and color adjustments | Engine done (7 effects, Palettize follows its palette). Flutter not started; Keep live on Drafts not started. |
-| 4. Shape and Line layers | Engine in progress (wip commit). Flutter not started. |
-| 5. Text and Emoji layers | Not started |
-| 6. Transform | Not started |
+| 3. Overlays and color adjustments | Engine done. Flutter not started. |
+| 4. Shape and Line layers | Engine done (`72c37984`). Flutter not started. |
+| 5. Text and Emoji layers | Engine done (`c045caff`). Flutter not started. |
+| 6. Transform | Engine done (`5b00cb19`), with Keep live on rotate, scale, HSV, Brightness/Contrast, Levels and gradient Drafts. Flutter not started. |
 | 7. Launch preparation | Not started |
 
-### Where I stopped (paused 2026-12-04, at the user's request)
+### Where I stopped (paused a second time 2026-12-04, at the user's request)
 
-The tree builds and `cargo test -p makapix-engine` passes (556). The last commit is marked wip.
+The tree is clean at `5b00cb19`. `cargo test --workspace` passes (573 engine tests) and the
+fuzz target type-checks. Every engine message has its string in the eight languages and its
+rule in `refusal_l10n.dart`. **Nothing of the feature is on screen yet**: the whole Flutter
+side is the next piece of work.
 
-1. **Slice 4 engine, half wired.** `crates/engine/src/live.rs` (the `Live` type, `ShapeSpec`,
-   its spec, rendering) is in and tested. `Layer.live`, the hash, the state JSON, and the file
-   format (`LYRX` tag 2) are in. `crates/engine/src/session/live.rs` is WRITTEN BUT NOT YET
-   COMPILED: `mod live;` is not declared in `session.rs`, and the patches it needs were not
-   applied. They are, in order:
-   - `session.rs`: declare `mod live;`; add `&& l.live.is_none()` to `active_editable`,
-     `layer_editable_by_ids`, `erase_frame_lids`, the Echo per-layer filter, and the two
-     `editable` closures (replace color, palettize); give `layer_block` the Live messages
-     ("this is a shape layer, rasterize it to paint on it" / "line layer"); add
-     `active_movable` and use it in `move_draft_begin`; skip Live layers in the selection case
-     of `move_draft_begin_frame`; in `move_draft_paint` and `nudge_layers` translate
-     `layer.live` and call `render_live`; call `shape_commit_in_place` at the top of
-     `shape_commit`; put `live_edit_preview_frame()` first in the `display_bytes` preview
-     chain and skip the plain shape overlay in `draw_tool_preview` when `live_edit_open()`;
-     call `keep_live_pixels` + `note_live_skipped` after `f(self)` in `edit_frame` and
-     `edit_doc` (skip the record when nothing else changed).
-   - `session/frames.rs` (`collapse_frames`): `l.live = None`.
-   - `session/canvas.rs`: `rasterize_all_live` + `note_live_rasterized` inside the `edit_doc`
-     of `rotate`, `flip_document`, `scale_image`; `shift_canvas_anchored` after
-     `set_canvas_size` in `resize_canvas` (by the anchor offset `coff`) and `crop_storage`
-     (by minus the crop origin in canvas coordinates).
-   - `history.rs`: `Op::Rasterize` ("rasterize"), and its name in the shell
-     (`history_l10n.dart` + 8 ARB strings).
-   - `session/parse.rs`: `ShapeKeepLive`, `RasterizeLayer(usize)`; then the fuzz target.
-   - Shell refusal rules for the new sentences (`refusal_l10n.dart` + its test).
-2. **Slice 1 gates.** `flutter test test_engine` was stopped 17 minutes in with two failures,
-   both `editor_chrome_test.dart` at phone-small (pt and ru). Not yet investigated: check
-   whether they also fail on the commit before this job (`a00bae98`) before assuming they
-   are mine. The unit suite (`flutter test`) had only the two History-sweep failures that
-   predate this job.
-3. **Then:** the Flutter side of slices 2 to 4 (Effects sheet, badges, Keep live button,
-   reopening a Shape layer), slices 5 and 6, the reviews, and the phone build.
+1. **Engine review.** An independent review of `c8c74616..5b00cb19` (crates + fuzz) was
+   started and stopped for the pause before it reported. Start it again; fix what it confirms.
+2. **Flutter, in this order.** All of it behind the switch.
+   - Make the switch testable: a mutable `liveLayersOn` (default `kLiveLayers`) read by the UI
+     and by `engine_ffi.dart` `_applyLiveFormat`, so `test_engine` tests can turn it on.
+   - `live/effect_model.dart` (pure Dart, tested): the layer's `fx` list and `live` entry from
+     `frame_detail`, the spec of each Effect kind as editable fields, defaults for a new one.
+   - A new part file `editor_page.live.dart`:
+     the **Keep live** button on the Commit pill (`_commitPill`, `editor_page.canvas.dart`).
+     Shape/Line -> `ShapeKeepLive()`; Text -> `MaskKeepLive(x,y,w,h,bits,#color,data)`;
+     Emoji -> `SpriteKeepLive(x,y,scale,w,h,pixels,data)`; Rotate -> `RotateDraftKeepLive()`;
+     Resize -> `ScaleDraftKeepLive()`; HSV / Brightness-Contrast / Levels -> `HsvKeepLive()`
+     / `BcKeepLive()` / `LevelsKeepLive()` (send the Set verb first, as the commits do);
+     Gradient -> `GradientKeepLive()`. No button when a selection exists or the tool is in
+     Frame scope, for the Effect-making Drafts.
+     `data` is the shell's settings as JSON bytes in lowercase hex: for text the words, font
+     id, align, letter and line spacing, wrap width, color; for emoji the id and scale.
+     On an active Text or Emoji layer the plain Commit must send the KeepLive verb too (a
+     plain stamp is refused there); on an active Shape layer `ShapeCommit()` already edits in
+     place.
+   - **Reopening**: selecting the matching tool while a Live layer is active, or the layer
+     sheet's Edit button, opens the Draft from the layer's settings (for a Shape layer: select
+     the kind, push color, fill, width, AA, Mirror, Wrap, then `ShapeSet`, rotation, tip; this
+     changes the primary color to the layer's, to be listed under "Mine, unasked").
+   - **Redraw on open**: after every load, for each Text and Emoji layer, lay it out again
+     from `data` and send `LiveRedrawMask(frame,layer,w,h,bits,#color)` /
+     `LiveRedrawSprite(frame,layer,scale,w,h,pixels)` (they act only while the history is
+     empty; drop them from the Journal).
+   - **Layer sheet** (`editor_page.sheets.dart`): Effects button, Edit, Rasterize and Apply
+     effects (two-tap, `TapAgainDeleteButton`), Copy / Paste effects.
+   - **Effects sheet** over the live canvas: list with a switch, up, down, remove and an
+     expanding settings editor per Effect; sliders send `PreviewEffect(layer,index,spec)`
+     while dragged and one `SetEffect` on release; Add effect; cap 16; one Transform.
+     Palettize picks one of the document's palettes by index.
+   - Badges (kind symbol, "fx") on the layer strip and the Layers page; Layers page batch
+     Paste effects and Clear effects.
+   - `visible_index.dart`: PasteEffects, ClearEffects, ShapeKeepLive, RasterizeLayer,
+     MaskKeepLive, SpriteKeepLive and the six Draft KeepLive verbs as events; CopyEffects and
+     the two LiveRedraw verbs invisible (also `journal_recorder.dart`).
+   - Strings in the eight ARBs through `tools/i18n/arb_add.py`, then `flutter gen-l10n`.
+     Reusable existing keys: optWidth, optRound, optSquare, optOutside, optInside,
+     layerOpacity, layerBlend, helpNameHue/Saturation/Value/Brightness/Contrast, optLowInput,
+     optGamma, optHighInput, optAngle, optDither, toolOutline, toolInvert, toolLevels,
+     toolHsv, toolBrightness, commonRemove, sheetUp, sheetDown.
+   - Tests: unit tests for the model; `test_engine` tests for Keep live, reopen, the Effects
+     sheet; add the new sheet to the editor sweeps.
+3. **Slice 7:** Repeat and Echo ADRs and the journal epoch, control tips, the independent
+   translation reviews (one agent per language), glossary, STATUS.md, the v11 addendum (tag 2
+   and the new Effect specs are missing from it), the ADR 0065 sentence below.
+4. **Full gates, then the phone:** back up its drawings first, `./build_android.ps1 -Live
+   -Install` from PowerShell. The phone is at `192.168.20.63:38189` (it changes when wireless
+   debugging is switched off and on).
+
+**The two `editor_chrome_test` failures (pt and ru at phone-small) are not from this job:**
+both are the layer sheet's "Choose…" button ("Escolher…", "Выбрать…": a word wider than its
+box), which predates the first Live-layers commit. Left as found.
 
 ADR 0065 says Shape and Line layers store settings only. As built they also store their
 pixels, like every layer (simpler, and a v10 save can then keep the layer as drawn); the ADR
