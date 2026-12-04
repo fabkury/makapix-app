@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "Pencil",
+    "short": "Pencil"
+  },
+  {
+    "dsl": "Brush",
+    "name": "Brush",
+    "short": "Brush"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "Airbrush",
+    "short": "Airbrush"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "Eraser",
+    "short": "Eraser"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "Fill",
+    "short": "Fill"
+  },
+  {
+    "dsl": "Outline",
+    "name": "Outline",
+    "short": "Outline"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "Gradient",
+    "short": "Gradient"
+  },
+  {
+    "dsl": "Line",
+    "name": "Line",
+    "short": "Line"
+  },
+  {
+    "dsl": "Shape",
+    "name": "Shape",
+    "short": "Shape"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "Ruler",
+    "short": "Ruler"
+  },
+  {
+    "dsl": "Text",
+    "name": "Text",
+    "short": "Text"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "Emoji",
+    "short": "Emoji"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "Dodge",
+    "short": "Dodge"
+  },
+  {
+    "dsl": "Burn",
+    "name": "Burn",
+    "short": "Burn"
+  },
+  {
+    "dsl": "Blur",
+    "name": "Blur",
+    "short": "Blur"
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "Color picker",
+    "short": "Pick"
+  },
+  {
+    "dsl": "Move",
+    "name": "Move",
+    "short": "Move"
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "Copy & paste",
+    "short": "Copy"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "Select",
+    "short": "Select"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "Select by color",
+    "short": "Sel Color"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "Select layer pixels",
+    "short": "Sel Lyr"
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "Hue, saturation, value",
+    "short": "HSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "Brightness & contrast",
+    "short": "Bright"
+  },
+  {
+    "dsl": "Levels",
+    "name": "Levels",
+    "short": "Levels"
+  },
+  {
+    "dsl": "Flip",
+    "name": "Flip",
+    "short": "Flip"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "Rotate",
+    "short": "Rotate"
+  },
+  {
+    "dsl": "Resize",
+    "name": "Resize",
+    "short": "Resize"
+  },
+  {
+    "dsl": "Invert",
+    "name": "Invert",
+    "short": "Invert"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "Play",
+    "short": "Play"
+  },
+  {
+    "dsl": "Hand",
+    "name": "Hand",
+    "short": "Hand"
+  },
+  {
+    "dsl": "Echo",
+    "name": "Echo",
+    "short": "Echo"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "Mirror",
+    "short": "Mirror"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "Wrap",
+    "short": "Wrap"
+  },
+  {
+    "dsl": "Onion",
+    "name": "Onion skin",
+    "short": "Onion"
+  }
+]
