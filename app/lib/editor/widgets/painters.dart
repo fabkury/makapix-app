@@ -1026,7 +1026,7 @@ class LevelsSlider extends StatefulWidget {
   final void Function(int low, int gammaTh, int high) onChanged;
   final VoidCallback? onChangeEnd;
   final double width, height;
-  /// Pointer px per thumb px — keep in step with toolgrid's _kSliderGearRatio (6.0).
+  /// Pointer px per thumb px — keep in step with kSliderGearRatio (6.0).
   final double gearRatio;
   /// Half-width of each thumb's grab band, in logical px.
   final double hitHalfZone;
@@ -1073,7 +1073,7 @@ class _LevelsSliderState extends State<LevelsSlider> {
   void _panUpdate(DragUpdateDetails d) {
     if (_thumb < 0) return;
     _accX += d.delta.dx / widget.gearRatio;
-    // Clamp the accumulator to the thumb's own valid range (the _GearedSlider rule), so
+    // Clamp the accumulator to the thumb's own valid range (the GearedSlider rule), so
     // reversing after overshooting an end — or the neighboring thumb — responds immediately.
     final lowX = levelsThumbX(widget.low, _trackW);
     final highX = levelsThumbX(widget.high, _trackW);
@@ -1119,7 +1119,7 @@ class _LevelsSliderState extends State<LevelsSlider> {
         // and in the gesture arena a pan recognizer (kPanSlop ≈ 2× kTouchSlop) always loses to
         // the scrollable's horizontal-drag recognizer once the row overflows — the thumbs would
         // go dead and drags would scroll the row instead. Matching recognizers tie at the same
-        // slop and the innermost wins (the _GearedSlider precedent).
+        // slop and the innermost wins (the GearedSlider precedent).
         //
         // DragStartBehavior.down, also on purpose: while the arena is contested, acceptance
         // happens only after ~kTouchSlop of travel, and the default .start would report THAT

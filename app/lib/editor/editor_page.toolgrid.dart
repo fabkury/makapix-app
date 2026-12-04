@@ -366,7 +366,7 @@ extension _EditorToolgrid on _EditorPageState {
       // (with a revert to the pre-drag value), so a competing Command finishes it and Esc/Undo
       // cancel it back. The dead flag is what closes G-08: once a tool switch has ended the drag,
       // the still-held slider stops writing — into the new tool's memory or anywhere else.
-      child: _GearedSlider(
+      child: GearedSlider(
         value: v,
         min: min,
         max: max,
@@ -702,75 +702,12 @@ class _NewDocumentDialogState extends State<_NewDocumentDialog> {
   }
 }
 
-// Tuning knob for the row-1 geared sliders: pixels of pointer travel per pixel of thumb travel.
-// 1.0 restores direct (ungeared) dragging; higher makes the sliders "heavier" and easier to land
-// on an exact number. Deliberately not user-configurable — adjust here on tester feedback.
-const double _kSliderGearRatio = 6.0;
+// The row-1 sliders use the house gearing (widgets/geared_slider.dart).
+const double _kSliderGearRatio = kSliderGearRatio;
 
 // The brush Size and figure Width sliders (2026-11-28): their ranges doubled (1–64, 1–32), so
 // they are geared 50% heavier to keep single steps easy to land on.
 const double _kSizeSliderGearRatio = 9.0;
-
-// A Slider whose drag is geared down by [gearRatio] (the house [_kSliderGearRatio] unless a
-// slider asks for its own): pointer travel is divided by the ratio before moving the thumb, so
-// exact values are easy to hit. A [value] outside [min]..[max] (a typed over-range Size) shows
-// the thumb pinned at that end. Pressing the track never jumps
-// the thumb — only dragging moves it (the tappable "Name value" label covers typed exact values).
-class _GearedSlider extends StatefulWidget {
-  final double value, min, max;
-  final ValueChanged<double> onChanged;
-  final VoidCallback? onChangeEnd; // fired once when the drag ends/cancels [battery F5]
-  final double gearRatio; // pointer px per thumb px
-  const _GearedSlider(
-      {required this.value, required this.min, required this.max, required this.onChanged,
-      this.onChangeEnd, this.gearRatio = _kSliderGearRatio});
-
-  @override
-  State<_GearedSlider> createState() => _GearedSliderState();
-}
-
-class _GearedSliderState extends State<_GearedSlider> {
-  // Unrounded value accumulated across the current drag. Integer sliders round what we report and
-  // hand the rounded value back on rebuild, so sub-unit progress must be kept here or slow drags
-  // would never cross a unit boundary. Null when not dragging (then the parent's value is shown).
-  double? _dragValue;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = (_dragValue ?? widget.value).clamp(widget.min, widget.max);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: (_) => setState(() => _dragValue = v),
-      onHorizontalDragUpdate: (d) {
-        // Material insets the track by the 24px thumb-overlay radius on each side.
-        final trackWidth = math.max(1.0, (context.size?.width ?? 120) - 48);
-        final dv = d.delta.dx / widget.gearRatio / trackWidth * (widget.max - widget.min);
-        // Clamp the accumulator itself so reversing at an end responds immediately.
-        final prev = _dragValue ?? v;
-        final next = (prev + dv).clamp(widget.min, widget.max).toDouble();
-        // A typed value past the slider's range keeps the thumb pinned at that end: pushing
-        // further out must not pull the value back into range. Only a drag inward does.
-        final outside = widget.value > widget.max || widget.value < widget.min;
-        if (outside && next == prev) return;
-        setState(() => _dragValue = next);
-        widget.onChanged(next);
-      },
-      onHorizontalDragEnd: (_) {
-        setState(() => _dragValue = null);
-        widget.onChangeEnd?.call();
-      },
-      onHorizontalDragCancel: () {
-        setState(() => _dragValue = null);
-        widget.onChangeEnd?.call();
-      },
-      // The Slider is display-only (the GestureDetector owns all input); the no-op onChanged
-      // keeps it in the enabled visual state.
-      child: AbsorbPointer(
-        child: Slider(value: v, min: widget.min, max: widget.max, onChanged: (_) {}),
-      ),
-    );
-  }
-}
 
 // Red informational alert: the given size isn't accepted by Makapix Club (the hardcoded
 // ClubSizeRules). Shown in the New-document and Resize-canvas dialogs; never blocks either —

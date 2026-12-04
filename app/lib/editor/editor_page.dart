@@ -88,6 +88,7 @@ import 'makapix_icon.dart';
 import 'tool_l10n.dart';
 import 'tools.dart';
 import 'thumbnail.dart';
+import 'widgets/geared_slider.dart';
 import 'widgets/help_band.dart';
 import 'widgets/painters.dart';
 import 'widgets/slow_symbol.dart';

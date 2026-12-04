@@ -899,7 +899,7 @@ extension _EditorFileIo on _EditorPageState {
     Widget dim(StateSetter setS, String short, String name, double value, ValueChanged<double> set) => Row(children: [
           SizedBox(width: 20, child: Text(short)),
           Expanded(
-              child: _GearedSlider(
+              child: GearedSlider(
                   value: value, min: Engine.minDim.toDouble(), max: Engine.maxDim.toDouble(), onChanged: (v) => setS(() => set(v)))),
           InkWell(
             onTap: () => _editSliderValue(name, value, Engine.minDim.toDouble(), Engine.maxDim.toDouble(),
@@ -1004,7 +1004,7 @@ extension _EditorFileIo on _EditorPageState {
     Widget dim(StateSetter setS, String short, String name, double value, ValueChanged<double> set) => Row(children: [
           SizedBox(width: 20, child: Text(short)),
           Expanded(
-              child: _GearedSlider(
+              child: GearedSlider(
                   value: value, min: lo.toDouble(), max: hi.toDouble(), onChanged: (v) => setS(() => set(v)))),
           InkWell(
             onTap: () => _editSliderValue(name, value, lo.toDouble(), hi.toDouble(),

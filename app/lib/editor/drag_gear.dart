@@ -12,7 +12,7 @@ import 'dart:ui';
 import 'keyboard/constrain.dart' show ConstrainMode, constrainTotal;
 
 /// Finger travel per draft travel while Slow is ON and the view is coarser than the cap.
-/// Lower than the row-1 sliders' 6× (`_kSliderGearRatio`): a canvas drag covers far more
+/// Lower than the row-1 sliders' 6× (`kSliderGearRatio`): a canvas drag covers far more
 /// distance than a slider thumb, and long moves must stay reachable in a few swipes.
 const double kDraftGearRatio = 4.0;
 
