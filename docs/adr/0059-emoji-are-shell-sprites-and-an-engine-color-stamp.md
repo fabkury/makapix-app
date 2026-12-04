@@ -90,6 +90,9 @@ keeps the record.
   Component group's swatches sit with the symbols). Skin-tone and other sequence variants are
   ordinary entries; there is no long-press variant menu. Picking an emoji replaces the open
   Draft in place, or opens a Draft at the center of the view. The recents hold 32 emoji.
+  The sections are pages: a horizontal swipe moves to the neighboring one (the page follows
+  the finger and stops at the two ends), a tap on a tab jumps straight to it, and swiping is
+  off while a search is typed.
 - **Names and search.** Names and keywords come from Unicode CLDR annotations for en, de, es,
   fr, ja, pt, ru and zh. Emoji names are data, not UI strings: they live in
   `app/assets/emoji/names_<language>.txt`, not in the ARB files. Search matches every typed

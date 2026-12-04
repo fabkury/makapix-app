@@ -109,6 +109,61 @@ void main() {
     expect(_library().indexOf(_result!), isNotNull);
   });
 
+  testWidgets('a horizontal swipe moves between sections, follows on the tab strip, and stops at the ends',
+      (tester) async {
+    _result = null;
+    await _pumpPicker(tester, recents: const ['1F355']);
+    final pages = find.byKey(const ValueKey('emoji-pages'));
+    bool on(int tab) => tester
+        .widget<Semantics>(find.descendant(of: find.byKey(ValueKey('emoji-tab-$tab')), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.selected != null)))
+        .properties
+        .selected!;
+    Future<void> swipe(double dx) async {
+      await tester.fling(pages, Offset(dx, 0), 1200);
+      await tester.pumpAndSettle();
+    }
+
+    expect(on(-1), isTrue, reason: 'opens on Recent');
+    await swipe(300);
+    expect(on(-1), isTrue, reason: 'Recent is the first end');
+    await swipe(-300);
+    expect(on(0), isTrue);
+    expect(find.byKey(const ValueKey('emoji-1F600')), findsOneWidget, reason: 'the first group');
+    await swipe(300);
+    expect(on(-1), isTrue, reason: 'and back');
+
+    // To the last section by tab (a jump), then a swipe past it stays put.
+    await tester.dragUntilVisible(find.byKey(const ValueKey('emoji-tab-8')), find.byKey(const ValueKey('emoji-tab-0')),
+        const Offset(-100, 0));
+    await tester.tap(find.byKey(const ValueKey('emoji-tab-8')));
+    await tester.pumpAndSettle();
+    expect(on(8), isTrue);
+    await swipe(-300);
+    expect(on(8), isTrue, reason: 'Flags is the last end');
+    await swipe(300);
+    expect(on(7), isTrue);
+
+    // Walking back by swipes brings each tab into view on the strip.
+    for (var g = 6; g >= 0; g--) {
+      await swipe(300);
+      expect(on(g), isTrue);
+      final r = tester.getRect(find.byKey(ValueKey('emoji-tab-$g')));
+      expect(r.left >= 0 && r.right <= 800, isTrue, reason: 'tab $g is in view');
+    }
+
+    // A search turns swiping off, and clearing it returns to the section it left.
+    await tester.enterText(find.byKey(const ValueKey('emoji-search')), 'pizza');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('emoji-1F600')), findsNothing);
+    await tester.fling(find.byKey(const ValueKey('emoji-grid-search')), const Offset(-300, 0), 1200);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('emoji-1F355')), findsOneWidget, reason: 'still the search results');
+    await tester.enterText(find.byKey(const ValueKey('emoji-search')), '');
+    await tester.pumpAndSettle();
+    expect(on(0), isTrue);
+    expect(find.byKey(const ValueKey('emoji-1F600')), findsOneWidget);
+  });
+
   testWidgets('search lists matches in the app language, and recents open first', (tester) async {
     _result = null;
     await _pumpPicker(tester, lang: 'pt', recents: const ['1F355', 'nonsense']);

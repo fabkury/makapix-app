@@ -1,5 +1,11 @@
 // The Emoji tool's picker (ADR 0059): a tab per Unicode group, the recently used emoji, and a
 // search by name in the app's language. Pops with the picked emoji's id (EmojiLibrary.ids).
+//
+// The sections are the pages of a PageView: a horizontal swipe moves to the neighboring section
+// and stops at the two ends; a tap on a section's tab jumps straight to it. While a search is
+// typed the pages are kept offstage, so clearing it returns to the section it left.
+
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 
@@ -26,6 +32,14 @@ class _EmojiPickerPageState extends State<EmojiPickerPage> {
   late final List<int> _recents;
   late int _tab; // -1 = Recent, else an index into library.groups
 
+  /// The sections in page order: Recent (when there is any), then every group that has emoji.
+  late final List<int> _pages;
+  late final PageController _pager;
+  final _strip = ScrollController();
+
+  static const _tabExtent = 46.0; // a tab button and its margins
+  static const _stripPad = 8.0;
+
   @override
   void initState() {
     super.initState();
@@ -34,7 +48,13 @@ class _EmojiPickerPageState extends State<EmojiPickerPage> {
       for (final id in widget.recents)
         if (lib.indexOf(id) case final int i) i,
     ];
-    _tab = _recents.isEmpty ? 0 : -1;
+    _pages = [
+      if (_recents.isNotEmpty) -1,
+      for (var g = 0; g < lib.groups.length; g++)
+        if (lib.groups[g].count > 0) g,
+    ];
+    _tab = _pages.isEmpty ? 0 : _pages.first;
+    _pager = PageController();
     lib.names(widget.languageCode).then((n) {
       if (mounted) setState(() => _names = n);
     }).catchError((Object _) {
@@ -45,8 +65,56 @@ class _EmojiPickerPageState extends State<EmojiPickerPage> {
   @override
   void dispose() {
     _search.dispose();
+    _pager.dispose();
+    _strip.dispose();
     super.dispose();
   }
+
+  /// A tap on a tab: straight to that section, with no slide over the ones in between.
+  void _openTab(int tab) {
+    final page = _pages.indexOf(tab);
+    if (page < 0) return;
+    if (_pager.hasClients) _pager.jumpToPage(page);
+    _showTab(tab);
+  }
+
+  /// The section in view changed (a swipe settled past halfway, or a tab was tapped).
+  void _showTab(int tab) {
+    if (tab != _tab) setState(() => _tab = tab);
+    _revealTab(tab);
+  }
+
+  /// Scrolls the tab strip just far enough that [tab]'s button is fully in view.
+  void _revealTab(int tab) {
+    final page = _pages.indexOf(tab);
+    if (page < 0 || !_strip.hasClients) return;
+    final pos = _strip.position;
+    final lead = _stripPad + page * _tabExtent;
+    final trail = lead + _tabExtent;
+    double? target;
+    if (lead - _stripPad < pos.pixels) {
+      target = lead - _stripPad;
+    } else if (trail + _stripPad > pos.pixels + pos.viewportDimension) {
+      target = trail + _stripPad - pos.viewportDimension;
+    }
+    if (target == null) return;
+    _strip.animateTo(target.clamp(pos.minScrollExtent, pos.maxScrollExtent),
+        duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
+  }
+
+  List<int> _section(int tab) {
+    if (tab < 0) return _recents;
+    final g = widget.library.groups[tab];
+    return [for (var i = 0; i < g.count; i++) g.start + i];
+  }
+
+  Widget _grid(List<int> shown, Key key) => GridView.builder(
+        key: key,
+        padding: const EdgeInsets.all(8),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 52),
+        itemCount: shown.length,
+        itemBuilder: (_, k) => _cell(shown[k]),
+      );
 
   String _groupName(AppLocalizations l, String id) => switch (id) {
         'smileys' => l.emojiGroupSmileys, // l10n-ignore: group id
@@ -65,15 +133,8 @@ class _EmojiPickerPageState extends State<EmojiPickerPage> {
     final l10n = context.l10n;
     final lib = widget.library;
     final query = _search.text.trim();
-    final List<int> shown;
-    if (query.isNotEmpty) {
-      shown = _names?.search(query) ?? const [];
-    } else if (_tab < 0) {
-      shown = _recents;
-    } else {
-      final g = lib.groups[_tab];
-      shown = [for (var i = 0; i < g.count; i++) g.start + i];
-    }
+    final searching = query.isNotEmpty;
+    final found = searching ? (_names?.search(query) ?? const <int>[]) : const <int>[];
     return Scaffold(
       appBar: AppBar(title: Text(l10n.emojiPickerTitle)),
       body: SafeArea(
@@ -107,32 +168,47 @@ class _EmojiPickerPageState extends State<EmojiPickerPage> {
             SizedBox(
               height: 44,
               child: ListView(
+                controller: _strip,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+                padding: const EdgeInsets.symmetric(horizontal: _stripPad),
                 children: [
-                  if (_recents.isNotEmpty)
-                    _tabButton(-1, l10n.emojiRecent, const Icon(Icons.history, size: 22, color: Colors.white)),
-                  for (var g = 0; g < lib.groups.length; g++)
-                    if (lib.groups[g].count > 0)
+                  for (final t in _pages)
+                    if (t < 0)
+                      _tabButton(-1, l10n.emojiRecent, const Icon(Icons.history, size: 22, color: Colors.white))
+                    else
                       _tabButton(
-                        g,
-                        _groupName(l10n, lib.groups[g].id),
-                        SizedBox(width: 24, height: 24, child: CustomPaint(painter: EmojiSpritePainter(lib.sprite(lib.groups[g].start)))),
+                        t,
+                        _groupName(l10n, lib.groups[t].id),
+                        SizedBox(width: 24, height: 24, child: CustomPaint(painter: EmojiSpritePainter(lib.sprite(lib.groups[t].start)))),
                       ),
                 ],
               ),
             ),
           Expanded(
-            child: shown.isEmpty
-                ? Center(
-                    child: Text(query.isEmpty ? '' : l10n.emojiNoResults, style: const TextStyle(color: Colors.white60)))
-                : GridView.builder(
-                    key: ValueKey('emoji-grid-${query.isEmpty ? _tab : 'search'}'), // l10n-ignore: widget key
-                    padding: const EdgeInsets.all(8),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 52),
-                    itemCount: shown.length,
-                    itemBuilder: (_, k) => _cell(shown[k]),
+            child: Stack(children: [
+              // Kept alive (offstage) under a search, so the section and its scroll offset survive.
+              Offstage(
+                offstage: searching,
+                child: ScrollConfiguration(
+                  // Mouse drags page too, as they scroll the editor's strips (StripScroller).
+                  behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                  child: PageView.builder(
+                    key: const ValueKey('emoji-pages'),
+                    controller: _pager,
+                    itemCount: _pages.length,
+                    onPageChanged: (p) => _showTab(_pages[p]),
+                    itemBuilder: (_, p) => _grid(
+                      _section(_pages[p]),
+                      PageStorageKey('emoji-grid-${_pages[p]}'), // l10n-ignore: widget key
+                    ),
                   ),
+                ),
+              ),
+              if (searching)
+                found.isEmpty
+                    ? Center(child: Text(l10n.emojiNoResults, style: const TextStyle(color: Colors.white60)))
+                    : _grid(found, const ValueKey('emoji-grid-search')),
+            ]),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
@@ -150,9 +226,9 @@ class _EmojiPickerPageState extends State<EmojiPickerPage> {
       child: InkWell(
         key: ValueKey('emoji-tab-$tab'), // l10n-ignore: widget key
         borderRadius: BorderRadius.circular(8),
-        onTap: () => setState(() => _tab = tab),
+        onTap: () => _openTab(tab),
         child: Container(
-          width: 44,
+          width: _tabExtent - 2,
           margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
           decoration: BoxDecoration(
             color: on ? const Color(0xFF3A4048) : null,
