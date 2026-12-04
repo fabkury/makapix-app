@@ -218,6 +218,10 @@ enum RepeatOp {
     /// A Replace color (2026-09-04 rider of ADR 0026): from, to, scope, and tolerance frozen; the
     /// target (layer/frame/frames, the selection) is live like every Repeat.
     ReplaceColor { from: Rgba8, to: Rgba8, scope: ReplaceScope, tolerance: u8 },
+    /// A Palettize (ADR 0061): the palette's colors AS THEY WERE at the commit (a later palette
+    /// edit never changes what Repeat does), the scope, and the dither switch. The target and
+    /// the selection are live.
+    Palettize { colors: Arc<[Rgba8]>, scope: ReplaceScope, dither: bool },
     /// An Outline (2026-09-04 rider): color, side, corners, width, and the All-layers source
     /// (2026-11-28) frozen; the layer is live.
     Outline { color: Rgba8, inside: bool, square: bool, width: u8, all_layers: bool },
@@ -358,6 +362,7 @@ impl RepeatOp {
             RepeatOp::Paste { .. } => "Paste",
             RepeatOp::Bucket { .. } => "Fill",
             RepeatOp::ReplaceColor { .. } => "Replace color",
+            RepeatOp::Palettize { .. } => "Palettize",
             RepeatOp::Outline { .. } => "Outline",
             RepeatOp::Mask { .. } => "Stamp",
             RepeatOp::Sprite { .. } => "Sprite",
@@ -385,6 +390,7 @@ impl RepeatOp {
                 | RepeatOp::Move { .. }
                 | RepeatOp::Erase { .. }
                 | RepeatOp::ReplaceColor { .. }
+                | RepeatOp::Palettize { .. }
                 | RepeatOp::Invert { .. }
         )
     }
@@ -417,6 +423,9 @@ impl RepeatOp {
             ) => color == a && inside == b && square == c && width == d && all_layers == e,
             (Erase { shape, intensity }, Erase { shape: a, intensity: i }) => Arc::ptr_eq(shape, a) && intensity == i,
             (Invert { frame }, Invert { frame: f }) => frame == f,
+            (Palettize { colors, scope, dither }, Palettize { colors: a, scope: b, dither: c }) => {
+                colors[..] == a[..] && scope == b && dither == c
+            }
             (Sprite { sprite, scale, pos }, Sprite { sprite: a, scale: b, pos: c }) => sprite == a && scale == b && pos == c,
             _ => false,
         }
@@ -444,6 +453,8 @@ impl RepeatOp {
                 vec![*color],
             ),
             RepeatOp::ReplaceColor { from, to, .. } => (vec![], vec![*from, *to]),
+            // The palette's size, and its first two colors as the swatch's dots.
+            RepeatOp::Palettize { colors, .. } => (vec![colors.len() as f32], colors.iter().take(2).copied().collect()),
             RepeatOp::Gradient { spec, .. } => {
                 (vec![], spec.stops.first().into_iter().chain(spec.stops.last()).map(|s| s.color).collect())
             }
@@ -471,6 +482,7 @@ impl RepeatOp {
     fn retained_bytes(&self) -> usize {
         match self {
             RepeatOp::Erase { shape, .. } => shape.retained_bytes(),
+            RepeatOp::Palettize { colors, .. } => colors.len() * 4,
             _ => 0,
         }
     }
@@ -3740,6 +3752,14 @@ impl Session {
                 };
                 self.replace_color(from, to, scope, tolerance)
             }
+            RepeatOp::Palettize { colors, scope: recorded, dither } => {
+                let scope = match scope {
+                    Some(true) => ReplaceScope::Frame,
+                    Some(false) => ReplaceScope::Layer,
+                    None => recorded,
+                };
+                self.palettize_with(colors, scope, dither)
+            }
             RepeatOp::Outline { color, inside, square, width, all_layers } => self.outline(color, inside, square, width, all_layers),
             RepeatOp::Mask { mask, pos, color } => {
                 if !self.active_editable() {
@@ -4352,6 +4372,84 @@ impl Session {
                         for l in &mut fr.layers {
                             if editable(l) {
                                 tool::replace_region(&mut l.pixels, sel.as_ref(), clip, from, to, tolerance);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// Palettize (ADR 0061): snap the artwork's colors to palette `index` of the document, over
+    /// the active layer, every editable layer of the active frame, or every editable layer of
+    /// every frame. Each pixel keeps its own alpha and takes the RGB of its nearest palette
+    /// color (OKLab distance); with `dither`, a color between two entries becomes a 4×4 Bayer
+    /// mix of them. The selection clips every scope; hidden and locked layers are never written;
+    /// fully transparent pixels are left alone. One undo step whatever the scope, nothing
+    /// recorded when no pixel changes. A missing palette, or one with no usable color, is a
+    /// no-op. Arms Repeat with the palette's colors frozen.
+    pub fn palettize(&mut self, index: usize, scope: ReplaceScope, dither: bool) {
+        let colors: Arc<[Rgba8]> = match self.doc.palettes.get(index) {
+            Some(p) => p.colors.as_slice().into(),
+            None => return,
+        };
+        self.palettize_with(colors, scope, dither);
+    }
+
+    /// The parameterized run behind `palettize` and `Repeat`.
+    fn palettize_with(&mut self, colors: Arc<[Rgba8]>, scope: ReplaceScope, dither: bool) {
+        let mut pz = match tool::Palettizer::new(&colors, dither, self.doc.origin()) {
+            Some(pz) => pz,
+            None => return,
+        };
+        self.arm_repeat(RepeatOp::Palettize { colors, scope, dither });
+        // A paint-class write: the canvas window only, never the parked gutter.
+        let clip = self.paint_clip();
+        let editable = |l: &crate::document::Layer| l.visible && !l.locked;
+        let sel = self.selection_clone();
+        match scope {
+            ReplaceScope::Layer => {
+                if !self.active_editable() {
+                    return;
+                }
+                let before = self.begin_edit();
+                let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
+                tool::palettize_region(buf, sel.as_ref(), clip, &mut pz);
+                self.commit_edit(before);
+            }
+            ReplaceScope::Frame => {
+                let any = self
+                    .doc
+                    .active_frame()
+                    .layers
+                    .iter()
+                    .any(|l| editable(l) && tool::palettize_region_matches(&l.pixels, sel.as_ref(), clip, &mut pz));
+                if !any {
+                    return; // the empty-edit rule: nothing to change, nothing recorded
+                }
+                self.edit_frame(|s| {
+                    for l in &mut s.doc.active_frame_mut().layers {
+                        if editable(l) {
+                            tool::palettize_region(&mut l.pixels, sel.as_ref(), clip, &mut pz);
+                        }
+                    }
+                });
+            }
+            ReplaceScope::All => {
+                let any = self
+                    .doc
+                    .frames
+                    .iter()
+                    .flat_map(|fr| fr.layers.iter())
+                    .any(|l| editable(l) && tool::palettize_region_matches(&l.pixels, sel.as_ref(), clip, &mut pz));
+                if !any {
+                    return;
+                }
+                self.edit_doc("palettize", |s| {
+                    for fr in &mut s.doc.frames {
+                        for l in &mut fr.layers {
+                            if editable(l) {
+                                tool::palettize_region(&mut l.pixels, sel.as_ref(), clip, &mut pz);
                             }
                         }
                     }

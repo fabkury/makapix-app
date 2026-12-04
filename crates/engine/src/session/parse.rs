@@ -134,6 +134,10 @@ pub enum Action {
     /// `ReplaceColor(#from, #to, layer|frame|all, tolerance)` (2026-09-04 rider): recolor every
     /// pixel within the Bucket-metric tolerance of `from` to `to`; one undo step; arms Repeat.
     ReplaceColor(Rgba8, Rgba8, ReplaceScope, u8),
+    /// `Palettize(palette_index, layer|frame|all, true|false)` (ADR 0061): snap the artwork's
+    /// colors to a palette of the document, the last argument switching the ordered dither;
+    /// one undo step; arms Repeat.
+    Palettize(usize, ReplaceScope, bool),
     /// `Outline(#color, outside|inside, round|square, width[, layer|all_layers])` (2026-09-04
     /// rider): a ring around the active layer's opaque pixels, or (the optional fifth argument,
     /// 2026-11-28) around those of every visible layer of the frame; written to the active layer
@@ -434,6 +438,7 @@ impl Session {
             SetPattern(p) => self.settings.pattern = p,
             SetSymmetry(s) => self.settings.symmetry = s,
             ReplaceColor(from, to, scope, tol) => self.replace_color(from, to, scope, tol),
+            Palettize(index, scope, dither) => self.palettize(index, scope, dither),
             Outline(color, inside, square, width, all_layers) => self.outline(color, inside, square, width, all_layers),
             SetOverscanView(b) => self.settings.overscan_view = b,
             SetEyedropSource(b) => self.settings.eyedrop_layer = b,
@@ -1002,6 +1007,13 @@ fn parse_line(line: &str) -> Result<Action, String> {
                 .ok_or_else(|| format!("bad replace scope '{}' (layer, frame, all)", scope_tok))?;
             let tol = if args.len() > 3 { u8a(3)? } else { 0 };
             ReplaceColor(color(0)?, color(1)?, scope, tol)
+        }
+        "Palettize" => {
+            let scope_tok = args.get(1).copied().map(str::trim).unwrap_or("layer");
+            let scope = ReplaceScope::parse(scope_tok)
+                .ok_or_else(|| format!("bad palettize scope '{}' (layer, frame, all)", scope_tok))?;
+            let dither = if args.len() > 2 { boola(2)? } else { false };
+            Palettize(usza(0)?, scope, dither)
         }
         "Outline" => {
             let side = args.get(1).copied().map(str::trim).unwrap_or("outside");

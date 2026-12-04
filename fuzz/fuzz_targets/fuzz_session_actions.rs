@@ -382,6 +382,7 @@ enum EditAct {
     ApplyHsvShift,
     ApplyBrightnessContrast,
     ReplaceColor(u32, u32, u8, u8),
+    Palettize(u8, u8, bool),
     Outline(u32, bool, bool, u8),
     FillNoise(u16),
     FlipH,
@@ -903,6 +904,12 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 to,
                 ["layer", "frame", "all"][*scope as usize % 3],
                 tol
+            )),
+            EditAct::Palettize(index, scope, dither) => l(format!(
+                "Palettize({},{},{})",
+                index % 4,
+                ["layer", "frame", "all"][*scope as usize % 3],
+                dither
             )),
             EditAct::Outline(c, inside, square, w) => l(format!(
                 "Outline(#{:08X},{},{},{},{})",

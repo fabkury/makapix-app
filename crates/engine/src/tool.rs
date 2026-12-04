@@ -1429,6 +1429,153 @@ pub fn replace_region_matches(buf: &RgbaBuffer, sel: Option<&Mask>, clip: IRect,
     false
 }
 
+/// Palettize (ADR 0061): the palette a region is snapped to, with the per-call memo of what
+/// each distinct color resolves to (pixel art has few of them, so the OKLab search runs once
+/// per color, not once per pixel).
+///
+/// Entries are compared by RGB alone; a fully transparent entry is no color and is skipped,
+/// and duplicates collapse to their first occurrence. "Nearest" is the squared distance in
+/// [`color::oklab_fixed`], ties going to the earliest entry.
+///
+/// With `dither`, a pixel that sits between two entries is drawn as a 4×4 Bayer mix of them:
+/// `near` is its nearest entry, `far` the entry nearest to its reflection through `near` (the
+/// color on the other side of it), and the pixel takes `far` where its position along the
+/// `near`→`far` segment beats the Bayer threshold at its CANVAS coordinate. A color that is
+/// already an entry never dithers, and the mix never exceeds half `far`.
+pub struct Palettizer {
+    rgb: Vec<[u8; 3]>,
+    lab: Vec<[i32; 3]>,
+    dither: bool,
+    /// Storage coordinate of canvas (0,0): the Bayer lattice is anchored to the canvas.
+    origin: Point,
+    memo: std::collections::HashMap<[u8; 3], PalHit>,
+}
+
+/// What one color resolves to: its two entries and where it sits between them, as the
+/// fraction `dot / len2` (0 = on `near`).
+#[derive(Clone, Copy)]
+struct PalHit {
+    near: usize,
+    far: usize,
+    dot: i64,
+    len2: i64,
+}
+
+impl Palettizer {
+    /// `None` when the palette holds no usable color.
+    pub fn new(colors: &[Rgba8], dither: bool, origin: Point) -> Option<Palettizer> {
+        let mut rgb: Vec<[u8; 3]> = Vec::new();
+        for c in colors {
+            let k = [c.r, c.g, c.b];
+            if c.a != 0 && !rgb.contains(&k) {
+                rgb.push(k);
+            }
+        }
+        if rgb.is_empty() {
+            return None;
+        }
+        let lab = rgb.iter().map(|k| color::oklab_fixed(Rgba8::rgb(k[0], k[1], k[2]))).collect();
+        Some(Palettizer { rgb, lab, dither, origin, memo: std::collections::HashMap::new() })
+    }
+
+    fn dist(a: [i32; 3], b: [i32; 3]) -> i64 {
+        let d = |k: usize| (a[k] - b[k]) as i64;
+        d(0) * d(0) + d(1) * d(1) + d(2) * d(2)
+    }
+
+    /// The entry nearest to `p`, skipping `skip`; ties go to the earliest.
+    fn nearest(&self, p: [i32; 3], skip: Option<usize>) -> usize {
+        let mut best = usize::MAX;
+        let mut best_d = i64::MAX;
+        for (i, &l) in self.lab.iter().enumerate() {
+            if Some(i) == skip {
+                continue;
+            }
+            let d = Self::dist(p, l);
+            if d < best_d {
+                best_d = d;
+                best = i;
+            }
+        }
+        best
+    }
+
+    fn resolve(&mut self, k: [u8; 3]) -> PalHit {
+        if let Some(h) = self.memo.get(&k) {
+            return *h;
+        }
+        let p = color::oklab_fixed(Rgba8::rgb(k[0], k[1], k[2]));
+        let near = self.nearest(p, None);
+        let mut hit = PalHit { near, far: near, dot: 0, len2: 1 };
+        if self.dither && self.lab.len() > 1 {
+            let n = self.lab[near];
+            let mirror = [2 * p[0] - n[0], 2 * p[1] - n[1], 2 * p[2] - n[2]];
+            let far = self.nearest(mirror, Some(near));
+            let f = self.lab[far];
+            let dot: i64 = (0..3).map(|i| (p[i] - n[i]) as i64 * (f[i] - n[i]) as i64).sum();
+            let len2 = Self::dist(f, n);
+            if dot > 0 && len2 > 0 {
+                hit = PalHit { near, far, dot, len2 };
+            }
+        }
+        self.memo.insert(k, hit);
+        hit
+    }
+
+    /// What the pixel `c` at storage coordinate (x, y) becomes: a palette color with the
+    /// pixel's own alpha. A fully transparent pixel is returned as it is.
+    pub fn map(&mut self, x: i32, y: i32, c: Rgba8) -> Rgba8 {
+        if c.a == 0 {
+            return c;
+        }
+        let h = self.resolve([c.r, c.g, c.b]);
+        let mut i = h.near;
+        if h.far != h.near {
+            let t = bayer_threshold(4, x - self.origin.x, y - self.origin.y) as i64;
+            // dot/len2 > (t + 1/2)/16
+            if h.dot * 32 > (2 * t + 1) * h.len2 {
+                i = h.far;
+            }
+        }
+        let k = self.rgb[i];
+        Rgba8::new(k[0], k[1], k[2], c.a)
+    }
+}
+
+/// Snap every pixel of the `clip` window (the canvas) inside the selection to the palette.
+/// Returns whether any pixel changed.
+pub fn palettize_region(buf: &mut RgbaBuffer, sel: Option<&Mask>, clip: IRect, pz: &mut Palettizer) -> bool {
+    let mut changed = false;
+    for y in clip.y..clip.bottom() {
+        for x in clip.x..clip.right() {
+            if sel.is_none_or(|m| m.get(x, y)) {
+                let c = buf.get(x, y);
+                let n = pz.map(x, y, c);
+                if n != c {
+                    buf.set(x, y, n);
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// Whether [`palettize_region`] would change anything (a dry run, same rules).
+pub fn palettize_region_matches(buf: &RgbaBuffer, sel: Option<&Mask>, clip: IRect, pz: &mut Palettizer) -> bool {
+    for y in clip.y..clip.bottom() {
+        for x in clip.x..clip.right() {
+            if sel.is_none_or(|m| m.get(x, y)) {
+                let c = buf.get(x, y);
+                if pz.map(x, y, c) != c {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Fill the selection (or the whole `clip` window when there's no selection) with a solid color.
 pub fn fill_region(buf: &mut RgbaBuffer, sel: Option<&Mask>, clip: IRect, color: Rgba8) {
     for y in clip.y..clip.bottom() {

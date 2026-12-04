@@ -359,6 +359,40 @@ pub fn apply_levels_lut(c: Rgba8, lut: &[u8; 256]) -> Rgba8 {
     Rgba8::new(lut[c.r as usize], lut[c.g as usize], lut[c.b as usize], c.a)
 }
 
+/// One unit of lightness in [`oklab_fixed`]: white has L = `OKLAB_ONE`.
+pub const OKLAB_ONE: i32 = 1 << 16;
+
+/// The OKLab coordinates (L, a, b) of a color's RGB, as fixed-point integers scaled by
+/// [`OKLAB_ONE`] (ADR 0061). Alpha plays no part. This is the metric Palettize measures
+/// "nearest" in, and it is FROZEN: journals replay `Palettize`, so neither the constants nor
+/// the scale may ever change. The conversion runs in f64 with IEEE-exact operations and the
+/// deterministic `det_pow` (never libm), then rounds once; every comparison downstream is an
+/// integer one, so the result is identical on every platform.
+pub fn oklab_fixed(c: Rgba8) -> [i32; 3] {
+    use crate::util::det_pow;
+    // sRGB transfer function to linear light.
+    let lin = |v: u8| -> f64 {
+        let x = v as f64 / 255.0;
+        if x <= 0.04045 {
+            x / 12.92
+        } else {
+            det_pow((x + 0.055) / 1.055, 2.4)
+        }
+    };
+    let (r, g, b) = (lin(c.r), lin(c.g), lin(c.b));
+    let l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
+    let m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
+    let s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
+    let cbrt = |x: f64| det_pow(x, 1.0 / 3.0); // clamps to [0, 1], which is the whole gamut
+    let (l, m, s) = (cbrt(l), cbrt(m), cbrt(s));
+    let fix = |x: f64| (x * OKLAB_ONE as f64 + 0.5).floor() as i32;
+    [
+        fix(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s),
+        fix(1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s),
+        fix(0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
