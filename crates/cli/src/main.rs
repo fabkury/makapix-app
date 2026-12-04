@@ -497,6 +497,7 @@ fn gen_noise_doc(w: u16, h: u16, frames: usize, layers: usize, seed0: u64, out: 
                 blend: BlendMode::Normal,
                 pixels,
                 effects: Vec::new(),
+                live: None,
                 look: None,
             });
         }

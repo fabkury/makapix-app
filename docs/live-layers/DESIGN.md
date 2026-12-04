@@ -121,13 +121,54 @@ complete and tested. Store releases are built without the switch until launch.
 
 | Slice | State |
 |---|---|
-| 1. Groundwork, Outline, Drop shadow | Engine and format done (`fe9b6d99`). Full gates pending. |
-| 2. Effects sheet | Not started |
-| 3. Overlays and color adjustments | Not started |
-| 4. Shape and Line layers | Not started |
+| 1. Groundwork, Outline, Drop shadow | Engine, format, build switch done. Full gates NOT yet green: see "Where I stopped". |
+| 2. Effects sheet | Engine done (copy, paste, clear). Flutter sheet not started. |
+| 3. Overlays and color adjustments | Engine done (7 effects, Palettize follows its palette). Flutter not started; Keep live on Drafts not started. |
+| 4. Shape and Line layers | Engine in progress (wip commit). Flutter not started. |
 | 5. Text and Emoji layers | Not started |
 | 6. Transform | Not started |
 | 7. Launch preparation | Not started |
+
+### Where I stopped (paused 2026-12-04, at the user's request)
+
+The tree builds and `cargo test -p makapix-engine` passes (556). The last commit is marked wip.
+
+1. **Slice 4 engine, half wired.** `crates/engine/src/live.rs` (the `Live` type, `ShapeSpec`,
+   its spec, rendering) is in and tested. `Layer.live`, the hash, the state JSON, and the file
+   format (`LYRX` tag 2) are in. `crates/engine/src/session/live.rs` is WRITTEN BUT NOT YET
+   COMPILED: `mod live;` is not declared in `session.rs`, and the patches it needs were not
+   applied. They are, in order:
+   - `session.rs`: declare `mod live;`; add `&& l.live.is_none()` to `active_editable`,
+     `layer_editable_by_ids`, `erase_frame_lids`, the Echo per-layer filter, and the two
+     `editable` closures (replace color, palettize); give `layer_block` the Live messages
+     ("this is a shape layer, rasterize it to paint on it" / "line layer"); add
+     `active_movable` and use it in `move_draft_begin`; skip Live layers in the selection case
+     of `move_draft_begin_frame`; in `move_draft_paint` and `nudge_layers` translate
+     `layer.live` and call `render_live`; call `shape_commit_in_place` at the top of
+     `shape_commit`; put `live_edit_preview_frame()` first in the `display_bytes` preview
+     chain and skip the plain shape overlay in `draw_tool_preview` when `live_edit_open()`;
+     call `keep_live_pixels` + `note_live_skipped` after `f(self)` in `edit_frame` and
+     `edit_doc` (skip the record when nothing else changed).
+   - `session/frames.rs` (`collapse_frames`): `l.live = None`.
+   - `session/canvas.rs`: `rasterize_all_live` + `note_live_rasterized` inside the `edit_doc`
+     of `rotate`, `flip_document`, `scale_image`; `shift_canvas_anchored` after
+     `set_canvas_size` in `resize_canvas` (by the anchor offset `coff`) and `crop_storage`
+     (by minus the crop origin in canvas coordinates).
+   - `history.rs`: `Op::Rasterize` ("rasterize"), and its name in the shell
+     (`history_l10n.dart` + 8 ARB strings).
+   - `session/parse.rs`: `ShapeKeepLive`, `RasterizeLayer(usize)`; then the fuzz target.
+   - Shell refusal rules for the new sentences (`refusal_l10n.dart` + its test).
+2. **Slice 1 gates.** `flutter test test_engine` was stopped 17 minutes in with two failures,
+   both `editor_chrome_test.dart` at phone-small (pt and ru). Not yet investigated: check
+   whether they also fail on the commit before this job (`a00bae98`) before assuming they
+   are mine. The unit suite (`flutter test`) had only the two History-sweep failures that
+   predate this job.
+3. **Then:** the Flutter side of slices 2 to 4 (Effects sheet, badges, Keep live button,
+   reopening a Shape layer), slices 5 and 6, the reviews, and the phone build.
+
+ADR 0065 says Shape and Line layers store settings only. As built they also store their
+pixels, like every layer (simpler, and a v10 save can then keep the layer as drawn); the ADR
+needs that sentence corrected.
 
 **How it is built (slice 1).** `crates/engine/src/fx.rs` holds the Effects and their text form
 (the *spec*, shared by the DSL, the file, the hash, and the state JSON). `Layer` gained

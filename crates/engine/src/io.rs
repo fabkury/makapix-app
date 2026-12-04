@@ -38,6 +38,7 @@ pub fn live_format() -> bool {
 /// `LYRX` section tags (format spec v11). Ascending within an entry; an unknown tag is a
 /// critical miss, like an unknown critical chunk.
 const LYRX_EFFECTS: u8 = 1;
+const LYRX_LIVE: u8 = 2;
 
 const TILE_BYTES: usize = 32 * 32 * 4; // 4096
 const CELL_PX: usize = 1024;
@@ -511,24 +512,34 @@ pub fn save_to_bytes(doc: &Document) -> Vec<u8> {
     save_to_bytes_as(doc, if live_format() { FORMAT_VERSION_LIVE } else { FORMAT_VERSION })
 }
 
-/// The `LYRX` payload: per-layer extensions (Effects), or `None` when no layer has any.
+/// The `LYRX` payload: per-layer extensions (Effects, what a Live layer holds), or `None` when
+/// no layer has any.
 fn encode_lyrx(doc: &Document) -> Option<Vec<u8>> {
     let mut entries: Vec<(usize, usize, Vec<u8>)> = Vec::new();
     for (fi, f) in doc.frames.iter().enumerate() {
         for (li, l) in f.layers.iter().enumerate() {
-            if l.effects.is_empty() {
+            if l.effects.is_empty() && l.live.is_none() {
                 continue;
             }
-            let mut fx = Writer::new();
-            fx.u8(l.effects.len() as u8);
-            for e in &l.effects {
-                fx.u8(e.on as u8);
-                fx.str(&e.kind.spec());
-            }
             let mut sections = Writer::new();
-            sections.u8(LYRX_EFFECTS);
-            sections.varint(fx.buf.len() as u32);
-            sections.bytes(&fx.buf);
+            if !l.effects.is_empty() {
+                let mut fx = Writer::new();
+                fx.u8(l.effects.len() as u8);
+                for e in &l.effects {
+                    fx.u8(e.on as u8);
+                    fx.str(&e.kind.spec());
+                }
+                sections.u8(LYRX_EFFECTS);
+                sections.varint(fx.buf.len() as u32);
+                sections.bytes(&fx.buf);
+            }
+            if let Some(live) = &l.live {
+                let mut lv = Writer::new();
+                lv.str(&live.spec());
+                sections.u8(LYRX_LIVE);
+                sections.varint(lv.buf.len() as u32);
+                sections.bytes(&lv.buf);
+            }
             entries.push((fi, li, sections.buf));
         }
     }
@@ -602,6 +613,14 @@ fn decode_lyrx(pl: &[u8], frames: &mut [Frame]) -> Result<(), IoError> {
                         return Err(BAD);
                     }
                 }
+                LYRX_LIVE => {
+                    let spec = b.str()?;
+                    let live = crate::live::Live::parse_spec(&spec).map_err(|_| BAD)?;
+                    if live.spec() != spec || b.remaining() != 0 {
+                        return Err(BAD); // not canonical
+                    }
+                    layer.live = Some(live);
+                }
                 // A section this build does not know changes what the layer is: refuse the
                 // file the way an unknown critical chunk is refused ("made with a newer version").
                 _ => return Err(IoError::UnsupportedChunk(*b"LYRX")),
@@ -620,11 +639,13 @@ fn decode_lyrx(pl: &[u8], frames: &mut [Frame]) -> Result<(), IoError> {
 pub fn save_to_bytes_as(doc: &Document, version: u16) -> Vec<u8> {
     let live = version == FORMAT_VERSION_LIVE;
     let stripped;
-    let doc = if !live && doc.frames.iter().any(|f| f.layers.iter().any(|l| !l.effects.is_empty())) {
+    let extended = |l: &Layer| !l.effects.is_empty() || l.live.is_some();
+    let doc = if !live && doc.frames.iter().any(|f| f.layers.iter().any(extended)) {
         let mut d = doc.checkpoint_clone(); // copy-on-write: no pixel is copied
         for l in d.frames.iter_mut().flat_map(|f| f.layers.iter_mut()) {
             l.effects.clear();
             l.look = None;
+            l.live = None; // the pixels stay: a v10 reader gets the layer as drawn
         }
         stripped = d;
         &stripped
@@ -1227,6 +1248,7 @@ pub fn load_from_bytes_tolerant_as(data: &[u8], hard_budget: usize, accept_live:
                 blend,
                 pixels,
                 effects: Vec::new(),
+                live: None,
                 look: None,
             });
         }

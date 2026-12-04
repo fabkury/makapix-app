@@ -1,0 +1,481 @@
+//! Live layers in the session (ADR 0064): making one, editing it in place, rasterizing it, and
+//! keeping every other verb from painting on it.
+//!
+//! **Making one.** `ShapeKeepLive()` is the Commit pill's third choice on a shape or line
+//! Draft: instead of stamping the figure onto the active layer it puts it on a new Live layer
+//! just above, with every setting that shaped it. The Active target does not move (ADR 0013),
+//! so the next Draft is another figure, on another layer.
+//!
+//! **Editing one.** While a Shape layer is the active layer and a figure tool is in hand, an
+//! open figure Draft IS that layer being edited: the display shows the layer drawn from the
+//! Draft (under its own opacity, blend mode, and Effects), and `ShapeCommit()` or
+//! `ShapeKeepLive()` write the Draft's settings back to the layer as one undo step. Nothing is
+//! stamped. The shell opens the Draft from the layer's settings when the artist picks the tool.
+//!
+//! **Protecting one.** A Live layer's pixels are derived from its settings, so nothing may
+//! paint on them:
+//!
+//! * a verb aimed at the active layer is refused with a message (`Session::layer_block`);
+//! * a verb that paints a whole frame or a set of layers (a frame-scope adjustment, a Layers
+//!   page batch, a frame flip) **skips** the Live layers and says how many, through
+//!   [`Session::keep_live_pixels`]: one guard at the two structural chokepoints, so a new verb
+//!   is covered without knowing about it;
+//! * the canvas-wide transforms that would leave a skipped layer out of place (flip or rotate
+//!   the canvas, Scale image) rasterize the Live layers first and say so; a resize or a crop
+//!   only moves the canvas under them, so they are shifted and stay Live.
+//!
+//! Move is not painting: a layer move shifts the settings and the layer is redrawn.
+
+use super::Session;
+use crate::document::Frame;
+use crate::geom::Point;
+use crate::live::{Live, ShapeSpec};
+use crate::tool::ToolKind;
+
+impl Session {
+    /// The figure Draft as a Shape layer's settings: the Draft's endpoints in canvas
+    /// coordinates and every live setting that shapes the figure. `None` without a Draft or
+    /// with a tool that draws no figure.
+    fn shape_draft_spec(&self) -> Option<ShapeSpec> {
+        let (a, b) = self.shape_draft?;
+        if !ShapeSpec::holds(self.tool) {
+            return None;
+        }
+        let o = self.doc.origin();
+        Some(ShapeSpec {
+            kind: self.tool,
+            a: Point::new(a.x - o.x, a.y - o.y),
+            b: Point::new(b.x - o.x, b.y - o.y),
+            rot_mrad: (self.shape_rotation * 1000.0).round() as i32,
+            tip_milli: (self.triangle_tip * 1000.0).round() as i32,
+            color: self.settings.primary,
+            fill: self.settings.shape_fill,
+            line_width: self.settings.line_width.clamp(1, crate::live::MAX_LIVE_LINE_WIDTH),
+            aa: self.settings.aa,
+            symmetry: self.settings.symmetry,
+            wrap: self.settings.edge_wrap,
+        })
+    }
+
+    /// The active layer's index when a figure Draft would edit it in place: it is a Shape
+    /// layer and a figure tool is in hand.
+    fn live_shape_target(&self) -> Option<usize> {
+        let f = self.doc.active_frame();
+        let l = f.active_layer();
+        (matches!(l.live, Some(Live::Shape(_))) && ShapeSpec::holds(self.tool)).then_some(f.active_layer)
+    }
+
+    fn clear_shape_draft(&mut self) {
+        self.shape_draft = None;
+        self.shape_rotation = 0.0;
+        self.triangle_tip = 0.0;
+    }
+
+    /// Write the open figure Draft back to the active Shape layer (see the module doc).
+    /// Returns false when this is not an in-place edit, so the caller goes on to its own work.
+    /// A lock freezes a Live layer's settings: refused, the Draft kept.
+    pub(super) fn shape_commit_in_place(&mut self) -> bool {
+        let Some(li) = self.live_shape_target() else { return false };
+        let Some(spec) = self.shape_draft_spec() else { return true }; // nothing drafted: nothing to do
+        if self.doc.active_frame().layers[li].locked {
+            self.refuse("the layer is locked, unlock it to change it");
+            return true;
+        }
+        let live = Live::Shape(spec);
+        if self.doc.active_frame().layers[li].live.as_ref() != Some(&live) {
+            let canvas = self.doc.canvas_rect();
+            self.edit_frame(|s| {
+                let l = &mut s.doc.active_frame_mut().layers[li];
+                l.live = Some(live);
+                l.render_live(canvas);
+            });
+        }
+        self.clear_shape_draft();
+        true
+    }
+
+    /// `ShapeKeepLive()`: the open shape or line Draft becomes a new Live layer just above the
+    /// active layer; the active layer stays active. Over an active Shape layer it is the same
+    /// as `ShapeCommit()`: the layer being edited takes the Draft. One undo step. Refused at
+    /// the layer cap; a no-op without a figure Draft.
+    pub fn shape_keep_live(&mut self) {
+        if self.shape_commit_in_place() {
+            return;
+        }
+        let Some(spec) = self.shape_draft_spec() else { return };
+        if self.doc.active_frame().layers.len() >= crate::document::MAX_LAYERS {
+            self.refuse_layer_cap("ShapeKeepLive");
+            return;
+        }
+        let live = Live::Shape(spec);
+        let canvas = self.doc.canvas_rect();
+        self.edit_frame(|s| {
+            let mut l = s.doc.new_layer(live.default_layer_name());
+            l.live = Some(live);
+            l.render_live(canvas);
+            let f = s.doc.active_frame_mut();
+            f.layers.insert(f.active_layer + 1, l); // above the active layer, whose index stands
+        });
+        self.clear_shape_draft();
+    }
+
+    /// `RasterizeLayer(layer)`: turn a Live layer of the active frame into a Pixel layer that
+    /// looks the same. Its Effects stay (they work on any layer). One undo step; refused on a
+    /// locked layer; a no-op on a Pixel layer.
+    pub fn rasterize_layer(&mut self, layer: usize) {
+        let Some(l) = self.doc.active_frame().layers.get(layer) else { return };
+        if l.live.is_none() {
+            return;
+        }
+        if l.locked {
+            self.refuse("the layer is locked, unlock it to change it");
+            return;
+        }
+        self.edit_frame(|s| s.doc.active_frame_mut().layers[layer].rasterize());
+    }
+
+    /// The active frame with the Shape layer under edit drawn from the open Draft, for the
+    /// display (see the module doc). `None` when no in-place edit is under way.
+    pub(super) fn live_edit_preview_frame(&self) -> Option<Frame> {
+        let li = self.live_shape_target()?;
+        let spec = self.shape_draft_spec()?;
+        let mut frame = self.doc.active_frame().clone(); // copy-on-write
+        frame.layers[li].live = Some(Live::Shape(spec));
+        frame.layers[li].render_live(self.doc.canvas_rect());
+        Some(frame)
+    }
+
+    /// Whether the open figure Draft is an in-place edit, so the plain Draft overlay must not
+    /// also draw it.
+    pub(super) fn live_edit_open(&self) -> bool {
+        self.shape_draft.is_some() && self.live_shape_target().is_some()
+    }
+
+    /// THE guard (see the module doc): after a frame or document mutation, every Live layer
+    /// whose settings are unchanged but whose pixels are not gets its pixels back. `before`
+    /// holds the frames as they were. Returns how many layers were put back.
+    ///
+    /// A layer is matched by frame id and layer id; one that was removed, replaced, or
+    /// rasterized by the verb is none of this guard's business. Skipped entirely when the
+    /// storage geometry changed (a resize, crop, or scale rebuilt every buffer: those verbs
+    /// deal with Live layers themselves).
+    pub(super) fn keep_live_pixels(&mut self, before: &[Frame], storage_before: crate::geom::Size) -> usize {
+        if self.doc.storage() != storage_before {
+            return 0;
+        }
+        let mut kept = 0;
+        for bf in before {
+            if !bf.layers.iter().any(|l| l.live.is_some()) {
+                continue;
+            }
+            let Some(fi) = self.doc.frame_index_by_id(bf.id) else { continue };
+            for bl in bf.layers.iter().filter(|l| l.live.is_some()) {
+                let Some(li) = self.doc.frames[fi].layer_index_by_id(bl.id) else { continue };
+                let cur = &mut self.doc.frames[fi].layers[li];
+                if cur.live == bl.live && cur.pixels.content_hash() != bl.pixels.content_hash() {
+                    cur.pixels = bl.pixels.clone();
+                    kept += 1;
+                }
+            }
+        }
+        kept
+    }
+
+    /// Tell the artist that `n` Live layers were left as they are by the verb that just ran.
+    pub(super) fn note_live_skipped(&mut self, n: usize) {
+        if n > 0 {
+            self.refuse(&format!("{} live layer{} left unchanged, rasterize to change", n, if n == 1 { "" } else { "s" }));
+        }
+    }
+
+    /// Rasterize every Live layer of the document, for a canvas-wide transform that cannot
+    /// leave them behind (see the module doc). Call inside the verb's own `edit_doc`, so the
+    /// one undo step brings them back. Returns how many there were.
+    pub(super) fn rasterize_all_live(&mut self) -> usize {
+        let mut n = 0;
+        for l in self.doc.frames.iter_mut().flat_map(|f| f.layers.iter_mut()) {
+            if l.live.is_some() {
+                l.rasterize();
+                n += 1;
+            }
+        }
+        n
+    }
+
+    pub(super) fn note_live_rasterized(&mut self, n: usize) {
+        if n > 0 {
+            self.refuse(&format!("{} live layer{} rasterized by this change", n, if n == 1 { " was" } else { "s were" }));
+        }
+    }
+
+    /// Shift what every layer holds in canvas coordinates by `(dx, dy)`: the canvas origin moved
+    /// under the drawing (a resize or a crop). Live settings and Gradient overlay endpoints
+    /// move; a shape is redrawn against the new canvas. Call after the canvas size is set.
+    pub(super) fn shift_canvas_anchored(&mut self, dx: i32, dy: i32) {
+        let canvas = self.doc.canvas_rect();
+        for l in self.doc.frames.iter_mut().flat_map(|f| f.layers.iter_mut()) {
+            crate::fx::translate(&mut l.effects, dx, dy);
+            if let Some(live) = &mut l.live {
+                live.translate(dx, dy);
+                l.render_live(canvas);
+            }
+        }
+    }
+}
+
+/// Whether `tool` paints the active layer when its Draft commits: every figure tool, for the
+/// in-place check in `shape_commit`.
+pub(super) fn is_figure_tool(tool: ToolKind) -> bool {
+    ShapeSpec::holds(tool)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::color::Rgba8;
+    use crate::render;
+    use crate::session::Session;
+
+    const RED: Rgba8 = Rgba8::rgb(255, 0, 0);
+
+    /// A 16×16 drawing, a filled red rectangle Draft from (2,2) to (5,5), Rectangle tool in hand.
+    fn drafted() -> Session {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ff0000); ShapeSet(2,2,5,5)").unwrap();
+        s
+    }
+
+    fn shown(s: &Session, x: i32, y: i32) -> Rgba8 {
+        render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect()).get(x, y)
+    }
+
+    fn spec(s: &Session, li: usize) -> Option<String> {
+        s.doc.active_frame().layers[li].live.as_ref().map(|l| l.spec())
+    }
+
+    #[test]
+    fn keep_live_makes_a_layer_above_and_leaves_the_active_target() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!(f.layers.len(), 2);
+        assert_eq!(f.active_layer, 0, "the Active target stays put");
+        assert!(f.layers[0].pixels.is_empty(), "nothing was stamped on the active layer");
+        assert_eq!(f.layers[1].name, "Shape");
+        assert_eq!(spec(&s, 1).unwrap(), "shape,Rectangle,2,2,5,5,0,0,#FF0000FF,fill,1,crisp,off,c,c,off");
+        assert_eq!(shown(&s, 3, 3), RED);
+        assert!(s.shape_draft().is_none(), "the Draft is consumed");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 1);
+        assert_eq!(shown(&s, 3, 3), Rgba8::TRANSPARENT);
+        // The plain commit still stamps, as before.
+        let mut p = drafted();
+        p.run_script("ShapeCommit()").unwrap();
+        assert_eq!(p.doc.active_frame().layers.len(), 1);
+        assert!(p.doc.active_frame().layers[0].live.is_none());
+        assert_eq!(shown(&p, 3, 3), RED);
+        // A Line is named a Line.
+        let mut l = Session::new(16, 16);
+        l.run_script("SelectTool(Line); ShapeSet(0,0,9,9); ShapeKeepLive()").unwrap();
+        assert_eq!(l.doc.active_frame().layers[1].name, "Line");
+    }
+
+    #[test]
+    fn a_draft_over_an_active_shape_layer_edits_it_in_place() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        let depth = s.doc.history.undo.len();
+        // The Draft previews as the layer itself: the old figure is not shown beside the new.
+        s.run_script("SetPrimaryColor(#00ff00); ShapeSet(8,8,11,11)").unwrap();
+        let preview = s.live_edit_preview_frame().expect("an in-place edit is open");
+        let flat = render::composite_frame(&preview, s.doc.canvas_rect());
+        assert_eq!(flat.get(9, 9), Rgba8::rgb(0, 255, 0));
+        assert_eq!(flat.get(3, 3), Rgba8::TRANSPARENT, "the layer is drawn from the Draft alone");
+        assert_eq!(shown(&s, 3, 3), RED, "the document is untouched until the commit");
+        s.run_script("ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 2, "no new layer, nothing stamped");
+        assert_eq!(spec(&s, 1).unwrap(), "shape,Rectangle,8,8,11,11,0,0,#00FF00FF,fill,1,crisp,off,c,c,off");
+        assert_eq!(shown(&s, 9, 9), Rgba8::rgb(0, 255, 0));
+        assert_eq!(shown(&s, 3, 3), Rgba8::TRANSPARENT);
+        assert_eq!(s.doc.history.undo.len(), depth + 1);
+        // Keep live over the layer under edit is the same edit, not a third layer; the figure
+        // may change kind.
+        s.run_script("SelectTool(Ellipse); ShapeSet(1,1,6,6); ShapeKeepLive()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 2);
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Ellipse,1,1,6,6,"));
+        // Committing the very same settings records nothing.
+        let depth = s.doc.history.undo.len();
+        s.run_script("ShapeSet(1,1,6,6); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth);
+        s.run_script("Undo()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,8,8,11,11,"));
+    }
+
+    #[test]
+    fn painting_on_a_live_layer_is_refused_with_its_kind() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        let before = s.doc.content_hash();
+        let (seq0, _) = s.refusal_state();
+        let attempts = [
+            "SelectTool(Pencil); Tap(8,8)",
+            "SelectTool(Brush); PointerDown(1,1); PointerMove(9,9); PointerUp()",
+            "SelectTool(Bucket); Tap(12,12)",
+            "SelectTool(Eraser); PointerDown(3,3); PointerMove(4,4); PointerUp()",
+            "Invert()",
+            "FlipH()",
+            "Outline(#000000,outside,round,1)",
+            "SelectAll(); ClearSelection(); SelectNone()",
+        ];
+        for (i, a) in attempts.iter().enumerate() {
+            s.run_script(a).unwrap();
+            assert_eq!(s.doc.content_hash(), before, "{} changed nothing", a);
+            let (seq, why) = s.refusal_state();
+            assert!(seq > seq0 + i as u64, "{} was refused", a);
+            assert_eq!(why, Some("this is a shape layer, rasterize it to paint on it"), "{}", a);
+        }
+    }
+
+    #[test]
+    fn move_shifts_the_settings_and_redraws() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        s.run_script("NudgeLayers(13,0)").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,15,2,18,5,"));
+        assert_eq!(shown(&s, 15, 3), RED);
+        let o = s.doc.origin();
+        assert!(
+            s.doc.active_frame().layers[1].pixels.get(o.x + 16, o.y + 3).a == 0,
+            "the part past the canvas edge is not parked in the gutter"
+        );
+        s.run_script("SelectTool(Move); MoveDraftBegin(); MoveDraftMove(-13,0)").unwrap();
+        let preview = s.move_draft_preview_frame().expect("a move draft is open");
+        assert_eq!(render::composite_frame(&preview, s.doc.canvas_rect()).get(5, 3), RED, "the preview redraws it whole");
+        s.run_script("MoveDraftCommit()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,2,2,5,5,"));
+        assert_eq!(shown(&s, 5, 3), RED, "moved back, the figure is whole again");
+        s.run_script("Undo(); Undo()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,2,2,5,5,"));
+        // A selection move is painting: refused.
+        s.run_script("SelectAll(); MoveDraftBegin()").unwrap();
+        assert!(s.move_draft_rect().is_none());
+        assert_eq!(s.refusal_state().1, Some("this is a shape layer, rasterize it to paint on it"));
+    }
+
+    #[test]
+    fn rasterize_keeps_the_look_and_frees_the_layer() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); SetActiveLayer(1); AddEffect(1,outline,#0000FF,outside,round,1)").unwrap();
+        let look = render::composite_frame(s.doc.active_frame(), s.doc.storage_rect()).content_hash();
+        s.run_script("RasterizeLayer(1)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        assert!(l.live.is_none());
+        assert_eq!(l.effects.len(), 1, "Effects stay: they work on any layer");
+        assert_eq!(render::composite_frame(s.doc.active_frame(), s.doc.storage_rect()).content_hash(), look);
+        s.run_script("SelectTool(Pencil); SetPrimaryColor(#ffffff); Tap(12,12)").unwrap();
+        assert_eq!(shown(&s, 12, 12), Rgba8::WHITE, "now it can be painted on");
+        s.run_script("Undo(); Undo()").unwrap();
+        assert!(s.doc.active_frame().layers[1].live.is_some(), "undo brings the settings back");
+        // Apply effects on a Live layer rasterizes it too.
+        s.run_script("ApplyEffects(1)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        assert!(l.live.is_none() && l.effects.is_empty());
+        assert_eq!(render::composite_frame(s.doc.active_frame(), s.doc.storage_rect()).content_hash(), look);
+        // A locked Live layer is frozen; a Pixel layer has nothing to rasterize.
+        s.run_script("Undo(); SetLayerLocked(1,true)").unwrap();
+        let depth = s.doc.history.undo.len();
+        s.run_script("RasterizeLayer(1); RasterizeLayer(0); RasterizeLayer(9)").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth);
+        assert!(s.doc.active_frame().layers[1].live.is_some());
+    }
+
+    #[test]
+    fn frame_and_batch_verbs_skip_live_layers_and_say_how_many() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        // Layer 0 gets pixels of its own, so the frame verbs have something to change.
+        s.run_script("SelectTool(Pencil); SetPrimaryColor(#00ff00); Tap(12,12)").unwrap();
+        let live_px = s.doc.active_frame().layers[1].pixels.content_hash();
+        for verb in ["InvertFrame()", "FlipFrameH()", "InvertLayers(0-1)", "FlipLayersV(0-1)", "ClearLayers(0-1)"] {
+            let (seq0, _) = s.refusal_state();
+            let pixel_before = s.doc.active_frame().layers[0].pixels.content_hash();
+            s.run_script(verb).unwrap();
+            assert_eq!(s.doc.active_frame().layers[1].pixels.content_hash(), live_px, "{} left the Live layer alone", verb);
+            assert_ne!(s.doc.active_frame().layers[0].pixels.content_hash(), pixel_before, "{} changed the Pixel layer", verb);
+            let (seq, why) = s.refusal_state();
+            assert_eq!(seq, seq0 + 1, "{} says so once", verb);
+            assert_eq!(why, Some("1 live layer left unchanged, rasterize to change"), "{}", verb);
+            s.run_script("Undo()").unwrap();
+            assert_eq!(s.doc.active_frame().layers[0].pixels.content_hash(), pixel_before);
+        }
+        // A verb that would only have touched Live layers records nothing.
+        let depth = s.doc.history.undo.len();
+        s.run_script("InvertLayers(1)").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth);
+        // The frame-scope Eraser erases the Pixel layers and skips the Live one.
+        s.run_script("SelectTool(Eraser); SetEraseScope(frame); SetBrushSize(16); Tap(8,8)").unwrap();
+        assert_eq!(s.doc.active_frame().layers[1].pixels.content_hash(), live_px);
+        assert!(s.doc.active_frame().layers[0].pixels.opaque_bounds().is_none(), "the Pixel layer is erased");
+    }
+
+    #[test]
+    fn merges_make_pixels_and_copies_stay_live() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); DuplicateLayer(1); DuplicateFrame(0)").unwrap();
+        assert!(s.doc.frames[0].layers[2].live.is_some(), "a duplicate is Live too");
+        assert!(s.doc.frames[1].layers[1].live.is_some());
+        let look = render::composite_frame(&s.doc.frames[0], s.doc.storage_rect()).content_hash();
+        s.run_script("SetActiveFrame(0); MergeDown(2)").unwrap();
+        assert!(s.doc.frames[0].layers[1].live.is_none(), "merged onto: now pixels");
+        s.run_script("FlattenFrames(0)").unwrap();
+        assert_eq!(s.doc.frames[0].layers.len(), 1);
+        assert!(s.doc.frames[0].layers[0].live.is_none());
+        assert_eq!(render::composite_frame(&s.doc.frames[0], s.doc.storage_rect()).content_hash(), look);
+    }
+
+    #[test]
+    fn resize_and_crop_keep_live_layers_and_canvas_transforms_rasterize_them() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        // Growing the canvas from the center moves the origin: the figure keeps its place in
+        // the picture and stays Live.
+        s.run_script("ResizeCanvas(20,20,center)").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,4,4,7,7,"));
+        assert_eq!(shown(&s, 5, 5), RED);
+        s.run_script("CropCanvas(2,2,10,10)").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,2,2,5,5,"));
+        assert_eq!(shown(&s, 3, 3), RED);
+        s.run_script("Undo(); Undo()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,2,2,5,5,"));
+        assert_eq!(s.size(), (16, 16));
+        // Flipping the whole canvas cannot leave the layer behind: it is rasterized, and said.
+        let (seq0, _) = s.refusal_state();
+        s.run_script("FlipCanvasH()").unwrap();
+        assert!(s.doc.active_frame().layers[1].live.is_none());
+        assert_eq!(shown(&s, 12, 3), RED, "flipped with the rest");
+        let (seq, why) = s.refusal_state();
+        assert_eq!(seq, seq0 + 1);
+        assert_eq!(why, Some("1 live layer was rasterized by this change"));
+        s.run_script("Undo()").unwrap();
+        assert!(s.doc.active_frame().layers[1].live.is_some(), "one undo brings it back Live");
+    }
+
+    #[test]
+    fn a_live_layer_round_trips_in_v11_and_becomes_pixels_in_v10() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let hard = crate::document::MEM_HARD_BUDGET;
+        let v11 = crate::io::save_to_bytes_as(&s.doc, crate::io::FORMAT_VERSION_LIVE);
+        let back = crate::io::load_from_bytes_tolerant_as(&v11, hard, true).unwrap();
+        assert!(back.warnings.is_empty());
+        assert_eq!(back.doc.frames[0].layers[1].live, s.doc.frames[0].layers[1].live);
+        assert_eq!(crate::io::save_to_bytes_as(&back.doc, crate::io::FORMAT_VERSION_LIVE), v11);
+        let v10 = crate::io::save_to_bytes_as(&s.doc, crate::io::FORMAT_VERSION);
+        let plain = crate::io::load_from_bytes(&v10).unwrap();
+        assert!(plain.frames[0].layers[1].live.is_none());
+        assert_eq!(
+            render::composite_frame(&plain.frames[0], plain.canvas_rect()).content_hash(),
+            render::composite_frame(&s.doc.frames[0], s.doc.canvas_rect()).content_hash(),
+            "an older reader gets the layer as drawn"
+        );
+    }
+}

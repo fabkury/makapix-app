@@ -140,6 +140,11 @@ pub fn state_json(doc: &Document) -> String {
             } else {
                 format!(",\"fx\":{}", crate::fx::json(&l.effects))
             };
+            // `live` only on a Live layer (ADR 0064): its kind and settings.
+            let fx = match &l.live {
+                Some(live) => format!("{},\"live\":{}", fx, live.json()),
+                None => fx,
+            };
             s.push_str(&format!(
                 "{{\"id\":{},\"name\":\"{}\",\"visible\":{},\"locked\":{},\"opacity\":{}{}{},\"present_tiles\":{}}}",
                 l.id,

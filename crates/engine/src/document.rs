@@ -7,6 +7,7 @@ use crate::color::Rgba8;
 use crate::fx::{self, Effect};
 use crate::geom::{IRect, Point, Size};
 use crate::history::History;
+use crate::live::Live;
 use crate::selection::Mask;
 use crate::util::{Hash, Hasher, IdGen};
 use std::borrow::Cow;
@@ -142,6 +143,9 @@ pub struct Layer {
     /// The layer's Effects, applied in order to `pixels` to make what the frame shows (ADR 0064).
     /// At most [`fx::MAX_EFFECTS`]. Empty for almost every layer, which then costs nothing.
     pub effects: Vec<Effect>,
+    /// What a Live layer holds (ADR 0064): the settings its `pixels` are drawn from. `None` for
+    /// a Pixel layer, which is every layer that is not a Live layer.
+    pub live: Option<Live>,
     /// Cached look; `None` when no Effect is switched on or the cache was never filled. Written
     /// only by [`Layer::refresh_look`]. Not content: never hashed, never saved.
     pub look: Option<Look>,
@@ -158,8 +162,22 @@ impl Layer {
             blend: BlendMode::Normal,
             pixels: RgbaBuffer::from_size(size),
             effects: Vec::new(),
+            live: None,
             look: None,
         }
+    }
+
+    /// Redraw a Live layer's pixels from its settings, when the engine can draw them itself
+    /// (a shape or a line). `canvas` is the canvas window in storage coordinates.
+    pub fn render_live(&mut self, canvas: IRect) {
+        if let Some(px) = self.live.as_ref().and_then(|l| l.render(self.pixels.size(), canvas)) {
+            self.pixels = px;
+        }
+    }
+
+    /// Make this a Pixel layer that looks the same (ADR 0064): the settings go, the pixels stay.
+    pub fn rasterize(&mut self) {
+        self.live = None;
     }
 
     /// Whether the frame shows something other than this layer's own pixels: any Effect on.
@@ -226,6 +244,7 @@ impl Layer {
         }
         self.effects.clear();
         self.look = None;
+        self.live = None; // painted-in Effects are pixels the settings could not redraw
     }
 
     /// Every buffer this layer keeps alive, for memory accounting: the pixels and the cached look.
@@ -248,6 +267,13 @@ impl Layer {
         if !self.effects.is_empty() {
             h.write(&[0xFE]);
             fx::hash_into(&self.effects, &mut h);
+        }
+        // And what a Live layer holds: its spec, behind a 0xFD lead byte.
+        if let Some(live) = &self.live {
+            let spec = live.spec();
+            h.write(&[0xFD]);
+            h.write_u32(spec.len() as u32);
+            h.write(spec.as_bytes());
         }
         let ph = self.pixels.content_hash();
         h.write(&ph.to_le_bytes());
