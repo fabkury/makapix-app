@@ -38,7 +38,8 @@ words of the name or subtitle). The rest is shared so each text has one source:
 
 Locales: en-US, es-MX, es-ES, pt-BR, fr-FR, de-DE, ru, ja, zh-Hans. es-MX and es-ES share the
 text but not the keywords: Mexico's storefront also indexes the en-US keywords, Spain's does not.
-Subtitle: "Pixel art & animation studio" (2026-12-03; it was "Pixel art studio & community");
-Portuguese says "Editor de pixel art e animação" and Russian "Студия пиксель-арта и анимации" on
-their reviewers' advice. Promotional text: evergreen (user choice). Keywords are search terms
+Subtitle: "Pixel art studio & community" (user decision 2026-12-03: the subtitle must name the
+community, so the Editor-first rewrite keeps the earlier subtitle in every locale); Spanish and
+Portuguese say "editor" where "estúdio" would not fit in 30 characters. The Play short
+description names the community too. Promotional text: evergreen (user choice). Keywords are search terms
 chosen per market, not translations.

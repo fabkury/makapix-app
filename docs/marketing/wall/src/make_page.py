@@ -45,10 +45,10 @@ REVIEW = [
      "became \"A ARTE SE DESENHA SOZINHA\"."),
     ("Русский", "0 high, 5 medium, 8 low",
      "Every numeral agrees with its noun. Tool names are now quoted inside sentences, a calque on "
-     "slide 7 was reworded, and the App Store subtitle became a natural phrase."),
+     "slide 7 was reworded."),
     ("日本語", "0 high, 8 medium, 9 low",
      "「97 ピクセルフォント」 read as a 97-pixel font, so both count headlines took 種類の. "
-     "レティクル became 照準, the app's own word. アニメ became アニメーション in the subtitle."),
+     "レティクル became 照準, the app's own word."),
     ("简体中文", "0 high, 8 medium, 9 low",
      "Three phrases were wrong on both a slide and the listing (精准准星, 无缝拼贴, 以 .gpl 文件携带) "
      "and are fixed; the keywords no longer spend a fifth of their room repeating 像素."),
@@ -58,8 +58,8 @@ DECISIONS = [
     ("The Play title", "\"Makapix Club: Pixel Art Editor\" (30 of 30 characters). Each language keeps "
      "\"Makapix Club\" and adds its own tagline. French is \"Makapix Club - Pixel art\": \"éditeur pixel "
      "art\" does not fit, and the reviewer rejected \"Éditeur pixel\" as not French."),
-    ("The App Store subtitle", "\"Pixel art & animation studio\" replaces \"Pixel art studio & community\". "
-     "Portuguese and Russian changed on their reviewers' advice."),
+    ("The App Store subtitle", "\"Pixel art studio & community\" stays, in every locale: the subtitle must "
+     "name the community (your decision). The Play short description now names it too."),
     ("\"No paywall\" on slide 2", "Three reviewers noted that it is the nearest thing to a price word on the "
      "slides. It names no price, so I kept it. If you would rather be strict with Apple 2.3.7, the "
      "replacement is \"Nothing to unlock\", in all eight languages."),
