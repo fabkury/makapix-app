@@ -37,3 +37,37 @@ Asked 2026-12-04, after studying the `mkpx` harness, requests 06 to 08, and the 
 every frame.
 
 **A.** Named, no empties.
+
+## How it is built
+
+    python make_scripts.py                                        # writes the two .txt scripts
+    mkpx run rewind.txt       save:history-rewind.mkpx
+    mkpx run time-machine.txt save:history-time-machine.mkpx
+
+`make_scripts.py` composes each frame as a stack of named layers and writes DSL only; the
+engine paints every pixel. Both scripts pass `assert.roundtrip`, and no frame carries an empty
+layer.
+
+## Decided without asking
+
+- **One picture in both files.** A house under a sun, made in six steps: sky, sun, ground,
+  house, roof, door and windows.
+- **Rewind** (`history-rewind.mkpx`; 55 frames, 11.1 s, 3 to 14 layers a frame). The picture is
+  drawn step by step, the tile of the tool in use lit. A finger holds the Undo tile; the canvas
+  slides aside and the History list opens with one row per step, newest on top, the Start
+  last. Each row is the step's tool glyph and a bar in the color it painted. Four taps: back
+  four steps, forward to the newest, back two, and to the Start. Undone rows dim, the current
+  row carries the marker, and the Redo tile wakes while steps are undone. The list closes on
+  the empty canvas, which is the first frame. Each step of the picture is its own layer (Sky,
+  Sun, Ground, House, Roof, Door and windows), under Backdrop and Canvas and below Toolbar,
+  History, Steps, Marker, Tap, Finger.
+- **The list sits beside the canvas**, not under it as the real bottom sheet does: seven rows
+  do not fit under a canvas at 64 pixels.
+- **Time machine** (`history-time-machine.mkpx`; 49 frames, 6.3 s, 5 to 7 layers a frame). A
+  gallery wall with the picture at four stages, left to right: sketch, line art, flat colors,
+  finished. A plaque under each shows one pip per stage reached. The artist starts at the
+  finished picture, walks left past each earlier one (its frame lights up as they stop), then
+  leaps back to the finished one in a single jump with a trail. Layers: Wall, Floor, Pictures,
+  Plaques, Trail, Artist, Dust.
+- **Frame durations vary**: short while something moves, long on each state worth reading.
+- No preview image is committed; open a `.mkpx` in the Editor to play or export it.
