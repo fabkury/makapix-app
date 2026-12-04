@@ -101,3 +101,62 @@ complete and tested. Store releases are built without the switch until launch.
 - Whether an Emoji layer's scale and a Transform's scale should be reconciled in the UI.
 - What the Text tool's remembered words do when a Text layer is reopened.
 - Measured cost of live Effects on 512×512 with many layers, on the Pixel, before slice 2.
+
+## Working rules for this job (user decisions, 2026-12-04)
+
+- I drive implementation and testing and commit to `main` as each piece passes its tests,
+  tagged `feat(editor/live-N): …`. Never push.
+- Small product choices are mine; each is listed under "Mine, unasked" below for review. I stop
+  and ask only when a choice would change a decision already made or is hard to reverse.
+- Targeted tests while working; the full gates (cargo test, clippy, flutter analyze, flutter
+  test, flutter test test_engine) at the end of every slice.
+- Agents review: one independent code review per slice, and the eight translations at the end.
+- The phone is used only at the end: back up its drawings to the laptop first, then install the
+  `-Live` build, which writes the new format for every drawing (as the launch version will).
+- "Finished" is the `-Live` build on the Pixel. No version bump, no whatsnew notes, no server
+  message, no store release: those wait for the user's word.
+- On "pause": commit (marked wip if not green) and bring the Progress section up to date.
+
+## Progress
+
+| Slice | State |
+|---|---|
+| 1. Groundwork, Outline, Drop shadow | Engine and format done (`fe9b6d99`). Full gates pending. |
+| 2. Effects sheet | Not started |
+| 3. Overlays and color adjustments | Not started |
+| 4. Shape and Line layers | Not started |
+| 5. Text and Emoji layers | Not started |
+| 6. Transform | Not started |
+| 7. Launch preparation | Not started |
+
+**How it is built (slice 1).** `crates/engine/src/fx.rs` holds the Effects and their text form
+(the *spec*, shared by the DSL, the file, the hash, and the state JSON). `Layer` gained
+`effects` and a cached `look`; `Layer::shown()` is what the compositor reads and it validates
+the cache against a hash of the pixels and the list, so a stale look is never shown. The verbs
+are in `session/effects.rs`. The file format is in `docs/mkpx-format/mkpx-format-v11-addendum.md`.
+
+**Known before this job, not mine:** `test/l10n/sweep_history_test.dart` fails on `main` for
+fr and ja at phone-small ("Luminosité et contraste  2 / 4" is 2.6 px too wide in the History
+sheet's run row). It failed before the first Live-layers commit.
+
+## Mine, unasked
+
+Choices I made without asking. Any of them can be overturned.
+
+- **A hidden layer speaks too.** The decision was that a write on a *locked* layer shows a
+  message. A hidden layer had the same silent no-op, so it now says "This layer is hidden. Show
+  it to change it." A frame-scope erase with nothing erasable says so as well.
+- **These messages ship in ordinary builds**, not behind the switch: they fix an old silence
+  and do not depend on the feature.
+- **Effects on a hidden layer can be edited.** Only the lock freezes them.
+- **The layer strip thumbnail and the layer PNG export show the layer with its Effects.**
+- **The Effect preview is display-only**, held outside the document, and dropped by the next
+  verb: a save, undo, or export during a slider drag sees the committed list.
+- **An outline or shadow is computed over the gutter too**, so a look does not change when its
+  layer is moved partly off the canvas.
+- **Drop shadow opacity is the alpha of its color**, not a separate setting.
+- **Ranges:** outline width 1 to 64 (the Outline tool's), shadow offset -512 to 512 per axis.
+- **Format:** v11 is v10 plus one critical chunk (`LYRX`) rather than a changed layer record;
+  an Effect is stored as its text spec.
+- **The engine's gate is process-wide** (`mkpx_set_live_format`), set once from the build
+  switch, because the export and autosave isolates each build their own engine.
