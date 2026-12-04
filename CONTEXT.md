@@ -215,6 +215,41 @@ double-tap on a row makes that layer active.
 _Avoid_: layer panel or layers panel (the film strip's layer band), stack in UI copy (the list is
 "Layers")
 
+**Live layer**:
+A layer that holds one re-editable thing instead of painted pixels: a shape, a line,
+text, or an emoji. Its settings can be changed at any time and it is
+named by its kind (a Shape layer, a Text layer). Operations that would paint on it are refused
+with a message; Move works. A Live layer belongs to one frame, like every layer.
+_Avoid_: non-destructive layer, smart layer, object layer, vector layer
+
+**Pixel layer**:
+A layer of painted pixels: every layer that is not a Live layer.
+_Avoid_: raster layer, regular layer, normal layer (Normal is a blend mode)
+
+**Effect**:
+A look attached to a layer, Live or Pixel, and redrawn from the layer's content as it
+changes: an outline, a drop shadow, a color or gradient overlay, a transform, a color
+adjustment. A layer carries an ordered list of Effects; the same Effect may appear more than
+once and each can be switched off without removing it.
+_Avoid_: style (reserved for a saved set of Effects, should one exist), filter, layer style, fx
+
+**Rasterize**:
+To turn a Live layer into a Pixel layer that looks the same. The settings are gone; undo
+brings them back.
+_Avoid_: render, flatten (that merges layers), commit (that word belongs to Drafts), convert
+
+**Apply effects**:
+To paint a layer's Effects into its pixels and empty its list of Effects, the look unchanged.
+On a Live layer this also Rasterizes it.
+_Avoid_: bake, merge effects, flatten effects
+
+**Keep live**:
+The Commit pill's third choice, beside cancel and commit, on a Draft that has an editable
+form. On a shape, line, text, or emoji Draft it makes a new Live layer just above the active
+layer; on a rotate, scale, color-adjustment, or gradient Draft it adds an Effect to the active
+layer. The Active target does not move.
+_Avoid_: commit live, commit to Live layer, keep editable
+
 **Playhead**:
 The frame playback is currently showing — distinct from the Active target, which is where
 Strokes land. Playback starts at the Active target and pause returns to it, so the Playhead
