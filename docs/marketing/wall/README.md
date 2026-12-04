@@ -1,12 +1,13 @@
-# The Wall: store campaign proposal for the Makapix Editor
+# The Wall: the store identity of Makapix Club
 
-Campaign line: **Nothing left out.** A proposed replacement for the store slides in
-`docs/marketing/out/`, which stay untouched and live until this set is approved. English only,
-one portrait size (1080×1920, Play's 9:16) plus the Play feature graphic (1024×500).
+Campaign line: **Nothing left out.** An Editor-first identity for both stores, in eight languages.
 
-Status (2026-12-03): proposal, in two palettes; the choice between them is open. Not uploaded to
-either store. The set shows the Emoji tool and
-selection Expand/Contract, so it can go live only with the release that carries them.
+Status (2026-12-03): chosen by the user as the new store identity (the palette once called A; the
+alternative in the app's own blues was dropped). **Not uploaded.** It goes live with the next
+release, in both stores and all languages at once, together with the Editor-first listing text in
+`distribution/listings/`. The set shows the Emoji tool and selection Expand/Contract, so it cannot
+go live before the release that carries them. Until then the stores show the dark set in
+`docs/marketing/out/`.
 
 ## The set
 
@@ -25,19 +26,33 @@ Play takes 01..08, the App Store all ten.
 | 09 | `09_color` | orange | 5 gradient shapes. 8 color stops. 10 blend modes. |
 | 10 | `10_replay` | teal | It draws itself. |
 
-## Two palettes
+## Shapes and languages
 
-The same ten slides exist twice. `WALL_THEME` picks the palette for every script in `src/`.
+Each slide is composed again for each shape (a taller canvas gets more wall, not a stretched
+picture). `out/<lang>/` holds, for en, de, es, fr, pt, ru, ja, zh:
 
-| palette | `WALL_THEME` | what it is | files |
+| folder | canvas | used for | in git |
 |---|---|---|---|
-| A, the clean break | unset, or `wall` | ten saturated fields, nothing shared with the current look | `art/`, `out/` |
-| B, Makapix colors | `makapix` | the app's near-black, ice white and blue (#4080C0), with lighter and deeper steps of that blue | `makapix/art/`, `makapix/out/` |
+| `play/` | 1080×1920 | Play phone and 7-inch screenshots | yes |
+| `appstore/` | 1320×2868 | App Store iPhone 6.9" | no, rebuilt before an upload |
+| `ipad/` | 2064×2752 | App Store iPad 13", Play 10-inch | no, rebuilt before an upload |
+| `play_feature_graphic.png` | 1024×500 | Play feature graphic | yes |
+| `social/` (English only) | 1080×1350 | social posts | yes |
+| `social_card.png` (English only) | 1200×630 | link previews | yes |
 
-The color names in `src/kit.py` are roles, and the layouts are written once against palette A.
-Another palette keeps each role in the same lightness class (dark text on the light roles, light
-text on the dark ones), so no layout changes. The engine demos are rendered per palette;
-gradients, blend modes, emoji and community art keep their own colors.
+The two App Store shapes are about 17 MB per language and are a pure function of `src/`, `art/`
+and `shots/`, so they stay out of git (`.gitignore`).
+
+Copy lives in `src/copy/<lang>.json`, one key set for all languages. `{arbKey}` is filled with
+that message of `app/lib/l10n/app_<lang>.arb` (`{arbKey|l}` in lower case): every tool, option and
+mode named on a slide is the app's own word. Each language was reviewed by an independent
+native-level reviewer on 2026-12-03 (`docs/i18n/review/BRIEF-wall.md`, reports `wall-<lang>.md`);
+the findings are applied. A change to the English copy needs the same change in the seven others.
+
+Pixel type per script: VEXED faces for Latin and Cyrillic, BoutiqueBitmap and Fusion Pixel for
+CJK (`CHAIN` and `NARROW` in `src/kit.py`). A caption too wide for its place takes a second line,
+then a narrower face, and only then a smaller size; `WALL_DEBUG=1` prints every line that had to
+shrink.
 
 ## Rules of the identity
 
@@ -64,25 +79,46 @@ Run from the repo root.
 ```powershell
 cargo build -p makapix-cli --release
 cargo build -p makapix-ffi --release
-cd app; flutter test tool/marketing_shots/wall_shots_test.dart; cd ..   # real-UI shots -> shots/
+cd app
+flutter test tool/marketing_shots/wall_shots_test.dart                          # English shots -> shots/
+$env:WALL_LOCALE = 'de'; flutter test tool/marketing_shots/wall_shots_test.dart # -> shots/de/ (one run per language)
+cd ..
 python docs/marketing/wall/src/gen_walls.py     # engine renders -> art/ (+ art/index.json)
-python docs/marketing/wall/src/build.py         # slides -> out/slides/, out/play_feature_graphic.png
-python docs/marketing/wall/src/make_page.py     # the proposal page -> page/wall/ (ignored)
+python docs/marketing/wall/src/build.py         # every language, the three store shapes, the feature graphic
+python docs/marketing/wall/src/build.py --lang en --fmt social    # the ten 4:5 social cards
+python docs/marketing/wall/src/build.py --lang en card            # the 1200x630 link card
+python docs/marketing/wall/src/make_page.py     # the presentation page -> page/ (ignored)
 ```
 
-For palette B, set `WALL_THEME=makapix` on the last three (`$env:WALL_THEME = 'makapix'`); the
-screenshots are shared.
+`build.py [--lang en,de] [--fmt play,appstore,ipad,social] [slide names | banner | card]` rebuilds
+a subset. A full build takes a few minutes.
 
 - `src/kit.py` holds the palette, pixel type, tiles, the phone frame and the headless-Chrome render
-  (outputs are size-checked and flattened to RGB). `src/build.py` holds one function per slide;
-  `build.py hero banner` rebuilds a subset.
+  (outputs are size-checked and flattened to RGB). `src/build.py` holds one function per slide,
+  each taking the canvas height.
 - `shots/` are 3x renders of a 412×915 editor (1236×2745), with `tool_icons/` and `tools.json`
-  feeding the tool tiles. The replay page shot is not used: its speed control draws without its
-  icon font in the harness.
+  feeding the tool tiles; `shots/<lang>/` are the same in each language. In the other languages
+  the `layers_page and blend_picker` shot fails (it searches the emoji by English name); no slide
+  uses it. The replay page shot is not used either: its speed control draws without its icon font
+  in the harness.
 - Older assets reused from `docs/marketing/`: `art/club/`, `art/fab/`, the replay filmstrip
-  (`art/replay_s*.png`), the cleanEdge pair, and `shots/en/club_profile.png`.
+  (`art/replay_s*.png`), the cleanEdge pair, and `shots/en/club_profile.png`. They must move here
+  when the dark set is retired.
+- `docs/media/wall-*.png` (the README pictures) are copies of `out/en/social_card.png` and three
+  `out/en/play/` slides: copy them again after a rebuild.
+
+## Release day
+
+1. Rebuild (`build.py`), then `python tools/play_publish.py listings --dry-run` and without
+   `--dry-run`: text, screenshots and feature graphic of every Play language in one edit.
+2. App Store: the subtitle, promotional text, keywords and description of
+   `distribution/listings/appstore/` (see its README) and the `appstore/` and `ipad/` slides, per
+   locale, with the version that carries the Emoji tool.
+3. Once both stores show the new set: retire the dark set (`docs/marketing/out`, `src`, `art`,
+   `shots`, the old README) to git history with a pointer, move this folder up to
+   `docs/marketing/`, and move the reused assets with it (user decision 2026-12-03).
 
 ## Open items
 
-The choice of palette, App Store (1320×2868) and iPad sizes, the seven other languages (ja/zh need a CJK headline face),
-and the decision on how VEXED is credited outside slide 06.
+How VEXED is credited outside slide 06 (the Play description carries the credit line). The app
+icon is unchanged (user decision 2026-12-03).

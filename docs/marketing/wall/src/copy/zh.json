@@ -1,0 +1,158 @@
+{
+ "_note": "Slide copy for one language. A list is a headline or a group, one entry per line or item. {key} is replaced by that message of the app's own ARB file (app/lib/l10n), {key|l} by the same in lower case: every tool, option and mode named on a slide is written that way, so the store and the app use one word. Pixel type (titles, stats, labels) is drawn in capitals. Brand names and file formats stay as they are.",
+ "hero.title": [
+  "一样",
+  "都不少。"
+ ],
+ "hero.sub": "装进口袋的完整像素画与动画工作室。所有工具全部开放，毫无保留。",
+ "hero.stats": [
+  [
+   "512",
+   "PX 画布"
+  ],
+  [
+   "1024",
+   "帧"
+  ],
+  [
+   "128",
+   "个图层"
+  ],
+  [
+   "34",
+   "种工具"
+  ]
+ ],
+ "hero.credit": "画布上的作品：@Badguy 的“cozy blizzard”，发布于 Makapix Club。",
+ "unlocked.num": "全部",
+ "unlocked.title": [
+  "工具",
+  "随便用。"
+ ],
+ "unlocked.sub": "没有广告。没有付费解锁。无需账号即可绘画。应用和服务器全部开源。",
+ "unlocked.extra": [
+  [
+   "全部",
+   "开放"
+  ],
+  [
+   "没有",
+   "广告"
+  ]
+ ],
+ "unlocked.strip": "真实的工具栏。",
+ "brushes.num": "255 PX",
+ "brushes.title": [
+  "各种笔触，应有尽有。"
+ ],
+ "brushes.sub": "{toolPencil}、{toolBrush}、三种喷枪、{toolEraser}、{toolDodge}、{toolBurn}和{toolBlur}，大小从 1 到 255 任选。硬边像素还是抗锯齿边缘，每一笔都由你决定。",
+ "brushes.sizes": "{optSize} 6 就是 6 PX 宽",
+ "brushes.strip": "真实的画笔选项栏",
+ "patterns.num": "45",
+ "patterns.title": [
+  "种图案，",
+  "每一笔",
+  "都能用。"
+ ],
+ "patterns.sub": "每一笔、每次填充和擦除，都可以透过图案完成。渐变有 16 种抖动，每个像素始终只取两种颜色之一。",
+ "patterns.dithers": "16 种渐变抖动",
+ "patterns.exact": "没有混合色",
+ "dither.bayer": "拜耳 {n}×{n}",
+ "animation.num": "1024",
+ "animation.title": [
+  "帧。每帧 128 个图层。"
+ ],
+ "animation.sub": "选中上百帧，一步完成修改。每一帧都有自己的时长。用“{toolEcho}”把一次修改应用到整段动画。",
+ "animation.labels": [
+  "{toolOnion}",
+  "逐帧时长",
+  "每帧 128 步撤销",
+  "批量编辑"
+ ],
+ "animation.credit": "动画由 @Badguy、@m o n s t e r 和 @Fab 创作，发布于 Makapix Club。",
+ "type.num": "97",
+ "type.title": [
+  "款像素字体。"
+ ],
+ "type.sub": "拉丁文、西里尔文、日文、中文和韩文。每一款都按原本的像素尺寸呈现。",
+ "emoji.num": "1800",
+ "emoji.title": [
+  "个像素表情。"
+ ],
+ "emoji.sub": "按名称搜索。全彩放置。最大可放大到 8 倍。",
+ "type.credit": "字体：VEXED (CC BY 4.0)、Fusion Pixel、BoutiqueBitmap 等 (SIL OFL)。表情：SerenityOS (BSD)。",
+ "precision.num": "1 PX",
+ "precision.title": [
+  "指哪儿，",
+  "画哪儿。"
+ ],
+ "precision.sub": "像素画容不得半点偏差，所以 Makapix Editor 把一切都量准。专为手指在屏幕上作画而设计。",
+ "precision.reticles": [
+  "精确准星",
+  "在手指旁边瞄准，而不是被手指挡住。图中：一条锁定在标准 2:1 等距斜率上的线。"
+ ],
+ "precision.mirror": [
+  "{toolMirror}",
+  "每一笔都沿一条或两条轴镜像。"
+ ],
+ "precision.wrap": [
+  "{toolWrap}",
+  "笔触从一边出去，再从另一边回来。无缝平铺。"
+ ],
+ "precision.cleanedge": [
+  "CLEANEDGE 旋转",
+  "把精灵图旋转到任意角度，像素依然清晰。"
+ ],
+ "precision.plain": "普通",
+ "precision.sizes": [
+  "精确大小",
+  "大小 6 就是 6 像素宽。从 1 到 255，每一档都不一样。"
+ ],
+ "precision.select": [
+  "选区运算",
+  "{optAdd}、{optSubtract}、{optIntersect}、{optExpand}、{optContract}、{selectInvert}。"
+ ],
+ "precision.aa": [
+  "AA：由你决定",
+  "默认是硬边像素。只有你需要时才平滑边缘。"
+ ],
+ "club.title": [
+  "然后，",
+  "秀出来。"
+ ],
+ "club.sub": "从 Makapix Editor 直接发布到 Makapix Club，一个专为像素画而生的社区。回应、评论，还有注明原作的再创作。",
+ "club.labels": [
+  "发布",
+  "回应",
+  "再创作"
+ ],
+ "color.rows": [
+  [
+   "5",
+   "种渐变形状"
+  ],
+  [
+   "8",
+   "个渐变色标"
+  ],
+  [
+   "10",
+   "种混合模式"
+  ]
+ ],
+ "color.sub": "每个像素都有真正的 8 位透明度。{toolLevels}、HSV、{toolBrightness}，可用于图层、帧或选区。调色板可通过 .gpl 文件导入和导出。",
+ "color.alpha": "真正的透明度",
+ "color.strip": "真实的渐变选项栏",
+ "replay.title": [
+  "作品会",
+  "自己画出来。"
+ ],
+ "replay.sub": "Makapix Editor 会记录每一笔。像看视频一样拖动回放，再分享延时视频。",
+ "replay.out": "延时视频导出",
+ "replay.opens": "可打开",
+ "replay.saves": "可保存",
+ "replay.animated_webp": "动画 WEBP",
+ "replay.layered_mkpx": "带图层的 .MKPX",
+ "banner.sub": "所有工具全部开放的像素画编辑器。",
+ "banner.join": " "
+}

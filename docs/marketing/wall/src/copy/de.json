@@ -1,0 +1,159 @@
+{
+ "_note": "Slide copy for one language. A list is a headline or a group, one entry per line or item. {key} is replaced by that message of the app's own ARB file (app/lib/l10n), {key|l} by the same in lower case: every tool, option and mode named on a slide is written that way, so the store and the app use one word. Pixel type (titles, stats, labels) is drawn in capitals. Brand names and file formats stay as they are.",
+ "hero.title": [
+  "NICHTS",
+  "FEHLT."
+ ],
+ "hero.sub": "Ein komplettes Studio für Pixel-Art und Animation in deiner Hosentasche. Jedes Werkzeug ist dabei, nichts ist gesperrt.",
+ "hero.stats": [
+  [
+   "512",
+   "PX LEINWAND"
+  ],
+  [
+   "1024",
+   "FRAMES"
+  ],
+  [
+   "128",
+   "EBENEN"
+  ],
+  [
+   "34",
+   "WERKZEUGE"
+  ]
+ ],
+ "hero.credit": "Auf der Leinwand: „cozy blizzard“ von @Badguy, veröffentlicht im Makapix Club.",
+ "unlocked.num": "NULL",
+ "unlocked.title": [
+  "Gesperrte",
+  "Werkzeuge."
+ ],
+ "unlocked.sub": "Keine Werbung. Keine Bezahlschranke. Zum Zeichnen brauchst du kein Konto. Die App und ihr Server sind Open Source.",
+ "unlocked.extra": [
+  [
+   "ALLES",
+   "OFFEN"
+  ],
+  [
+   "KEINE",
+   "WERBUNG"
+  ]
+ ],
+ "unlocked.strip": "DAS ECHTE WERKZEUGRASTER.",
+ "brushes.num": "255 PX",
+ "brushes.title": [
+  "Jede Art von Strich."
+ ],
+ "brushes.sub": "{toolPencil}, {toolBrush}, drei Airbrushes, {toolEraser}, {toolDodge}, {toolBurn} und {toolBlur}, in jeder Größe von 1 bis 255. Harte Pixel oder geglättete Kanten: Du entscheidest bei jedem Strich.",
+ "brushes.sizes": "{optSize} 6 IST 6 PX BREIT",
+ "brushes.strip": "DIE ECHTE OPTIONSLEISTE DES PINSELS",
+ "patterns.num": "45",
+ "patterns.title": [
+  "Muster",
+  "für jeden",
+  "Strich."
+ ],
+ "patterns.sub": "Zeichne, fülle und radiere durch ein Muster hindurch. Für Farbverläufe gibt es 16 Dithering-Arten, und jeder Pixel hat immer eine von zwei exakten Farben.",
+ "patterns.dithers": "16× DITHERING FÜR VERLÄUFE",
+ "patterns.exact": "KEINE MISCHTÖNE",
+ "dither.bayer": "Bayer {n}×{n}",
+ "animation.num": "1024",
+ "animation.title": [
+  "Frames. Je 128 Ebenen."
+ ],
+ "animation.sub": "Wähle Hunderte Frames aus und ändere sie in einem Schritt. Gib jedem Frame seine eigene Dauer. Mit {toolEcho} wirkt eine Änderung auf die ganze Animation.",
+ "animation.labels": [
+  "{toolOnion}",
+  "DAUER PRO FRAME",
+  "128× RÜCKGÄNGIG PRO FRAME",
+  "VIELE FRAMES AUF EINMAL"
+ ],
+ "animation.credit": "Animationen von @Badguy, @m o n s t e r und @Fab, veröffentlicht im Makapix Club.",
+ "type.num": "97",
+ "type.title": [
+  "Pixel-Schriften."
+ ],
+ "type.sub": "Lateinisch, Kyrillisch, Japanisch, Chinesisch und Koreanisch. Jede in ihrer echten Pixelgröße.",
+ "emoji.num": "1800",
+ "emoji.title": [
+  "Pixel-Emoji."
+ ],
+ "emoji.sub": "Nach Namen suchen. In voller Farbe platzieren. Bis 8-fach vergrößern.",
+ "type.credit": "Schriften: VEXED (CC BY 4.0), Fusion Pixel, BoutiqueBitmap und weitere (SIL OFL). Emoji: SerenityOS (BSD).",
+ "precision.num": "1 PX",
+ "precision.title": [
+  "Genau dort,",
+  "wo du es",
+  "willst."
+ ],
+ "precision.sub": "Pixel-Art verzeiht nichts, also misst der Makapix Editor alles. Gemacht für Finger auf Glas.",
+ "precision.reticles": [
+  "PRÄZISIONS-FADENKREUZE",
+  "Ziele neben deinem Finger, nie darunter. Hier: eine Linie auf einer echten isometrischen 2:1-Schräge."
+ ],
+ "precision.mirror": [
+  "{toolMirror}",
+  "Spiegle jeden Strich an einer Achse oder an beiden."
+ ],
+ "precision.wrap": [
+  "{toolWrap}",
+  "Striche verlassen eine Kante und kommen an der anderen zurück. Nahtlose Kacheln."
+ ],
+ "precision.cleanedge": [
+  "CLEANEDGE-DREHUNG",
+  "Drehe ein Sprite um jeden Winkel, und seine Pixel bleiben scharf."
+ ],
+ "precision.plain": "NORMAL",
+ "precision.sizes": [
+  "EXAKTE GRÖSSEN",
+  "{optSize} 6 ist 6 Pixel breit. Von 1 bis 255 ist jede Größe eine eigene Stufe."
+ ],
+ "precision.select": [
+  "AUSWAHL KOMBINIEREN",
+  "{optAdd}, {optSubtract}, {optIntersect}, {optExpand}, {optContract}, {selectInvert}."
+ ],
+ "precision.aa": [
+  "AA: DEINE WAHL",
+  "Standardmäßig harte Pixel. Glatte Kanten nur, wenn du sie willst."
+ ],
+ "club.title": [
+  "DANN",
+  "ZEIG ES."
+ ],
+ "club.sub": "Poste direkt aus dem Makapix Editor im Makapix Club, einer Community für Pixel-Art. Reaktionen, Kommentare und Remixe, die das Original nennen.",
+ "club.labels": [
+  "POSTEN",
+  "REAGIEREN",
+  "REMIXEN"
+ ],
+ "color.rows": [
+  [
+   "5",
+   "Verlaufsformen"
+  ],
+  [
+   "8",
+   "Farbstopps"
+  ],
+  [
+   "10",
+   "Mischmodi"
+  ]
+ ],
+ "color.sub": "Echtes 8-Bit-Alpha in jedem Pixel. {toolLevels}, HSV sowie {toolBrightness} wirken auf eine Ebene, einen Frame oder eine Auswahl. Paletten tauschst du als .gpl-Dateien aus.",
+ "color.alpha": "ECHTES ALPHA",
+ "color.strip": "DIE ECHTE OPTIONSLEISTE DES VERLAUFS",
+ "replay.title": [
+  "ZEICHNET SICH",
+  "VON SELBST."
+ ],
+ "replay.sub": "Der Makapix Editor zeichnet jeden Strich auf. Spule durch das Replay wie durch ein Video und teile dann den Zeitraffer.",
+ "replay.out": "ZEITRAFFER ALS",
+ "replay.opens": "ÖFFNET",
+ "replay.saves": "SPEICHERT",
+ "replay.animated_webp": "ANIMIERTES WEBP",
+ "replay.layered_mkpx": ".MKPX MIT EBENEN",
+ "banner.sub": "Der Pixel-Art-Editor, in dem jedes Werkzeug bereitsteht.",
+ "banner.join": " "
+}

@@ -2,3 +2,6 @@ src/_build*/
 src/_dsl/
 src/__pycache__/
 page/
+# The App Store shapes are rebuilt before an upload (about 17 MB per language).
+out/*/appstore/
+out/*/ipad/

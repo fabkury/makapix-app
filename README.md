@@ -15,9 +15,13 @@
 ---
 
 <p align="center">
-  <img src="docs/media/screenshot-feed.png" alt="The home feed: a grid of animated pixel artworks" width="240">&nbsp;
-  <img src="docs/media/screenshot-editor.png" alt="The Makapix Editor with an artwork open, showing the frame timeline, palette, and tools" width="240">&nbsp;
-  <img src="docs/media/screenshot-artwork.png" alt="An artwork page with emoji reactions and comments" width="240">
+  <img src="docs/media/wall-banner.png" alt="Nothing left out. The pixel art editor with every tool on: 34 tools, 1,024 frames, 128 layers" width="740">
+</p>
+
+<p align="center">
+  <img src="docs/media/wall-hero.png" alt="Nothing left out: a complete pixel art and animation studio, with a 512 px canvas, 1,024 frames, 128 layers and 34 tools" width="240">&nbsp;
+  <img src="docs/media/wall-animation.png" alt="1,024 frames with 128 layers on each: onion skin, per-frame timing, 128 undos per frame, batch edit" width="240">&nbsp;
+  <img src="docs/media/wall-club.png" alt="Then show it: post from the Makapix Editor to Makapix Club, react and remix" width="240">
 </p>
 
 ## What is Makapix Club?

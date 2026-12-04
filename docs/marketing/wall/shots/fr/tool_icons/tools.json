@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "Crayon",
+    "short": "Crayon"
+  },
+  {
+    "dsl": "Brush",
+    "name": "Pinceau",
+    "short": "Pinceau"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "Aérographe",
+    "short": "Aérographe"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "Gomme",
+    "short": "Gomme"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "Remplissage",
+    "short": "Remplir"
+  },
+  {
+    "dsl": "Outline",
+    "name": "Contour",
+    "short": "Contour"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "Dégradé",
+    "short": "Dégradé"
+  },
+  {
+    "dsl": "Line",
+    "name": "Ligne",
+    "short": "Ligne"
+  },
+  {
+    "dsl": "Shape",
+    "name": "Forme",
+    "short": "Forme"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "Règle",
+    "short": "Règle"
+  },
+  {
+    "dsl": "Text",
+    "name": "Texte",
+    "short": "Texte"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "Emoji",
+    "short": "Emoji"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "Éclaircir",
+    "short": "Éclaircir"
+  },
+  {
+    "dsl": "Burn",
+    "name": "Assombrir",
+    "short": "Assombrir"
+  },
+  {
+    "dsl": "Blur",
+    "name": "Flou",
+    "short": "Flou"
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "Pipette",
+    "short": "Pipette"
+  },
+  {
+    "dsl": "Move",
+    "name": "Déplacer",
+    "short": "Déplacer"
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "Copier-coller",
+    "short": "Copier"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "Sélectionner",
+    "short": "Sélection"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "Sélectionner par couleur",
+    "short": "Sél. couleur"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "Sélectionner les pixels du calque",
+    "short": "Sél. calque"
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "Teinte, saturation et valeur",
+    "short": "TSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "Luminosité et contraste",
+    "short": "Luminosité"
+  },
+  {
+    "dsl": "Levels",
+    "name": "Niveaux",
+    "short": "Niveaux"
+  },
+  {
+    "dsl": "Flip",
+    "name": "Retourner",
+    "short": "Retourner"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "Pivoter",
+    "short": "Pivoter"
+  },
+  {
+    "dsl": "Resize",
+    "name": "Redimensionner",
+    "short": "Échelle"
+  },
+  {
+    "dsl": "Invert",
+    "name": "Inverser les couleurs",
+    "short": "Inverser"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "Lecture",
+    "short": "Lecture"
+  },
+  {
+    "dsl": "Hand",
+    "name": "Main",
+    "short": "Main"
+  },
+  {
+    "dsl": "Echo",
+    "name": "Écho",
+    "short": "Écho"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "Miroir",
+    "short": "Miroir"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "Boucler",
+    "short": "Boucler"
+  },
+  {
+    "dsl": "Onion",
+    "name": "Pelure d'oignon",
+    "short": "Pelure"
+  }
+]

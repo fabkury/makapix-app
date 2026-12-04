@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "铅笔",
+    "short": "铅笔"
+  },
+  {
+    "dsl": "Brush",
+    "name": "画笔",
+    "short": "画笔"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "喷枪",
+    "short": "喷枪"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "橡皮擦",
+    "short": "橡皮擦"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "填充",
+    "short": "填充"
+  },
+  {
+    "dsl": "Outline",
+    "name": "描边",
+    "short": "描边"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "渐变",
+    "short": "渐变"
+  },
+  {
+    "dsl": "Line",
+    "name": "直线",
+    "short": "直线"
+  },
+  {
+    "dsl": "Shape",
+    "name": "形状",
+    "short": "形状"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "标尺",
+    "short": "标尺"
+  },
+  {
+    "dsl": "Text",
+    "name": "文字",
+    "short": "文字"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "表情",
+    "short": "表情"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "减淡",
+    "short": "减淡"
+  },
+  {
+    "dsl": "Burn",
+    "name": "加深",
+    "short": "加深"
+  },
+  {
+    "dsl": "Blur",
+    "name": "模糊",
+    "short": "模糊"
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "吸管",
+    "short": "吸管"
+  },
+  {
+    "dsl": "Move",
+    "name": "移动",
+    "short": "移动"
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "复制和粘贴",
+    "short": "复制"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "选择",
+    "short": "选择"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "按颜色选择",
+    "short": "按色选择"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "选择图层像素",
+    "short": "图层选区"
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "色相、饱和度、明度",
+    "short": "HSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "亮度和对比度",
+    "short": "亮度"
+  },
+  {
+    "dsl": "Levels",
+    "name": "色阶",
+    "short": "色阶"
+  },
+  {
+    "dsl": "Flip",
+    "name": "翻转",
+    "short": "翻转"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "旋转",
+    "short": "旋转"
+  },
+  {
+    "dsl": "Resize",
+    "name": "缩放",
+    "short": "缩放"
+  },
+  {
+    "dsl": "Invert",
+    "name": "反相",
+    "short": "反相"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "播放",
+    "short": "播放"
+  },
+  {
+    "dsl": "Hand",
+    "name": "抓手",
+    "short": "抓手"
+  },
+  {
+    "dsl": "Echo",
+    "name": "回声",
+    "short": "回声"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "镜像",
+    "short": "镜像"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "环绕",
+    "short": "环绕"
+  },
+  {
+    "dsl": "Onion",
+    "name": "洋葱皮",
+    "short": "洋葱皮"
+  }
+]

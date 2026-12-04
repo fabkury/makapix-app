@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "Lápis",
+    "short": "Lápis"
+  },
+  {
+    "dsl": "Brush",
+    "name": "Pincel",
+    "short": "Pincel"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "Aerógrafo",
+    "short": "Aerógrafo"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "Borracha",
+    "short": "Borracha"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "Preencher",
+    "short": "Preencher"
+  },
+  {
+    "dsl": "Outline",
+    "name": "Contorno",
+    "short": "Contorno"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "Gradiente",
+    "short": "Gradiente"
+  },
+  {
+    "dsl": "Line",
+    "name": "Linha",
+    "short": "Linha"
+  },
+  {
+    "dsl": "Shape",
+    "name": "Forma",
+    "short": "Forma"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "Régua",
+    "short": "Régua"
+  },
+  {
+    "dsl": "Text",
+    "name": "Texto",
+    "short": "Texto"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "Emoji",
+    "short": "Emoji"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "Clarear",
+    "short": "Clarear"
+  },
+  {
+    "dsl": "Burn",
+    "name": "Escurecer",
+    "short": "Escurecer"
+  },
+  {
+    "dsl": "Blur",
+    "name": "Desfocar",
+    "short": "Desfocar"
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "Conta-gotas",
+    "short": "Pegar cor"
+  },
+  {
+    "dsl": "Move",
+    "name": "Mover",
+    "short": "Mover"
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "Copiar e colar",
+    "short": "Copiar"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "Selecionar",
+    "short": "Selecionar"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "Selecionar por cor",
+    "short": "Sel. cor"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "Selecionar pixels da camada",
+    "short": "Sel. cam."
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "Matiz, saturação e valor",
+    "short": "HSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "Brilho e contraste",
+    "short": "Brilho"
+  },
+  {
+    "dsl": "Levels",
+    "name": "Níveis",
+    "short": "Níveis"
+  },
+  {
+    "dsl": "Flip",
+    "name": "Espelhar",
+    "short": "Espelhar"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "Girar",
+    "short": "Girar"
+  },
+  {
+    "dsl": "Resize",
+    "name": "Redimensionar",
+    "short": "Escala"
+  },
+  {
+    "dsl": "Invert",
+    "name": "Inverter cores",
+    "short": "Inverter"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "Reproduzir",
+    "short": "Reproduzir"
+  },
+  {
+    "dsl": "Hand",
+    "name": "Mão",
+    "short": "Mão"
+  },
+  {
+    "dsl": "Echo",
+    "name": "Eco",
+    "short": "Eco"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "Espelho",
+    "short": "Espelho"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "Cíclico",
+    "short": "Cíclico"
+  },
+  {
+    "dsl": "Onion",
+    "name": "Papel cebola",
+    "short": "Cebola"
+  }
+]

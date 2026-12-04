@@ -54,6 +54,8 @@ class Face:
         self.descent = max(l.descent for l in self.layers)
 
     def glyph(self, ch):
+        if ch == " ":       # a no-break space is drawn as a space (French puts one before a colon)
+            ch = " "
         for l in self.layers:
             g = l.glyphs.get(ord(ch))
             if g:
@@ -61,7 +63,7 @@ class Face:
         return None, None
 
     def covers(self, text):
-        return all(self.glyph(c)[0] for c in text if c != " ")
+        return all(self.glyph(c)[0] for c in text if c not in "  ")
 
     def cells(self, text, spacing=0):
         """The set of ON pixels of one line of text, as (x, y) with y = 0 at the line top,

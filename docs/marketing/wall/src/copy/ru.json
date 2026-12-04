@@ -1,0 +1,159 @@
+{
+ "_note": "Slide copy for one language. A list is a headline or a group, one entry per line or item. {key} is replaced by that message of the app's own ARB file (app/lib/l10n), {key|l} by the same in lower case: every tool, option and mode named on a slide is written that way, so the store and the app use one word. Pixel type (titles, stats, labels) is drawn in capitals. Brand names and file formats stay as they are.",
+ "hero.title": [
+  "ЗДЕСЬ",
+  "ЕСТЬ ВСЁ."
+ ],
+ "hero.sub": "Полноценная студия пиксель-арта и анимации в кармане. Все инструменты доступны, ничего не спрятано.",
+ "hero.stats": [
+  [
+   "512",
+   "ХОЛСТ, PX"
+  ],
+  [
+   "1024",
+   "КАДРА"
+  ],
+  [
+   "128",
+   "СЛОЁВ"
+  ],
+  [
+   "34",
+   "ИНСТРУМЕНТА"
+  ]
+ ],
+ "hero.credit": "На холсте: «cozy blizzard», автор @Badguy, опубликовано в Makapix Club.",
+ "unlocked.num": "НОЛЬ",
+ "unlocked.title": [
+  "закрытых",
+  "инструментов."
+ ],
+ "unlocked.sub": "Без рекламы. Без платных функций. Рисовать можно без аккаунта. Приложение и его сервер с открытым кодом.",
+ "unlocked.extra": [
+  [
+   "ВСЁ",
+   "ОТКРЫТО"
+  ],
+  [
+   "БЕЗ",
+   "РЕКЛАМЫ"
+  ]
+ ],
+ "unlocked.strip": "НАСТОЯЩАЯ ПАНЕЛЬ ИНСТРУМЕНТОВ.",
+ "brushes.num": "255 PX",
+ "brushes.title": [
+  "Любой штрих."
+ ],
+ "brushes.sub": "{toolPencil}, {toolBrush|l}, три аэрографа, {toolEraser|l}, {toolDodge|l}, {toolBurn|l} и {toolBlur|l}: любой размер от 1 до 255. Чёткие пиксели или сглаженные края, решайте для каждого штриха.",
+ "brushes.sizes": "{optSize} 6 = 6 PX В ШИРИНУ",
+ "brushes.strip": "НАСТОЯЩАЯ ПАНЕЛЬ ПАРАМЕТРОВ КИСТИ",
+ "patterns.num": "45",
+ "patterns.title": [
+  "Узоров",
+  "для любого",
+  "штриха."
+ ],
+ "patterns.sub": "Любой штрих, заливка и стирание могут идти по узору. У градиентов 16 видов дизеринга, и каждый пиксель получает ровно один из двух цветов.",
+ "patterns.dithers": "16 ВИДОВ ДИЗЕРИНГА",
+ "patterns.exact": "БЕЗ СМЕШАННЫХ ОТТЕНКОВ",
+ "dither.bayer": "Байер {n}×{n}",
+ "animation.num": "1024",
+ "animation.title": [
+  "Кадра. По 128 слоёв в каждом."
+ ],
+ "animation.sub": "Выделите сотни кадров и измените их за один шаг. Задайте каждому кадру свою длительность. «{toolEcho}» повторит одну правку по всей анимации.",
+ "animation.labels": [
+  "{toolOnion}",
+  "ДЛИТЕЛЬНОСТЬ КАДРА",
+  "128 ОТМЕН НА КАДР",
+  "ПАКЕТНАЯ ПРАВКА"
+ ],
+ "animation.credit": "Анимации @Badguy, @m o n s t e r и @Fab, опубликованные в Makapix Club.",
+ "type.num": "97",
+ "type.title": [
+  "Пиксельных шрифтов."
+ ],
+ "type.sub": "Латиница, кириллица, японский, китайский и корейский. Каждый в своём настоящем пиксельном размере.",
+ "emoji.num": "1800",
+ "emoji.title": [
+  "Пиксельных эмодзи."
+ ],
+ "emoji.sub": "Ищите по названию. Ставьте в цвете. Увеличивайте до 8×.",
+ "type.credit": "Шрифты: VEXED (CC BY 4.0), Fusion Pixel, BoutiqueBitmap и другие (SIL OFL). Эмодзи: SerenityOS (BSD).",
+ "precision.num": "1 PX",
+ "precision.title": [
+  "Точно туда,",
+  "куда",
+  "нужно."
+ ],
+ "precision.sub": "Пиксель-арт не прощает ошибок, поэтому Makapix Editor измеряет всё. Создан для рисования пальцем по стеклу.",
+ "precision.reticles": [
+  "ТОЧНЫЕ ПРИЦЕЛЫ",
+  "Цельтесь рядом с пальцем, а не под ним. Здесь: линия с точным изометрическим наклоном 2:1."
+ ],
+ "precision.mirror": [
+  "{toolMirror}",
+  "Отражайте каждый штрих по одной оси или по обеим."
+ ],
+ "precision.wrap": [
+  "{toolWrap}",
+  "Штрих уходит за один край и возвращается с другого. Бесшовные тайлы."
+ ],
+ "precision.cleanedge": [
+  "ПОВОРОТ CLEANEDGE",
+  "Поверните спрайт на любой угол, и пиксели останутся чёткими."
+ ],
+ "precision.plain": "ОБЫЧНЫЙ",
+ "precision.sizes": [
+  "ТОЧНЫЕ РАЗМЕРЫ",
+  "Размер 6 равен 6 пикселям в ширину. Все размеры от 1 до 255 разные."
+ ],
+ "precision.select": [
+  "ОПЕРАЦИИ С ВЫДЕЛЕНИЕМ",
+  "{optAdd}, {optSubtract|l}, {optIntersect|l}, {optExpand|l}, {optContract|l}, {selectInvert|l}."
+ ],
+ "precision.aa": [
+  "AA: РЕШАЕТЕ ВЫ",
+  "По умолчанию чёткие пиксели. Сглаженные края только по вашему выбору."
+ ],
+ "club.title": [
+  "А ПОТОМ",
+  "ПОКАЖИТЕ."
+ ],
+ "club.sub": "Публикуйте прямо из Makapix Editor в Makapix Club, сообществе для пиксель-арта. Реакции, комментарии и ремиксы с указанием оригинала.",
+ "club.labels": [
+  "ПУБЛИКУЙТЕ",
+  "РЕАГИРУЙТЕ",
+  "ДЕЛАЙТЕ РЕМИКСЫ"
+ ],
+ "color.rows": [
+  [
+   "5",
+   "форм градиента"
+  ],
+  [
+   "8",
+   "цветов в градиенте"
+  ],
+  [
+   "10",
+   "режимов наложения"
+  ]
+ ],
+ "color.sub": "Настоящая 8-битная альфа в каждом пикселе. «{toolLevels}», HSV и «{toolBrightness}» настраивают слой, кадр или выделение. Палитры переносятся файлами .gpl.",
+ "color.alpha": "НАСТОЯЩАЯ АЛЬФА",
+ "color.strip": "НАСТОЯЩАЯ ПАНЕЛЬ ПАРАМЕТРОВ ГРАДИЕНТА",
+ "replay.title": [
+  "РИСУЕТ",
+  "СЕБЯ САМ."
+ ],
+ "replay.sub": "Makapix Editor записывает каждый штрих. Прокрутите повтор, как видео, и поделитесь таймлапсом.",
+ "replay.out": "ТАЙМЛАПС В",
+ "replay.opens": "ОТКРЫВАЕТ",
+ "replay.saves": "СОХРАНЯЕТ",
+ "replay.animated_webp": "АНИМИРОВАННЫЙ WEBP",
+ "replay.layered_mkpx": ".MKPX СО СЛОЯМИ",
+ "banner.sub": "Редактор пиксель-арта, где доступны все инструменты.",
+ "banner.join": " "
+}

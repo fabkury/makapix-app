@@ -1,5 +1,9 @@
 # Marketing assets
 
+> **Being replaced (2026-12-03).** The Wall (`docs/marketing/wall/`) is the store identity from the next
+> release on. This dark set is what the stores show until then; on release day it is retired to git
+> history and the Wall moves up to this folder. Its rules on community art and credits still apply.
+
 Advertising image assets for the Makapix Editor (App Store / Play Store listings, Discord/Reddit
 shares). One asset per highlighted feature, plus a hero banner. Style: near-black background,
 `#4080C0` blue accent, white pixel-style headline + small subline.

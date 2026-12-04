@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "鉛筆",
+    "short": "鉛筆"
+  },
+  {
+    "dsl": "Brush",
+    "name": "ブラシ",
+    "short": "ブラシ"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "エアブラシ",
+    "short": "エアブラシ"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "消しゴム",
+    "short": "消しゴム"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "塗りつぶし",
+    "short": "塗りつぶし"
+  },
+  {
+    "dsl": "Outline",
+    "name": "縁取り",
+    "short": "縁取り"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "グラデーション",
+    "short": "グラデ"
+  },
+  {
+    "dsl": "Line",
+    "name": "直線",
+    "short": "直線"
+  },
+  {
+    "dsl": "Shape",
+    "name": "図形",
+    "short": "図形"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "定規",
+    "short": "定規"
+  },
+  {
+    "dsl": "Text",
+    "name": "テキスト",
+    "short": "テキスト"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "絵文字",
+    "short": "絵文字"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "覆い焼き",
+    "short": "覆い焼き"
+  },
+  {
+    "dsl": "Burn",
+    "name": "焼き込み",
+    "short": "焼き込み"
+  },
+  {
+    "dsl": "Blur",
+    "name": "ぼかし",
+    "short": "ぼかし"
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "スポイト",
+    "short": "スポイト"
+  },
+  {
+    "dsl": "Move",
+    "name": "移動",
+    "short": "移動"
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "コピー＆ペースト",
+    "short": "コピー"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "選択",
+    "short": "選択"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "色で選択",
+    "short": "色で選択"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "レイヤーのピクセルを選択",
+    "short": "レイヤ選択"
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "色相・彩度・明度",
+    "short": "HSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "明るさ・コントラスト",
+    "short": "明るさ"
+  },
+  {
+    "dsl": "Levels",
+    "name": "レベル補正",
+    "short": "レベル"
+  },
+  {
+    "dsl": "Flip",
+    "name": "反転",
+    "short": "反転"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "回転",
+    "short": "回転"
+  },
+  {
+    "dsl": "Resize",
+    "name": "拡大・縮小",
+    "short": "拡大縮小"
+  },
+  {
+    "dsl": "Invert",
+    "name": "色を反転",
+    "short": "色反転"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "再生",
+    "short": "再生"
+  },
+  {
+    "dsl": "Hand",
+    "name": "手のひら",
+    "short": "手のひら"
+  },
+  {
+    "dsl": "Echo",
+    "name": "エコー",
+    "short": "エコー"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "ミラー",
+    "short": "ミラー"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "折り返し",
+    "short": "折り返し"
+  },
+  {
+    "dsl": "Onion",
+    "name": "オニオンスキン",
+    "short": "オニオン"
+  }
+]

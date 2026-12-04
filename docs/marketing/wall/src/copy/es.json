@@ -1,0 +1,159 @@
+{
+ "_note": "Slide copy for one language. A list is a headline or a group, one entry per line or item. {key} is replaced by that message of the app's own ARB file (app/lib/l10n), {key|l} by the same in lower case: every tool, option and mode named on a slide is written that way, so the store and the app use one word. Pixel type (titles, stats, labels) is drawn in capitals. Brand names and file formats stay as they are.",
+ "hero.title": [
+  "NO FALTA",
+  "NADA."
+ ],
+ "hero.sub": "Un estudio completo de pixel art y animación en tu bolsillo. Todas las herramientas activas, sin nada bloqueado.",
+ "hero.stats": [
+  [
+   "512",
+   "PX DE LIENZO"
+  ],
+  [
+   "1024",
+   "FOTOGRAMAS"
+  ],
+  [
+   "128",
+   "CAPAS"
+  ],
+  [
+   "34",
+   "HERRAMIENTAS"
+  ]
+ ],
+ "hero.credit": "En el lienzo: «cozy blizzard», de @Badguy, publicada en Makapix Club.",
+ "unlocked.num": "CERO",
+ "unlocked.title": [
+  "Herramientas",
+  "bloqueadas."
+ ],
+ "unlocked.sub": "Sin anuncios. Sin muros de pago. Sin cuenta para dibujar. La app y su servidor son de código abierto.",
+ "unlocked.extra": [
+  [
+   "TODO",
+   "ABIERTO"
+  ],
+  [
+   "SIN",
+   "ANUNCIOS"
+  ]
+ ],
+ "unlocked.strip": "LA CUADRÍCULA REAL DE HERRAMIENTAS.",
+ "brushes.num": "255 PX",
+ "brushes.title": [
+  "Todo tipo de trazo."
+ ],
+ "brushes.sub": "{toolPencil}, {toolBrush|l}, tres aerógrafos, {toolEraser|l}, {toolDodge|l}, {toolBurn|l} y {toolBlur|l}, en cualquier tamaño de 1 a 255. Píxeles duros o bordes suavizados: tú decides en cada trazo.",
+ "brushes.sizes": "{optSize} 6 = 6 PX DE ANCHO",
+ "brushes.strip": "LA FILA REAL DE OPCIONES DEL PINCEL",
+ "patterns.num": "45",
+ "patterns.title": [
+  "Patrones",
+  "para cada",
+  "trazo."
+ ],
+ "patterns.sub": "Cada trazo, relleno y borrado puede pasar por un patrón. Los degradados tienen 16 tramados, y cada píxel es siempre uno de dos colores exactos.",
+ "patterns.dithers": "16 TRAMADOS DE DEGRADADO",
+ "patterns.exact": "SIN TONOS MEZCLADOS",
+ "dither.bayer": "Bayer {n}×{n}",
+ "animation.num": "1024",
+ "animation.title": [
+  "Fotogramas. 128 capas en cada uno."
+ ],
+ "animation.sub": "Selecciona cientos de fotogramas y cámbialos en un solo paso. Dale a cada fotograma su propia duración. Con {toolEcho}, un cambio llega a toda la animación.",
+ "animation.labels": [
+  "{toolOnion}",
+  "DURACIÓN POR FOTOGRAMA",
+  "128 PASOS DE DESHACER POR FOTOGRAMA",
+  "EDICIÓN POR LOTES"
+ ],
+ "animation.credit": "Animaciones de @Badguy, @Fab y @m o n s t e r, publicadas en Makapix Club.",
+ "type.num": "97",
+ "type.title": [
+  "Fuentes pixel."
+ ],
+ "type.sub": "Latino, cirílico, japonés, chino y coreano. Cada una en su tamaño real en píxeles.",
+ "emoji.num": "1800",
+ "emoji.title": [
+  "Emoji pixel."
+ ],
+ "emoji.sub": "Busca por nombre. Colócalos a todo color. Amplíalos hasta 8x.",
+ "type.credit": "Fuentes: VEXED (CC BY 4.0), Fusion Pixel, BoutiqueBitmap y otras (SIL OFL). Emoji: SerenityOS (BSD).",
+ "precision.num": "1 PX",
+ "precision.title": [
+  "Justo",
+  "donde",
+  "quieres."
+ ],
+ "precision.sub": "El pixel art no perdona nada, así que Makapix Editor lo mide todo. Hecho para dedos sobre cristal.",
+ "precision.reticles": [
+  "RETÍCULAS DE PRECISIÓN",
+  "Apunta junto a tu dedo, nunca debajo. Aquí: una línea fijada a una pendiente isométrica real de 2:1."
+ ],
+ "precision.mirror": [
+  "{toolMirror}",
+  "Refleja cada trazo en un eje o en los dos."
+ ],
+ "precision.wrap": [
+  "{toolWrap}",
+  "Los trazos salen por un borde y vuelven por el otro. Mosaicos sin costuras."
+ ],
+ "precision.cleanedge": [
+  "ROTACIÓN CLEANEDGE",
+  "Gira un sprite a cualquier ángulo y sus píxeles siguen nítidos."
+ ],
+ "precision.plain": "NORMAL",
+ "precision.sizes": [
+  "TAMAÑOS EXACTOS",
+  "El tamaño 6 mide 6 píxeles de ancho. Cada tamaño de 1 a 255 es distinto."
+ ],
+ "precision.select": [
+  "OPERACIONES DE SELECCIÓN",
+  "{optAdd}, {optSubtract|l}, {optIntersect|l}, {optExpand|l}, {optContract|l}, {selectInvert|l}."
+ ],
+ "precision.aa": [
+  "AA: TÚ DECIDES",
+  "Píxeles duros por defecto. Bordes suaves solo cuando los pidas."
+ ],
+ "club.title": [
+  "LUEGO,",
+  "MUÉSTRALO."
+ ],
+ "club.sub": "Publica directamente desde Makapix Editor en Makapix Club, una comunidad hecha para el pixel art. Reacciones, comentarios y remixes que dan crédito al original.",
+ "club.labels": [
+  "PUBLICA",
+  "REACCIONA",
+  "HAZ REMIX"
+ ],
+ "color.rows": [
+  [
+   "5",
+   "formas de degradado"
+  ],
+  [
+   "8",
+   "paradas de color"
+  ],
+  [
+   "10",
+   "modos de fusión"
+  ]
+ ],
+ "color.sub": "Alfa real de 8 bits en cada píxel. {toolBrightness}, {toolLevels|l} y HSV ajustan una capa, un fotograma o una selección. Las paletas viajan como archivos .gpl.",
+ "color.alpha": "ALFA REAL",
+ "color.strip": "LA FILA REAL DE OPCIONES DEL DEGRADADO",
+ "replay.title": [
+  "SE DIBUJA",
+  "SOLA."
+ ],
+ "replay.sub": "Makapix Editor graba cada trazo. Recorre la repetición como un video y luego comparte el time-lapse.",
+ "replay.out": "TIME-LAPSE EN",
+ "replay.opens": "ABRE",
+ "replay.saves": "GUARDA",
+ "replay.animated_webp": "WEBP ANIMADO",
+ "replay.layered_mkpx": ".MKPX CON CAPAS",
+ "banner.sub": "El editor de pixel art con todas las herramientas activas.",
+ "banner.join": " "
+}

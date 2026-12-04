@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "Stift",
+    "short": "Stift"
+  },
+  {
+    "dsl": "Brush",
+    "name": "Pinsel",
+    "short": "Pinsel"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "Airbrush",
+    "short": "Airbrush"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "Radierer",
+    "short": "Radierer"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "Füllen",
+    "short": "Füllen"
+  },
+  {
+    "dsl": "Outline",
+    "name": "Kontur",
+    "short": "Kontur"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "Farbverlauf",
+    "short": "Verlauf"
+  },
+  {
+    "dsl": "Line",
+    "name": "Linie",
+    "short": "Linie"
+  },
+  {
+    "dsl": "Shape",
+    "name": "Form",
+    "short": "Form"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "Lineal",
+    "short": "Lineal"
+  },
+  {
+    "dsl": "Text",
+    "name": "Text",
+    "short": "Text"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "Emoji",
+    "short": "Emoji"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "Aufhellen",
+    "short": "Aufhellen"
+  },
+  {
+    "dsl": "Burn",
+    "name": "Abdunkeln",
+    "short": "Abdunkeln"
+  },
+  {
+    "dsl": "Blur",
+    "name": "Weichzeichnen",
+    "short": "Weichz."
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "Pipette",
+    "short": "Pipette"
+  },
+  {
+    "dsl": "Move",
+    "name": "Verschieben",
+    "short": "Bewegen"
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "Kopieren und Einfügen",
+    "short": "Kopieren"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "Auswählen",
+    "short": "Auswahl"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "Nach Farbe auswählen",
+    "short": "Nach Farbe"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "Ebenenpixel auswählen",
+    "short": "Aus Ebene"
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "Farbton, Sättigung, Hellwert",
+    "short": "HSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "Helligkeit und Kontrast",
+    "short": "Helligkeit"
+  },
+  {
+    "dsl": "Levels",
+    "name": "Tonwerte",
+    "short": "Tonwerte"
+  },
+  {
+    "dsl": "Flip",
+    "name": "Spiegeln",
+    "short": "Spiegeln"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "Drehen",
+    "short": "Drehen"
+  },
+  {
+    "dsl": "Resize",
+    "name": "Skalieren",
+    "short": "Skalieren"
+  },
+  {
+    "dsl": "Invert",
+    "name": "Farben umkehren",
+    "short": "Umkehren"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "Abspielen",
+    "short": "Abspielen"
+  },
+  {
+    "dsl": "Hand",
+    "name": "Hand",
+    "short": "Hand"
+  },
+  {
+    "dsl": "Echo",
+    "name": "Echo",
+    "short": "Echo"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "Spiegel",
+    "short": "Spiegel"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "Umlaufend",
+    "short": "Umlaufend"
+  },
+  {
+    "dsl": "Onion",
+    "name": "Zwiebelhaut",
+    "short": "Zwiebel"
+  }
+]

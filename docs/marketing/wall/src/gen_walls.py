@@ -27,7 +27,7 @@ TMP = Path("docs/marketing/wall/src/_dsl")
 MKPX = Path("target/release/mkpx.exe")
 
 INK, PAPER, YELLOW, RED, VIOLET, MINT, BLUE, PINK, ORANGE, TEAL = (
-    kit.PALETTE[k] + "FF" for k in ("INK", "PAPER", "YELLOW", "RED", "VIOLET", "MINT", "BLUE", "PINK",
+    getattr(kit, k) + "FF" for k in ("INK", "PAPER", "YELLOW", "RED", "VIOLET", "MINT", "BLUE", "PINK",
                                     "ORANGE", "TEAL"))
 
 INDEX = {}

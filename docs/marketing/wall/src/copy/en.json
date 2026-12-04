@@ -1,0 +1,159 @@
+{
+ "_note": "Slide copy for one language. A list is a headline or a group, one entry per line or item. {key} is replaced by that message of the app's own ARB file (app/lib/l10n), {key|l} by the same in lower case: every tool, option and mode named on a slide is written that way, so the store and the app use one word. Pixel type (titles, stats, labels) is drawn in capitals. Brand names and file formats stay as they are.",
+ "hero.title": [
+  "NOTHING",
+  "LEFT OUT."
+ ],
+ "hero.sub": "A complete pixel art and animation studio in your pocket. Every tool on, nothing held back.",
+ "hero.stats": [
+  [
+   "512",
+   "PX CANVAS"
+  ],
+  [
+   "1,024",
+   "FRAMES"
+  ],
+  [
+   "128",
+   "LAYERS"
+  ],
+  [
+   "34",
+   "TOOLS"
+  ]
+ ],
+ "hero.credit": "On the canvas: “cozy blizzard” by @Badguy, posted on Makapix Club.",
+ "unlocked.num": "ZERO",
+ "unlocked.title": [
+  "Locked",
+  "tools."
+ ],
+ "unlocked.sub": "No ads. No paywall. No account needed to draw. The app and its server are open source.",
+ "unlocked.extra": [
+  [
+   "ALL",
+   "OPEN"
+  ],
+  [
+   "NO",
+   "ADS"
+  ]
+ ],
+ "unlocked.strip": "THE REAL TOOL GRID.",
+ "brushes.num": "255 PX",
+ "brushes.title": [
+  "Every kind of stroke."
+ ],
+ "brushes.sub": "{toolPencil}, {toolBrush|l}, three airbrushes, {toolEraser|l}, {toolDodge|l}, {toolBurn|l} and {toolBlur|l}, in any size from 1 to 255. Hard pixels or anti-aliased edges, your call on every stroke.",
+ "brushes.sizes": "{optSize} 6 IS 6 PX WIDE",
+ "brushes.strip": "THE REAL BRUSH OPTIONS ROW",
+ "patterns.num": "45",
+ "patterns.title": [
+  "Patterns",
+  "to paint",
+  "through."
+ ],
+ "patterns.sub": "Every stroke, fill and erase can pass through a pattern. Gradients dither 16 ways, and each pixel is always one of two exact colors.",
+ "patterns.dithers": "16 GRADIENT DITHERS",
+ "patterns.exact": "NO BLENDED SHADES",
+ "dither.bayer": "Bayer {n}×{n}",
+ "animation.num": "1,024",
+ "animation.title": [
+  "Frames. 128 layers on each."
+ ],
+ "animation.sub": "Select hundreds of frames and change them in one step. Time every frame on its own. Echo one edit across the whole animation.",
+ "animation.labels": [
+  "{toolOnion}",
+  "PER-FRAME TIMING",
+  "128 UNDOS PER FRAME",
+  "BATCH EDIT"
+ ],
+ "animation.credit": "Animations by @Badguy, @m o n s t e r and @Fab, posted on Makapix Club.",
+ "type.num": "97",
+ "type.title": [
+  "Pixel fonts."
+ ],
+ "type.sub": "Latin, Cyrillic, Japanese, Chinese and Korean. Every one at its true pixel size.",
+ "emoji.num": "1,800",
+ "emoji.title": [
+  "Pixel emoji."
+ ],
+ "emoji.sub": "Search by name. Place in full color. Scale up to 8x.",
+ "type.credit": "Fonts: VEXED (CC BY 4.0), Fusion Pixel, BoutiqueBitmap and more (SIL OFL). Emoji: SerenityOS (BSD).",
+ "precision.num": "1 PX",
+ "precision.title": [
+  "Exactly",
+  "where you",
+  "mean it."
+ ],
+ "precision.sub": "Pixel art forgives nothing, so the Editor measures everything. Built for fingers on glass.",
+ "precision.reticles": [
+  "PRECISION RETICLES",
+  "Aim beside your finger, never under it. Here: a line held to a true 2:1 isometric slope."
+ ],
+ "precision.mirror": [
+  "{toolMirror}",
+  "Mirror every stroke across one axis or both."
+ ],
+ "precision.wrap": [
+  "{toolWrap}",
+  "Strokes leave one edge and return on the other. Seamless tiles."
+ ],
+ "precision.cleanedge": [
+  "CLEANEDGE ROTATION",
+  "Turn a sprite to any angle and keep its pixels crisp."
+ ],
+ "precision.plain": "PLAIN",
+ "precision.sizes": [
+  "EXACT SIZES",
+  "Size 6 is 6 pixels wide. Every size from 1 to 255 is its own."
+ ],
+ "precision.select": [
+  "SELECTION MATH",
+  "{optAdd}, {optSubtract|l}, {optIntersect|l}, {optExpand|l}, {optContract|l}, {selectInvert|l}."
+ ],
+ "precision.aa": [
+  "AA: YOUR CALL",
+  "Hard pixels by default. Smooth edges only when you ask."
+ ],
+ "club.title": [
+  "THEN",
+  "SHOW IT."
+ ],
+ "club.sub": "Post straight from the Editor to Makapix Club, a community made for pixel art. Reactions, comments, and remixes that credit the original.",
+ "club.labels": [
+  "POST",
+  "REACT",
+  "REMIX"
+ ],
+ "color.rows": [
+  [
+   "5",
+   "gradient shapes"
+  ],
+  [
+   "8",
+   "color stops"
+  ],
+  [
+   "10",
+   "blend modes"
+  ]
+ ],
+ "color.sub": "True 8-bit alpha in every pixel. {toolLevels}, HSV and {toolBrightness|l} tune a layer, a frame or a selection. Palettes travel as .gpl files.",
+ "color.alpha": "REAL ALPHA",
+ "color.strip": "THE REAL GRADIENT ROW",
+ "replay.title": [
+  "IT DRAWS",
+  "ITSELF."
+ ],
+ "replay.sub": "The Editor records every stroke. Scrub the replay like a video, then share the timelapse.",
+ "replay.out": "TIMELAPSE OUT",
+ "replay.opens": "OPENS",
+ "replay.saves": "SAVES",
+ "replay.animated_webp": "ANIMATED WEBP",
+ "replay.layered_mkpx": "LAYERED .MKPX",
+ "banner.sub": "The pixel art editor with every tool on.",
+ "banner.join": " "
+}

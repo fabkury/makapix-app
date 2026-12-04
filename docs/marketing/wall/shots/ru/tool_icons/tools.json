@@ -1,0 +1,172 @@
+[
+  {
+    "dsl": "Pencil",
+    "name": "Карандаш",
+    "short": "Карандаш"
+  },
+  {
+    "dsl": "Brush",
+    "name": "Кисть",
+    "short": "Кисть"
+  },
+  {
+    "dsl": "Airbrush",
+    "name": "Аэрограф",
+    "short": "Аэрограф"
+  },
+  {
+    "dsl": "Eraser",
+    "name": "Ластик",
+    "short": "Ластик"
+  },
+  {
+    "dsl": "Bucket",
+    "name": "Заливка",
+    "short": "Заливка"
+  },
+  {
+    "dsl": "Outline",
+    "name": "Контур",
+    "short": "Контур"
+  },
+  {
+    "dsl": "Gradient",
+    "name": "Градиент",
+    "short": "Градиент"
+  },
+  {
+    "dsl": "Line",
+    "name": "Линия",
+    "short": "Линия"
+  },
+  {
+    "dsl": "Shape",
+    "name": "Фигура",
+    "short": "Фигура"
+  },
+  {
+    "dsl": "Ruler",
+    "name": "Линейка",
+    "short": "Линейка"
+  },
+  {
+    "dsl": "Text",
+    "name": "Текст",
+    "short": "Текст"
+  },
+  {
+    "dsl": "Emoji",
+    "name": "Эмодзи",
+    "short": "Эмодзи"
+  },
+  {
+    "dsl": "Dodge",
+    "name": "Осветление",
+    "short": "Осветл."
+  },
+  {
+    "dsl": "Burn",
+    "name": "Затемнение",
+    "short": "Затемн."
+  },
+  {
+    "dsl": "Blur",
+    "name": "Размытие",
+    "short": "Размытие"
+  },
+  {
+    "dsl": "Eyedropper",
+    "name": "Пипетка",
+    "short": "Пипетка"
+  },
+  {
+    "dsl": "Move",
+    "name": "Перемещение",
+    "short": "Перемещ."
+  },
+  {
+    "dsl": "CopyPaste",
+    "name": "Копирование и вставка",
+    "short": "Буфер"
+  },
+  {
+    "dsl": "SelectShape",
+    "name": "Выделение",
+    "short": "Выделение"
+  },
+  {
+    "dsl": "SelectByColor",
+    "name": "Выделение по цвету",
+    "short": "По цвету"
+  },
+  {
+    "dsl": "SelectLayer",
+    "name": "Выделение пикселей слоя",
+    "short": "По слою"
+  },
+  {
+    "dsl": "HsvShift",
+    "name": "Тон, насыщенность, яркость",
+    "short": "HSV"
+  },
+  {
+    "dsl": "BrightnessContrast",
+    "name": "Яркость и контраст",
+    "short": "Яркость"
+  },
+  {
+    "dsl": "Levels",
+    "name": "Уровни",
+    "short": "Уровни"
+  },
+  {
+    "dsl": "Flip",
+    "name": "Отражение",
+    "short": "Отражение"
+  },
+  {
+    "dsl": "Rotate",
+    "name": "Поворот",
+    "short": "Поворот"
+  },
+  {
+    "dsl": "Resize",
+    "name": "Масштабирование",
+    "short": "Масштаб"
+  },
+  {
+    "dsl": "Invert",
+    "name": "Инверсия цветов",
+    "short": "Инверсия"
+  },
+  {
+    "dsl": "PlayPause",
+    "name": "Воспроизведение",
+    "short": "Пуск"
+  },
+  {
+    "dsl": "Hand",
+    "name": "Рука",
+    "short": "Рука"
+  },
+  {
+    "dsl": "Echo",
+    "name": "Эхо",
+    "short": "Эхо"
+  },
+  {
+    "dsl": "Mirror",
+    "name": "Зеркало",
+    "short": "Зеркало"
+  },
+  {
+    "dsl": "Wrap",
+    "name": "По кругу",
+    "short": "По кругу"
+  },
+  {
+    "dsl": "Onion",
+    "name": "Калька",
+    "short": "Калька"
+  }
+]

@@ -6,6 +6,8 @@
 //     flutter test tool/marketing_shots/wall_shots_test.dart     # from app/
 //
 // The PNGs land in docs/marketing/wall/shots/ at 3x (1236 x 2745 for the 412 x 915 phone).
+// WALL_LOCALE picks the app language (en when unset); another language's shots land in
+// shots/<language>/, so every store language shows its own screens.
 // Nothing here asserts on the app; a shot that cannot reach its state fails alone, and the
 // other shots are still written.
 //
@@ -30,8 +32,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../test_engine/editor_harness.dart';
 
-const _en = Locale('en');
-const _outDir = '../docs/marketing/wall/shots';
+final _lang = Platform.environment['WALL_LOCALE'] ?? 'en';
+final _en = Locale(_lang); // the language of this run (the name is from the English-only days)
+final _outDir = _lang == 'en' ? '../docs/marketing/wall/shots' : '../docs/marketing/wall/shots/$_lang';
 const _artDir = '../docs/marketing/art/club';
 
 /// The cleared artwork: file stem -> (canvas side, title shown by the editor).
@@ -352,7 +355,7 @@ void main() {
   _shot('patterns_page', (tester) async {
     await _openArt(tester, 'cozy_blizzard');
     await _selectTool(tester, 'Brush');
-    await _tap(tester, _inRow(_tipStarting('${_l.optPattern}:')), rounds: 12);
+    await _tap(tester, _inRow(_tipStarting(_l.optPattern)), rounds: 12);
     await _shoot(tester, 'patterns_page');
     await _pop(tester);
     await closeEditor(tester);
@@ -361,7 +364,7 @@ void main() {
   _shot('dither_page', (tester) async {
     await _openArt(tester, 'cozy_blizzard');
     await _selectTool(tester, 'Gradient');
-    await _tap(tester, _inRow(_tipStarting('${_l.optDither}:')), rounds: 12);
+    await _tap(tester, _inRow(_tipStarting(_l.optDither)), rounds: 12);
     await _shoot(tester, 'dither_page');
     await tester.dragFrom(const Offset(206, 760), const Offset(0, -620));
     await settleReal(tester, rounds: 8);

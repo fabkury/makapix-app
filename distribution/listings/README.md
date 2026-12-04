@@ -5,11 +5,22 @@ was last uploaded, and these files reach them only when someone uploads them. Us
 2026-10-02: all eight go live together at the language flip (`docs/i18n/PLAN.md`, L4), the
 corrected English included.
 
+**Editor-first rewrite, 2026-12-03 (not live).** With the Wall store identity
+(`docs/marketing/wall/`) the text was rewritten to lead with the Makapix Editor and its counts,
+with Makapix Club second; it goes live with the next release, together with the new slides, and
+still needs the user's approval before upload. Each language was reviewed independently
+(`docs/i18n/review/wall-<lang>.md`), findings applied. Rules of this text: no superlatives, no
+other app or platform named, no price word in the title, subtitle or short description, no em
+dashes (Russian keeps the dash of an "X is Y" sentence), and the fonts credit line (VEXED is
+CC BY 4.0) stays in the description.
+
 ## Google Play (`play/<code>.json`)
 
-`title` (at most 30 characters), `shortDescription` (80), `fullDescription` (4,000). The
-English source is the live Play listing as read on 2026-10-02, with two corrections: canvases
-are up to 512×512 (not 256×256) and frames hold up to 128 layers (not 64). The translations
+`title` (at most 30 characters), `shortDescription` (80), `fullDescription` (4,000). The title
+is "Makapix Club" plus a tagline naming the editor ("Makapix Club: Pixel Art Editor"; French
+says "Makapix Club - Pixel art", since "éditeur pixel art" does not fit). The description runs:
+intro, MAKAPIX EDITOR, the replay, files, MAKAPIX CLUB, players, closing line, fonts credit,
+languages. The translations
 follow `docs/i18n/GLOSSARY.md`; Spanish is one text for both `es-419` and `es-ES`.
 
 ## App Store (`appstore/<locale>.json`)
@@ -22,11 +33,12 @@ words of the name or subtitle). The rest is shared so each text has one source:
   2026-10-02: the App Store uses Play's description; it also fixes the App Store's own stale
   "64 layers" and "256×256");
 - **What's New** = `distribution/whatsnew/whatsnew-<_play>`;
-- **screenshots** = `docs/marketing/out/<lang>/appstore/` (iPhone 6.9") and `ipad/` (13").
+- **screenshots** = `docs/marketing/wall/out/<lang>/appstore/` (iPhone 6.9") and `ipad/` (13"), built by
+  `docs/marketing/wall/src/build.py` (not in git).
 
 Locales: en-US, es-MX, es-ES, pt-BR, fr-FR, de-DE, ru, ja, zh-Hans. es-MX and es-ES share the
 text but not the keywords: Mexico's storefront also indexes the en-US keywords, Spain's does not.
-Subtitle (user choice): "Pixel art studio & community"; Spanish and Portuguese say "editor"
-where Portuguese grammar would not fit "estúdio" in 30 characters. Promotional text: evergreen
-(user choice). Each language was reviewed independently on 2026-10-02 (store-copy and keyword
-review); the findings are applied.
+Subtitle: "Pixel art & animation studio" (2026-12-03; it was "Pixel art studio & community");
+Portuguese says "Editor de pixel art e animação" and Russian "Студия пиксель-арта и анимации" on
+their reviewers' advice. Promotional text: evergreen (user choice). Keywords are search terms
+chosen per market, not translations.

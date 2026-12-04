@@ -1,0 +1,161 @@
+{
+ "_note": "Slide copy for one language. A list is a headline or a group, one entry per line or item. {key} is replaced by that message of the app's own ARB file (app/lib/l10n), {key|l} by the same in lower case: every tool, option and mode named on a slide is written that way, so the store and the app use one word. Pixel type (titles, stats, labels) is drawn in capitals. Brand names and file formats stay as they are.",
+ "hero.title": [
+  "すべてが",
+  "ここに。"
+ ],
+ "hero.sub": "ドット絵とアニメーションの本格スタジオを、ポケットに。すべてのツールが最初から使えます。",
+ "hero.stats": [
+  [
+   "512",
+   "PX キャンバス"
+  ],
+  [
+   "1024",
+   "フレーム"
+  ],
+  [
+   "128",
+   "レイヤー"
+  ],
+  [
+   "34",
+   "ツール"
+  ]
+ ],
+ "hero.credit": "キャンバスの作品：@Badguy「cozy blizzard」（Makapix Club に投稿）",
+ "unlocked.num": "全部",
+ "unlocked.title": [
+  "最初から",
+  "使える。"
+ ],
+ "unlocked.sub": "広告なし。機能のロックなし。アカウントなしで描けます。アプリもサーバーもオープンソースです。",
+ "unlocked.extra": [
+  [
+   "ロック",
+   "なし"
+  ],
+  [
+   "広告",
+   "なし"
+  ]
+ ],
+ "unlocked.strip": "実際のツール一覧。",
+ "brushes.num": "255 PX",
+ "brushes.title": [
+  "あらゆるストローク。"
+ ],
+ "brushes.sub": "{toolPencil}、{toolBrush}、3種類のエアブラシ、{toolEraser}、{toolDodge}、{toolBurn}、{toolBlur}。サイズは1から255まで自由。くっきりしたピクセルか、アンチエイリアスか、ストロークごとに選べます。",
+ "brushes.sizes": "{optSize}6は幅6 PX",
+ "brushes.strip": "実際のブラシのオプション",
+ "patterns.num": "45",
+ "patterns.title": [
+  "種類の",
+  "パターンで",
+  "描ける。"
+ ],
+ "patterns.sub": "描く、塗りつぶす、消す。そのすべてにパターンを使えます。グラデーションのディザは16種類。どのピクセルも、必ず2色のどちらかです。",
+ "patterns.dithers": "グラデーションのディザ16種",
+ "patterns.exact": "中間色なし",
+ "dither.bayer": "ベイヤー {n}×{n}",
+ "animation.num": "1024",
+ "animation.title": [
+  "フレーム。各128レイヤー。"
+ ],
+ "animation.sub": "数百フレームを選んで、まとめて変更。表示時間はフレームごとに設定。{toolEcho}なら、ひとつの編集をアニメーション全体に反映できます。",
+ "animation.labels": [
+  "{toolOnion}",
+  "フレームごとの表示時間",
+  "フレームごとに128回元に戻せる",
+  "まとめて編集"
+ ],
+ "animation.credit": "アニメーション：@Badguy、@m o n s t e r、@Fab（Makapix Club に投稿された作品）",
+ "type.num": "97",
+ "type.title": [
+  "種類の",
+  "ピクセルフォント。"
+ ],
+ "type.sub": "ラテン文字、キリル文字、日本語、中国語、韓国語。どれも本来のピクセルサイズで。",
+ "emoji.num": "1800",
+ "emoji.title": [
+  "種類の",
+  "ピクセル絵文字。"
+ ],
+ "emoji.sub": "名前で検索。フルカラーで配置。最大8倍まで拡大。",
+ "type.credit": "フォント：VEXED (CC BY 4.0)、Fusion Pixel、BoutiqueBitmap ほか (SIL OFL)。絵文字：SerenityOS (BSD)。",
+ "precision.num": "1 PX",
+ "precision.title": [
+  "狙った",
+  "場所に、",
+  "正確に。"
+ ],
+ "precision.sub": "ドット絵は1ピクセルのずれも許しません。だから Makapix Editor はすべてを測ります。指で描くための設計です。",
+ "precision.reticles": [
+  "精密照準",
+  "指の下ではなく、指の横で狙えます。ここでは、線を正確な2:1のアイソメ角度に固定。"
+ ],
+ "precision.mirror": [
+  "{toolMirror}",
+  "ストロークを1軸または2軸で対称に。"
+ ],
+ "precision.wrap": [
+  "{toolWrap}",
+  "ストロークは端から出ると反対側から戻ります。つなぎ目のないタイルに。"
+ ],
+ "precision.cleanedge": [
+  "CLEANEDGE 回転",
+  "スプライトをどんな角度に回しても、ピクセルはくっきり。"
+ ],
+ "precision.plain": "通常",
+ "precision.sizes": [
+  "正確なサイズ",
+  "サイズ6は幅6ピクセル。1から255まで、1つ刻みで選べます。"
+ ],
+ "precision.select": [
+  "選択範囲の演算",
+  "{optAdd}、{optSubtract}、{optIntersect}、{optExpand}、{optContract}、{selectInvert}。"
+ ],
+ "precision.aa": [
+  "AA はお好みで",
+  "標準はくっきりしたピクセル。なめらかな縁は、必要なときだけ。"
+ ],
+ "club.title": [
+  "そして、",
+  "見せよう。"
+ ],
+ "club.sub": "Makapix Editor から Makapix Club へ、そのまま投稿。ドット絵のためのコミュニティです。リアクション、コメント、そして元の作品を明記するリミックス。",
+ "club.labels": [
+  "投稿",
+  "リアクション",
+  "リミックス"
+ ],
+ "color.rows": [
+  [
+   "5",
+   "種類のグラデーション"
+  ],
+  [
+   "8",
+   "色までのグラデーション"
+  ],
+  [
+   "10",
+   "種類の合成モード"
+  ]
+ ],
+ "color.sub": "すべてのピクセルに本物の8ビットアルファ。{toolLevels}、HSV、{toolBrightness}で、レイヤー、フレーム、選択範囲を調整。パレットは .gpl ファイルで持ち運べます。",
+ "color.alpha": "真のアルファ",
+ "color.strip": "実際のグラデーションのオプション",
+ "replay.title": [
+  "ひとりでに",
+  "描かれる。"
+ ],
+ "replay.sub": "Makapix Editor はすべてのストロークを記録します。リプレイを動画のようにシークして、タイムラプスを共有しましょう。",
+ "replay.out": "タイムラプス出力",
+ "replay.opens": "開ける形式",
+ "replay.saves": "保存できる形式",
+ "replay.animated_webp": "アニメーション WEBP",
+ "replay.layered_mkpx": "レイヤーつき .MKPX",
+ "banner.sub": "すべてのツールが使えるドット絵エディター。",
+ "banner.join": ""
+}
