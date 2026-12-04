@@ -171,14 +171,16 @@ void main() {
       await pumpAt(tester, const Size(430, 932));
       for (final id in ['r', 'g', 'b', 'a']) {
         final s = tester.widget<GearedSlider>(find.byKey(Key('pickerSlider_$id')));
-        expect(s.gearRatio, kSliderGearRatio, reason: 'the house gearing');
+        expect(s.gearRatio, kColorSliderGearRatio, reason: '4:1 on the page');
         expect(s.trackColors, isNotNull, reason: 'tinted track');
       }
       expect(find.byKey(const Key('pickerSlider_h')), findsNothing);
       await tester.tap(find.text('HSV'));
       await tester.pump();
       for (final id in ['h', 's', 'v', 'a']) {
-        expect(find.byKey(Key('pickerSlider_$id')), findsOneWidget);
+        final s = tester.widget<GearedSlider>(find.byKey(Key('pickerSlider_$id')));
+        expect(s.gearRatio, id == 'h' ? kSliderGearRatio : kColorSliderGearRatio,
+            reason: 'hue alone keeps the house 6:1');
       }
       expect(find.byKey(const Key('pickerSlider_r')), findsNothing);
       final prefs = await SharedPreferences.getInstance();
@@ -197,11 +199,11 @@ void main() {
       await tester.tapAt(Offset(rect.left + 20, rect.center.dy));
       await tester.pump();
       expect(field(tester, 'a'), '255', reason: 'pressing the track does not move the thumb');
-      // 150 px of finger is at most 25 px of thumb on a ~300 px track: about 20 of 255.
+      // 150 px of finger is at most 37.5 px of thumb on a ~300 px track: about 30 of 255.
       await tester.drag(alpha, const Offset(-150, 0));
       await tester.pump();
       final a = int.parse(field(tester, 'a'));
-      expect(a, inInclusiveRange(230, 240), reason: 'ungeared, this drag would land near 130');
+      expect(a, inInclusiveRange(220, 232), reason: 'ungeared, this drag would land near 130');
     });
 
     testWidgets('an RGB slider moves its channel and the hex follows', (tester) async {
@@ -210,7 +212,7 @@ void main() {
       await tester.drag(find.byKey(const Key('pickerSlider_g')), const Offset(150, 0));
       await tester.pump();
       final g = int.parse(field(tester, 'g'));
-      expect(g, inInclusiveRange(15, 25));
+      expect(g, inInclusiveRange(23, 35));
       expect(field(tester, 'r'), '255');
       expect(field(tester, 'hex'), 'FF${g.toRadixString(16).padLeft(2, '0').toUpperCase()}00');
     });

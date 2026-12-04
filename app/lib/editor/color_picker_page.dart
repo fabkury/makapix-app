@@ -35,13 +35,18 @@ const String kColorPickerModePref = 'editor.colorPickerMode_v1';
 
 enum _ColorFieldMode { rgb, hsv }
 
+// The page's sliders are geared lighter than the row-1 house 6×: their tracks are page-wide, so
+// 6× made crossing a range a chore (user decision 2026-12-04). Hue keeps the house ratio: 360
+// steps on the same track need the finer hand.
+const double kColorSliderGearRatio = 4.0;
+
 // The row the arrow keys nudge: one of the three model rows, or alpha.
 const int _kAlphaRow = 3;
 
 /// The color picker page: a Saturation×Value square with a hue ramp beside it for fast coarse
 /// picking, then one geared slider and one typed field for every number (the selected model's
 /// three channels and alpha), a hex field, and colors derived from the pick (a shade ramp and
-/// harmonies). Every slider is the house [GearedSlider]: drag-only, geared down, with its track
+/// harmonies). Every slider is the house [GearedSlider]: drag-only, geared down (4:1; 6:1 for hue), with its track
 /// painted in the colors it would produce.
 ///
 /// This page is the editor's one color-picking contract: every editable color (the primary,
@@ -348,6 +353,7 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
             value: _rowValue(row),
             max: _rowMax(row),
             min: 0,
+            gearRatio: _mode == _ColorFieldMode.hsv && row == 0 ? kSliderGearRatio : kColorSliderGearRatio,
             trackColors: _rowTrack(row),
             trackChecker: row == _kAlphaRow,
             onChangeStart: () {
