@@ -157,7 +157,7 @@
   "linkCopied": "Ссылка скопирована в буфер обмена.",
   "emailCopied": "Адрес почты скопирован в буфер обмена.",
   "linkOpenTitle": "Открыть эту ссылку?",
-  "linkOpenBody": "Вы покинете Makapix Club, и в браузере откроется {host}.",
+  "linkOpenBody": "Вы покинете Makapix Club, а сайт {host} откроется в браузере.",
   "linkOpenAction": "Открыть",
   "linkOpenCopy": "Копировать ссылку",
   "filterTitle": "Фильтр и сортировка",

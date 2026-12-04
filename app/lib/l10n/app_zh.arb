@@ -156,7 +156,7 @@
   "downloadLayersSubtitle": "包含图层的完整文档",
   "linkCopied": "链接已复制到剪贴板。",
   "emailCopied": "邮箱地址已复制到剪贴板。",
-  "linkOpenTitle": "要打开此链接吗？",
+  "linkOpenTitle": "打开这个链接？",
   "linkOpenBody": "将离开 Makapix Club，并在浏览器中打开 {host}。",
   "linkOpenAction": "打开",
   "linkOpenCopy": "复制链接",
