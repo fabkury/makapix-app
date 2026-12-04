@@ -19,6 +19,7 @@ use crate::util::{hash_hex, Hash, SeededRng, VirtualClock};
 use std::sync::Arc;
 
 mod canvas; // flip/rotate/resize/crop — extracted impl Session block [audit F-17]
+mod live; // Live layers: Keep live, in-place edits, Rasterize, the paint guard (ADR 0064)
 mod effects; // the Effect verbs and their unjournaled preview (ADR 0064)
 mod checkpoint; // replay checkpoints (Journal scrubbing) — same private-state seam as canvas
 mod frames; // frame-set batch verbs (ADR 0031) — same seam
@@ -556,6 +557,11 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: Edg
             if let Some(li) = frame.layer_index_by_id(f.lid) {
                 // A whole-layer move carries the layer's Effects along (ADR 0064).
                 crate::fx::translate(&mut frame.layers[li].effects, d.offset.x, d.offset.y);
+                // A Live layer is moved by shifting its settings; one the engine can draw is
+                // then redrawn (whole again where it had been cut at the canvas edge).
+                if frame.layers[li].move_live(d.offset.x, d.offset.y, canvas) {
+                    continue;
+                }
                 let buf = &mut frame.layers[li].pixels;
                 buf.clear();
                 if wrap.any() {
@@ -1087,7 +1093,8 @@ impl Session {
         // gradient draft/drag renders as a display-only preview: composite a clone of the active
         // frame with it applied (the document is untouched until Commit).
         let preview = self
-            .mask_draft_preview_frame()
+            .live_edit_preview_frame() // a Shape layer under edit is drawn from its Draft
+            .or_else(|| self.mask_draft_preview_frame())
             .or_else(|| self.sprite_draft_preview_frame())
             .or_else(|| self.move_draft_preview_frame())
             .or_else(|| self.rotate_draft_preview_frame())
@@ -1330,6 +1337,9 @@ impl Session {
         // independent of any pointer stroke. (The Gradient's draft previews as a composited
         // preview frame instead — see `gradient_preview_frame`.)
         if let Some((a, b)) = self.shape_draft {
+            if self.live_edit_open() {
+                return; // the preview frame already shows the Shape layer drawn from this Draft
+            }
             match self.tool {
                 ToolKind::Line | ToolKind::Rectangle | ToolKind::Ellipse | ToolKind::Triangle => {
                     self.render_shape_preview(buf, a, b);
@@ -1795,7 +1805,13 @@ impl Session {
     /// ones, by id. Hidden layers are left alone (nothing of theirs is on screen to aim at) and
     /// a lock guards pixels (ADR 0043).
     fn erase_frame_lids(&self) -> Vec<u32> {
-        self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked).map(|l| l.id).collect()
+        // Live layers are skipped too: their pixels are not paint (ADR 0064).
+        self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked && l.live.is_none()).map(|l| l.id).collect()
+    }
+
+    /// How many layers a frame-scope erase starting now leaves alone because they are Live.
+    fn erase_frame_live_skipped(&self) -> usize {
+        self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked && l.live.is_some()).count()
     }
 
     /// Whether a paint gesture starting now has anything to write on: the active layer, or —
@@ -1929,7 +1945,7 @@ impl Session {
             .and_then(|fi| self.doc.frames[fi].layer_index_by_id(lid).map(|li| (fi, li)))
             .map(|(fi, li)| {
                 let l = &self.doc.frames[fi].layers[li];
-                l.visible && !l.locked
+                l.visible && !l.locked && l.live.is_none()
             })
             .unwrap_or(false)
     }
@@ -1970,7 +1986,20 @@ impl Session {
         let before = self.doc.frames[fi].clone();
         let fid = self.doc.frames[fi].id;
         let sel_before = self.doc.selection.clone();
+        let storage_before = self.doc.storage();
         let r = f(self);
+        // A verb that painted every layer of the frame, or a set of them, leaves the Live ones
+        // as they were and says so (ADR 0064, `session/live.rs`). If that was all it did,
+        // nothing happened and nothing is recorded.
+        let kept = self.keep_live_pixels(std::slice::from_ref(&before), storage_before);
+        if kept > 0 {
+            self.note_live_skipped(kept);
+            if self.doc.frames.get(fi).is_some_and(|fr| fr.content_hash() == before.content_hash())
+                && sel_eq(&sel_before, &self.doc.selection)
+            {
+                return r;
+            }
+        }
         // The looks are part of what the frame holds, so they are current before the budget
         // is read (ADR 0064). `fi` may be stale if `f` removed frames; then nothing to refresh.
         if let Some(fr) = self.doc.frames.get_mut(fi) {
@@ -1999,8 +2028,21 @@ impl Session {
         let before = self.doc.frames.clone();
         let before_active = self.doc.active_frame;
         let before_size = self.doc.size;
+        let before_storage = self.doc.storage();
         let sel_before = self.doc.selection.clone();
         let r = f(self);
+        // As `edit_frame`: Live layers a document-wide paint touched get their pixels back.
+        let kept = self.keep_live_pixels(&before, before_storage);
+        if kept > 0 {
+            self.note_live_skipped(kept);
+            let same = self.doc.size == before_size
+                && self.doc.frames.len() == before.len()
+                && self.doc.frames.iter().zip(&before).all(|(a, b)| a.id == b.id && a.content_hash() == b.content_hash())
+                && sel_eq(&sel_before, &self.doc.selection);
+            if same {
+                return r;
+            }
+        }
         self.refresh_looks(); // billed with the rest (ADR 0064)
         // Memory budget: any document-structure mutation (import, paste-to-frame, canvas
         // transforms, …) that lands over the hard cap is rolled back wholesale.
@@ -2019,7 +2061,8 @@ impl Session {
 
     fn active_editable(&self) -> bool {
         let l = self.doc.active_frame().active_layer();
-        l.visible && !l.locked
+        // A Live layer's pixels are drawn from its settings: nothing paints on them (ADR 0064).
+        l.visible && !l.locked && l.live.is_none()
     }
 
     /// Why a layer cannot be written on, as the refusal the shell shows; `None` when it can.
@@ -2030,8 +2073,26 @@ impl Session {
         } else if !l.visible {
             Some("the layer is hidden, show it to change it")
         } else {
-            None
+            // A Live layer names its kind, so the artist knows what they are looking at.
+            match l.live.as_ref().map(|v| v.name()) {
+                Some("line") => Some("this is a line layer, rasterize it to paint on it"),
+                Some(_) => Some("this is a shape layer, rasterize it to paint on it"),
+                None => None,
+            }
         }
+    }
+
+    /// Whether the Move tool may lift from the active layer, refusing aloud when it may not.
+    /// Moving a whole Live layer shifts its settings and loses nothing, so only the lock and
+    /// visibility stand in its way; moving a SELECTION is cutting pixels out of the layer,
+    /// which is painting.
+    fn active_movable(&mut self) -> bool {
+        let l = self.doc.active_frame().active_layer();
+        let has_sel = self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some();
+        if l.live.is_some() && !has_sel && l.visible && !l.locked {
+            return true;
+        }
+        self.active_writable()
     }
 
     /// [`active_editable`](Self::active_editable) for a verb about to write: when the active
@@ -2053,10 +2114,16 @@ impl Session {
     /// layer: it is refused only when the frame has nothing it could erase.
     fn paint_start_writable(&mut self) -> bool {
         if self.erase_frame_active() {
+            let live = self.erase_frame_live_skipped();
             if self.erase_frame_lids().is_empty() {
-                self.refuse("every layer of this frame is hidden or locked");
+                if live > 0 {
+                    self.note_live_skipped(live);
+                } else {
+                    self.refuse("every layer of this frame is hidden or locked");
+                }
                 return false;
             }
+            self.note_live_skipped(live); // the erase goes ahead on the others, and says so
             true
         } else {
             self.active_writable()
@@ -2918,6 +2985,11 @@ impl Session {
             self.tool,
             ToolKind::Line | ToolKind::Rectangle | ToolKind::Ellipse | ToolKind::Triangle | ToolKind::Gradient
         ) {
+            return;
+        }
+        // A figure Draft over an active Shape layer is that layer being edited: the commit
+        // writes its settings back and stamps nothing (ADR 0064, `session/live.rs`).
+        if live::is_figure_tool(self.tool) && self.shape_commit_in_place() {
             return;
         }
         if !self.active_writable() {
@@ -4015,7 +4087,7 @@ impl Session {
             let own_active = self.doc.frames[fi].active_layer;
             let layers: Vec<usize> = if per_layer {
                 let f = &self.doc.frames[fi];
-                (0..f.layers.len()).filter(|&i| f.layers[i].visible && !f.layers[i].locked).collect()
+                (0..f.layers.len()).filter(|&i| f.layers[i].visible && !f.layers[i].locked && f.layers[i].live.is_none()).collect()
             } else if frame_scope {
                 vec![own_active]
             } else if layer_index < self.doc.frames[fi].layers.len() {
@@ -4457,7 +4529,7 @@ impl Session {
         }
         // A paint-class write: the canvas window only, never the parked gutter (SPEC §8, §15).
         let clip = self.paint_clip();
-        let editable = |l: &crate::document::Layer| l.visible && !l.locked;
+        let editable = |l: &crate::document::Layer| l.visible && !l.locked && l.live.is_none();
         let sel = self.selection_clone();
         let matches = |l: &crate::document::Layer| {
             editable(l) && tool::replace_region_matches(&l.pixels, sel.as_ref(), clip, from, to, tolerance)
@@ -4526,7 +4598,7 @@ impl Session {
         self.arm_repeat(RepeatOp::Palettize { colors, scope, dither });
         // A paint-class write: the canvas window only, never the parked gutter.
         let clip = self.paint_clip();
-        let editable = |l: &crate::document::Layer| l.visible && !l.locked;
+        let editable = |l: &crate::document::Layer| l.visible && !l.locked && l.live.is_none();
         let sel = self.selection_clone();
         match scope {
             ReplaceScope::Layer => {
@@ -5037,6 +5109,10 @@ impl Session {
             let cr = s.doc.canvas_rect();
             for &li in &layers {
                 crate::fx::translate(&mut s.doc.active_frame_mut().layers[li].effects, dx, dy); // ADR 0064
+                // A Live layer moves by its settings (see `move_draft_paint`).
+                if s.doc.active_frame_mut().layers[li].move_live(dx, dy, cr) {
+                    continue;
+                }
                 let src = s.doc.active_frame().layers[li].pixels.clone();
                 let buf = &mut s.doc.active_frame_mut().layers[li].pixels;
                 buf.clear();
@@ -5123,7 +5199,7 @@ impl Session {
     /// (selection case) the selection is empty, or (layer case) the group has no opaque pixels —
     /// moving nothing is a clean no-op. The shell calls this on the first drag movement.
     pub fn move_draft_begin(&mut self) {
-        if self.move_draft.is_some() || !self.active_writable() {
+        if self.move_draft.is_some() || !self.active_movable() {
             return;
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
@@ -5218,6 +5294,15 @@ impl Session {
 
         if let Some(sel) = self.selection_clone() {
             if let Some(bb) = sel.bounds() {
+                // Cutting selected pixels out of a layer is painting: Live layers stay as they
+                // are, and the artist is told (ADR 0064).
+                let live = idxs.iter().filter(|&&li| self.doc.frames[fi].layers[li].live.is_some()).count();
+                let idxs: Vec<usize> =
+                    idxs.iter().copied().filter(|&li| self.doc.frames[fi].layers[li].live.is_none()).collect();
+                self.note_live_skipped(live);
+                if idxs.is_empty() {
+                    return;
+                }
                 let floats: Vec<MoveFloat> = idxs
                     .iter()
                     .map(|&li| {

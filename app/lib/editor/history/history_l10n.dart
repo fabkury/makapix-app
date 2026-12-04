@@ -56,6 +56,7 @@ const Map<String, _Msg> _names = {
   'frame_duration': _frameDuration,
   'effects': _effects,
   'apply_effects': _applyEffects,
+  'rasterize': _rasterize,
 };
 
 /// Every operation code that has a name (history_l10n_test.dart checks it against the
@@ -116,3 +117,4 @@ String _reorderFrames(AppLocalizations l) => l.historyOpReorderFrames;
 String _frameDuration(AppLocalizations l) => l.durationPageTitle;
 String _effects(AppLocalizations l) => l.historyOpEffects;
 String _applyEffects(AppLocalizations l) => l.historyOpApplyEffects;
+String _rasterize(AppLocalizations l) => l.historyOpRasterize;

@@ -30,6 +30,12 @@ const _engineSentences = [
   'every layer of this frame is hidden or locked',
   'effects: the layer is locked, unlock it first',
   'effects: this layer already has 16 effects',
+  'this is a shape layer, rasterize it to paint on it',
+  'this is a line layer, rasterize it to paint on it',
+  '1 live layer left unchanged, rasterize to change',
+  '3 live layers left unchanged, rasterize to change',
+  '1 live layer was rasterized by this change',
+  '2 live layers were rasterized by this change',
 ];
 
 void main() {

@@ -2080,5 +2080,10 @@
   "refuseLayerLocked": "Esta camada está bloqueada. Desbloqueie-a para alterá-la.",
   "refuseLayerHidden": "Esta camada está oculta. Mostre-a para alterá-la.",
   "refuseFrameAllBlocked": "Todas as camadas deste quadro estão ocultas ou bloqueadas",
-  "refuseEffectsCap": "Esta camada já tem {count} efeitos"
+  "refuseEffectsCap": "Esta camada já tem {count} efeitos",
+  "historyOpRasterize": "Rasterizar",
+  "refuseLiveShape": "Esta é uma camada de forma. Rasterize-a para pintar nela.",
+  "refuseLiveLine": "Esta é uma camada de linha. Rasterize-a para pintar nela.",
+  "liveLayersSkipped": "{count, plural, one{{count} camada dinâmica ficou inalterada. Rasterize-a para alterá-la.} other{{count} camadas dinâmicas ficaram inalteradas. Rasterize-as para alterá-las.}}",
+  "liveLayersRasterized": "{count, plural, one{Esta alteração rasterizou {count} camada dinâmica} other{Esta alteração rasterizou {count} camadas dinâmicas}}"
 }

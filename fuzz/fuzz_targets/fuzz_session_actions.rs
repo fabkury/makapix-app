@@ -326,6 +326,9 @@ enum LayerAct {
     CopyEffects(u8),
     PasteEffects(Set),
     ClearEffects(Set),
+    /// Live layers (ADR 0064): keep the figure Draft as a Live layer; rasterize a layer.
+    ShapeKeepLive,
+    RasterizeLayer(u8),
     RenameLayers(Set, Name),
     FlipLayersH(Set),
     FlipLayersV(Set),
@@ -858,6 +861,8 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             LayerAct::CopyEffects(i) => l(format!("CopyEffects({})", idx(*i, layers))),
             LayerAct::PasteEffects(s) => l(format!("PasteEffects({})", set(*s, layers))),
             LayerAct::ClearEffects(s) => l(format!("ClearEffects({})", set(*s, layers))),
+            LayerAct::ShapeKeepLive => l("ShapeKeepLive()".into()),
+            LayerAct::RasterizeLayer(i) => l(format!("RasterizeLayer({})", idx(*i, layers))),
             LayerAct::RenameLayers(s, n) => {
                 l(format!("RenameLayers({},{})", set(*s, layers), name(*n)))
             }

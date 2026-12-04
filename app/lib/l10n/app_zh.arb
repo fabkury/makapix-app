@@ -2080,5 +2080,10 @@
   "refuseLayerLocked": "此图层已锁定，请先解锁再修改。",
   "refuseLayerHidden": "此图层已隐藏，请先显示再修改。",
   "refuseFrameAllBlocked": "此帧的所有图层均已隐藏或锁定",
-  "refuseEffectsCap": "此图层已有 {count} 个效果"
+  "refuseEffectsCap": "此图层已有 {count} 个效果",
+  "historyOpRasterize": "栅格化",
+  "refuseLiveShape": "这是形状图层，请先栅格化再绘制。",
+  "refuseLiveLine": "这是线条图层，请先栅格化再绘制。",
+  "liveLayersSkipped": "{count, plural, other{{count} 个动态图层未更改，请先栅格化再修改。}}",
+  "liveLayersRasterized": "{count, plural, other{此更改栅格化了 {count} 个动态图层}}"
 }

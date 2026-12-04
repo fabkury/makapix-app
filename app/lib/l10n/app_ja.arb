@@ -2080,5 +2080,10 @@
   "refuseLayerLocked": "このレイヤーはロックされています。変更するにはロックを解除してください。",
   "refuseLayerHidden": "このレイヤーは非表示です。変更するには表示してください。",
   "refuseFrameAllBlocked": "このフレームのレイヤーはすべて非表示またはロック中です",
-  "refuseEffectsCap": "このレイヤーにはすでに {count} 個のエフェクトがあります"
+  "refuseEffectsCap": "このレイヤーにはすでに {count} 個のエフェクトがあります",
+  "historyOpRasterize": "ラスタライズ",
+  "refuseLiveShape": "これはシェイプレイヤーです。描き込むにはラスタライズしてください。",
+  "refuseLiveLine": "これはラインレイヤーです。描き込むにはラスタライズしてください。",
+  "liveLayersSkipped": "{count, plural, other{{count} 個のライブレイヤーは変更されませんでした。変更するにはラスタライズしてください。}}",
+  "liveLayersRasterized": "{count, plural, other{この変更で {count} 個のライブレイヤーがラスタライズされました}}"
 }

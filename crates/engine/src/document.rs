@@ -175,6 +175,19 @@ impl Layer {
         }
     }
 
+    /// Move a Live layer by shifting its settings. Returns true when the pixels were redrawn
+    /// from them (a kind the engine draws), so the caller must not also shift the pixels;
+    /// false for a Pixel layer, or a Live kind whose pixels the caller shifts itself.
+    pub fn move_live(&mut self, dx: i32, dy: i32, canvas: IRect) -> bool {
+        let Some(live) = &mut self.live else { return false };
+        live.translate(dx, dy);
+        if !live.engine_drawn() {
+            return false;
+        }
+        self.render_live(canvas);
+        true
+    }
+
     /// Make this a Pixel layer that looks the same (ADR 0064): the settings go, the pixels stay.
     pub fn rasterize(&mut self) {
         self.live = None;

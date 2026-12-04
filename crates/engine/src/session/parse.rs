@@ -80,6 +80,10 @@ pub enum Action {
     CopyEffects(usize),
     PasteEffects(LayerSet),
     ClearEffects(LayerSet),
+    /// Live layers (ADR 0064, `session/live.rs`): the figure Draft kept as a new Live layer,
+    /// and a Live layer turned into pixels.
+    ShapeKeepLive,
+    RasterizeLayer(usize),
     /// Layer-set batch verbs (ADR 0033): one `LayerSet` over the active frame's stack (`0-3 7`,
     /// 0-based bottom-first), one undo record each, all-or-nothing (`session/layers.rs`).
     RemoveLayers(LayerSet),
@@ -346,6 +350,7 @@ impl Session {
             // Pointer, cursor, and figure verbs act as the tool in hand.
             PointerDown(..) | PointerMove(..) | PointerUp | CancelStroke | Tap(..) | Stroke(_)
             | ShapeSet(..) | SetShapeRotation(_) | SetTriangleTip(_) | ShapeCommit | ShapeCancel
+            | ShapeKeepLive
             | SetCursor(..) | MoveCursor(..) | CursorPenDown | CursorPenUp | CursorStrokeBegin
             | CursorStrokeEnd | PlotCursor | StrokeDraftCommit | StrokeDraftCancel
             | StrokeDraftUndo | SetStrokeDraft(_) => Op::of_tool(self.tool),
@@ -386,6 +391,7 @@ impl Session {
             AddEffect(..) | SetEffect(..) | RemoveEffect(..) | MoveEffect(..) | SetEffectOn(..)
             | PasteEffects(_) | ClearEffects(_) => Op::Effects,
             ApplyEffects(_) => Op::ApplyEffects,
+            RasterizeLayer(_) => Op::Rasterize,
             ReorderLayer(..) | ShiftLayers(..) | ReverseLayers(_) => Op::ReorderLayers,
             SetLayerOpacity(..) | SetLayerOpacityPreview(..) | SetLayerVisible(..)
             | SetLayerLocked(..) | SetLayerBlend(..) | PreviewLayerBlend(..) | RenameLayer(..)
@@ -730,6 +736,8 @@ impl Session {
             CopyEffects(l) => self.copy_effects(l),
             PasteEffects(s) => self.paste_effects(&s),
             ClearEffects(s) => self.clear_effects(&s),
+            ShapeKeepLive => self.shape_keep_live(),
+            RasterizeLayer(l) => self.rasterize_layer(l),
             ClearHistory => self.doc.history = crate::history::History::new(),
             SetMemBudget(soft, hard) => self.set_mem_budgets(soft as usize, hard as usize),
             Play => self.play(),
@@ -1033,6 +1041,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "CopyEffects" => CopyEffects(usza(0)?),
         "PasteEffects" => PasteEffects(setl(0)?),
         "ClearEffects" => ClearEffects(setl(0)?),
+        "ShapeKeepLive" => ShapeKeepLive,
+        "RasterizeLayer" => RasterizeLayer(usza(0)?),
         "MergeVisible" => MergeVisible(seta(0)?),
         "RemoveLayersNamed" => {
             // set, then the rest is the (free-text) name — the RenameLayer rule, commas allowed.

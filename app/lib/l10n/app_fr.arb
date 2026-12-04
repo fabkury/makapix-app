@@ -2080,5 +2080,10 @@
   "refuseLayerLocked": "Ce calque est verrouillé. Déverrouillez-le pour le modifier.",
   "refuseLayerHidden": "Ce calque est masqué. Affichez-le pour le modifier.",
   "refuseFrameAllBlocked": "Tous les calques de cette image sont masqués ou verrouillés",
-  "refuseEffectsCap": "Ce calque a déjà {count} effets"
+  "refuseEffectsCap": "Ce calque a déjà {count} effets",
+  "historyOpRasterize": "Pixelliser",
+  "refuseLiveShape": "Ceci est un calque de forme. Pixellisez-le pour peindre dessus.",
+  "refuseLiveLine": "Ceci est un calque de ligne. Pixellisez-le pour peindre dessus.",
+  "liveLayersSkipped": "{count, plural, one{{count} calque dynamique est resté inchangé. Pixellisez-le pour le modifier.} other{{count} calques dynamiques sont restés inchangés. Pixellisez-les pour les modifier.}}",
+  "liveLayersRasterized": "{count, plural, one{Cette modification a pixellisé {count} calque dynamique} other{Cette modification a pixellisé {count} calques dynamiques}}"
 }

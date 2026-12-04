@@ -123,11 +123,13 @@ pub enum Op {
     /// A change to a layer's list of Effects (ADR 0064).
     Effects,
     ApplyEffects,
+    /// A Live layer turned into a Pixel layer (ADR 0064).
+    Rasterize,
 }
 
 impl Op {
     /// Every value, for tests that check the shell names each one.
-    pub const ALL: [Op; 49] = [
+    pub const ALL: [Op; 50] = [
         Op::Edit,
         Op::Pencil,
         Op::Brush,
@@ -177,6 +179,7 @@ impl Op {
         Op::FrameDuration,
         Op::Effects,
         Op::ApplyEffects,
+        Op::Rasterize,
     ];
 
     /// The operation a stroke or figure of `tool` records.
@@ -264,6 +267,7 @@ impl Op {
             Op::FrameDuration => "frame_duration",
             Op::Effects => "effects",
             Op::ApplyEffects => "apply_effects",
+            Op::Rasterize => "rasterize",
         }
     }
 }

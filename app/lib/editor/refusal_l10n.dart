@@ -38,6 +38,14 @@ final List<_Rule> _rules = [
   (RegExp(r'^(?:effects: )?the layer is locked, unlock it '), (l, m) => l.refuseLayerLocked),
   (RegExp(r'^the layer is hidden, show it to change it$'), (l, m) => l.refuseLayerHidden),
   (RegExp(r'^every layer of this frame is hidden or locked$'), (l, m) => l.refuseFrameAllBlocked),
+  // Live layers (ADR 0064, session/live.rs): nothing paints on one; frame and batch verbs
+  // skip them; a canvas-wide transform rasterizes them.
+  (RegExp(r'^this is a shape layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveShape),
+  (RegExp(r'^this is a line layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveLine),
+  (RegExp(r'^(\d+) live layers? left unchanged, rasterize to change$'),
+      (l, m) => l.liveLayersSkipped(int.parse(m[1]!))),
+  (RegExp(r'^(\d+) live layers? (?:was|were) rasterized by this change$'),
+      (l, m) => l.liveLayersRasterized(int.parse(m[1]!))),
   (RegExp(r'^effects: this layer already has (\d+) effects$'),
       (l, m) => l.refuseEffectsCap(int.parse(m[1]!))),
 ];

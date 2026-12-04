@@ -110,7 +110,9 @@ impl Session {
         let (ow, oh) = (old_storage.w as i32, old_storage.h as i32);
         let new_margin = crate::document::Document::gutter_for(new_size);
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
+        let mut rasterized = 0;
         self.edit_doc("rotate", |s| {
+            rasterized = s.rasterize_all_live(); // they cannot be left behind (ADR 0064)
             for f in &mut s.doc.frames {
                 for l in &mut f.layers {
                     let src = l.pixels.clone();
@@ -135,6 +137,7 @@ impl Session {
             s.doc.set_canvas_size(new_size);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
+        self.note_live_rasterized(rasterized);
     }
 
     /// Flip the whole document (every frame + every layer) across the X axis (`horizontal`) or Y
@@ -146,7 +149,9 @@ impl Session {
         // Flip the whole storage (canvas + gutter); the centered canvas maps onto itself.
         let storage = self.doc.storage();
         let (w, h) = (storage.w as i32, storage.h as i32);
+        let mut rasterized = 0;
         self.edit_doc("flip", |s| {
+            rasterized = s.rasterize_all_live(); // they cannot be left behind (ADR 0064)
             for f in &mut s.doc.frames {
                 for l in &mut f.layers {
                     flip_storage(&mut l.pixels, w, h, horizontal);
@@ -165,6 +170,7 @@ impl Session {
                 s.doc.selection = Some(Arc::new(nm)); // the mask mirrors with the pixels
             }
         });
+        self.note_live_rasterized(rasterized);
     }
 
     /// Flip every layer of the ACTIVE frame (the Flip tool's "Frame" scope) across the X axis
@@ -257,6 +263,9 @@ impl Session {
                 }
             }
             s.doc.set_canvas_size(new_size);
+            // The canvas origin moved under the drawing: Live layers and Gradient overlays
+            // keep their place in the picture and stay editable (ADR 0064).
+            s.shift_canvas_anchored(coff.0, coff.1);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
     }
@@ -321,6 +330,7 @@ impl Session {
         let nh = (bounds.h as u16).clamp(MIN_DIM, MAX_DIM);
         let new_size = Size::new(nw, nh);
         let old_storage = self.doc.storage();
+        let old_origin = self.doc.origin();
         let new_margin = crate::document::Document::gutter_for(new_size);
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
         let dx = new_margin.w as i32 - bounds.x;
@@ -342,6 +352,8 @@ impl Session {
                 }
             }
             s.doc.set_canvas_size(new_size);
+            // As `resize_canvas`: the new canvas origin is the crop's corner.
+            s.shift_canvas_anchored(old_origin.x - bounds.x, old_origin.y - bounds.y);
             s.doc.selection = None; // crop consumes the selection; clearing rides this undo step
         });
     }
@@ -374,7 +386,9 @@ impl Session {
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
         let use_clean = clean && new_size.w >= old.w && new_size.h >= old.h;
         let width = self.settings.scale_clean_edge_width;
+        let mut rasterized = 0;
         self.edit_doc("scale image", |s| {
+            rasterized = s.rasterize_all_live(); // a figure or text cannot be rescaled in place (ADR 0064)
             for f in &mut s.doc.frames {
                 for l in &mut f.layers {
                     l.pixels = scale_storage(&l.pixels, old_storage, new_storage, use_clean, width);
@@ -383,6 +397,7 @@ impl Session {
             s.doc.set_canvas_size(new_size);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
+        self.note_live_rasterized(rasterized);
     }
 
     // ---- layer / selection rotation (the Rotate tool — distinct from the whole-document `rotate`

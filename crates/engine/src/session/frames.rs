@@ -633,6 +633,7 @@ impl Session {
                 l.pixels = flat;
                 l.effects.clear(); // the composite already holds every look (ADR 0064)
                 l.look = None;
+                l.live = None; // and it is pixels now
                 l.visible = true;
                 l.opacity = 255;
                 l.blend = BlendMode::Normal;

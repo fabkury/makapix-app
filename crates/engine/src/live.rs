@@ -211,6 +211,13 @@ impl Live {
         Live::parse(&toks)
     }
 
+    /// Whether the engine draws this kind itself ([`render`](Self::render) returns pixels).
+    pub fn engine_drawn(&self) -> bool {
+        match self {
+            Live::Shape(_) => true,
+        }
+    }
+
     /// The pixels the settings draw, when the engine can draw them itself.
     pub fn render(&self, storage: Size, canvas: IRect) -> Option<RgbaBuffer> {
         match self {

@@ -412,7 +412,7 @@ mod tests {
         s.run_script("InvertLayers(1)").unwrap();
         assert_eq!(s.doc.history.undo.len(), depth);
         // The frame-scope Eraser erases the Pixel layers and skips the Live one.
-        s.run_script("SelectTool(Eraser); SetEraseScope(frame); SetBrushSize(16); Tap(8,8)").unwrap();
+        s.run_script("SelectTool(Eraser); SetEraseScope(Frame); SetBrushSize(16); Tap(8,8)").unwrap();
         assert_eq!(s.doc.active_frame().layers[1].pixels.content_hash(), live_px);
         assert!(s.doc.active_frame().layers[0].pixels.opaque_bounds().is_none(), "the Pixel layer is erased");
     }
