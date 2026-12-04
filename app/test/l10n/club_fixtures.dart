@@ -5,6 +5,7 @@
 //
 // Fixture content the tests put on screen (handles, titles, emails) is deliberately short and
 // recognizable, and is listed in [kFixtureText] so the leftover-English check can ignore it.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -16,6 +17,7 @@ import 'package:makapix_club/club/config/club_config.dart';
 import 'package:makapix_club/club/models/club_user.dart';
 import 'package:makapix_club/club/models/post.dart';
 import 'package:makapix_club/club/models/server_config.dart';
+import 'package:makapix_club/club/push/push_messaging.dart';
 import 'package:makapix_club/club/state/auth_controller.dart';
 import 'package:makapix_club/club/state/publish_providers.dart';
 
@@ -35,6 +37,58 @@ const List<Pattern> kFixtureText = [
   '13plus',
   'wip',
 ];
+
+/// A device with OS push, scripted: the token it hands out, what the OS says about the
+/// permission, and the taps it reports. Override `pushMessagingProvider` with one.
+class FakePush implements PushMessaging {
+  FakePush({this.currentToken = 'tok-1', this.current = PushPermission.denied, this.onRequest});
+
+  String? currentToken;
+  PushPermission current;
+
+  /// What the system prompt answers; null keeps [current].
+  PushPermission? onRequest;
+
+  int deleted = 0;
+  int requests = 0;
+  PushOpen? first;
+  final refreshes = StreamController<String>.broadcast();
+  final opens = StreamController<PushOpen>.broadcast();
+
+  @override
+  bool get supported => true;
+  @override
+  String get platform => 'android';
+  @override
+  Future<bool> init() async => true;
+  @override
+  Future<String?> token() async => currentToken;
+  @override
+  Stream<String> get onTokenRefresh => refreshes.stream;
+  @override
+  Future<void> deleteToken() async {
+    deleted++;
+    currentToken = null;
+  }
+
+  @override
+  Future<PushPermission> permission() async => current;
+  @override
+  Future<PushPermission> requestPermission() async {
+    requests++;
+    return current = onRequest ?? current;
+  }
+
+  @override
+  Future<PushOpen?> initialOpen() async {
+    final f = first;
+    first = null;
+    return f;
+  }
+
+  @override
+  Stream<PushOpen> get onOpened => opens.stream;
+}
 
 /// An [AuthController] pinned to one state: no token load, no network.
 class FakeAuth extends AuthController {
@@ -498,6 +552,17 @@ List<Map<String, dynamic>> fixturePulseJson() {
   ];
 }
 
+/// `GET /me/notification-preferences`: one category off, so both switch states show.
+Map<String, dynamic> fixturePushPreferencesJson() => {
+      'push': {
+        'conversation': true,
+        'appreciation': false,
+        'account': true,
+        'following': true,
+        'moderation': true,
+      },
+    };
+
 /// A [FakeBackend] with the routes most screens touch. A sweep adds its own with [FakeBackend.on].
 FakeBackend fixtureBackend() => FakeBackend()
   ..on('GET', r'/post/\d+/comments', (_) => {'items': fixtureCommentsJson()})
@@ -523,6 +588,9 @@ FakeBackend fixtureBackend() => FakeBackend()
   ..on('GET', r'/social-notifications/unread-count', (_) => {'unread_count': 3, 'count': 3})
   ..on('GET', r'/social-notifications/', (_) => {'items': fixtureNotificationsJson()})
   ..on('POST', r'/social-notifications/mark-(all-)?read', (_) => const <String, dynamic>{})
+  ..on('POST', r'/me/push-tokens(/unregister)?', (_) => const <String, dynamic>{})
+  ..on('GET', r'/me/notification-preferences', (_) => fixturePushPreferencesJson())
+  ..on('PATCH', r'/me/notification-preferences', (_) => fixturePushPreferencesJson())
   ..on('GET', r'/feed/promoted', (_) => {'items': const []})
   ..on('GET', r'/feed/following', (_) => {'items': const []})
   ..on('GET', r'/post/recent', (_) => {'items': const []})

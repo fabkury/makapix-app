@@ -11,6 +11,7 @@ import '../state/api_providers.dart';
 import '../state/notifications_providers.dart';
 import '../state/publish_providers.dart';
 import 'artwork_detail_page.dart';
+import 'notification_settings_page.dart' show maybeAskForPush;
 import 'profile_page.dart';
 import 'widgets/common.dart';
 
@@ -39,6 +40,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       if (!mounted) return;
       ref.read(unreadCountProvider.notifier).refresh();
       ref.read(notificationsFeedProvider.notifier).refresh();
+      // Here the member is looking at what a push would have told them: the moment to ask,
+      // once, whether they want them.
+      maybeAskForPush(context, ref);
     });
   }
 

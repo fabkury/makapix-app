@@ -28,5 +28,21 @@ class MainActivity : FlutterActivity() {
         // See RestoreCredentials.kt and docs/zero-tap-signin/DESIGN.md.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "club.makapix.app/restore_credentials")
             .setMethodCallHandler(RestoreCredentials(this)::handle)
+        // OS push (messages/0018-live-updates-push/): the server addresses each message to one
+        // of five channels, which must exist before it arrives. See PushChannels.kt.
+        PushChannels.ensure(this)
+        // The unread badge (lib/club/push/app_badge.dart). Android has no number to set: its
+        // launcher dot stands for the notifications in the shade, so a count of zero (the
+        // member read the Notifications page) clears those, and any other count does nothing.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "club.makapix.app/badge")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "set" -> {
+                        if ((call.arguments as? Int ?: 1) == 0) PushChannels.clearShade(this)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 }

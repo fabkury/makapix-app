@@ -69,8 +69,10 @@ app/android/play-service-account.json
 
 # ---- Google Services config (Firebase) — carries the project's Android API key ----
 # Kept out of the public repo. Copy google-services.json.example -> google-services.json
-# and fill in real values locally. Dormant today (no google-services Gradle plugin applied
-# and no Firebase packages), so a fresh checkout still builds without it.
+# and fill in real values locally. build_android.ps1 reads the push-notification values from
+# it and passes them as --dart-define (docs/push-notifications.md); the google-services
+# Gradle plugin is not applied, so a fresh checkout still builds without the file, with
+# push switched off.
 app/android/app/google-services.json
 
 # ---- Private design specs — kept local, NOT published ----

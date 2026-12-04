@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_conversation">Comentarios y menciones</string>
+    <string name="push_channel_appreciation">Reacciones y seguidores</string>
+    <string name="push_channel_following">Artistas que sigues</string>
+    <string name="push_channel_account">Tus obras y tu cuenta</string>
+    <string name="push_channel_moderation">Denuncias por revisar</string>
+</resources>

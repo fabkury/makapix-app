@@ -354,6 +354,9 @@ _(Append dated entries as phases execute.)_
     not the 156 KB `Runner` launcher stub — inspect the dylib, not the stub. Release links into `Runner`.
   - **OD3 update:** min deployment target is now **iOS 13.0**, not 12.0 — Flutter 3.44 dropped iOS 12 and
     force-upgrades the project regardless. Reconciled in `project.pbxproj`, `Podfile`, and `makapix_ffi.podspec`.
+    (**2026-12-04: now iOS 15.0** in `project.pbxproj` and `Podfile`, required by `firebase_messaging` 17
+    for push notifications, ADR 0062; the engine podspec stays at 13.0. Push setup for the pipeline —
+    capability, entitlement, the four `FCM_*` build variables — is in `docs/push-notifications.md`.)
   - **Signing decision:** keep the `.p8` OFF the rented Mac (user's call). The Mac only validated the
     unsigned release link; the first **signed** TestFlight upload will run from **Codemagic** (Phase 3),
     where the key lives in Codemagic's secret vault. Cloud Mac can be decommissioned now.

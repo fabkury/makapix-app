@@ -32,8 +32,12 @@ workflows:
         CLUB_ENV: "prod"
         # $APP_STORE_APP_ID (the numeric Apple app id) comes from a Codemagic secret group — NOT
         # hardcoded here because this repo is public. Add it in the UI (see CHECKLIST).
+        # Push notifications: $FCM_IOS_API_KEY, $FCM_IOS_APP_ID, $FCM_SENDER_ID and
+        # $FCM_PROJECT_ID come from the same group (values of GoogleService-Info.plist, see
+        # docs/push-notifications.md). While they are absent the build still succeeds, with
+        # push switched off.
       groups:
-        - makapix_ios          # secret group holding APP_STORE_APP_ID
+        - makapix_ios          # secret group holding APP_STORE_APP_ID and the FCM_* values
       flutter: 3.44.1          # match the pinned SDK (pubspec: sdk ^3.12.1)
       # Pinned (was `latest`): Xcode 26's linker dead-strips -u roots out of the main executable's
       # export trie, which silently broke DynamicLibrary.process() FFI lookups in every CI build
@@ -89,6 +93,10 @@ workflows:
         script: |
           flutter build ipa --release \
             --dart-define=CLUB_ENV="$CLUB_ENV" \
+            --dart-define=FCM_API_KEY="${FCM_IOS_API_KEY:-}" \
+            --dart-define=FCM_APP_ID="${FCM_IOS_APP_ID:-}" \
+            --dart-define=FCM_SENDER_ID="${FCM_SENDER_ID:-}" \
+            --dart-define=FCM_PROJECT_ID="${FCM_PROJECT_ID:-}" \
             --build-number="$BUILD_NUMBER" \
             --export-options-plist=/Users/builder/export_options.plist
       - name: Verify Rust FFI symbols are exported (R2 gate)
@@ -137,3 +145,7 @@ workflows:
 #    (Codemagic generates the export options during `use-profiles`; adjust the path if needed).
 # 5. R2 gate: the built ipa must export the _mkpx_* symbols from the dynamic MakapixFFI.framework
 #    (the gate step verifies this; the old static-lib -force_load approach is dead — Xcode 26).
+# 6. Push notifications (docs/push-notifications.md): enable the Push Notifications capability on
+#    the App ID (the App Store profile is then made anew by fetch-signing-files), and add
+#    FCM_IOS_API_KEY, FCM_IOS_APP_ID, FCM_SENDER_ID and FCM_PROJECT_ID to the `makapix_ios`
+#    group.

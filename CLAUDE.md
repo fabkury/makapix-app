@@ -28,7 +28,8 @@ define *current* engine behavior) · `docs/memlab/REPORT.md` (measured memory li
 against) · `docs/i18n/` (localization: the app ships in eight languages since 1.12.0 — `PLAN.md` is the
 workstream's record and its open items, `TESTING.md` the test layers, `GLOSSARY.md` the terminology; ADR 0037) ·
 `docs/text-tool/DESIGN.md` + `tools/fonts/` (the Text tool and its bundled bitmap fonts, ADR 0039) ·
-`docs/play-release.md` + `docs/ios-release/PLAN.md` (store pipelines) · `messages/` (server ↔ app
+`docs/play-release.md` + `docs/ios-release/PLAN.md` (store pipelines) · `docs/push-notifications.md`
+(OS push: Firebase setup and how each build gets its values, ADR 0062) · `messages/` (server ↔ app
 correspondence, one sub-folder per thread, numbered replies — convention in `messages/README.md`; threads
 before 2026-09-09 were `docs/club-server-cr-*.md`, retired to git history 2026-09-16). (The original
 2026-06 build plan, `PLAN.md`, was retired 2026-08-16 — git history holds it; its toolchain-setup
@@ -39,7 +40,8 @@ standardized 2026-07-25). **UI strings are never hardcoded**: they live in `app/
 eight languages and are read with `context.l10n.key` (widgets) or `appL10n.key` (context-free code); a
 scanner gate fails a hardcoded one (ADR 0037, `docs/i18n/`). i18n commits are tagged `feat(i18n/L1): …`.
 Club commits are phase-tagged (`feat(club/C4): …`); phases C0–C3 are complete, C4 is complete except highlights-management + categories, C5 shipped player control/registration and live
-SSE notifications (soft-player kiosk is the one open item; the MQTT plan is retired), and C6 shipped
+SSE notifications, live page updates from server hints, and OS push through Firebase (ADR 0062;
+soft-player kiosk is the one open item; the MQTT plan is retired), and C6 shipped
 mod-hashtags, the in-app moderation suite, and remix lineage — `STATUS.md` holds the live frontier.
 
 ## Build, test, run
@@ -207,6 +209,12 @@ state renders `ClubResolvingPage`, not a spinner. There is no persistent pillar-
   Dio (`dioRoot`) on the unversioned `{baseUrl}/api` for the PMD/UMD/player routers. Tokens at rest
   (access **and body-delivered refresh** — there is no cookie jar): `flutter_secure_storage`; the OAuth
   return leg uses `flutter_web_auth_2`.
+- **Push** (`app/lib/club/push/`, ADR 0062): everything talks to the `PushMessaging` interface;
+  `push_messaging_firebase.dart` is the only file that imports Firebase, which is started from Dart
+  with `--dart-define` values (no `google-services.json` compiled in, no Google Services Gradle
+  plugin — don't "fix" that: the repo is public and a checkout without the values must build, with
+  push off). The service is never started for an install that has not registered a token; keep it
+  that way.
 
 The engine⇄Club rule is a **dependency direction, not a language ban**: Rust never knows about Club (no
 networking, no async I/O, no social concepts); Club **may consume** engine/codec services through the

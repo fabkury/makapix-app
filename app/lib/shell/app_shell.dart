@@ -16,11 +16,14 @@
 // state survives remounts via its Riverpod providers; the editor preserves its in-progress
 // document across switches (and crashes) by autosaving it to the on-disk drawing library
 // (see editor_page.persistence.dart) and reloading it on re-entry.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../club/edit/club_edit_request.dart';
 import '../club/state/edit_bridge.dart';
+import '../club/state/push_controller.dart';
 import '../club/ui/club_pillar.dart';
 import '../editor/editor_page.dart';
 import '../editor/tap_again.dart';
@@ -68,6 +71,18 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     // Keep the memory's clock rolling from launch, so a session that never switches pillars
     // still counts as "used the editor today".
     LaunchPillarMemory.stamp(_pillar);
+    unawaited(_routePushTaps());
+  }
+
+  /// A tapped OS notification opens the Club, whichever pillar the app is on or would launch
+  /// on: the router stores the tap and bumps `openClubProvider`, and the Club home navigates
+  /// to what it is about. It is started here, not in the Club, so that a tap which cold-starts
+  /// the app into the editor still lands. Only on an install that has a push token registered
+  /// ([PushUseMemory]): nobody else gets notifications, and for them the app does not start
+  /// the push service at launch at all. Nothing here waits on the network (ADR 0035).
+  Future<void> _routePushTaps() async {
+    if (!await PushUseMemory.read() || !mounted) return;
+    unawaited(ref.read(pushTapRouterProvider).start());
   }
 
   @override

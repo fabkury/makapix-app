@@ -2053,7 +2053,7 @@
   "pushCatFollowing": "Artistes que vous suivez",
   "pushCatFollowingDesc": "Nouvelles œuvres des artistes que vous suivez.",
   "pushCatAccount": "Vos œuvres et votre compte",
-  "pushCatAccountDesc": "Œuvres recommandées ou approuvées, hashtags modifiés par un modérateur, réputation, rôles et vos signalements.",
+  "pushCatAccountDesc": "Œuvres mises en avant ou approuvées, hashtags modifiés par un modérateur, réputation, rôles et vos signalements.",
   "pushCatModeration": "Signalements à examiner",
   "pushCatModerationDesc": "Nouveaux signalements en attente d'un modérateur.",
   "pushPermissionOff": "Les notifications de Makapix Club sont désactivées sur cet appareil.",
@@ -2062,6 +2062,6 @@
   "pushNotOnThisDevice": "Cet appareil ne reçoit pas de notifications. Ces paramètres s'appliquent à vos téléphones et tablettes.",
   "pushPrefsLoadFailed": "Impossible de charger vos paramètres de notification.",
   "pushAskTitle": "Activer les notifications ?",
-  "pushAskBody": "Makapix Club peut vous avertir des commentaires, des réactions et des nouvelles œuvres des artistes que vous suivez, même lorsque l'application est fermée. Vous choisissez lesquelles dans Paramètres.",
-  "pushAskLater": "Plus tard"
+  "pushAskBody": "Makapix Club peut vous avertir des commentaires, des réactions et des nouvelles œuvres des artistes que vous suivez, même lorsque l'application est fermée. Vous choisissez lesquelles dans les Paramètres.",
+  "pushAskLater": "Pas maintenant"
 }

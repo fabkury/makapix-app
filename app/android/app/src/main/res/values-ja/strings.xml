@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_conversation">コメントとメンション</string>
+    <string name="push_channel_appreciation">リアクションとフォロワー</string>
+    <string name="push_channel_following">フォロー中のアーティスト</string>
+    <string name="push_channel_account">作品とアカウント</string>
+    <string name="push_channel_moderation">確認が必要な通報</string>
+</resources>

@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -16,6 +17,29 @@ import UIKit
     // registered through a registrar so it works under the scene-based implicit engine.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TimelapseChannel") {
       TimelapseChannel.register(with: registrar.messenger())
+    }
+    // The unread badge on the app icon (lib/club/push/app_badge.dart): the server sets it with
+    // each push, and the app corrects it when it learns the true count. Zero also removes the
+    // delivered notifications, as reading the Notifications page reads them all.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppBadgeChannel") {
+      let badge = FlutterMethodChannel(
+        name: "club.makapix.app/badge", binaryMessenger: registrar.messenger())
+      badge.setMethodCallHandler { call, result in
+        guard call.method == "set" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let count = max(0, call.arguments as? Int ?? 0)
+        if #available(iOS 16.0, *) {
+          UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
+        } else {
+          UIApplication.shared.applicationIconBadgeNumber = count
+        }
+        if count == 0 {
+          UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        }
+        result(nil)
+      }
     }
   }
 }

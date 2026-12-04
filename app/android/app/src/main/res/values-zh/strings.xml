@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_conversation">评论和提及</string>
+    <string name="push_channel_appreciation">回应和粉丝</string>
+    <string name="push_channel_following">你关注的创作者</string>
+    <string name="push_channel_account">你的作品和账号</string>
+    <string name="push_channel_moderation">待处理的举报</string>
+</resources>

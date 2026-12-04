@@ -32,7 +32,8 @@ One Flutter binary with two co-equal pillars:
 - **`docs/`** — deep dives: [`docs/mkpx-format/`](mkpx-format/) (the `.mkpx` container spec),
   [`docs/memlab/REPORT.md`](memlab/REPORT.md) (measured memory limits on real devices),
   [`docs/play-release.md`](play-release.md) + [`docs/ios-release/PLAN.md`](ios-release/PLAN.md)
-  (store release pipelines).
+  (store release pipelines), [`docs/push-notifications.md`](push-notifications.md) (OS push
+  notifications: Firebase setup and how a build gets its values).
 
 ## Core decisions
 
@@ -102,6 +103,11 @@ The APK lands at `app/build/app/outputs/flutter-apk/app-release.apk`, app id **`
 **Sideload (no cable):** copy the APK to the phone → tap it → allow "install unknown apps" → Install.
 **Over USB:** enable Developer Options + USB debugging on the phone, connect it, then
 `adb install -r <apk>`.
+
+**Push notifications** need the Firebase values of the project, which this public repository does
+not carry. A build without `app/android/app/google-services.json` works the same with push
+switched off, and the script says which it made
+([`docs/push-notifications.md`](push-notifications.md)).
 
 ## iOS (cloud CI only)
 

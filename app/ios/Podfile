@@ -3,7 +3,9 @@
 # anyway, so we set it explicitly. This also cleanly covers Sign in with Apple's native flow
 # (needs 13+); the Apple button is still additionally gated by SignInWithApple.isAvailable() +
 # kAppleSignInEnabled — see lib/club/auth.
-platform :ios, '13.0'
+# iOS 15.0 since push notifications (2026-12): firebase_messaging 17 and its Firebase iOS SDK
+# require it. Every device that ran iOS 13 or 14 can run 15.
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'

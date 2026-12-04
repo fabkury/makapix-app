@@ -17,6 +17,7 @@ import 'auth/account_management_page.dart';
 import 'blocked_users_page.dart';
 import 'mentions_settings_page.dart';
 import 'monitored_hashtags_page.dart';
+import 'notification_settings_page.dart';
 import 'scaling_lab_page.dart';
 import 'widgets/common.dart';
 import 'widgets/external_links.dart';
@@ -82,6 +83,14 @@ class SettingsPage extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const AccountManagementPage())),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: Text(l10n.notifications),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const NotificationSettingsPage())),
                 ),
                 if (moderation != null)
                   ListTile(

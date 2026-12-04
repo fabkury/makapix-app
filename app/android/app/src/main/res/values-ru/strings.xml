@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_channel_conversation">Комментарии и упоминания</string>
+    <string name="push_channel_appreciation">Реакции и подписчики</string>
+    <string name="push_channel_following">Авторы, на которых вы подписаны</string>
+    <string name="push_channel_account">Ваши работы и аккаунт</string>
+    <string name="push_channel_moderation">Жалобы к рассмотрению</string>
+</resources>

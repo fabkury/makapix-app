@@ -11,6 +11,7 @@ import '../state/live_hints.dart';
 import '../state/notifications_providers.dart';
 import '../state/player_providers.dart';
 import '../state/pulse_providers.dart';
+import '../state/push_controller.dart';
 import '../state/rules_gate.dart';
 import '../state/super_post_provider.dart';
 import 'about_dialog.dart';
@@ -27,6 +28,7 @@ import 'notifications_page.dart';
 import 'post_management_page.dart';
 import 'profile_page.dart';
 import 'pulse_view.dart';
+import 'push_open.dart';
 import 'rules_gate_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -104,6 +106,20 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
     _pages = PageController(initialPage: _initialPage);
     _lifecycle = AppLifecycleListener(onResume: () {
       if (mounted && _page == _pulsePage) refreshPulseIfStale(ref);
+    });
+    // OS push: from here on this device's token follows whoever is signed in.
+    ref.read(pushControllerProvider);
+  }
+
+  /// Opens a push the member tapped (set by the app shell), once the signed-in home shows.
+  void _openPendingPush() {
+    if (ref.read(pendingPushOpenProvider) == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final open = ref.read(pendingPushOpenProvider);
+      if (open == null) return;
+      ref.read(pendingPushOpenProvider.notifier).state = null;
+      openPush(context, open);
     });
   }
 
@@ -328,6 +344,10 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
     // Reaching the feed view (notably right after the wizard) — re-assert the
     // top-bar selection from the pager's real page once this frame lays out.
     _syncFeedToPager();
+    ref.listen(pendingPushOpenProvider, (_, next) {
+      if (next != null) _openPendingPush();
+    });
+    _openPendingPush();
     final unread = ref.watch(unreadCountProvider);
     final mySqid = auth.me?.user.sub;
     final canModerate = ref.watch(isModeratorProvider);

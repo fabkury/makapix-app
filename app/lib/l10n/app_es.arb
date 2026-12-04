@@ -2047,7 +2047,7 @@
   "notifFollowedPosts": "{count, plural, one{{who} publicó {count} obra} other{{who} publicó {count} obras}}",
   "pushIntro": "Elige sobre qué te avisa Makapix Club en tu teléfono o tableta. La página Notificaciones de la app siempre lo guarda todo.",
   "pushCatConversation": "Comentarios y menciones",
-  "pushCatConversationDesc": "Comentarios en tus obras, respuestas a ti y menciones.",
+  "pushCatConversationDesc": "Comentarios en tus obras, respuestas a tus comentarios y menciones.",
   "pushCatAppreciation": "Reacciones y seguidores",
   "pushCatAppreciationDesc": "Reacciones, me gusta en tus comentarios, seguidores nuevos, remixes de tus obras y banners de perfil.",
   "pushCatFollowing": "Artistas que sigues",

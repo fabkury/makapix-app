@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the notification channels the app creates (PushChannels.kt), shown in the
+     system settings of the app. One per push category of the Club server
+     (messages/0018-live-updates-push/); the wording is the matching switch title of
+     Settings > Notifications in app/lib/l10n/app_*.arb, so keep the two in step.
+     Every app language has a values-<lang>/strings.xml beside this one. -->
+<resources>
+    <string name="push_channel_conversation">Comments and mentions</string>
+    <string name="push_channel_appreciation">Reactions and followers</string>
+    <string name="push_channel_following">Artists you follow</string>
+    <string name="push_channel_account">Your artworks and account</string>
+    <string name="push_channel_moderation">Reports to review</string>
+</resources>

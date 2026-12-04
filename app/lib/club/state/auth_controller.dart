@@ -332,7 +332,15 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// Runs at the start of a deliberate sign-out, while the session can still reach the
+  /// server: push uses it to unregister this device's token
+  /// (messages/0018-live-updates-push/ §2.1). Best-effort and bounded.
+  Future<void> Function()? beforeLogout;
+
   Future<void> logout() async {
+    try {
+      await beforeLogout?.call().timeout(const Duration(seconds: 6));
+    } catch (_) {/* it must not be able to block signing out */}
     // Zero-Tap Sign-In: drop the restore credential only on *explicit* sign-out. The involuntary
     // clears (corrupt storage, 401 on /auth/me, failed refresh) deliberately keep it — those are
     // recoverable, and discarding it there would cost the user their next silent sign-in for no

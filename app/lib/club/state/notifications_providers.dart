@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/club_notification.dart';
+import '../push/app_badge.dart';
 import 'api_providers.dart';
 import 'auth_controller.dart' show authControllerProvider, currentUserSubProvider;
 import 'notifications_sse.dart';
@@ -39,14 +40,23 @@ class UnreadCountNotifier extends StateNotifier<int> {
       return;
     }
     try {
-      state = await ref.read(notificationsApiProvider).unreadCount();
+      final count = await ref.read(notificationsApiProvider).unreadCount();
+      if (!mounted) return;
+      state = count;
+      _badge();
     } catch (_) {
       // keep last known count on transient failure
     }
   }
 
   /// Authoritative server count (the SSE `connected` greeting).
-  void reconcile(int count) => state = count;
+  void reconcile(int count) {
+    state = count;
+    _badge();
+  }
+
+  /// The count on the app's icon follows every count the server itself gave.
+  void _badge() => ref.read(appBadgeProvider).set(state);
 
   /// One new unread notification arrived on the stream.
   void bump() => state = state + 1;

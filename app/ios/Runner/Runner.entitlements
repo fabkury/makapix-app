@@ -8,5 +8,11 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- Push notifications (messages/0018-live-updates-push/). The matching capability is
+	     enabled on the App ID, and the provisioning profile must have been made after that.
+	     "development" is what the file says; signing with the App Store profile turns it into
+	     "production" for TestFlight and store builds. -->
+	<key>aps-environment</key>
+	<string>development</string>
 </dict>
 </plist>

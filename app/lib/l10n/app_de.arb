@@ -2045,7 +2045,7 @@
   "artworkGone": "Dieses Werk ist nicht mehr verfügbar.",
   "notifFollowedPost": "{who} hat ein Werk veröffentlicht",
   "notifFollowedPosts": "{count, plural, one{{who} hat {count} Werk veröffentlicht} other{{who} hat {count} Werke veröffentlicht}}",
-  "pushIntro": "Wähle, worüber Makapix Club dich auf deinem Smartphone oder Tablet benachrichtigt. Die Seite Benachrichtigungen in der App behält immer alles.",
+  "pushIntro": "Wähle, worüber Makapix Club dich auf deinem Smartphone oder Tablet benachrichtigt. Auf der Seite „Benachrichtigungen“ in der App findest du immer alle.",
   "pushCatConversation": "Kommentare und Erwähnungen",
   "pushCatConversationDesc": "Kommentare zu deinen Werken, Antworten an dich und Erwähnungen.",
   "pushCatAppreciation": "Reaktionen und Follower",

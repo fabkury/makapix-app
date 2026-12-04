@@ -56,6 +56,16 @@
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />
+        <!-- OS push (Firebase Cloud Messaging, messages/0018-live-updates-push/). The status-bar
+             icon must be a flat one-color shape; without this the system draws the launcher icon
+             as a white square. The server names a channel in every message; the fallback only
+             covers a message that names none. Channels: PushChannels.kt. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="account" />
         <!-- flutter_web_auth_2 callback for the server-brokered GitHub OAuth return leg.
              Preferred return is the HTTPS App Link (https://app[-dev].makapix.club/oauth/github);
              the custom scheme (club.makapix.app://oauth/github) is a fallback, kept allowlisted

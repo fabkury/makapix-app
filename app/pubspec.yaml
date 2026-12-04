@@ -59,6 +59,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: any
+  firebase_core: ^5.2.0           # OS push only (ADR 0062): started from Dart, and only for people who use push
+  firebase_messaging: ^17.1.0     # FCM on Android and iOS; imported by club/push/push_messaging_firebase.dart alone
 
 dev_dependencies:
   flutter_test:

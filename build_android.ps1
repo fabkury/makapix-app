@@ -35,11 +35,34 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 # points at the dev server by accident — `-Dev` opts in to development.makapix.club.
 $clubEnv = if ($Dev) { "dev" } else { "prod" }
 
+# Push notifications (docs/push-notifications.md): Firebase is started from Dart with four values
+# passed as --dart-define. They are read here from the git-ignored google-services.json (the file
+# is only a source of values: the Google Services Gradle plugin is not applied). Without the file
+# the app builds and runs the same, with push switched off.
+$fcmDefines = @()
+$gsPath = "$root\app\android\app\google-services.json"
+if (Test-Path $gsPath) {
+  $gs = Get-Content $gsPath -Raw | ConvertFrom-Json
+  $client = $gs.client | Where-Object { $_.client_info.android_client_info.package_name -eq "club.makapix.app" } | Select-Object -First 1
+  if ($client) {
+    $fcmDefines = @(
+      "--dart-define=FCM_API_KEY=$($client.api_key[0].current_key)",
+      "--dart-define=FCM_APP_ID=$($client.client_info.mobilesdk_app_id)",
+      "--dart-define=FCM_SENDER_ID=$($gs.project_info.project_number)",
+      "--dart-define=FCM_PROJECT_ID=$($gs.project_info.project_id)"
+    )
+    Write-Host "==> Push notifications: on (Firebase project $($gs.project_info.project_id))" -ForegroundColor Cyan
+  }
+}
+if ($fcmDefines.Count -eq 0) {
+  Write-Host "==> Push notifications: OFF in this build (no club.makapix.app entry in app\android\app\google-services.json)" -ForegroundColor Yellow
+}
+
 if ($Bundle) {
   # Signed Android App Bundle for the Play Store (release signing comes from app/android/key.properties).
   Write-Host "==> Building release AAB (CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
   Push-Location "$root\app"
-  flutter build appbundle --release --dart-define=CLUB_ENV=$clubEnv
+  flutter build appbundle --release --dart-define=CLUB_ENV=$clubEnv @fcmDefines
   Pop-Location
   if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -52,7 +75,7 @@ if ($Bundle) {
 Write-Host "==> Building release APK (CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
 Push-Location "$root\app"
 $labDefine = if ($ScalingLab) { "--dart-define=SCALING_LAB=true" } else { $null }
-flutter build apk --release --dart-define=CLUB_ENV=$clubEnv $labDefine
+flutter build apk --release --dart-define=CLUB_ENV=$clubEnv $labDefine @fcmDefines
 Pop-Location
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
