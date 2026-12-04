@@ -2074,5 +2074,11 @@
   "historyOpMergeLayers": "Combinar capas",
   "historyOpReorderLayers": "Reordenar capas",
   "historyOpCopyToFrames": "Copiar a fotogramas",
-  "historyOpReorderFrames": "Reordenar fotogramas"
+  "historyOpReorderFrames": "Reordenar fotogramas",
+  "historyOpEffects": "Efectos",
+  "historyOpApplyEffects": "Aplicar efectos",
+  "refuseLayerLocked": "Esta capa está bloqueada. Desbloquéala para cambiarla.",
+  "refuseLayerHidden": "Esta capa está oculta. Muéstrala para cambiarla.",
+  "refuseFrameAllBlocked": "Todas las capas de este fotograma están ocultas o bloqueadas",
+  "refuseEffectsCap": "Esta capa ya tiene {count} efectos"
 }

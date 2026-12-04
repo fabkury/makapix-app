@@ -210,11 +210,15 @@ impl Session {
             let f = s.doc.active_frame_mut();
             for i in (set.first() + 1..=set.last()).rev() {
                 let src = f.layers.remove(i);
+                // A merge makes pixels (ADR 0064): both layers' Effects are painted in first, so
+                // the result looks as the pair did and carries no Effect.
+                f.layers[i - 1].bake_effects();
                 if src.visible && src.opacity > 0 {
+                    let src_px = src.shown();
                     let dst = &mut f.layers[i - 1].pixels;
                     for y in 0..h {
                         for x in 0..w {
-                            let p = src.pixels.get(x, y);
+                            let p = src_px.get(x, y);
                             if p.a != 0 {
                                 let d = dst.get(x, y);
                                 dst.set(x, y, crate::color::composite(src.blend, p, d, src.opacity));

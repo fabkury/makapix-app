@@ -2074,5 +2074,11 @@
   "historyOpMergeLayers": "Mesclar camadas",
   "historyOpReorderLayers": "Reordenar camadas",
   "historyOpCopyToFrames": "Copiar para quadros",
-  "historyOpReorderFrames": "Reordenar quadros"
+  "historyOpReorderFrames": "Reordenar quadros",
+  "historyOpEffects": "Efeitos",
+  "historyOpApplyEffects": "Aplicar efeitos",
+  "refuseLayerLocked": "Esta camada está bloqueada. Desbloqueie-a para alterá-la.",
+  "refuseLayerHidden": "Esta camada está oculta. Mostre-a para alterá-la.",
+  "refuseFrameAllBlocked": "Todas as camadas deste quadro estão ocultas ou bloqueadas",
+  "refuseEffectsCap": "Esta camada já tem {count} efeitos"
 }

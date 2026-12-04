@@ -4162,5 +4162,17 @@
   "historyOpCopyToFrames": "Copy to frames",
   "@historyOpCopyToFrames": {"description": "History list (a sheet in the editor that lists every undo step, newest on top; tapping a row undoes or redoes up to that step). Name of a step that copied one or more layers to other frames."},
   "historyOpReorderFrames": "Reorder frames",
-  "@historyOpReorderFrames": {"description": "History list (a sheet in the editor that lists every undo step, newest on top; tapping a row undoes or redoes up to that step). Name of a step that changed the order of the animation frames."}
+  "@historyOpReorderFrames": {"description": "History list (a sheet in the editor that lists every undo step, newest on top; tapping a row undoes or redoes up to that step). Name of a step that changed the order of the animation frames."},
+  "historyOpEffects": "Effects",
+  "@historyOpEffects": {"description": "History list (a sheet in the editor that lists every undo step, newest on top; tapping a row undoes or redoes up to that step). Name of a step that changed a layer's effects (an effect is a look attached to a layer, such as an outline or a drop shadow, that is redrawn as the layer changes): added, removed, reordered, switched, or adjusted one."},
+  "historyOpApplyEffects": "Apply effects",
+  "@historyOpApplyEffects": {"description": "History list (a sheet in the editor that lists every undo step, newest on top; tapping a row undoes or redoes up to that step). Name of a step that painted a layer's effects (outline, drop shadow and so on) permanently into its pixels. Same wording as the 'Apply effects' button."},
+  "refuseLayerLocked": "This layer is locked. Unlock it to change it.",
+  "@refuseLayerLocked": {"description": "Editor, short message at the bottom of the screen: the artist tried to draw on, or otherwise change, the layer they are working on, but that layer is locked, so nothing happened. Says why and what to do."},
+  "refuseLayerHidden": "This layer is hidden. Show it to change it.",
+  "@refuseLayerHidden": {"description": "Editor, short message at the bottom of the screen: the artist tried to draw on, or otherwise change, the layer they are working on, but that layer is hidden (switched to not visible), so nothing happened. Says why and what to do."},
+  "refuseFrameAllBlocked": "Every layer of this frame is hidden or locked",
+  "@refuseFrameAllBlocked": {"description": "Editor, short message at the bottom of the screen: the artist used the Eraser set to erase through every layer of the animation frame, but each layer of that frame is hidden or locked, so nothing was erased."},
+  "refuseEffectsCap": "This layer already has {count} effects",
+  "@refuseEffectsCap": {"description": "Editor, short message: the artist tried to add one more effect (a look attached to a layer, such as an outline or a drop shadow) to a layer that already has the maximum number. {count} is that maximum, always 16.", "placeholders": {"count": {"type": "int"}}}
 }

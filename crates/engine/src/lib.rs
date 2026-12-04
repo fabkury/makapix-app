@@ -1,6 +1,6 @@
 //! Makapix engine — pure, deterministic, headless core (SPEC §4).
 //!
-//! Layers (low→high): util · geom · color · buffer/raster/selection/cleanedge · document ·
+//! Layers (low→high): util · geom · color · buffer/raster/selection/cleanedge · fx · document ·
 //! history · tool · render · probe · io/import · session. The `Session` is the single stateful
 //! entry point for the CLI harness and the Flutter shell.
 #![forbid(unsafe_code)]
@@ -10,6 +10,7 @@ pub mod cleanedge;
 pub mod coat;
 pub mod color;
 pub mod document;
+pub mod fx;
 pub mod geom;
 pub mod history;
 pub mod import;

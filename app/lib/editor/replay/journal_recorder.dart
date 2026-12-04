@@ -259,7 +259,11 @@ class JournalRecorder {
         // The Emoji Draft's preview (ADR 0059), likewise: the commit is one `SpriteStamp`.
         t.startsWith('SpriteDraft(') ||
         t.startsWith('SpriteDraftMove(') ||
-        t == 'SpriteDraftCancel()';
+        t == 'SpriteDraftCancel()' ||
+        // The Effects sheet's live preview (ADR 0064): the commit is one `SetEffect` or
+        // `AddEffect`.
+        t.startsWith('PreviewEffect(') ||
+        t == 'CancelEffectPreview()';
   }
 
   /// Close the current chapter and open the next, anchored on [baseBytes]. The header is

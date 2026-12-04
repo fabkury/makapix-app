@@ -153,7 +153,7 @@ impl Session {
     /// A silent no-op on a hidden or locked layer — the silence the figure commit keeps.
     pub fn mask_stamp(&mut self, x: i32, y: i32, mask: BitMask) {
         self.mask_draft = None;
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let (pos, color) = (Point::new(x, y), self.settings.primary);

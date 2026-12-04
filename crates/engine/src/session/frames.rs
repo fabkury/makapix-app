@@ -631,6 +631,8 @@ impl Session {
                 let survivor = f.layers[keep].id;
                 let l = &mut f.layers[keep];
                 l.pixels = flat;
+                l.effects.clear(); // the composite already holds every look (ADR 0064)
+                l.look = None;
                 l.visible = true;
                 l.opacity = 255;
                 l.blend = BlendMode::Normal;

@@ -43,6 +43,9 @@
 //! `load --run <script|->` replays a script onto the loaded document — the replay-Journal
 //! validation path (chapter base + prefix-stripped action tail; `#` lines pass through).
 //!
+//! The environment variable `MKPX_LIVE=1` turns on the v11 `.mkpx` format (Live layers and
+//! Effects, ADR 0065) for the run; without it saves are v10 and a v11 file is refused.
+//!
 //! `mem` prints the engine-accounted memory census (tile-deduped; see `probe::mem_report`);
 //! `mem.os` prints the process's OS-level resident/peak bytes. Probes run in order, so placing
 //! `mem.os` after `assert.roundtrip` captures the save/load transient in the peak.
@@ -56,6 +59,11 @@ mod mem;
 mod png;
 
 fn main() {
+    // `MKPX_LIVE=1` turns on the v11 format (ADR 0065) for this run: saves write it and loads
+    // accept it. Unset, the harness reads and writes exactly what shipped builds do.
+    if std::env::var("MKPX_LIVE").is_ok_and(|v| v == "1") {
+        makapix_engine::io::set_live_format(true);
+    }
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: mkpx run <script|-> [probes...]   |   mkpx new <w> <h> [probes...]");
@@ -488,6 +496,8 @@ fn gen_noise_doc(w: u16, h: u16, frames: usize, layers: usize, seed0: u64, out: 
                 opacity: 255,
                 blend: BlendMode::Normal,
                 pixels,
+                effects: Vec::new(),
+                look: None,
             });
         }
         fs.push(Frame { id: (fi + 1) as u32, duration_us: 100_000, layers: ls, active_layer: 0 });

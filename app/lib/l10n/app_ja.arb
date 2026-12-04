@@ -2074,5 +2074,11 @@
   "historyOpMergeLayers": "レイヤーを結合",
   "historyOpReorderLayers": "レイヤーを並べ替え",
   "historyOpCopyToFrames": "フレームにコピー",
-  "historyOpReorderFrames": "フレームを並べ替え"
+  "historyOpReorderFrames": "フレームを並べ替え",
+  "historyOpEffects": "エフェクト",
+  "historyOpApplyEffects": "エフェクトを適用",
+  "refuseLayerLocked": "このレイヤーはロックされています。変更するにはロックを解除してください。",
+  "refuseLayerHidden": "このレイヤーは非表示です。変更するには表示してください。",
+  "refuseFrameAllBlocked": "このフレームのレイヤーはすべて非表示またはロック中です",
+  "refuseEffectsCap": "このレイヤーにはすでに {count} 個のエフェクトがあります"
 }

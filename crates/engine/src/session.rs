@@ -19,6 +19,7 @@ use crate::util::{hash_hex, Hash, SeededRng, VirtualClock};
 use std::sync::Arc;
 
 mod canvas; // flip/rotate/resize/crop — extracted impl Session block [audit F-17]
+mod effects; // the Effect verbs and their unjournaled preview (ADR 0064)
 mod checkpoint; // replay checkpoints (Journal scrubbing) — same private-state seam as canvas
 mod frames; // frame-set batch verbs (ADR 0031) — same seam
 mod layers; // layer-set batch verbs (ADR 0033) — same seam
@@ -796,6 +797,8 @@ pub struct Session {
     /// True while `Repeat()` or `Echo()` re-executes a record: the arming the re-executed verbs
     /// do must not push the strip.
     echo_replaying: bool,
+    /// The pending Effect preview (ADR 0064): display-only, dropped by the next verb.
+    effect_preview: Option<effects::EffectPreview>,
 }
 
 impl Session {
@@ -847,6 +850,7 @@ impl Session {
             op: Op::Edit,
             echo_strip: Vec::new(),
             echo_replaying: false,
+            effect_preview: None,
         }
     }
 
@@ -980,8 +984,9 @@ impl Session {
         out
     }
 
-    /// A `tw`×`th` nearest-downscaled thumbnail of a single layer's raw pixels (straight RGBA,
-    /// transparent where empty) — for the layers film-strip, which shows each layer alone.
+    /// A `tw`×`th` nearest-downscaled thumbnail of a single layer as the frame shows it — its
+    /// pixels, or its look when it has Effects (ADR 0064) — straight RGBA, transparent where
+    /// empty; for the layers film-strip, which shows each layer alone.
     pub fn layer_thumb_bytes(&self, frame: usize, layer: usize, tw: u32, th: u32) -> Vec<u8> {
         let fi = frame.min(self.doc.frames.len().saturating_sub(1));
         let f = &self.doc.frames[fi];
@@ -989,7 +994,7 @@ impl Session {
             return Vec::new();
         }
         let li = layer.min(f.layers.len() - 1);
-        let src = &f.layers[li].pixels;
+        let src = f.layers[li].shown();
         let (w, h) = (self.doc.size.w as u32, self.doc.size.h as u32);
         let org = self.doc.origin(); // sample the canvas window of the storage-sized layer buffer
         let (tw, th) = (tw.max(1), th.max(1));
@@ -1009,8 +1014,9 @@ impl Session {
         out
     }
 
-    /// The full-resolution raw pixels of a single layer's canvas window (w×h straight RGBA, the
-    /// layer alone — not the composite) — for the layer PNG export. Bounds-safe: stale indices
+    /// The full-resolution pixels of a single layer's canvas window as the frame shows it, its
+    /// Effects included (w×h straight RGBA, the layer alone — not the composite) — for the layer
+    /// PNG export. Bounds-safe: stale indices
     /// clamp, so a bad index can never panic across the FFI boundary; empty when the frame has
     /// no layers.
     pub fn layer_rgba_bytes(&self, frame: usize, layer: usize) -> Vec<u8> {
@@ -1020,7 +1026,7 @@ impl Session {
             return Vec::new();
         }
         let li = layer.min(f.layers.len() - 1);
-        let src = &f.layers[li].pixels;
+        let src = f.layers[li].shown();
         let (w, h) = (self.doc.size.w as u32, self.doc.size.h as u32);
         let org = self.doc.origin(); // the canvas window of the storage-sized layer buffer
         let mut out = vec![0u8; (w * h * 4) as usize];
@@ -1050,7 +1056,7 @@ impl Session {
             return 0;
         }
         let li = layer.min(f.layers.len() - 1);
-        f.layers[li].pixels.content_hash() as u64
+        f.layers[li].thumb_hash() as u64
     }
 
     pub fn display_bytes(&self, onion: bool, grid: bool, checker: bool) -> Vec<u8> {
@@ -1083,7 +1089,8 @@ impl Session {
             .or_else(|| self.hsv_preview_frame())
             .or_else(|| self.bc_preview_frame())
             .or_else(|| self.levels_preview_frame())
-            .or_else(|| self.gradient_preview_frame());
+            .or_else(|| self.gradient_preview_frame())
+            .or_else(|| self.effect_preview_frame());
         let frame = preview.as_ref().unwrap_or_else(|| self.doc.active_frame());
         // Render the whole storage area so the tool previews (which draw in storage coordinates) need
         // no offset; then crop to the canvas for the normal view, or emit the whole thing (gutter
@@ -1729,6 +1736,13 @@ impl Session {
         self.mem_exact
     }
 
+    /// Bring every layer's cached look up to date (ADR 0064); see `Frame::refresh_looks`.
+    pub(crate) fn refresh_looks(&mut self) {
+        for f in self.doc.frames.iter_mut() {
+            f.refresh_looks();
+        }
+    }
+
     fn mem_refuse(&mut self, what: &str) {
         self.mem_refusals += 1;
         self.mem_last_refusal = Some(what.to_string());
@@ -1808,6 +1822,7 @@ impl Session {
             return;
         }
         // Memory budget, as `edit_frame`: a fractional erase can de-share tiles on many layers.
+        self.doc.frames[fi].refresh_looks(); // the looks are billed too (ADR 0064)
         if self.mem_over_hard_after_structural() {
             self.doc.frames[fi] = before;
             self.doc.selection = sel_before;
@@ -1850,6 +1865,14 @@ impl Session {
         // wall. `mem_slack` (an upper bound on growth since the last exact census) keeps the
         // exact walk off the hot path while the document is comfortably under the soft budget.
         self.mem_slack += patch.len() * 4096;
+        // A layer with Effects also holds its look, which the budget bills (ADR 0064): refresh
+        // it now and count its changed tiles, bounded above by the look's whole payload.
+        {
+            let l = &mut self.doc.frames[fi].layers[li];
+            if !l.effects.is_empty() && l.refresh_look() {
+                self.mem_slack += l.look.as_ref().map_or(0, |k| k.buf.present_tiles() * 4096);
+            }
+        }
         let (soft, hard) = self.mem_budgets();
         if self.mem_exact + self.mem_slack > soft && self.mem_recalibrate() > hard {
             self.doc.frames[fi].layers[li].pixels.restore_snapshot(&before);
@@ -1941,6 +1964,11 @@ impl Session {
         let fid = self.doc.frames[fi].id;
         let sel_before = self.doc.selection.clone();
         let r = f(self);
+        // The looks are part of what the frame holds, so they are current before the budget
+        // is read (ADR 0064). `fi` may be stale if `f` removed frames; then nothing to refresh.
+        if let Some(fr) = self.doc.frames.get_mut(fi) {
+            fr.refresh_looks();
+        }
         // Memory budget: roll the whole frame mutation back if it crossed the hard cap (e.g. a
         // merge/duplicate that materialized tiles). Clones are Arc-cheap since M1.
         if self.mem_over_hard_after_structural() {
@@ -1966,6 +1994,7 @@ impl Session {
         let before_size = self.doc.size;
         let sel_before = self.doc.selection.clone();
         let r = f(self);
+        self.refresh_looks(); // billed with the rest (ADR 0064)
         // Memory budget: any document-structure mutation (import, paste-to-frame, canvas
         // transforms, …) that lands over the hard cap is rolled back wholesale.
         if self.mem_over_hard_after_structural() {
@@ -1984,6 +2013,47 @@ impl Session {
     fn active_editable(&self) -> bool {
         let l = self.doc.active_frame().active_layer();
         l.visible && !l.locked
+    }
+
+    /// Why a layer cannot be written on, as the refusal the shell shows; `None` when it can.
+    /// The lock is named first: unlocking is the step the artist has to take either way.
+    fn layer_block(l: &crate::document::Layer) -> Option<&'static str> {
+        if l.locked {
+            Some("the layer is locked, unlock it to change it")
+        } else if !l.visible {
+            Some("the layer is hidden, show it to change it")
+        } else {
+            None
+        }
+    }
+
+    /// [`active_editable`](Self::active_editable) for a verb about to write: when the active
+    /// layer cannot be written on, the verb is REFUSED with the reason instead of doing nothing
+    /// in silence (user decision, ADR 0064). Previews and per-move steps keep asking the silent
+    /// question; only the step that would have made the change speaks, once.
+    fn active_writable(&mut self) -> bool {
+        match Session::layer_block(self.doc.active_frame().active_layer()) {
+            None => true,
+            Some(why) => {
+                self.refuse(why);
+                false
+            }
+        }
+    }
+
+    /// [`paint_start_editable`](Self::paint_start_editable), refusing aloud like
+    /// [`active_writable`](Self::active_writable). A frame-scope erase asks about no single
+    /// layer: it is refused only when the frame has nothing it could erase.
+    fn paint_start_writable(&mut self) -> bool {
+        if self.erase_frame_active() {
+            if self.erase_frame_lids().is_empty() {
+                self.refuse("every layer of this frame is hidden or locked");
+                return false;
+            }
+            true
+        } else {
+            self.active_writable()
+        }
     }
 
     /// The edge wrap a Move honors (ADR 0057): the Wrap tool's mode, or, when that is off, the
@@ -2061,8 +2131,10 @@ impl Session {
         let mut repeat = None;
         // The single Move tool moves the selected pixels when there's a selection, else the layer.
         let has_sel = self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some();
-        // Paint-immediately tools.
-        if self.paint_start_editable() {
+        // Paint-immediately tools. One that finds nothing to write on says why (ADR 0064);
+        // the Move tool speaks when its draft would have begun, the others never write.
+        let paints = matches!(self.tool, ToolKind::Pencil | ToolKind::Bucket) || StrokeCoat::tool_uses_coat(self.tool);
+        if if paints { self.paint_start_writable() } else { self.paint_start_editable() } {
             match self.tool {
                 ToolKind::Pencil if self.pixel_perfect_active() => {
                     // Plot the first pixel ourselves so we can record its pre-stroke color as the
@@ -2176,7 +2248,7 @@ impl Session {
     /// one stroke; otherwise it commits at once as one undo step.
     pub fn blur_layer(&mut self) {
         self.settle_open_edits(); // a stroke in flight finishes first
-        if !self.paint_start_editable() {
+        if !self.paint_start_writable() {
             return;
         }
         let before = self.begin_paint_edit();
@@ -2841,7 +2913,7 @@ impl Session {
         ) {
             return;
         }
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let (a, b) = match self.shape_draft {
@@ -3123,7 +3195,7 @@ impl Session {
     /// that dab as its own undo step IMMEDIATELY — subsequent drag segments each record their own
     /// step (`cursor_stroke_begin`/`cursor_stroke_end`), so Undo mid-Hold reverts the last drag.
     pub fn cursor_pen_down(&mut self) {
-        if self.pen_held || self.pen_segment.is_some() || !self.paint_start_editable() {
+        if self.pen_held || self.pen_segment.is_some() || !self.paint_start_writable() {
             return;
         }
         self.pen_held = true;
@@ -3216,7 +3288,7 @@ impl Session {
     /// "one go at a time" airbrush, driven off-finger by the Airbrush's precision mode — a
     /// degenerate one-dab single-coat stroke (ADR 0007), with its own scatter seed draw.
     pub fn airbrush_cursor(&mut self) {
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -3372,7 +3444,7 @@ impl Session {
     /// Flood-fill at the reticle (off-finger Bucket, Fill button): the same fill a tap would do —
     /// threshold, contiguous, "All layers" and the selection honored. One undo step per press.
     pub fn fill_cursor(&mut self) {
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -3535,7 +3607,7 @@ impl Session {
 
     pub fn cut(&mut self) {
         self.copy();
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -3612,7 +3684,7 @@ impl Session {
             Some(d) => d,
             None => return,
         };
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         // ADR 0017: snapshot the stamped pixels themselves (not a clipboard reference), so
@@ -3706,7 +3778,7 @@ impl Session {
                 }
             }
             RepeatOp::Gradient { spec, a, b } => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 let o = self.doc.origin();
@@ -3719,7 +3791,7 @@ impl Session {
                 self.commit_edit(before);
             }
             RepeatOp::Shape { kind, a, b, rot, tip, color, fill, lw, aa } => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 let o = self.doc.origin();
@@ -3766,7 +3838,7 @@ impl Session {
                 self.scale_draft_commit();
             }
             RepeatOp::Paste { pixels, pos } => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 let before = self.begin_edit();
@@ -3775,7 +3847,7 @@ impl Session {
                 self.commit_edit(before);
             }
             RepeatOp::Bucket { seed, color, threshold, contiguous, diagonal, all_layers, pattern } => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 // Canvas → storage at Repeat time (the gutter may have moved since the tap). A seed
@@ -3804,13 +3876,13 @@ impl Session {
             }
             RepeatOp::Outline { color, inside, square, width, all_layers } => self.outline(color, inside, square, width, all_layers),
             RepeatOp::Mask { mask, pos, color } => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 self.stamp_mask_recorded(&mask, pos, color);
             }
             RepeatOp::Sprite { sprite, scale, pos } => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 self.stamp_sprite_recorded(&sprite, scale, pos);
@@ -4038,7 +4110,7 @@ impl Session {
     }
 
     pub fn fill_selection(&mut self) {
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4056,7 +4128,7 @@ impl Session {
     /// Deterministic for a given seed (own `SeededRng`, independent of the session RNG and of
     /// script order); ignores the selection on purpose; one undo step like any fill.
     pub fn fill_noise(&mut self, seed: u64) {
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4134,7 +4206,7 @@ impl Session {
 
     pub fn clear_selection_pixels(&mut self) {
         // No selection → no-op (clearing "the selection" must not wipe the whole layer).
-        if self.doc.selection.is_none() || !self.active_editable() {
+        if self.doc.selection.is_none() || !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4173,7 +4245,7 @@ impl Session {
             });
             return;
         }
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4235,7 +4307,7 @@ impl Session {
             });
             return;
         }
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4301,7 +4373,7 @@ impl Session {
             });
             return;
         }
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4342,7 +4414,7 @@ impl Session {
     }
 
     pub fn map_active(&mut self, f: impl Fn(Rgba8) -> Rgba8) {
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let before = self.begin_edit();
@@ -4385,7 +4457,7 @@ impl Session {
         };
         match scope {
             ReplaceScope::Layer => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 let before = self.begin_edit();
@@ -4451,7 +4523,7 @@ impl Session {
         let sel = self.selection_clone();
         match scope {
             ReplaceScope::Layer => {
-                if !self.active_editable() {
+                if !self.active_writable() {
                     return;
                 }
                 let before = self.begin_edit();
@@ -4518,7 +4590,7 @@ impl Session {
     /// the layers above the active one draw there.
     pub fn outline(&mut self, color: Rgba8, inside: bool, square: bool, width: u8, all_layers: bool) {
         self.arm_repeat(RepeatOp::Outline { color, inside, square, width, all_layers });
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let width = width.clamp(1, 64) as i32;
@@ -4798,11 +4870,15 @@ impl Session {
         self.edit_frame(|s| {
             let f = s.doc.active_frame_mut();
             let src = f.layers.remove(i);
+            // A merge makes pixels (ADR 0064): both layers' Effects are painted in first, so
+            // the result looks as the pair did and carries no Effect.
+            f.layers[i - 1].bake_effects();
             if src.visible && src.opacity > 0 {
+                let src_px = src.shown();
                 let dst = &mut f.layers[i - 1].pixels;
                 for y in 0..h {
                     for x in 0..w {
-                        let p = src.pixels.get(x, y);
+                        let p = src_px.get(x, y);
                         if p.a != 0 {
                             let d = dst.get(x, y);
                             dst.set(x, y, crate::color::composite(src.blend, p, d, src.opacity));
@@ -4974,7 +5050,7 @@ impl Session {
     /// Move the selected pixels by (dx,dy) as one undoable edit (the arrow-key equivalent of a Move
     /// drag); the selection mask moves with them. No-op without an editable selection.
     pub fn nudge_selection(&mut self, dx: i32, dy: i32) {
-        if (dx == 0 && dy == 0) || !self.active_editable() {
+        if (dx == 0 && dy == 0) || !self.active_writable() {
             return;
         }
         let sel = match self.selection_clone() {
@@ -5039,7 +5115,7 @@ impl Session {
     /// (selection case) the selection is empty, or (layer case) the group has no opaque pixels —
     /// moving nothing is a clean no-op. The shell calls this on the first drag movement.
     pub fn move_draft_begin(&mut self) {
-        if self.move_draft.is_some() || !self.active_editable() {
+        if self.move_draft.is_some() || !self.active_writable() {
             return;
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]

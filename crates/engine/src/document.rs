@@ -4,10 +4,12 @@
 
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
+use crate::fx::{self, Effect};
 use crate::geom::{IRect, Point, Size};
 use crate::history::History;
 use crate::selection::Mask;
 use crate::util::{Hash, Hasher, IdGen};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 pub const MAX_FRAMES: usize = 1024;
@@ -118,6 +120,16 @@ pub struct AnimSettings {
     pub loop_mode: LoopMode,
 }
 
+/// A layer's **look**: its pixels with its Effects applied (ADR 0064), cached. `key` names the
+/// exact inputs it was computed from, so a stale cache is never shown: [`Layer::shown`] checks it
+/// and recomputes on a mismatch. The cache is therefore an optimization only; nothing depends on
+/// it being refreshed at the right moment.
+#[derive(Clone)]
+pub struct Look {
+    key: Hash,
+    pub buf: RgbaBuffer,
+}
+
 #[derive(Clone)]
 pub struct Layer {
     pub id: u32,
@@ -127,6 +139,12 @@ pub struct Layer {
     pub opacity: u8,
     pub blend: BlendMode,
     pub pixels: RgbaBuffer,
+    /// The layer's Effects, applied in order to `pixels` to make what the frame shows (ADR 0064).
+    /// At most [`fx::MAX_EFFECTS`]. Empty for almost every layer, which then costs nothing.
+    pub effects: Vec<Effect>,
+    /// Cached look; `None` when no Effect is switched on or the cache was never filled. Written
+    /// only by [`Layer::refresh_look`]. Not content: never hashed, never saved.
+    pub look: Option<Look>,
 }
 
 impl Layer {
@@ -139,7 +157,80 @@ impl Layer {
             opacity: 255,
             blend: BlendMode::Normal,
             pixels: RgbaBuffer::from_size(size),
+            effects: Vec::new(),
+            look: None,
         }
+    }
+
+    /// Whether the frame shows something other than this layer's own pixels: any Effect on.
+    pub fn has_look(&self) -> bool {
+        fx::any_on(&self.effects)
+    }
+
+    /// Names the inputs of the look: the pixels and the Effect list.
+    fn look_key(&self) -> Hash {
+        let mut h = Hasher::new();
+        h.write(&self.pixels.content_hash().to_le_bytes());
+        fx::hash_into(&self.effects, &mut h);
+        h.finish()
+    }
+
+    /// What the frame shows for this layer: the pixels, or the look when an Effect is on. Borrowed
+    /// whenever possible (no Effect, or a fresh cache); computed on the spot otherwise, e.g. for a
+    /// preview clone whose pixels were just repainted.
+    pub fn shown(&self) -> Cow<'_, RgbaBuffer> {
+        if !self.has_look() {
+            return Cow::Borrowed(&self.pixels);
+        }
+        match &self.look {
+            Some(l) if l.key == self.look_key() => Cow::Borrowed(&l.buf),
+            _ => Cow::Owned(fx::apply(&self.pixels, &self.effects)),
+        }
+    }
+
+    /// The look of `pixels` standing in for this layer's own: what the frame would show if the
+    /// layer held them. For previews that paint over the layer without touching it (a live coat).
+    pub fn shown_with(&self, pixels: &RgbaBuffer) -> RgbaBuffer {
+        fx::apply(pixels, &self.effects)
+    }
+
+    /// Bring the cached look up to date. Returns whether anything was recomputed or dropped.
+    pub fn refresh_look(&mut self) -> bool {
+        if !self.has_look() {
+            return self.look.take().is_some();
+        }
+        let key = self.look_key();
+        if self.look.as_ref().is_some_and(|l| l.key == key) {
+            return false;
+        }
+        self.look = Some(Look { key, buf: fx::apply(&self.pixels, &self.effects) });
+        true
+    }
+
+    /// Names what a thumbnail of this layer alone shows: the pixels, and the Effects when any
+    /// is on. Name, visibility, lock, and opacity play no part, so changing them never
+    /// invalidates a cached thumbnail.
+    pub fn thumb_hash(&self) -> Hash {
+        if self.has_look() {
+            self.look_key()
+        } else {
+            self.pixels.content_hash()
+        }
+    }
+
+    /// Paint the look into the pixels and empty the Effect list (ADR 0064): the frame shows the
+    /// same thing before and after. What `ApplyEffects` and every merge do to a layer.
+    pub fn bake_effects(&mut self) {
+        if self.has_look() {
+            self.pixels = self.shown().into_owned();
+        }
+        self.effects.clear();
+        self.look = None;
+    }
+
+    /// Every buffer this layer keeps alive, for memory accounting: the pixels and the cached look.
+    pub fn buffers(&self) -> impl Iterator<Item = &RgbaBuffer> {
+        std::iter::once(&self.pixels).chain(self.look.as_ref().map(|l| &l.buf))
     }
     pub fn content_hash(&self) -> Hash {
         let mut h = Hasher::new();
@@ -151,6 +242,12 @@ impl Layer {
         // explicit discriminant, table in §12.2) is appended iff != Normal.
         if self.blend != BlendMode::Normal {
             h.write(&[self.blend as u8]);
+        }
+        // Effects (ADR 0064) join the same way: only a layer that has any is hashed with them.
+        // The 0xFE lead byte keeps the stream unambiguous (a blend byte is never above 10).
+        if !self.effects.is_empty() {
+            h.write(&[0xFE]);
+            fx::hash_into(&self.effects, &mut h);
         }
         let ph = self.pixels.content_hash();
         h.write(&ph.to_le_bytes());
@@ -189,6 +286,23 @@ impl Frame {
     }
     pub fn layer_index_by_id(&self, id: u32) -> Option<usize> {
         self.layers.iter().position(|l| l.id == id)
+    }
+
+    /// Bring every layer's cached look up to date (ADR 0064). Cheap when nothing changed: a layer
+    /// without Effects is one emptiness test, one with them a memoized hash compare.
+    pub fn refresh_looks(&mut self) {
+        for l in self.layers.iter_mut() {
+            if !l.effects.is_empty() || l.look.is_some() {
+                l.refresh_look();
+            }
+        }
+    }
+
+    /// Drop every cached look, for a snapshot that should not keep derived tiles alive.
+    pub fn drop_looks(&mut self) {
+        for l in self.layers.iter_mut() {
+            l.look = None;
+        }
     }
 }
 
@@ -393,7 +507,8 @@ impl Document {
         self.frames
             .iter()
             .flat_map(|f| f.layers.iter())
-            .map(|l| l.pixels.memory_bytes())
+            .flat_map(|l| l.buffers())
+            .map(|b| b.memory_bytes())
             .sum()
     }
 
@@ -406,8 +521,8 @@ impl Document {
         let mut seen: std::collections::HashSet<*const crate::buffer::Tile> =
             std::collections::HashSet::new();
         for f in &self.frames {
-            for l in &f.layers {
-                l.pixels.visit_tile_arcs(&mut |t| {
+            for b in f.layers.iter().flat_map(|l| l.buffers()) {
+                b.visit_tile_arcs(&mut |t| {
                     seen.insert(Arc::as_ptr(t));
                 });
             }
@@ -425,9 +540,9 @@ impl Document {
         let mut seen: std::collections::HashSet<*const ()> = std::collections::HashSet::new();
         let mut total = 0usize;
         for f in &self.frames {
-            for l in &f.layers {
-                if seen.insert(l.pixels.table_ptr()) {
-                    total += l.pixels.tile_table_bytes();
+            for b in f.layers.iter().flat_map(|l| l.buffers()) {
+                if seen.insert(b.table_ptr()) {
+                    total += b.tile_table_bytes();
                 }
             }
         }

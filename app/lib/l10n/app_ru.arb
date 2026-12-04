@@ -2074,5 +2074,11 @@
   "historyOpMergeLayers": "Объединить слои",
   "historyOpReorderLayers": "Изменить порядок слоёв",
   "historyOpCopyToFrames": "Скопировать в кадры",
-  "historyOpReorderFrames": "Изменить порядок кадров"
+  "historyOpReorderFrames": "Изменить порядок кадров",
+  "historyOpEffects": "Эффекты",
+  "historyOpApplyEffects": "Применить эффекты",
+  "refuseLayerLocked": "Этот слой заблокирован. Разблокируйте его, чтобы изменить.",
+  "refuseLayerHidden": "Этот слой скрыт. Покажите его, чтобы изменить.",
+  "refuseFrameAllBlocked": "Все слои этого кадра скрыты или заблокированы",
+  "refuseEffectsCap": "У этого слоя уже {count} эффектов"
 }

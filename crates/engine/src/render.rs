@@ -5,8 +5,29 @@
 use crate::buffer::{RgbaBuffer, TILE};
 use crate::coat::StrokeCoat;
 use crate::color::{self, Rgba8};
-use crate::document::{Document, Frame};
+use crate::document::{Document, Frame, Layer};
 use crate::geom::{IRect, Point};
+use std::borrow::Cow;
+
+/// What the frame shows for a layer that has a look (ADR 0064), or `None` for the common layer
+/// that shows its own pixels. A live coat on such a layer is flattened into a scratch copy
+/// first, so the Effects follow the stroke as it forms: the look is a function of the whole
+/// layer (an outline ring lies outside the coat's bounds), so it cannot be resolved per pixel
+/// the way a plain layer's coat is.
+fn look_of<'a>(frame: &Frame, layer: &'a Layer, coat: Option<&StrokeCoat>) -> Option<Cow<'a, RgbaBuffer>> {
+    if !layer.has_look() {
+        return None;
+    }
+    match coat.filter(|c| c.covers_layer(frame.id, layer.id) && c.bbox().is_some()) {
+        Some(c) => {
+            let mut scratch = layer.pixels.clone(); // copy-on-write: only the stroked tiles copy
+            let whole = IRect::new(0, 0, scratch.width(), scratch.height());
+            c.commit_into(&mut scratch, whole);
+            Some(Cow::Owned(layer.shown_with(&scratch)))
+        }
+        None => Some(layer.shown()),
+    }
+}
 
 /// Run `f(x, y)` over every present (materialized) pixel of `src` **within `rect`** (buffer/storage
 /// coordinates), skipping absent (fully-transparent) tiles entirely. Each pixel is visited exactly
@@ -53,7 +74,10 @@ pub fn composite_frame_ov(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>) 
         if !layer.visible || layer.opacity == 0 {
             continue;
         }
-        let px = &layer.pixels;
+        // A layer with Effects shows its look, the coat already inside it (ADR 0064).
+        let look = look_of(frame, layer, coat);
+        let coat = if look.is_some() { None } else { coat };
+        let px: &RgbaBuffer = look.as_deref().unwrap_or(&layer.pixels);
         // The coat's dirty bbox (clipped to src), when this is a layer the stroke applies to
         // (a foreign frame gets no preview). Pixels inside it take the dense pass below; the
         // fast tile walk skips them so no pixel composites twice. Outside the bbox the coat
@@ -115,29 +139,41 @@ pub struct FrameSampler<'a> {
     coat: Option<&'a StrokeCoat>,
     /// The coat's dirty bounds — the only pixels where `resolve` can differ from the layer.
     bbox: Option<IRect>,
+    /// Per layer, its look when it has one (ADR 0064), resolved once up front (coat included):
+    /// a look is a whole-layer function, far too costly to derive per sample.
+    looks: Vec<Option<Cow<'a, RgbaBuffer>>>,
 }
 
 impl<'a> FrameSampler<'a> {
     pub fn new(frame: &'a Frame, coat: Option<&'a StrokeCoat>) -> Self {
         let coat = coat.filter(|c| c.ctx.fid == frame.id);
         let bbox = coat.and_then(|c| c.bbox());
-        FrameSampler { frame, coat, bbox }
+        let looks = frame
+            .layers
+            .iter()
+            .map(|l| if l.visible && l.opacity != 0 { look_of(frame, l, coat) } else { None })
+            .collect();
+        FrameSampler { frame, coat, bbox, looks }
     }
 
     /// The composite at storage `(sx, sy)`; transparent outside every layer's buffer.
     pub fn sample(&self, sx: i32, sy: i32) -> Rgba8 {
         let p = Point::new(sx, sy);
         let mut out = Rgba8::TRANSPARENT;
-        for layer in self.frame.layers.iter() {
+        for (layer, look) in self.frame.layers.iter().zip(&self.looks) {
             if !layer.visible || layer.opacity == 0 {
                 continue;
             }
-            let under = layer.pixels.get(sx, sy);
-            let s = match (self.coat, self.bbox) {
-                (Some(c), Some(b)) if b.contains(p) && c.covers_layer(self.frame.id, layer.id) => {
-                    c.resolve(sx, sy, under)
+            let s = if let Some(look) = look {
+                look.get(sx, sy)
+            } else {
+                let under = layer.pixels.get(sx, sy);
+                match (self.coat, self.bbox) {
+                    (Some(c), Some(b)) if b.contains(p) && c.covers_layer(self.frame.id, layer.id) => {
+                        c.resolve(sx, sy, under)
+                    }
+                    _ => under,
                 }
-                _ => under,
             };
             if s.a == 0 {
                 continue;

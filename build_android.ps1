@@ -9,10 +9,11 @@
 # Usage:  ./build_android.ps1            (build APK, prod back end — the default everywhere)
 #         ./build_android.ps1 -Install   (build APK, then install to a USB-connected phone)
 #         ./build_android.ps1 -Dev       (point the app at the development back end)
+#         ./build_android.ps1 -Live      (turn on Live layers and Effects, unreleased: ADR 0064)
 #         ./build_android.ps1 -Bundle    (build a signed .aab for Play upload instead of an APK)
 #         ./build_android.ps1 -ScalingLab (developer APK: adds the scaling lab to Club Settings;
 #                                         never applied to a -Bundle)
-param([switch]$Install, [switch]$Dev, [switch]$Bundle, [switch]$ScalingLab)
+param([switch]$Install, [switch]$Dev, [switch]$Bundle, [switch]$ScalingLab, [switch]$Live)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -75,7 +76,10 @@ if ($Bundle) {
 Write-Host "==> Building release APK (CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
 Push-Location "$root\app"
 $labDefine = if ($ScalingLab) { "--dart-define=SCALING_LAB=true" } else { $null }
-flutter build apk --release --dart-define=CLUB_ENV=$clubEnv $labDefine @fcmDefines
+# -Live turns on Live layers and Effects (ADR 0064), unreleased work. APK only: a bundle goes
+# to Play, and a store build never has the switch.
+$liveDefine = if ($Live) { "--dart-define=LIVE_LAYERS=true" } else { $null }
+flutter build apk --release --dart-define=CLUB_ENV=$clubEnv $labDefine $liveDefine @fcmDefines
 Pop-Location
 if ($LASTEXITCODE -ne 0) { exit 1 }
 

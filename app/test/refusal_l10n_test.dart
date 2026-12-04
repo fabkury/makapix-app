@@ -25,6 +25,11 @@ const _engineSentences = [
   'edit exceeds the document memory budget',
   'frame change exceeds the document memory budget',
   "'DuplicateFrames' exceeds the document memory budget",
+  'the layer is locked, unlock it to change it',
+  'the layer is hidden, show it to change it',
+  'every layer of this frame is hidden or locked',
+  'effects: the layer is locked, unlock it first',
+  'effects: this layer already has 16 effects',
 ];
 
 void main() {

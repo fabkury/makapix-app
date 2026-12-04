@@ -5,7 +5,7 @@
 // a sentence it does not recognize shows as is in English and as the generic message elsewhere.
 //
 // The patterns mirror the format strings in crates/engine/src/session.rs, session/frames.rs,
-// and session/layers.rs. test/refusal_l10n_test.dart pins them with the engine's exact
+// session/layers.rs, and session/effects.rs. test/refusal_l10n_test.dart pins them with the engine's exact
 // sentences; change both together.
 // l10n-ignore-file: engine sentences matched, never shown
 import 'package:makapix_club/l10n/l10n.dart';
@@ -33,6 +33,13 @@ final List<_Rule> _rules = [
   (RegExp(r'^\w+: frame (\d+) has a locked layer — unlock it first$'),
       (l, m) => l.refuseLockedLayerInFrame(int.parse(m[1]!))),
   (RegExp(r'exceeds the document memory budget$'), (l, m) => l.memBlocked),
+  // A write on a layer that cannot take one (ADR 0064): painting, a figure or stamp commit, a
+  // transform, an adjustment, and every Effect verb.
+  (RegExp(r'^(?:effects: )?the layer is locked, unlock it '), (l, m) => l.refuseLayerLocked),
+  (RegExp(r'^the layer is hidden, show it to change it$'), (l, m) => l.refuseLayerHidden),
+  (RegExp(r'^every layer of this frame is hidden or locked$'), (l, m) => l.refuseFrameAllBlocked),
+  (RegExp(r'^effects: this layer already has (\d+) effects$'),
+      (l, m) => l.refuseEffectsCap(int.parse(m[1]!))),
 ];
 
 /// The message to show for the engine's refusal sentence [raw].

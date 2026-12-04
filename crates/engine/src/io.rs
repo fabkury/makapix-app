@@ -15,6 +15,29 @@ use std::sync::Arc;
 /// The `plain`-profile file signature (8 bytes, PNG-style hardened): high bit, `MKPX`, CR, LF, EOF.
 pub const SIGNATURE: [u8; 8] = [0x89, b'M', b'K', b'P', b'X', 0x0D, 0x0A, 0x1A];
 pub const FORMAT_VERSION: u16 = 10;
+/// The version that can hold Live layers and Effects (ADR 0065): v10 plus the critical `LYRX`
+/// chunk. Until the feature launches it is written and read only while the process-wide gate
+/// ([`set_live_format`]) is on; with the gate off the engine reads and writes exactly v10.
+pub const FORMAT_VERSION_LIVE: u16 = 11;
+
+static LIVE_FORMAT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Turn the v11 format on or off for the whole process (ADR 0065). Process-wide on purpose: the
+/// shell's export and autosave isolates each build their own engine and must agree with the
+/// session that made the bytes. Off by default; the shell turns it on from its build switch.
+/// Tests use the explicit [`save_to_bytes_as`] / [`load_from_bytes_tolerant_as`] instead, so
+/// they never race on it.
+pub fn set_live_format(on: bool) {
+    LIVE_FORMAT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn live_format() -> bool {
+    LIVE_FORMAT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// `LYRX` section tags (format spec v11). Ascending within an entry; an unknown tag is a
+/// critical miss, like an unknown critical chunk.
+const LYRX_EFFECTS: u8 = 1;
 
 const TILE_BYTES: usize = 32 * 32 * 4; // 4096
 const CELL_PX: usize = 1024;
@@ -485,6 +508,129 @@ fn write_chunk(w: &mut Writer, fourcc: &[u8; 4], critical: bool, payload: &[u8])
 }
 
 pub fn save_to_bytes(doc: &Document) -> Vec<u8> {
+    save_to_bytes_as(doc, if live_format() { FORMAT_VERSION_LIVE } else { FORMAT_VERSION })
+}
+
+/// The `LYRX` payload: per-layer extensions (Effects), or `None` when no layer has any.
+fn encode_lyrx(doc: &Document) -> Option<Vec<u8>> {
+    let mut entries: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    for (fi, f) in doc.frames.iter().enumerate() {
+        for (li, l) in f.layers.iter().enumerate() {
+            if l.effects.is_empty() {
+                continue;
+            }
+            let mut fx = Writer::new();
+            fx.u8(l.effects.len() as u8);
+            for e in &l.effects {
+                fx.u8(e.on as u8);
+                fx.str(&e.kind.spec());
+            }
+            let mut sections = Writer::new();
+            sections.u8(LYRX_EFFECTS);
+            sections.varint(fx.buf.len() as u32);
+            sections.bytes(&fx.buf);
+            entries.push((fi, li, sections.buf));
+        }
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    let mut w = Writer::new();
+    w.varint(entries.len() as u32);
+    for (fi, li, sections) in &entries {
+        w.varint(*fi as u32);
+        w.varint(*li as u32);
+        w.varint(sections.len() as u32);
+        w.bytes(sections);
+    }
+    Some(w.buf)
+}
+
+/// Apply a `LYRX` payload to freshly loaded frames. Strict and canonical: entries ascend by
+/// (frame, layer), sections by tag, and an Effect spec must be byte-identical to its canonical
+/// form, so a file that loads re-saves to the same bytes.
+fn decode_lyrx(pl: &[u8], frames: &mut [Frame]) -> Result<(), IoError> {
+    const BAD: IoError = IoError::Corrupt("layer extensions");
+    let mut r = Reader::new(pl);
+    let n = r.varint()? as usize;
+    if n == 0 {
+        return Err(BAD);
+    }
+    let mut last: Option<(usize, usize)> = None;
+    for _ in 0..n {
+        let fi = r.varint()? as usize;
+        let li = r.varint()? as usize;
+        if last.is_some_and(|l| (fi, li) <= l) {
+            return Err(BAD);
+        }
+        last = Some((fi, li));
+        let layer = frames.get_mut(fi).and_then(|f| f.layers.get_mut(li)).ok_or(BAD)?;
+        let len = r.varint()? as usize;
+        let mut sr = Reader::new(r.take(len)?);
+        let mut last_tag = 0u8;
+        if sr.remaining() == 0 {
+            return Err(BAD);
+        }
+        while sr.remaining() > 0 {
+            let tag = sr.u8()?;
+            if tag <= last_tag {
+                return Err(BAD);
+            }
+            last_tag = tag;
+            let slen = sr.varint()? as usize;
+            let mut b = Reader::new(sr.take(slen)?);
+            match tag {
+                LYRX_EFFECTS => {
+                    let count = b.u8()? as usize;
+                    if count == 0 || count > crate::fx::MAX_EFFECTS {
+                        return Err(BAD);
+                    }
+                    for _ in 0..count {
+                        let on = match b.u8()? {
+                            0 => false,
+                            1 => true,
+                            _ => return Err(BAD),
+                        };
+                        let spec = b.str()?;
+                        let kind = crate::fx::EffectKind::parse_spec(&spec).map_err(|_| BAD)?;
+                        if kind.spec() != spec {
+                            return Err(BAD); // not canonical
+                        }
+                        layer.effects.push(crate::fx::Effect { on, kind });
+                    }
+                    if b.remaining() != 0 {
+                        return Err(BAD);
+                    }
+                }
+                // A section this build does not know changes what the layer is: refuse the
+                // file the way an unknown critical chunk is refused ("made with a newer version").
+                _ => return Err(IoError::UnsupportedChunk(*b"LYRX")),
+            }
+        }
+    }
+    if r.remaining() != 0 {
+        return Err(BAD);
+    }
+    Ok(())
+}
+
+/// [`save_to_bytes`] at an explicit format version: [`FORMAT_VERSION`] (v10, which cannot hold
+/// Effects: they are left out, and the stored content hash is that of the document without
+/// them) or [`FORMAT_VERSION_LIVE`]. Any other value is treated as v10.
+pub fn save_to_bytes_as(doc: &Document, version: u16) -> Vec<u8> {
+    let live = version == FORMAT_VERSION_LIVE;
+    let stripped;
+    let doc = if !live && doc.frames.iter().any(|f| f.layers.iter().any(|l| !l.effects.is_empty())) {
+        let mut d = doc.checkpoint_clone(); // copy-on-write: no pixel is copied
+        for l in d.frames.iter_mut().flat_map(|f| f.layers.iter_mut()) {
+            l.effects.clear();
+            l.look = None;
+        }
+        stripped = d;
+        &stripped
+    } else {
+        doc
+    };
     let canvas = doc.size;
     let margin = Document::gutter_for(canvas);
 
@@ -541,7 +687,7 @@ pub fn save_to_bytes(doc: &Document) -> Vec<u8> {
 
     // HEAD
     let mut head = Writer::new();
-    head.u16(FORMAT_VERSION);
+    head.u16(if live { FORMAT_VERSION_LIVE } else { FORMAT_VERSION });
     head.u16(canvas.w);
     head.u16(canvas.h);
     head.u16(margin.w); // gutter left/top/right/bottom (full runtime gutter)
@@ -607,6 +753,13 @@ pub fn save_to_bytes(doc: &Document) -> Vec<u8> {
     write_chunk(&mut w, b"HEAD", true, &head.buf);
     write_chunk(&mut w, b"TILE", true, &tile.buf);
     write_chunk(&mut w, b"FRMS", true, &frms.buf);
+    // LYRX (v11 only): critical, so a reader that does not know it refuses the file rather
+    // than open it without its Effects. Absent when no layer has an extension.
+    if live {
+        if let Some(lyrx) = encode_lyrx(doc) {
+            write_chunk(&mut w, b"LYRX", true, &lyrx);
+        }
+    }
 
     if !doc.palettes.is_empty() {
         let mut upal = Writer::new();
@@ -803,11 +956,12 @@ struct Chunks<'a> {
     upal: Option<&'a [u8]>,
     upcn: Option<&'a [u8]>,
     selc: Option<&'a [u8]>,
+    lyrx: Option<&'a [u8]>,
 }
 
 /// Single forward walk of `[8 .. body_end]`; enforces `HEAD` first + one-of each critical.
 fn walk_chunks<'a>(data: &'a [u8], body_end: usize) -> Result<Chunks<'a>, IoError> {
-    let mut c = Chunks { head: None, tile: None, frms: None, upal: None, upcn: None, selc: None };
+    let mut c = Chunks { head: None, tile: None, frms: None, upal: None, upcn: None, selc: None, lyrx: None };
     let mut pos = 8usize;
     let mut first = true;
     while pos < body_end {
@@ -837,6 +991,7 @@ fn walk_chunks<'a>(data: &'a [u8], body_end: usize) -> Result<Chunks<'a>, IoErro
             b"UPAL" => &mut c.upal,
             b"UPCN" => &mut c.upcn,
             b"SELC" => &mut c.selc,
+            b"LYRX" => &mut c.lyrx,
             b"THMB" | b"META" => {
                 pos = end;
                 continue; // ancillary, not used by the engine core
@@ -903,6 +1058,13 @@ fn ref_grid_matches(buf: &RgbaBuffer, runs: &[(u32, u32)], dict: &[Arc<Tile>]) -
 /// Everything else (CRC, truncation, structural bounds, version, budget) remains fatal, so a
 /// warning here means "written under a different hash rule", never "damaged in transit".
 pub fn load_from_bytes_tolerant_budgeted(data: &[u8], hard_budget: usize) -> Result<Loaded, IoError> {
+    load_from_bytes_tolerant_as(data, hard_budget, live_format())
+}
+
+/// [`load_from_bytes_tolerant_budgeted`] with the v11 gate given explicitly (ADR 0065):
+/// `accept_live == false` reads exactly what shipped builds read, refusing a v11 file as an
+/// unsupported version.
+pub fn load_from_bytes_tolerant_as(data: &[u8], hard_budget: usize, accept_live: bool) -> Result<Loaded, IoError> {
     // Signature + fixed INTG trailer, then verify the whole-file CRC before trusting any body.
     if data.len() < 8 + INTG_LEN {
         return Err(IoError::Incomplete);
@@ -932,8 +1094,12 @@ pub fn load_from_bytes_tolerant_budgeted(data: &[u8], hard_budget: usize) -> Res
     // --- HEAD ---
     let mut hr = Reader::new(head_pl);
     let version = hr.u16()?;
-    if version != FORMAT_VERSION {
+    let live = version == FORMAT_VERSION_LIVE && accept_live;
+    if version != FORMAT_VERSION && !live {
         return Err(IoError::UnsupportedVersion(version));
+    }
+    if chunks.lyrx.is_some() && !live {
+        return Err(IoError::UnsupportedChunk(*b"LYRX")); // unknown to a v10 reader, and critical
     }
     let canvas = Size::new(hr.u16()?, hr.u16()?);
     if !canvas.in_range() {
@@ -1060,10 +1226,39 @@ pub fn load_from_bytes_tolerant_budgeted(data: &[u8], hard_budget: usize) -> Res
                 opacity,
                 blend,
                 pixels,
+                effects: Vec::new(),
+                look: None,
             });
         }
         let active_layer = active_layer.min(layers.len() - 1);
         frames.push(Frame { id, duration_us, layers, active_layer });
+    }
+
+    // --- LYRX (v11): per-layer Effects. Their looks are derived tiles the session bills, so
+    // they are built and counted here too: a file within budget on pixels alone but over it
+    // with its looks is refused like any other over-budget file. ---
+    if let Some(pl) = chunks.lyrx {
+        decode_lyrx(pl, &mut frames)?;
+        for f in frames.iter_mut() {
+            f.refresh_looks();
+        }
+        let mut looks = 0usize;
+        // Tiles a look shares with the pixels (an outline leaves most of them untouched) are
+        // already in the payload; only the ones it made are new.
+        let mut seen: std::collections::HashSet<*const Tile> = dict.iter().map(Arc::as_ptr).collect();
+        for l in frames.iter().flat_map(|f| f.layers.iter()) {
+            if let Some(k) = &l.look {
+                looks += k.buf.tile_table_bytes();
+                k.buf.visit_tile_arcs(&mut |t| {
+                    if seen.insert(Arc::as_ptr(t)) {
+                        looks += 4096;
+                    }
+                });
+            }
+        }
+        if payload_bytes + table_bytes + looks > hard_budget {
+            return Err(IoError::OverBudget);
+        }
     }
 
     // --- UPAL (or default ramp) ---
@@ -1143,6 +1338,133 @@ pub fn load_from_bytes_tolerant_budgeted(data: &[u8], hard_budget: usize) -> Res
 mod tests {
     use super::*;
     use crate::Rgba8;
+
+    fn doc_with_effects() -> Document {
+        let mut doc = Document::new(16, 16);
+        let o = doc.origin();
+        doc.active_frame_mut().layers[0].pixels.set(o.x + 4, o.y + 4, Rgba8::WHITE);
+        let top = doc.new_layer("top");
+        doc.active_frame_mut().layers.push(top);
+        let fx = |spec: &str, on: bool| crate::fx::Effect { on, kind: crate::fx::EffectKind::parse_spec(spec).unwrap() };
+        doc.active_frame_mut().layers[0].effects =
+            vec![fx("outline,#FF0000FF,outside,round,1", true), fx("shadow,#00000080,2,-1", false)];
+        doc
+    }
+
+    #[test]
+    fn v11_roundtrips_effects_byte_identically() {
+        let doc = doc_with_effects();
+        let bytes = save_to_bytes_as(&doc, FORMAT_VERSION_LIVE);
+        let back = load_from_bytes_tolerant_as(&bytes, crate::document::MEM_HARD_BUDGET, true).unwrap();
+        assert!(back.warnings.is_empty());
+        assert_eq!(back.doc.content_hash(), doc.content_hash());
+        let l = &back.doc.frames[0].layers[0];
+        assert_eq!(l.effects, doc.frames[0].layers[0].effects);
+        assert!(l.look.is_some(), "the look is ready after a load");
+        assert!(back.doc.frames[0].layers[1].effects.is_empty());
+        assert_eq!(save_to_bytes_as(&back.doc, FORMAT_VERSION_LIVE), bytes);
+    }
+
+    #[test]
+    fn v11_is_refused_until_the_gate_is_on_and_v10_is_always_read() {
+        let doc = doc_with_effects();
+        let hard = crate::document::MEM_HARD_BUDGET;
+        let v11 = save_to_bytes_as(&doc, FORMAT_VERSION_LIVE);
+        assert!(matches!(load_from_bytes_tolerant_as(&v11, hard, false), Err(IoError::UnsupportedVersion(11))));
+        // A v11 file of a plain document still says 11 and is still refused: the version, not
+        // the content, decides (ADR 0065).
+        let plain = save_to_bytes_as(&Document::new(8, 8), FORMAT_VERSION_LIVE);
+        assert!(matches!(load_from_bytes_tolerant_as(&plain, hard, false), Err(IoError::UnsupportedVersion(11))));
+        assert!(load_from_bytes_tolerant_as(&plain, hard, true).is_ok());
+        let v10 = save_to_bytes_as(&Document::new(8, 8), FORMAT_VERSION);
+        assert!(load_from_bytes_tolerant_as(&v10, hard, true).is_ok());
+        assert!(load_from_bytes_tolerant_as(&v10, hard, false).is_ok());
+    }
+
+    #[test]
+    fn v10_leaves_effects_out_and_matches_the_plain_document() {
+        let doc = doc_with_effects();
+        let mut plain = doc_with_effects();
+        plain.active_frame_mut().layers[0].effects.clear();
+        let bytes = save_to_bytes_as(&doc, FORMAT_VERSION);
+        assert_eq!(bytes, save_to_bytes_as(&plain, FORMAT_VERSION), "byte-identical to the document without Effects");
+        let back = load_from_bytes(&bytes).unwrap(); // strict: the stored hash matches
+        assert!(back.frames[0].layers[0].effects.is_empty());
+    }
+
+    /// Re-wrap `bytes` with its LYRX payload replaced, fixing the CRC, to feed the loader
+    /// hand-made extension data.
+    fn with_lyrx(bytes: &[u8], lyrx: &[u8]) -> Vec<u8> {
+        let body_end = bytes.len() - INTG_LEN;
+        let mut out = bytes[..8].to_vec();
+        let mut pos = 8;
+        while pos < body_end {
+            let len = u32::from_le_bytes([bytes[pos + 5], bytes[pos + 6], bytes[pos + 7], bytes[pos + 8]]) as usize;
+            let end = pos + 9 + len;
+            if &bytes[pos..pos + 4] == b"LYRX" {
+                let mut w = Writer::new();
+                write_chunk(&mut w, b"LYRX", true, lyrx);
+                out.extend_from_slice(&w.buf);
+            } else {
+                out.extend_from_slice(&bytes[pos..end]);
+            }
+            pos = end;
+        }
+        let crc = crc32c(&out);
+        let mut w = Writer { buf: out };
+        let mut intg = Writer::new();
+        intg.u32(crc);
+        write_chunk(&mut w, b"INTG", true, &intg.buf);
+        w.buf
+    }
+
+    #[test]
+    fn lyrx_is_strict_about_shape_and_canonical_specs() {
+        let hard = crate::document::MEM_HARD_BUDGET;
+        let good = save_to_bytes_as(&doc_with_effects(), FORMAT_VERSION_LIVE);
+        let entry = |fi: u32, li: u32, sections: &[u8]| {
+            let mut w = Writer::new();
+            w.varint(fi);
+            w.varint(li);
+            w.varint(sections.len() as u32);
+            w.bytes(sections);
+            w.buf
+        };
+        let effects = |specs: &[(u8, &str)]| {
+            let mut fx = Writer::new();
+            fx.u8(specs.len() as u8);
+            for (on, s) in specs {
+                fx.u8(*on);
+                fx.str(s);
+            }
+            let mut w = Writer::new();
+            w.u8(LYRX_EFFECTS);
+            w.varint(fx.buf.len() as u32);
+            w.bytes(&fx.buf);
+            w.buf
+        };
+        let chunk = |entries: &[Vec<u8>]| {
+            let mut w = Writer::new();
+            w.varint(entries.len() as u32);
+            for e in entries {
+                w.bytes(e);
+            }
+            w.buf
+        };
+        let load = |lyrx: Vec<u8>| load_from_bytes_tolerant_as(&with_lyrx(&good, &lyrx), hard, true);
+        let ok = effects(&[(1, "outline,#FF0000FF,outside,round,1")]);
+        assert!(load(chunk(&[entry(0, 0, &ok)])).is_ok());
+        // Not canonical (lowercase hex), a bad switch byte, an unknown effect, a layer that is not there.
+        assert!(matches!(load(chunk(&[entry(0, 0, &effects(&[(1, "outline,#ff0000ff,outside,round,1")]))])), Err(IoError::Corrupt(_))));
+        assert!(matches!(load(chunk(&[entry(0, 0, &effects(&[(2, "outline,#FF0000FF,outside,round,1")]))])), Err(IoError::Corrupt(_))));
+        assert!(matches!(load(chunk(&[entry(0, 0, &effects(&[(1, "glow,#FF0000FF")]))])), Err(IoError::Corrupt(_))));
+        assert!(matches!(load(chunk(&[entry(0, 9, &ok)])), Err(IoError::Corrupt(_))));
+        // Out of order, empty, and an unknown section.
+        assert!(matches!(load(chunk(&[entry(0, 1, &ok), entry(0, 0, &ok)])), Err(IoError::Corrupt(_))));
+        assert!(matches!(load(chunk(&[])), Err(IoError::Corrupt(_))));
+        assert!(matches!(load(chunk(&[entry(0, 0, &[])])), Err(IoError::Corrupt(_))));
+        assert!(matches!(load(chunk(&[entry(0, 0, &[9, 0])])), Err(IoError::UnsupportedChunk(_))));
+    }
 
     #[test]
     fn roundtrip_empty_document() {

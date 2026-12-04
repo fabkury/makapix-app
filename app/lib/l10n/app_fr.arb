@@ -2074,5 +2074,11 @@
   "historyOpMergeLayers": "Fusionner les calques",
   "historyOpReorderLayers": "Réorganiser les calques",
   "historyOpCopyToFrames": "Copier vers des images",
-  "historyOpReorderFrames": "Réorganiser les images"
+  "historyOpReorderFrames": "Réorganiser les images",
+  "historyOpEffects": "Effets",
+  "historyOpApplyEffects": "Appliquer les effets",
+  "refuseLayerLocked": "Ce calque est verrouillé. Déverrouillez-le pour le modifier.",
+  "refuseLayerHidden": "Ce calque est masqué. Affichez-le pour le modifier.",
+  "refuseFrameAllBlocked": "Tous les calques de cette image sont masqués ou verrouillés",
+  "refuseEffectsCap": "Ce calque a déjà {count} effets"
 }

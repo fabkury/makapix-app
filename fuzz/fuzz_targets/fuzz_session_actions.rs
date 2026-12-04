@@ -116,6 +116,10 @@ enum Start {
 #[derive(Arbitrary, Debug, Clone, Copy)]
 struct Set(u8, u8, u8);
 
+/// An Effect spec (ADR 0064) from a few bytes: kind, color, and two small numbers.
+#[derive(Arbitrary, Debug, Clone, Copy)]
+struct Fx(u8, u32, i8, i8);
+
 /// Names come from a small alphabet so the by-name batch verbs find matches: two default
 /// layer names, a comma (the first-comma split rule), empty, non-ASCII, and a long one.
 #[derive(Arbitrary, Debug, Clone, Copy)]
@@ -310,6 +314,15 @@ enum LayerAct {
     SetLayersOpacity(Set, u8),
     SetLayersBlend(Set, u8),
     ResetLayers(Set),
+    /// The Effect verbs (ADR 0064): a layer, an Effect index, a spec.
+    AddEffect(u8, Fx),
+    SetEffect(u8, u8, Fx),
+    /// The Effects sheet: previews, then the committing `SetEffect` or a cancel.
+    EffectDrag(u8, u8, Vec<Fx>, Option<Fx>),
+    RemoveEffect(u8, u8),
+    MoveEffect(u8, u8, u8),
+    SetEffectOn(u8, u8, bool),
+    ApplyEffects(u8),
     RenameLayers(Set, Name),
     FlipLayersH(Set),
     FlipLayersV(Set),
@@ -503,6 +516,20 @@ fn set(s: Set, n: usize) -> String {
         out.push_str(&format!(" {}", idx(s.2 >> 1, n)));
     }
     out
+}
+
+fn fx(f: Fx) -> String {
+    let Fx(kind, color, a, b) = f;
+    match kind % 2 {
+        0 => format!(
+            "outline,#{:08X},{},{},{}",
+            color,
+            if a < 0 { "inside" } else { "outside" },
+            if b < 0 { "square" } else { "round" },
+            a.unsigned_abs() % 5 + 1
+        ),
+        _ => format!("shadow,#{:08X},{},{}", color, a % 9, b % 9),
+    }
 }
 
 fn name(n: Name) -> &'static str {
@@ -779,6 +806,30 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 l(format!("SetLayersBlend({},{})", set(*s, layers), blend(*b)))
             }
             LayerAct::ResetLayers(s) => l(format!("ResetLayers({})", set(*s, layers))),
+            // Effect indices are taken modulo a small number so most land on a real Effect
+            // and some just past the end (a refused or ignored verb is a path too).
+            LayerAct::AddEffect(i, f) => l(format!("AddEffect({},{})", idx(*i, layers), fx(*f))),
+            LayerAct::SetEffect(i, e, f) => {
+                l(format!("SetEffect({},{},{})", idx(*i, layers), e % 4, fx(*f)))
+            }
+            LayerAct::EffectDrag(i, e, drags, commit) => {
+                let (i, e) = (idx(*i, layers), e % 4);
+                for f in drags.iter().take(4) {
+                    l(format!("PreviewEffect({},{},{})", i, e, fx(*f)));
+                }
+                match commit {
+                    Some(f) => l(format!("SetEffect({},{},{})", i, e, fx(*f))),
+                    None => l("CancelEffectPreview()".into()),
+                }
+            }
+            LayerAct::RemoveEffect(i, e) => l(format!("RemoveEffect({},{})", idx(*i, layers), e % 4)),
+            LayerAct::MoveEffect(i, a, b) => {
+                l(format!("MoveEffect({},{},{})", idx(*i, layers), a % 4, b % 4))
+            }
+            LayerAct::SetEffectOn(i, e, on) => {
+                l(format!("SetEffectOn({},{},{})", idx(*i, layers), e % 4, on))
+            }
+            LayerAct::ApplyEffects(i) => l(format!("ApplyEffects({})", idx(*i, layers))),
             LayerAct::RenameLayers(s, n) => {
                 l(format!("RenameLayers({},{})", set(*s, layers), name(*n)))
             }
@@ -1068,6 +1119,9 @@ struct Input {
 }
 
 fuzz_target!(|input: Input| {
+    // Effects live in the v11 format only (ADR 0065); with the gate off a save leaves them
+    // out and the round-trip oracle below would see a different document.
+    makapix_engine::io::set_live_format(true);
     let mut sess = Session::new(32, 32);
     let mut script = String::new();
     let mut lines = prelude(input.start);

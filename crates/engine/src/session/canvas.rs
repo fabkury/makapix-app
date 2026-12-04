@@ -24,7 +24,7 @@ impl Session {
     /// the selection's bounding box and the selection mask mirrors with them (consistent with the
     /// Rotate tool); with none, the whole layer flips across the canvas. One undo step.
     pub(super) fn flip_layer(&mut self, horizontal: bool) {
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         self.arm_repeat(RepeatOp::Flip { horizontal }); // ADR 0017
@@ -415,7 +415,7 @@ impl Session {
     pub fn rotate_draft_begin(&mut self) {
         // Cross-guard: never open on top of ANY transform draft (the scale draft included) —
         // the shell cancels on tool switch, this keeps raw DSL streams safe too.
-        if self.rotate_draft.is_some() || self.scale_draft.is_some() || !self.active_editable() {
+        if self.rotate_draft.is_some() || self.scale_draft.is_some() || !self.active_writable() {
             return;
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
@@ -710,7 +710,7 @@ impl Session {
     /// `scale_draft_set` from the corner handle / sliders and finishes with
     /// `scale_draft_commit`/`scale_draft_cancel`.
     pub fn scale_draft_begin(&mut self) {
-        if self.scale_draft.is_some() || self.rotate_draft.is_some() || !self.active_editable() {
+        if self.scale_draft.is_some() || self.rotate_draft.is_some() || !self.active_writable() {
             return;
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]

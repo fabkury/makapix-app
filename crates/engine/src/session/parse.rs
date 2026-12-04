@@ -6,6 +6,7 @@ use super::sprite::{parse_scale, Sprite};
 use super::{EchoSpan, FrameSet, LayerSet, ReplaceScope, Session};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, LoopMode};
+use crate::fx::EffectKind;
 use crate::geom::{MAX_DIM, MIN_DIM};
 use crate::selection::{CombineMode, GrowShape};
 use crate::tool::{BrushShape, DitherKind, GradientKind, Pattern, Stop, SymMode, Symmetry, ToolKind};
@@ -65,6 +66,17 @@ pub enum Action {
     /// Collapse each member's stack (ADR 0038): every layer into one, or only the visible ones.
     FlattenFrames(FrameSet),
     MergeVisible(FrameSet),
+    /// The Effect verbs (ADR 0064, `session/effects.rs`): a layer of the active frame by index,
+    /// an Effect by its index in that layer's list, and an Effect spec (`outline,#000,outside,
+    /// round,1`). `PreviewEffect` and `CancelEffectPreview` are display-only and never journaled.
+    AddEffect(usize, EffectKind),
+    SetEffect(usize, usize, EffectKind),
+    PreviewEffect(usize, usize, EffectKind),
+    CancelEffectPreview,
+    RemoveEffect(usize, usize),
+    MoveEffect(usize, usize, usize),
+    SetEffectOn(usize, usize, bool),
+    ApplyEffects(usize),
     /// Layer-set batch verbs (ADR 0033): one `LayerSet` over the active frame's stack (`0-3 7`,
     /// 0-based bottom-first), one undo record each, all-or-nothing (`session/layers.rs`).
     RemoveLayers(LayerSet),
@@ -368,6 +380,8 @@ impl Session {
             RemoveLayer(_) | RemoveLayers(_) | RemoveLayersNamed(..) => Op::DeleteLayer,
             DuplicateLayer(_) | DuplicateLayers(_) => Op::DuplicateLayer,
             MergeDown(_) | MergeLayers(_) | FlattenFrames(_) | MergeVisible(_) => Op::MergeLayers,
+            AddEffect(..) | SetEffect(..) | RemoveEffect(..) | MoveEffect(..) | SetEffectOn(..) => Op::Effects,
+            ApplyEffects(_) => Op::ApplyEffects,
             ReorderLayer(..) | ShiftLayers(..) | ReverseLayers(_) => Op::ReorderLayers,
             SetLayerOpacity(..) | SetLayerOpacityPreview(..) | SetLayerVisible(..)
             | SetLayerLocked(..) | SetLayerBlend(..) | PreviewLayerBlend(..) | RenameLayer(..)
@@ -397,6 +411,7 @@ impl Session {
             | SetSelectColorSource(_) | SetCopySource(_) | SetEraseIntensity(_)
             | SetEraseScope(_) | EyedropCursor | Copy | MaskDraft(..) | MaskDraftMove(..)
             | MaskDraftCancel | SpriteDraft(..) | SpriteDraftMove(..) | SpriteDraftCancel
+            | PreviewEffect(..) | CancelEffectPreview
             | FillNoise(_) | Repeat | Echo(..) | EchoPin(..) | AddPaletteColor(_)
             | RemovePaletteColor(_) | EditPaletteColor(..) | DuplicatePaletteColor(_)
             | NamePaletteColor(..) | SwapPaletteColors(..) | NewPalette(_) | RenamePalette(_)
@@ -414,6 +429,11 @@ impl Session {
         // Over-invalidation is safe: the rebuild is one O(frames) pass. [battery F15]
         if !matches!(a, AdvanceClock(_)) {
             self.play_cache_dirty = true;
+        }
+        // A pending Effect preview is display-only and belongs to the sheet that made it: any
+        // other verb drops it (ADR 0064). Playback chatter is not "another verb".
+        if !matches!(a, PreviewEffect(..) | AdvanceClock(_) | Play | Pause) {
+            self.effect_preview = None;
         }
         let storage_before = self.doc.storage();
         self.op = self.history_op(&a); // names the history records this verb makes (ADR 0063)
@@ -695,6 +715,14 @@ impl Session {
             Repeat => self.repeat(),
             Echo(slot, frame, span) => self.echo(slot, frame, span),
             EchoPin(slot, pinned) => self.echo_pin(slot, pinned),
+            AddEffect(l, k) => self.add_effect(l, k),
+            SetEffect(l, i, k) => self.set_effect(l, i, k),
+            PreviewEffect(l, i, k) => self.preview_effect(l, i, k),
+            CancelEffectPreview => self.cancel_effect_preview(),
+            RemoveEffect(l, i) => self.remove_effect(l, i),
+            MoveEffect(l, from, to) => self.move_effect(l, from, to),
+            SetEffectOn(l, i, on) => self.set_effect_on(l, i, on),
+            ApplyEffects(l) => self.apply_effects(l),
             ClearHistory => self.doc.history = crate::history::History::new(),
             SetMemBudget(soft, hard) => self.set_mem_budgets(soft as usize, hard as usize),
             Play => self.play(),
@@ -711,6 +739,10 @@ impl Session {
         // An idle Stroke Draft follows the live color and dies with its context (ADR 0046).
         self.stroke_draft_sync();
         self.blur_sync(); // a live Blur coat follows its layer and the Intensity (ADR 0047)
+        // Whatever the verb did (paint, undo, a structural change), every layer's cached look
+        // is brought up to date before anyone composites (ADR 0064). The cache validates itself,
+        // so this is for speed; correctness never depends on it.
+        self.refresh_looks();
     }
 }
 
@@ -982,6 +1014,14 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "InvertFrames" => InvertFrames(seta(0)?),
         "CopyLayerToFrames" => CopyLayerToFrames(seta(0)?, placea(1)?),
         "FlattenFrames" => FlattenFrames(seta(0)?),
+        "AddEffect" => AddEffect(usza(0)?, EffectKind::parse(args.get(1..).unwrap_or(&[]))?),
+        "SetEffect" => SetEffect(usza(0)?, usza(1)?, EffectKind::parse(args.get(2..).unwrap_or(&[]))?),
+        "PreviewEffect" => PreviewEffect(usza(0)?, usza(1)?, EffectKind::parse(args.get(2..).unwrap_or(&[]))?),
+        "CancelEffectPreview" => CancelEffectPreview,
+        "RemoveEffect" => RemoveEffect(usza(0)?, usza(1)?),
+        "MoveEffect" => MoveEffect(usza(0)?, usza(1)?, usza(2)?),
+        "SetEffectOn" => SetEffectOn(usza(0)?, usza(1)?, boola(2)?),
+        "ApplyEffects" => ApplyEffects(usza(0)?),
         "MergeVisible" => MergeVisible(seta(0)?),
         "RemoveLayersNamed" => {
             // set, then the rest is the (free-text) name — the RenameLayer rule, commas allowed.

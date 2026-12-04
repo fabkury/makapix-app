@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'dev/battery_stats.dart';
+import 'editor/live/live_flag.dart';
 
 /// Premultiply straight-RGBA bytes in place, for handing to `ui.decodeImageFromPixels`.
 ///
@@ -335,6 +336,7 @@ class Engine {
   late final _ExportVoidD _tlAbort = _lib.lookupFunction<_ExportVoidC, _ExportVoidD>('mkpx_tl_encode_abort');
 
   Engine(int w, int h) : _lib = _open() {
+    _applyLiveFormat();
     _s = _new(w, h);
     if (_s == nullptr) throw Exception('mkpx_new failed');
   }
@@ -914,6 +916,20 @@ class Engine {
       _staticLib.lookupFunction<_ExportVoidC, _ExportVoidD>('mkpx_export_progress_reset');
   static final _ExportVoidD _sCancel =
       _staticLib.lookupFunction<_ExportVoidC, _ExportVoidD>('mkpx_export_cancel');
+
+  // ---- the .mkpx version gate (ADR 0065) ----
+  // The engine writes and accepts the v11 format (Live layers and Effects) only while this
+  // process-wide switch is on. It follows the build switch, is set before the first session
+  // exists, and is set again by every isolate that builds an engine (each isolate has its own
+  // Dart statics, but they all share the one native switch and the one compile-time constant).
+  static final void Function(int) _sSetLiveFormat = _staticLib
+      .lookupFunction<Void Function(Uint32), void Function(int)>('mkpx_set_live_format');
+  static bool _liveFormatApplied = false;
+  static void _applyLiveFormat() {
+    if (_liveFormatApplied) return;
+    _liveFormatApplied = true;
+    _sSetLiveFormat(kLiveLayers ? 1 : 0);
+  }
 
   static (int, int) get exportProgressStatic {
     final v = _sProgress();

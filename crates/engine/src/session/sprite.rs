@@ -148,7 +148,7 @@ impl Session {
     /// read. A silent no-op on a hidden or locked layer, the silence the mask stamp keeps.
     pub fn sprite_stamp(&mut self, x: i32, y: i32, scale: u32, sprite: Sprite) {
         self.sprite_draft = None;
-        if !self.active_editable() {
+        if !self.active_writable() {
             return;
         }
         let pos = Point::new(x, y);

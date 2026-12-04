@@ -122,6 +122,9 @@ const Set<String> _kAlwaysEvent = {
   'InsertBlankLayers', 'SetLayersVisible', 'SetLayersLocked', 'SetLayersOpacity', 'SetLayersBlend',
   'ResetLayers', 'RenameLayers', 'FlipLayersH', 'FlipLayersV', 'RotateLayers', 'InvertLayers',
   'ClearLayers', 'CopyLayersToFrames',
+  // Effects (ADR 0064): each change to a layer's list shows at once. `ApplyEffects` paints the
+  // same look into the pixels, so it changes nothing a viewer sees and is no beat.
+  'AddEffect', 'SetEffect', 'RemoveEffect', 'MoveEffect', 'SetEffectOn',
 };
 
 /// Verbs that stamp one step of a gesture at the cursor — stream ticks. The precision pen's

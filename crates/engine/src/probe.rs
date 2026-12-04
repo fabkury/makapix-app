@@ -134,14 +134,21 @@ pub fn state_json(doc: &Document) -> String {
             } else {
                 String::new()
             };
+            // `fx` likewise only when the layer has Effects (ADR 0064).
+            let fx = if l.effects.is_empty() {
+                String::new()
+            } else {
+                format!(",\"fx\":{}", crate::fx::json(&l.effects))
+            };
             s.push_str(&format!(
-                "{{\"id\":{},\"name\":\"{}\",\"visible\":{},\"locked\":{},\"opacity\":{}{},\"present_tiles\":{}}}",
+                "{{\"id\":{},\"name\":\"{}\",\"visible\":{},\"locked\":{},\"opacity\":{}{}{},\"present_tiles\":{}}}",
                 l.id,
                 l.name.replace('"', "'"),
                 l.visible,
                 l.locked,
                 l.opacity,
                 blend,
+                fx,
                 l.pixels.present_tiles()
             ));
         }

@@ -21,10 +21,11 @@ pub(crate) fn frames_delta_bytes(base: &[Frame], other: &[Frame]) -> usize {
     const TILE_BYTES: usize = 4096;
     let mut base_tables: HashSet<usize> = HashSet::new();
     let mut base_tiles: HashSet<usize> = HashSet::new();
+    // A layer's cached look (ADR 0064) is a buffer like its pixels and is billed the same way.
     for f in base {
-        for l in &f.layers {
-            if base_tables.insert(l.pixels.table_ptr() as usize) {
-                l.pixels.visit_tile_arcs(&mut |t| {
+        for b in f.layers.iter().flat_map(|l| l.buffers()) {
+            if base_tables.insert(b.table_ptr() as usize) {
+                b.visit_tile_arcs(&mut |t| {
                     base_tiles.insert(Arc::as_ptr(t) as usize);
                 });
             }
@@ -34,13 +35,13 @@ pub(crate) fn frames_delta_bytes(base: &[Frame], other: &[Frame]) -> usize {
     let mut other_tiles: HashSet<usize> = HashSet::new();
     let mut bytes = 0usize;
     for f in other {
-        for l in &f.layers {
-            let tp = l.pixels.table_ptr() as usize;
+        for b in f.layers.iter().flat_map(|l| l.buffers()) {
+            let tp = b.table_ptr() as usize;
             if base_tables.contains(&tp) || !other_tables.insert(tp) {
                 continue; // whole table shared with base (or already counted within other)
             }
-            bytes += l.pixels.tile_table_bytes();
-            l.pixels.visit_tile_arcs(&mut |t| {
+            bytes += b.tile_table_bytes();
+            b.visit_tile_arcs(&mut |t| {
                 let p = Arc::as_ptr(t) as usize;
                 if !base_tiles.contains(&p) && other_tiles.insert(p) {
                     bytes += TILE_BYTES;
@@ -119,11 +120,14 @@ pub enum Op {
     DuplicateFrame,
     ReorderFrames,
     FrameDuration,
+    /// A change to a layer's list of Effects (ADR 0064).
+    Effects,
+    ApplyEffects,
 }
 
 impl Op {
     /// Every value, for tests that check the shell names each one.
-    pub const ALL: [Op; 47] = [
+    pub const ALL: [Op; 49] = [
         Op::Edit,
         Op::Pencil,
         Op::Brush,
@@ -171,6 +175,8 @@ impl Op {
         Op::DuplicateFrame,
         Op::ReorderFrames,
         Op::FrameDuration,
+        Op::Effects,
+        Op::ApplyEffects,
     ];
 
     /// The operation a stroke or figure of `tool` records.
@@ -256,6 +262,8 @@ impl Op {
             Op::DuplicateFrame => "duplicate_frame",
             Op::ReorderFrames => "reorder_frames",
             Op::FrameDuration => "frame_duration",
+            Op::Effects => "effects",
+            Op::ApplyEffects => "apply_effects",
         }
     }
 }
@@ -491,6 +499,11 @@ impl Document {
         sel_before: Option<Arc<Mask>>,
         op: Op,
     ) {
+        // Snapshots never carry a cached look (ADR 0064): it is derived, so keeping it would
+        // only pin tiles the byte budget does not see. A restored frame recomputes its own.
+        let (mut before, mut after) = (before, after);
+        before.drop_looks();
+        after.drop_looks();
         let sel_after = self.sel_now();
         self.history.push(Record {
             edit: Edit::FrameContent { frame_id, before: Box::new(before), after: Box::new(after) },
@@ -510,7 +523,11 @@ impl Document {
         sel_before: Option<Arc<Mask>>,
         op: Op,
     ) {
-        let after = self.frames.clone();
+        let mut before = before;
+        let mut after = self.frames.clone();
+        for f in before.iter_mut().chain(after.iter_mut()) {
+            f.drop_looks(); // as `record_frame_content`
+        }
         let after_active = self.active_frame;
         let after_size = self.size;
         let sel_after = self.sel_now();

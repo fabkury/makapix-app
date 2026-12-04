@@ -2074,5 +2074,11 @@
   "historyOpMergeLayers": "Ebenen vereinen",
   "historyOpReorderLayers": "Ebenen neu anordnen",
   "historyOpCopyToFrames": "In Frames kopieren",
-  "historyOpReorderFrames": "Frames neu anordnen"
+  "historyOpReorderFrames": "Frames neu anordnen",
+  "historyOpEffects": "Effekte",
+  "historyOpApplyEffects": "Effekte anwenden",
+  "refuseLayerLocked": "Diese Ebene ist gesperrt. Zum Ändern entsperren.",
+  "refuseLayerHidden": "Diese Ebene ist ausgeblendet. Zum Ändern einblenden.",
+  "refuseFrameAllBlocked": "Alle Ebenen dieses Frames sind ausgeblendet oder gesperrt",
+  "refuseEffectsCap": "Diese Ebene hat bereits {count} Effekte"
 }

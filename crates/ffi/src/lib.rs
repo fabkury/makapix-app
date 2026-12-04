@@ -48,6 +48,21 @@ pub extern "C" fn mkpx_export_cancel() {
     EXPORT_CANCEL.store(true, Ordering::Relaxed);
 }
 
+/// Turn the v11 `.mkpx` format (Live layers and Effects, ADR 0065) on or off for the whole
+/// process: with it on, saves write v11 and loads accept it; with it off (the default) the
+/// engine reads and writes exactly v10. The shell calls this once at startup from its build
+/// switch, before any session exists; isolates share the setting because it is process-wide.
+#[no_mangle]
+pub extern "C" fn mkpx_set_live_format(on: u32) {
+    makapix_engine::io::set_live_format(on != 0);
+}
+
+/// Whether the v11 format is on (see `mkpx_set_live_format`).
+#[no_mangle]
+pub extern "C" fn mkpx_live_format() -> u32 {
+    makapix_engine::io::live_format() as u32
+}
+
 /// Create a new session with a `w×h` document. Returns an opaque pointer (null on bad args).
 #[no_mangle]
 pub extern "C" fn mkpx_new(w: u16, h: u16) -> *mut Session {
