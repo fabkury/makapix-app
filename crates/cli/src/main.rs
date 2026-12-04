@@ -29,6 +29,7 @@
 //!   assert.undo          assert.gradient:TOL   assert.roundtrip
 //!   assert.roundtrip.bytes                     hash.doc
 //!   mem                  mem.os                usedcolors
+//!   history
 //!   save:OUT.mkpx
 //!
 //! `save:OUT.mkpx` writes the document as a `.mkpx` file, the same bytes the app's Save writes:
@@ -288,6 +289,7 @@ fn main() {
         let parts: Vec<&str> = spec.split(':').collect();
         match parts[0] {
             "state" => println!("{}", session.state_json()),
+            "history" => println!("{}", session.history_json()),
             "usedcolors" => println!("{}", session.used_colors_json()),
             "mem" => println!("# mem {}", session.mem_json()),
             "mem.os" => {

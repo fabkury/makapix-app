@@ -436,6 +436,8 @@ enum HistoryAct {
     Play,
     Pause,
     AdvanceClock(u16),
+    UndoSteps(u8),
+    RedoSteps(u8),
 }
 
 /// One editor action. The variant list doubles as a weighting: `arbitrary` picks variants
@@ -995,6 +997,8 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             HistoryAct::Play => l("Play()".into()),
             HistoryAct::Pause => l("Pause()".into()),
             HistoryAct::AdvanceClock(ms) => l(format!("AdvanceClock({})", ms)),
+            HistoryAct::UndoSteps(n) => l(format!("UndoSteps({})", n % 8)),
+            HistoryAct::RedoSteps(n) => l(format!("RedoSteps({})", n % 8)),
         },
     }
 }

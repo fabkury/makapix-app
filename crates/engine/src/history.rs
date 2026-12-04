@@ -64,6 +64,202 @@ pub const HISTORY_BYTE_BUDGET: usize = 96 * 1024 * 1024;
 /// entirely because one record is huge.
 pub const MIN_RECORDS: usize = 8;
 
+/// What made a history record, for the History list (ADR 0063). A coarse, stable vocabulary:
+/// one value per tool, one per adjustment, and a handful for layer and frame operations. The
+/// shell turns the [`code`](Op::code) into a translated name; the engine never shows it.
+/// Carried on every [`Record`]; never serialized (history is not part of `.mkpx`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Op {
+    /// The fallback for a record made outside any named operation.
+    #[default]
+    Edit,
+    Pencil,
+    Brush,
+    Airbrush,
+    Eraser,
+    Bucket,
+    Gradient,
+    Dodge,
+    Burn,
+    Blur,
+    Move,
+    Line,
+    Rectangle,
+    Ellipse,
+    Triangle,
+    Text,
+    Emoji,
+    Select,
+    Paste,
+    Cut,
+    Clear,
+    Fill,
+    Outline,
+    ReplaceColor,
+    Palettize,
+    Hsv,
+    BrightnessContrast,
+    Levels,
+    Invert,
+    Flip,
+    Rotate,
+    Scale,
+    CanvasSize,
+    Crop,
+    Import,
+    AddLayer,
+    DeleteLayer,
+    DuplicateLayer,
+    MergeLayers,
+    ReorderLayers,
+    LayerSettings,
+    CopyToFrames,
+    AddFrame,
+    DeleteFrame,
+    DuplicateFrame,
+    ReorderFrames,
+    FrameDuration,
+}
+
+impl Op {
+    /// Every value, for tests that check the shell names each one.
+    pub const ALL: [Op; 47] = [
+        Op::Edit,
+        Op::Pencil,
+        Op::Brush,
+        Op::Airbrush,
+        Op::Eraser,
+        Op::Bucket,
+        Op::Gradient,
+        Op::Dodge,
+        Op::Burn,
+        Op::Blur,
+        Op::Move,
+        Op::Line,
+        Op::Rectangle,
+        Op::Ellipse,
+        Op::Triangle,
+        Op::Text,
+        Op::Emoji,
+        Op::Select,
+        Op::Paste,
+        Op::Cut,
+        Op::Clear,
+        Op::Fill,
+        Op::Outline,
+        Op::ReplaceColor,
+        Op::Palettize,
+        Op::Hsv,
+        Op::BrightnessContrast,
+        Op::Levels,
+        Op::Invert,
+        Op::Flip,
+        Op::Rotate,
+        Op::Scale,
+        Op::CanvasSize,
+        Op::Crop,
+        Op::Import,
+        Op::AddLayer,
+        Op::DeleteLayer,
+        Op::DuplicateLayer,
+        Op::MergeLayers,
+        Op::ReorderLayers,
+        Op::LayerSettings,
+        Op::CopyToFrames,
+        Op::AddFrame,
+        Op::DeleteFrame,
+        Op::DuplicateFrame,
+        Op::ReorderFrames,
+        Op::FrameDuration,
+    ];
+
+    /// The operation a stroke or figure of `tool` records.
+    pub fn of_tool(tool: crate::tool::ToolKind) -> Op {
+        use crate::tool::ToolKind as T;
+        match tool {
+            T::Pencil => Op::Pencil,
+            T::Brush => Op::Brush,
+            T::Airbrush | T::AirbrushSoft | T::AirbrushMist => Op::Airbrush,
+            T::Eraser => Op::Eraser,
+            T::Bucket => Op::Bucket,
+            T::Gradient => Op::Gradient,
+            T::Dodge => Op::Dodge,
+            T::Burn => Op::Burn,
+            T::Blur => Op::Blur,
+            T::Move => Op::Move,
+            T::Line => Op::Line,
+            T::Rectangle => Op::Rectangle,
+            T::Ellipse => Op::Ellipse,
+            T::Triangle => Op::Triangle,
+            T::SelectRect
+            | T::SelectEllipse
+            | T::SelectCircle
+            | T::SelectPoly
+            | T::SelectFree
+            | T::SelectByColor
+            | T::SelectLayer => Op::Select,
+            T::HsvShift => Op::Hsv,
+            T::BrightnessContrast => Op::BrightnessContrast,
+            T::Levels => Op::Levels,
+            T::CopyPaste => Op::Paste,
+            T::Eyedropper => Op::Edit,
+        }
+    }
+
+    /// The stable identifier the shell maps to a translated name. Never rename one: add.
+    pub fn code(self) -> &'static str {
+        match self {
+            Op::Edit => "edit",
+            Op::Pencil => "pencil",
+            Op::Brush => "brush",
+            Op::Airbrush => "airbrush",
+            Op::Eraser => "eraser",
+            Op::Bucket => "bucket",
+            Op::Gradient => "gradient",
+            Op::Dodge => "dodge",
+            Op::Burn => "burn",
+            Op::Blur => "blur",
+            Op::Move => "move",
+            Op::Line => "line",
+            Op::Rectangle => "rectangle",
+            Op::Ellipse => "ellipse",
+            Op::Triangle => "triangle",
+            Op::Text => "text",
+            Op::Emoji => "emoji",
+            Op::Select => "select",
+            Op::Paste => "paste",
+            Op::Cut => "cut",
+            Op::Clear => "clear",
+            Op::Fill => "fill",
+            Op::Outline => "outline",
+            Op::ReplaceColor => "replace_color",
+            Op::Palettize => "palettize",
+            Op::Hsv => "hsv",
+            Op::BrightnessContrast => "brightness_contrast",
+            Op::Levels => "levels",
+            Op::Invert => "invert",
+            Op::Flip => "flip",
+            Op::Rotate => "rotate",
+            Op::Scale => "scale",
+            Op::CanvasSize => "canvas_size",
+            Op::Crop => "crop",
+            Op::Import => "import",
+            Op::AddLayer => "add_layer",
+            Op::DeleteLayer => "delete_layer",
+            Op::DuplicateLayer => "duplicate_layer",
+            Op::MergeLayers => "merge_layers",
+            Op::ReorderLayers => "reorder_layers",
+            Op::LayerSettings => "layer_settings",
+            Op::CopyToFrames => "copy_to_frames",
+            Op::AddFrame => "add_frame",
+            Op::DeleteFrame => "delete_frame",
+            Op::DuplicateFrame => "duplicate_frame",
+            Op::ReorderFrames => "reorder_frames",
+            Op::FrameDuration => "frame_duration",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub enum Edit {
     /// A pixel edit on one layer of one frame (the common case).
@@ -120,6 +316,8 @@ pub struct Record {
     pub edit: Edit,
     pub sel_before: Option<Arc<Mask>>,
     pub sel_after: Option<Arc<Mask>>,
+    /// What made this step, for the History list (ADR 0063).
+    pub op: Op,
 }
 
 // Clone: required by replay checkpoints (session/checkpoint.rs) — a replayed `Undo()` after
@@ -274,13 +472,14 @@ impl Document {
         layer_id: u32,
         patch: TilePatch,
         sel_before: Option<Arc<Mask>>,
+        op: Op,
     ) {
         if patch.is_empty() {
             return;
         }
         let sel_after = self.sel_now();
         self.history
-            .push(Record { edit: Edit::Pixels { frame_id, layer_id, patch }, sel_before, sel_after });
+            .push(Record { edit: Edit::Pixels { frame_id, layer_id, patch }, sel_before, sel_after, op });
     }
 
     /// Record a within-frame content change given before/after frame snapshots.
@@ -290,12 +489,14 @@ impl Document {
         before: Frame,
         after: Frame,
         sel_before: Option<Arc<Mask>>,
+        op: Op,
     ) {
         let sel_after = self.sel_now();
         self.history.push(Record {
             edit: Edit::FrameContent { frame_id, before: Box::new(before), after: Box::new(after) },
             sel_before,
             sel_after,
+            op,
         });
     }
 
@@ -307,6 +508,7 @@ impl Document {
         before_active: usize,
         before_size: Size,
         sel_before: Option<Arc<Mask>>,
+        op: Op,
     ) {
         let after = self.frames.clone();
         let after_active = self.active_frame;
@@ -327,13 +529,36 @@ impl Document {
             },
             sel_before,
             sel_after,
+            op,
         });
     }
 
     /// Record a pure selection transition (`sel_before` → the current selection) as one undo step.
-    pub fn record_selection(&mut self, sel_before: Option<Arc<Mask>>) {
+    pub fn record_selection(&mut self, sel_before: Option<Arc<Mask>>, op: Op) {
         let sel_after = self.sel_now();
-        self.history.push(Record { edit: Edit::Selection, sel_before, sel_after });
+        self.history.push(Record { edit: Edit::Selection, sel_before, sel_after, op });
+    }
+
+    /// The History list (ADR 0063) as JSON: `{"pos":N,"steps":[["brush",2],["add_frame",0],...]}`.
+    /// `steps` runs oldest to newest over the whole timeline, the undone (redoable) steps last;
+    /// `pos` is how many of them are applied, so `steps[pos..]` is the redo side. Each step is
+    /// its [`Op::code`] and the 1-based position of the frame it touched in the document as it
+    /// stands now, or 0 when the step is not about one frame or that frame is not there now.
+    pub fn history_json(&self) -> String {
+        let h = &self.history;
+        let mut s = String::with_capacity(32 + (h.undo.len() + h.redo.len()) * 16);
+        s.push_str(&format!("{{\"pos\":{},\"steps\":[", h.undo.len()));
+        let mut first = true;
+        for rec in h.undo.iter().chain(h.redo.iter().rev()) {
+            if !first {
+                s.push(',');
+            }
+            first = false;
+            let frame = rec.edit.frame_id().and_then(|id| self.frame_index_by_id(id)).map(|i| i + 1).unwrap_or(0);
+            s.push_str(&format!("[\"{}\",{}]", rec.op.code(), frame));
+        }
+        s.push_str("]}");
+        s
     }
 
     pub fn can_undo(&self) -> bool {

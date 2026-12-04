@@ -8,6 +8,7 @@ use crate::coat::{CoatShape, PaintCtx, StrokeCoat};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, Document, Frame, LoopMode};
 use crate::geom::{EdgeWrap, IRect, Point, PointF};
+use crate::history::Op;
 use crate::io;
 use crate::render;
 use crate::selection::{CombineMode, GrowShape, Mask};
@@ -52,6 +53,9 @@ struct EditScope {
     /// writes several layers, so it commits as ONE frame-content record instead of the
     /// single-layer pixel patch. `None` for every other edit.
     frame_before: Option<crate::document::Frame>,
+    /// What the edit is, for its history record (ADR 0063): the operation under way when the
+    /// edit BEGAN. The commit may come from another verb entirely (a settle, a tool switch).
+    op: Op,
 }
 
 /// In-progress gesture state.
@@ -372,6 +376,31 @@ impl RepeatOp {
             RepeatOp::Gradient { .. } => "Gradient",
             RepeatOp::Shape { kind: ToolKind::Line, .. } => "Line",
             RepeatOp::Shape { .. } => "Shape",
+        }
+    }
+
+    /// The History name of the operation (ADR 0063): a repeated or echoed step reads as what
+    /// it did, never as "Repeat".
+    fn history_op(&self) -> Op {
+        match self {
+            RepeatOp::Hsv { .. } => Op::Hsv,
+            RepeatOp::Bc { .. } => Op::BrightnessContrast,
+            RepeatOp::Levels { .. } => Op::Levels,
+            RepeatOp::Flip { .. } => Op::Flip,
+            RepeatOp::Rotate { .. } => Op::Rotate,
+            RepeatOp::Scale { .. } => Op::Scale,
+            RepeatOp::Paste { .. } => Op::Paste,
+            RepeatOp::Bucket { .. } => Op::Bucket,
+            RepeatOp::ReplaceColor { .. } => Op::ReplaceColor,
+            RepeatOp::Palettize { .. } => Op::Palettize,
+            RepeatOp::Outline { .. } => Op::Outline,
+            RepeatOp::Mask { .. } => Op::Text,
+            RepeatOp::Sprite { .. } => Op::Emoji,
+            RepeatOp::Move { .. } => Op::Move,
+            RepeatOp::Erase { .. } => Op::Eraser,
+            RepeatOp::Invert { .. } => Op::Invert,
+            RepeatOp::Gradient { .. } => Op::Gradient,
+            RepeatOp::Shape { kind, .. } => Op::of_tool(*kind),
         }
     }
 
@@ -757,6 +786,9 @@ pub struct Session {
     /// `NewDocument` whole-session reset drops it implicitly, `adopt_loaded_doc` explicitly.
     /// Carried by replay checkpoints so a scrubbed `Repeat()` replays identically.
     repeat_record: Option<RepeatOp>,
+    /// The operation under way, for the history records it makes (ADR 0063). Set by `exec`
+    /// from the verb, and by `run_op` from the operation a Repeat or an Echo re-executes.
+    pub(crate) op: Op,
     /// The Echo strip (ADR 0049): the last [`ECHO_SLOTS`] recorded operations, newest first
     /// among the unpinned slots; a pinned swatch keeps its index. `Echo(i, …)` re-executes one
     /// against the live target and never reorders the strip.
@@ -812,6 +844,7 @@ impl Session {
             last_refusal: None,
             checkpoints: checkpoint::CheckpointStore::default(),
             repeat_record: None,
+            op: Op::Edit,
             echo_strip: Vec::new(),
             echo_replaying: false,
         }
@@ -832,7 +865,7 @@ impl Session {
         // (e.g. Subtract covering the whole selection) clears it, so drawing is free again.
         self.doc.selection = new.and_then(Mask::nonempty).map(Arc::new);
         if !sel_eq(&before, &self.doc.selection) {
-            self.doc.record_selection(before);
+            self.doc.record_selection(before, Op::Select);
         }
     }
 
@@ -1457,6 +1490,11 @@ impl Session {
         }
     }
 
+    /// The History list as JSON (ADR 0063; see `Document::history_json`).
+    pub fn history_json(&self) -> String {
+        self.doc.history_json()
+    }
+
     pub fn state_json(&self) -> String {
         // Session-level fields (the clipboard + a pending paste draft live on Session, not Document)
         // are appended to the document state JSON before its closing brace.
@@ -1723,6 +1761,7 @@ impl Session {
             before: l.pixels.snapshot(),
             sel_before: self.doc.selection.clone(),
             frame_before: None,
+            op: self.op,
         }
     }
 
@@ -1760,11 +1799,11 @@ impl Session {
 
     /// Commit a frame-scope edit: one frame-content record over every layer it wrote. Gated on
     /// CONTENT like every commit; resolved by frame id like `commit_edit`.
-    fn commit_frame_edit(&mut self, fid: u32, before: crate::document::Frame, sel_before: Option<Arc<Mask>>) {
+    fn commit_frame_edit(&mut self, fid: u32, before: crate::document::Frame, sel_before: Option<Arc<Mask>>, op: Op) {
         let Some(fi) = self.doc.frame_index_by_id(fid) else { return };
         if self.doc.frames[fi].content_hash() == before.content_hash() {
             if !sel_eq(&sel_before, &self.doc.selection) {
-                self.doc.record_selection(sel_before);
+                self.doc.record_selection(sel_before, op);
             }
             return;
         }
@@ -1777,15 +1816,15 @@ impl Session {
             return;
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(fid, before, after, sel_before);
+        self.doc.record_frame_content(fid, before, after, sel_before, op);
     }
 
     fn commit_edit(&mut self, scope: EditScope) {
         // Resolve the snapshot's OWN frame/layer by id — not the current active one, which the DSL
         // may have changed mid-stroke — so the recorded patch always matches `before`. [audit F-29]
-        let EditScope { fid, lid, before, sel_before, frame_before } = scope;
+        let EditScope { fid, lid, before, sel_before, frame_before, op } = scope;
         if let Some(frame) = frame_before {
-            self.commit_frame_edit(fid, frame, sel_before);
+            self.commit_frame_edit(fid, frame, sel_before, op);
             return;
         }
         let (fi, li) = match self
@@ -1801,7 +1840,7 @@ impl Session {
             // No pixels changed, but the mask may have (e.g. a Move/nudge of a selection that covers
             // only transparent pixels). Record the selection move alone so it's still undoable.
             if !sel_eq(&sel_before, &self.doc.selection) {
-                self.doc.record_selection(sel_before);
+                self.doc.record_selection(sel_before, op);
             }
             return;
         }
@@ -1819,7 +1858,7 @@ impl Session {
             self.mem_refuse("edit exceeds the document memory budget");
             return;
         }
-        self.doc.record_pixels(fid, lid, patch, sel_before);
+        self.doc.record_pixels(fid, lid, patch, sel_before, op);
     }
 
     /// Restore a captured snapshot to the exact frame/layer it came from (mirrors `commit_edit`'s
@@ -1912,7 +1951,7 @@ impl Session {
             return r;
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(fid, before, after, sel_before);
+        self.doc.record_frame_content(fid, before, after, sel_before, self.op);
         r
     }
 
@@ -1938,7 +1977,7 @@ impl Session {
             self.mem_refuse(&format!("'{}' exceeds the document memory budget", label));
             return r;
         }
-        self.doc.record_doc_structure(label, before, before_active, before_size, sel_before);
+        self.doc.record_doc_structure(label, before, before_active, before_size, sel_before, self.op);
         r
     }
 
@@ -2316,6 +2355,8 @@ impl Session {
         if !self.paint_start_editable() {
             return; // the layer was locked or hidden under the Draft: nothing to write on
         }
+        // The Draft lands as its tool's step, whichever verb committed it (ADR 0063).
+        self.op = Op::of_tool(coat.ctx.tool);
         let before = self.begin_paint_edit();
         self.flatten_coat(&coat);
         self.arm_erase_repeat(&coat);
@@ -2517,7 +2558,7 @@ impl Session {
                         let after = self.doc.frames[fi].clone();
                         // A layer move leaves the selection untouched, so before == after (free record).
                         let sel_before = self.doc.selection.clone();
-                        self.doc.record_frame_content(fid, before, after, sel_before);
+                        self.doc.record_frame_content(fid, before, after, sel_before, Op::Move);
                     }
                 }
             }
@@ -2710,7 +2751,7 @@ impl Session {
                         if self.doc.frames[fi].content_hash() != before.content_hash() {
                             let after = self.doc.frames[fi].clone();
                             let sel_before = self.doc.selection.clone();
-                            self.doc.record_frame_content(fid, before, after, sel_before);
+                            self.doc.record_frame_content(fid, before, after, sel_before, Op::Move);
                         }
                     }
                 }
@@ -3427,7 +3468,7 @@ impl Session {
     pub fn move_selection_commit(&mut self) {
         if let Some(before) = self.move_sel_before.take() {
             if !sel_eq(&before, &self.doc.selection) {
-                self.doc.record_selection(before);
+                self.doc.record_selection(before, Op::Select);
             }
         }
     }
@@ -3645,6 +3686,7 @@ impl Session {
     /// (`RepeatOp::native_frame_scope`); the others always write the active layer, and `echo`
     /// loops them over the layers.
     fn run_op(&mut self, op: RepeatOp, scope: Option<bool>) {
+        self.op = op.history_op(); // the step reads as what it does (ADR 0063)
         match op {
             RepeatOp::Hsv { dh, ds, dv, frame } => self.apply_hsv_with(dh, ds, dv, scope.unwrap_or(frame)),
             RepeatOp::Bc { db, cf, frame } => self.apply_bc_with(db, cf, scope.unwrap_or(frame)),
@@ -3921,7 +3963,7 @@ impl Session {
             || self.doc.frames.iter().zip(&frames_before).any(|(a, b)| a.content_hash() != b.content_hash());
         if !changed {
             if !sel_eq(&sel_before, &self.doc.selection) {
-                self.doc.record_selection(sel_before);
+                self.doc.record_selection(sel_before, self.op);
             }
             return;
         }
@@ -3933,12 +3975,12 @@ impl Session {
             return;
         }
         if span != EchoSpan::CURRENT {
-            self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before);
+            self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before, self.op);
         } else {
             let fid = self.doc.frames[active_before].id;
             let before = frames_before.into_iter().nth(active_before).expect("the active frame existed");
             let after = self.doc.frames[active_before].clone();
-            self.doc.record_frame_content(fid, before, after, sel_before);
+            self.doc.record_frame_content(fid, before, after, sel_before, self.op);
         }
         self.play_cache_dirty = true;
     }
@@ -5215,7 +5257,7 @@ impl Session {
             return; // provably nothing changed → no undo step
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(d.fid, before, after, d.sel_before);
+        self.doc.record_frame_content(d.fid, before, after, d.sel_before, Op::Move);
     }
 
     /// Discard the move draft. The document was never touched while it was open, so this just drops

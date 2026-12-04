@@ -320,6 +320,16 @@ pub extern "C" fn mkpx_state_json(ptr: *mut Session) -> *mut c_char {
     }
 }
 
+/// The History list (ADR 0063) as JSON: `{"pos":N,"steps":[["brush",2],...]}`, oldest step
+/// first, `pos` of them applied (see `Document::history_json`). Free with `mkpx_free_string`.
+#[no_mangle]
+pub extern "C" fn mkpx_history_json(ptr: *mut Session) -> *mut c_char {
+    match session(ptr) {
+        Some(s) => cstring(&s.history_json()),
+        None => cstring("{\"pos\":0,\"steps\":[]}"),
+    }
+}
+
 /// Engine-accounted memory census (tile-deduped; see `probe::mem_report`) as JSON. Free with
 /// `mkpx_free_string`. Powers the in-app memory stress lab.
 #[no_mangle]

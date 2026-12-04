@@ -611,7 +611,7 @@ impl Session {
             self.doc.selection = None;
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(d.fid, before, after, d.sel_before);
+        self.doc.record_frame_content(d.fid, before, after, d.sel_before, crate::history::Op::Rotate);
     }
 
     /// Discard the rotate draft. The document was never touched while it was open, so this just drops
@@ -889,7 +889,7 @@ impl Session {
             self.doc.selection = None;
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(d.fid, before, after, d.sel_before);
+        self.doc.record_frame_content(d.fid, before, after, d.sel_before, crate::history::Op::Scale);
     }
 
     /// Discard the scale draft. The document was never touched while it was open.

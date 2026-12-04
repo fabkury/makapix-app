@@ -244,6 +244,7 @@ impl Session {
         let gutter = (margin.w as u32, margin.h as u32);
 
         let refusals_before = self.mem_refusal_state().0;
+        self.op = crate::history::Op::Import; // not a DSL verb: name the step here (ADR 0063)
         self.edit_doc("import", |s| {
             for (i, df) in frames.iter().enumerate() {
                 let target = cfg.start_frame + i;

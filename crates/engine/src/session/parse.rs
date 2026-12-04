@@ -286,6 +286,11 @@ pub enum Action {
     SortPaletteAt(usize),
     Undo,
     Redo,
+    /// `UndoSteps(n)` / `RedoSteps(n)` (ADR 0063): exactly `n` consecutive `Undo()` or `Redo()`
+    /// as one verb, which is what a jump in the History list sends. Stops early at the end of
+    /// the history; `n = 0` is a no-op.
+    UndoSteps(usize),
+    RedoSteps(usize),
     /// Drop the whole undo/redo history (frees everything it retains). Used by the memory stress
     /// lab to separate document growth from history retention; also the right tool after a bulk
     /// import when the pre-import states are meaningless.
@@ -314,6 +319,94 @@ impl Session {
         Ok(())
     }
 
+    /// The History name (ADR 0063) of the records `a` makes. Exhaustive on purpose: a new verb
+    /// does not compile until it is named here, so no step ever shows up unnamed by accident.
+    /// Verbs that record nothing map to `Op::Edit`, as do the two (`Repeat`, `Echo`) whose
+    /// operation `run_op` names. An edit keeps the name it BEGAN with (`EditScope::op`), so a
+    /// stroke or Draft that another verb commits is still named after itself.
+    fn history_op(&self, a: &Action) -> crate::history::Op {
+        use crate::history::Op;
+        use Action::*;
+        match a {
+            // Pointer, cursor, and figure verbs act as the tool in hand.
+            PointerDown(..) | PointerMove(..) | PointerUp | CancelStroke | Tap(..) | Stroke(_)
+            | ShapeSet(..) | SetShapeRotation(_) | SetTriangleTip(_) | ShapeCommit | ShapeCancel
+            | SetCursor(..) | MoveCursor(..) | CursorPenDown | CursorPenUp | CursorStrokeBegin
+            | CursorStrokeEnd | PlotCursor | StrokeDraftCommit | StrokeDraftCancel
+            | StrokeDraftUndo | SetStrokeDraft(_) => Op::of_tool(self.tool),
+            AirbrushCursor => Op::Airbrush,
+            FillCursor => Op::Bucket,
+            BlurLayer => Op::Blur,
+            MaskStamp(..) => Op::Text,
+            SpriteStamp(..) => Op::Emoji,
+            SelectAll | SelectNone | InvertSelection | ExpandSelection(..) | ContractSelection(..)
+            | SelectByAlpha(_) | SelectColorCursor | MoveSelection(..) | MoveSelectionBegin
+            | MoveSelectionCommit => Op::Select,
+            NudgeLayers(..) | NudgeMove(..) | MoveDraftBegin | MoveDraftBeginFrame
+            | MoveDraftMove(..) | MoveDraftCommit | MoveDraftCancel => Op::Move,
+            Paste | PasteToFrame(_) | PasteDraft | PasteMove(..) | PasteCommit | PasteCancel => Op::Paste,
+            Cut => Op::Cut,
+            ClearSelection | ClearLayers(_) => Op::Clear,
+            FillSelection => Op::Fill,
+            Outline(..) => Op::Outline,
+            ReplaceColor(..) => Op::ReplaceColor,
+            Palettize(..) => Op::Palettize,
+            ApplyHsvShift => Op::Hsv,
+            ApplyBrightnessContrast => Op::BrightnessContrast,
+            ApplyLevels => Op::Levels,
+            Invert | InvertFrame | InvertFrames(_) | InvertLayers(_) => Op::Invert,
+            FlipH | FlipV | FlipFrameH | FlipFrameV | FlipCanvasH | FlipCanvasV | FlipFramesH(_)
+            | FlipFramesV(_) | FlipLayersH(_) | FlipLayersV(_) => Op::Flip,
+            Rotate(_) | RotateLayer(_) | RotateFrame(_) | RotateFrames(..) | RotateLayers(..)
+            | RotateDraftBegin | RotateDraftBeginFrame | RotateDraftSetAngle(_)
+            | RotateDraftMove(..) | RotateDraftCommit | RotateDraftCancel => Op::Rotate,
+            ScaleLayer(..) | ScaleFrame(..) | ScaleDraftBegin | ScaleDraftBeginFrame
+            | ScaleDraftSet(..) | ScaleDraftMove(..) | ScaleDraftCommit | ScaleDraftCancel => Op::Scale,
+            ResizeCanvas(..) | ScaleImage(..) => Op::CanvasSize,
+            CropToSelection | CropCanvas(..) => Op::Crop,
+            AddLayer | AddLayerAt(_) | InsertBlankLayers(..) => Op::AddLayer,
+            RemoveLayer(_) | RemoveLayers(_) | RemoveLayersNamed(..) => Op::DeleteLayer,
+            DuplicateLayer(_) | DuplicateLayers(_) => Op::DuplicateLayer,
+            MergeDown(_) | MergeLayers(_) | FlattenFrames(_) | MergeVisible(_) => Op::MergeLayers,
+            ReorderLayer(..) | ShiftLayers(..) | ReverseLayers(_) => Op::ReorderLayers,
+            SetLayerOpacity(..) | SetLayerOpacityPreview(..) | SetLayerVisible(..)
+            | SetLayerLocked(..) | SetLayerBlend(..) | PreviewLayerBlend(..) | RenameLayer(..)
+            | SetLayersVisible(..) | SetLayersLocked(..) | SetLayersOpacity(..)
+            | SetLayersBlend(..) | ResetLayers(_) | RenameLayers(..) | SetLayersVisibleNamed(..)
+            | SetLayersLockedNamed(..) => Op::LayerSettings,
+            DuplicateLayerToFrames(_) | CopyLayerToFrames(..) | CopyLayersToFrames(..) => Op::CopyToFrames,
+            AddFrame | AddFrameAt(_) | InsertBlankFrames(..) => Op::AddFrame,
+            RemoveFrame(_) | RemoveFrames(_) => Op::DeleteFrame,
+            DuplicateFrame(_) | DuplicateFrames(_) | RepeatFramesAfter(_) => Op::DuplicateFrame,
+            ReorderFrame(..) | ShiftFrames(..) | ReverseFrames(_) => Op::ReorderFrames,
+            SetFrameDuration(..) | SetAllDurations(_) | SetFrameDurations(..)
+            | SetFrameDurationsUs(..) | ScaleFrameDurations(..) => Op::FrameDuration,
+            // Everything below records nothing of its own (settings, previews, the palette,
+            // navigation, playback), or is named by `run_op` (Repeat, Echo).
+            NewDocument(..) | SetActiveFrame(_) | SetLoopMode(_) | SetActiveLayer(_)
+            | SetActiveLayers(_) | SetMoveGroup(_) | SelectTool(_) | SetPrimaryColor(_)
+            | SetSecondaryColor(_) | SetBrushSize(_) | SetBrushShape(_) | SetIntensity(_)
+            | SetSpacing(_) | SetThreshold(_) | SetAlphaCutoff(_) | SetContiguous(_)
+            | SetDiagonal(_) | SetFillAllLayers(_) | SetGradientType(_) | SetGradientStops(_)
+            | SetGradientSmoothstep(_) | SetGradientDither(_) | SetHsvShift(..) | SetHsvScope(_)
+            | SetBrightnessContrast(..) | SetBcScope(_) | SetLevels(..) | SetLevelsScope(_)
+            | SetSelectionMode(_) | SetShapeFill(_) | SetLineWidth(_) | SetProtectPixels(_)
+            | SetWrap(_) | SetWrapMode(_) | SetPixelPerfect(_) | SetAA(_) | SetPattern(_)
+            | SetSymmetry(_) | SetOverscanView(_) | SetCleanEdge(_) | SetCleanEdgeWidth(_)
+            | SetScaleCleanEdge(_) | SetScaleCleanEdgeWidth(_) | SetEyedropSource(_)
+            | SetSelectColorSource(_) | SetCopySource(_) | SetEraseIntensity(_)
+            | SetEraseScope(_) | EyedropCursor | Copy | MaskDraft(..) | MaskDraftMove(..)
+            | MaskDraftCancel | SpriteDraft(..) | SpriteDraftMove(..) | SpriteDraftCancel
+            | FillNoise(_) | Repeat | Echo(..) | EchoPin(..) | AddPaletteColor(_)
+            | RemovePaletteColor(_) | EditPaletteColor(..) | DuplicatePaletteColor(_)
+            | NamePaletteColor(..) | SwapPaletteColors(..) | NewPalette(_) | RenamePalette(_)
+            | SetActivePalette(_) | ClearPalette | DeletePalette(_) | DuplicatePalette(_)
+            | MovePalette(..) | RenamePaletteAt(..) | ClearPaletteAt(_) | SortPalette
+            | SortPaletteAt(_) | Undo | Redo | UndoSteps(_) | RedoSteps(_) | ClearHistory
+            | SetMemBudget(..) | Play | Pause | AdvanceClock(_) | SetSeed(_) => Op::Edit,
+        }
+    }
+
     pub fn exec(&mut self, a: Action) {
         use Action::*;
         // Any action may change frame count/durations (undo/redo included) — dirty the
@@ -323,6 +416,7 @@ impl Session {
             self.play_cache_dirty = true;
         }
         let storage_before = self.doc.storage();
+        self.op = self.history_op(&a); // names the history records this verb makes (ADR 0063)
         match a {
             NewDocument(w, h) => {
                 // A replayed Journal can contain NewDocument mid-stream; checkpoints taken
@@ -578,6 +672,24 @@ impl Session {
                 // editor semantics: new drawing kills the redoable branch. [fuzz FZ-1]
                 self.settle_open_edits();
                 self.doc.redo();
+                self.mem_recalibrate();
+            }
+            UndoSteps(n) => {
+                self.settle_open_edits(); // as Undo
+                for _ in 0..n {
+                    if !self.doc.undo() {
+                        break;
+                    }
+                }
+                self.mem_recalibrate(); // once for the whole jump, not per step
+            }
+            RedoSteps(n) => {
+                self.settle_open_edits(); // as Redo
+                for _ in 0..n {
+                    if !self.doc.redo() {
+                        break;
+                    }
+                }
                 self.mem_recalibrate();
             }
             Repeat => self.repeat(),
@@ -1216,6 +1328,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "SortPaletteAt" => SortPaletteAt(usza(0)?),
         "Undo" => Undo,
         "Redo" => Redo,
+        "UndoSteps" => UndoSteps(usza(0)?),
+        "RedoSteps" => RedoSteps(usza(0)?),
         "Repeat" => Repeat,
         "Echo" => Echo(
             usza(0)?,
