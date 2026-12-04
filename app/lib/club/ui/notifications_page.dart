@@ -152,7 +152,11 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               context,
               MaterialPageRoute(
                   builder: (_) => link.isPost
-                      ? ArtworkDetailPage(sqid: link.sqid)
+                      // A notification about a comment lands on that comment.
+                      ? ArtworkDetailPage(
+                          sqid: link.sqid,
+                          focusCommentId:
+                              x.commentId == null || x.commentId!.isEmpty ? null : x.commentId)
                       : ProfilePage(sqid: link.sqid))),
     );
   }

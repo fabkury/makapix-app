@@ -24,7 +24,12 @@ import 'mention_text.dart';
 /// comment's actions (messages/0013-comment-actions/).
 class CommentsSection extends ConsumerStatefulWidget {
   final int postId;
-  const CommentsSection({super.key, required this.postId});
+
+  /// The comment a notification is about. Once the thread has loaded, the section scrolls
+  /// it into view and tints it for a moment, one time. A comment that is not in the thread
+  /// (removed since, or past the loaded page) leaves the view at the top of the section.
+  final String? focusCommentId;
+  const CommentsSection({super.key, required this.postId, this.focusCommentId});
   @override
   ConsumerState<CommentsSection> createState() => _CommentsSectionState();
 }
@@ -40,6 +45,28 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
   /// The `@handle ` the app wrote into the composer for a sibling reply, while it may still
   /// be the whole text. Canceling the reply takes it back out only if the member added nothing.
   String? _replyPrefill;
+
+  /// On the tile of [CommentsSection.focusCommentId], when the thread has it.
+  final _focusKey = GlobalKey();
+  bool _focusHandled = false;
+  bool _flash = false;
+
+  /// Only the notification's comment carries the tint widget; the id never changes, so the
+  /// tile keeps its shape.
+  Widget _flashIf(bool focused, Widget child) =>
+      focused ? _CommentFlash(key: _focusKey, active: _flash, child: child) : child;
+
+  /// Runs after the frame that first shows the loaded thread.
+  void _revealFocus() {
+    if (!mounted) return;
+    final target = _focusKey.currentContext;
+    if (target != null) setState(() => _flash = true);
+    Scrollable.ensureVisible(target ?? context,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+        // The comment a little below the top edge, with what it answers still in sight.
+        alignment: target != null ? 0.2 : 0);
+  }
 
   /// Starts a reply to [c]. The server refuses a reply below [Comment.maxDepth], so a reply to
   /// a comment at that depth goes under the same parent, next to it, and opens with a mention
@@ -121,6 +148,10 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
     final canReport = ref.watch(serverConfigProvider).valueOrNull?.moderationEnabled ?? false;
     final canModerate = ref.watch(isModeratorProvider);
     final l10n = context.l10n;
+    if (!_focusHandled && widget.focusCommentId != null && async.hasValue) {
+      _focusHandled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealFocus());
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -227,10 +258,13 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         ? () => _showCommentSheet(c,
             isOwn: isOwn, canReport: canReport, canModerate: canModerate)
         : null;
+    final focused = c.id == widget.focusCommentId;
     return Padding(
       padding: EdgeInsets.only(left: depth * 20.0, top: 6, bottom: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        GestureDetector(
+        _flashIf(
+          focused,
+          GestureDetector(
           behavior: HitTestBehavior.opaque,
           onLongPress: openSheet,
           onSecondaryTap: openSheet,
@@ -289,7 +323,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
               ]),
             ]),
           ),
-        ])),
+        ]))),
         for (final r in c.replies) _tile(r, myHandle, canReport, canModerate, depth: depth + 1),
       ]),
     );
@@ -526,5 +560,63 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
               ]),
       );
     });
+  }
+}
+/// The tint a comment gets when a notification brought the member to it: it holds for a
+/// second, then fades, once. Painted past the comment's own bounds, so nothing moves.
+class _CommentFlash extends StatefulWidget {
+  final bool active;
+  final Widget child;
+  const _CommentFlash({super.key, required this.active, required this.child});
+  @override
+  State<_CommentFlash> createState() => _CommentFlashState();
+}
+
+class _CommentFlashState extends State<_CommentFlash> with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2500));
+    // Full for the first 40%, then down to nothing.
+    _opacity = Tween(begin: 1.0, end: 0.0)
+        .animate(CurvedAnimation(parent: _c, curve: const Interval(0.4, 1, curve: Curves.easeOut)));
+  }
+
+  @override
+  void didUpdateWidget(_CommentFlash old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active) return widget.child;
+    final tint = Theme.of(context).colorScheme.primary.withValues(alpha: 0.22);
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned(
+        left: -6,
+        right: -6,
+        top: -3,
+        bottom: -3,
+        child: IgnorePointer(
+          child: FadeTransition(
+            opacity: _opacity,
+            child: DecoratedBox(
+                decoration:
+                    BoxDecoration(color: tint, borderRadius: BorderRadius.circular(8))),
+          ),
+        ),
+      ),
+      widget.child,
+    ]);
   }
 }

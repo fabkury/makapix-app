@@ -87,7 +87,11 @@ ArtworkFeedSource pagedArtworkSource(
 class ArtworkDetailPage extends ConsumerStatefulWidget {
   final String sqid;
   final ArtworkFeedSource? feed;
-  const ArtworkDetailPage({super.key, required this.sqid, this.feed});
+
+  /// A comment under [sqid] to scroll to and tint once its thread loads: the one a
+  /// notification is about.
+  final String? focusCommentId;
+  const ArtworkDetailPage({super.key, required this.sqid, this.feed, this.focusCommentId});
 
   @override
   ConsumerState<ArtworkDetailPage> createState() => _ArtworkDetailPageState();
@@ -112,7 +116,7 @@ class _ArtworkDetailPageState extends ConsumerState<ArtworkDetailPage> {
     final Widget body;
     Post? current;
     if (feed == null || items.isEmpty) {
-      body = _ArtworkDetailView(sqid: widget.sqid);
+      body = _ArtworkDetailView(sqid: widget.sqid, focusCommentId: widget.focusCommentId);
       current = ref.watch(postDetailProvider(widget.sqid)).asData?.value;
     } else {
       // Lock in our starting position in the grid the first time we have its items.
@@ -130,7 +134,10 @@ class _ArtworkDetailPageState extends ConsumerState<ArtworkDetailPage> {
           setState(() => _index = i);
           if (i >= items.length - 3) feed.loadMore(ref); // pull the next page as we near the end
         },
-        itemBuilder: (_, i) => _ArtworkDetailView(key: ValueKey(items[i].sqid), sqid: items[i].sqid),
+        itemBuilder: (_, i) => _ArtworkDetailView(
+            key: ValueKey(items[i].sqid),
+            sqid: items[i].sqid,
+            focusCommentId: items[i].sqid == widget.sqid ? widget.focusCommentId : null),
       );
     }
 
@@ -167,7 +174,8 @@ class _ArtworkDetailPageState extends ConsumerState<ArtworkDetailPage> {
 /// info, reactions, description, hashtags, and comments.
 class _ArtworkDetailView extends ConsumerStatefulWidget {
   final String sqid;
-  const _ArtworkDetailView({super.key, required this.sqid});
+  final String? focusCommentId;
+  const _ArtworkDetailView({super.key, required this.sqid, this.focusCommentId});
 
   @override
   ConsumerState<_ArtworkDetailView> createState() => _ArtworkDetailViewState();
@@ -257,7 +265,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
               ..._hashtagWrap(context, post),
             ],
             const Divider(height: 24),
-            Container(key: _commentsKey, child: CommentsSection(postId: post.id)),
+            Container(key: _commentsKey, child: CommentsSection(postId: post.id, focusCommentId: widget.focusCommentId)),
           ]),
         );
 
