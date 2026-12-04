@@ -65,6 +65,7 @@ extension _EditorReplay on _EditorPageState {
             // From-empty chapter: the recorded NewDocument is the replay's origin. The live
             // engine takes the same (blank→blank) reset so both worlds share it.
             _send('NewDocument(${engine.width},${engine.height})');
+            _sendStartPalette(); // the reset put the built-in palette back; this is the recorded swap
             _resendEngineTool();
           } else {
             // The user outran persistence init and already drew — anchor on reality.

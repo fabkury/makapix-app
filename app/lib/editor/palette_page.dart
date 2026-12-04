@@ -1,7 +1,11 @@
 // The full-screen palette page (replaces the old row-2 palette-controls bottom sheet):
 // previews every document palette as swatch cards, loads one on tap, and manages them —
 // rename / duplicate / export / clear / delete, drag-to-reorder, import, "from artwork
-// colors", and a read-only Presets section bundled as assets.
+// colors", and a read-only Presets section bundled as assets. Between the two sits My
+// palettes, the artist's own library kept with the app (palette_library.dart): a palette of
+// the drawing is saved there on request, and a tap on one copies it into the drawing. Any
+// library palette or preset can be made the palette new drawings start with. A drawing's
+// palette can also be applied to the artwork (Palettize, ADR 0061).
 //
 // The page talks to the engine only through [PaletteHost], so widget tests can drive it with
 // a fake and never need the native binary. Destructive operations (delete, clear) always
@@ -22,6 +26,7 @@ import 'package:flutter/services.dart' show AssetBundle, HapticFeedback, rootBun
 import '../engine_ffi.dart';
 import 'artwork_colors_page.dart';
 import 'palette_io.dart';
+import 'palette_library.dart';
 
 /// Palettes per document — mirrors the engine's MAX_PALETTES (the .mkpx loader bound). The
 /// engine silently no-ops past it, so every add path pre-checks to avoid a NewPalette no-op
@@ -125,8 +130,11 @@ class EnginePaletteHost implements PaletteHost {
 }
 
 class PalettePage extends StatefulWidget {
-  const PalettePage({super.key, required this.host, this.presetLoader});
+  const PalettePage({super.key, required this.host, this.presetLoader, this.library});
   final PaletteHost host;
+
+  /// Where My palettes and the starting palette are kept; tests pass an in-memory one.
+  final PaletteLibraryStore? library;
 
   /// Overridable so tests can inject presets without asset bundles.
   final Future<List<PaletteInfo>> Function()? presetLoader;
@@ -143,11 +151,28 @@ class _PalettePageState extends State<PalettePage> {
   int _active = 0;
   late final Future<List<PaletteInfo>> _presets;
 
+  // My palettes and the palette new drawings start with (null = the built-in one). Both load
+  // once, asynchronously; the page writes every change straight back to the store.
+  late final PaletteLibraryStore _store = widget.library ?? const PrefsPaletteLibraryStore();
+  List<PaletteInfo> _library = [];
+  PaletteInfo? _start;
+
   @override
   void initState() {
     super.initState();
     _reload();
     _presets = (widget.presetLoader ?? loadPresetPalettes)();
+    _loadLibrary();
+  }
+
+  Future<void> _loadLibrary() async {
+    final lib = await _store.loadLibrary();
+    final start = await _store.loadStart();
+    if (!mounted) return;
+    setState(() {
+      _library = lib;
+      _start = start;
+    });
   }
 
   void _reload() {
@@ -244,6 +269,26 @@ class _PalettePageState extends State<PalettePage> {
             onTap: () {
               Navigator.pop(ctx);
               _exportPalette(i);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('pal-save-to-mine'),
+            leading: const Icon(Icons.bookmark_add_outlined),
+            title: Text(ctx.l10n.paletteSaveToMine),
+            enabled: p.colors.isNotEmpty,
+            onTap: () {
+              Navigator.pop(ctx);
+              _saveToLibrary(i);
+            },
+          ),
+          ListTile(
+            key: const ValueKey('pal-apply'),
+            leading: const Icon(Icons.format_paint_outlined),
+            title: Text(ctx.l10n.paletteApply),
+            enabled: p.colors.isNotEmpty,
+            onTap: () {
+              Navigator.pop(ctx);
+              _applyToArtwork(i);
             },
           ),
           ListTile(
@@ -345,6 +390,192 @@ class _PalettePageState extends State<PalettePage> {
     final ok = await _confirm(l10n.paletteDeleteTitle(p.shownName), l10n.paletteDeleteBody, l10n.commonDelete);
     if (!ok) return;
     _mutate('DeletePalette($i)');
+  }
+
+  // ---- apply to artwork (Palettize, ADR 0061) ----
+
+  // Snap the artwork's colors to palette [i]: scope and dither are chosen in a dialog, the
+  // engine does it in one undo step, and the page pops so the artist sees the result.
+  Future<void> _applyToArtwork(int i) async {
+    final p = _palettes[i];
+    if (p.colors.isEmpty) return;
+    var scope = 'layer'; // l10n-ignore: DSL token
+    var dither = false;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        return AlertDialog(
+          title: Text(ctx.l10n.paletteApplyTitle(p.shownName)),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(ctx.l10n.paletteApplyBody, style: const TextStyle(fontSize: 13)),
+              if (widget.host.hasPendingDraft)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(ctx.l10n.paletteApplyPendingNote, style: const TextStyle(color: Colors.amber, fontSize: 13)),
+                ),
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                segments: [
+                  // l10n-ignore-start: DSL tokens
+                  ButtonSegment(value: 'layer', label: Text(ctx.l10n.optLayer)),
+                  ButtonSegment(value: 'frame', label: Text(ctx.l10n.optFrame)),
+                  ButtonSegment(value: 'all', label: Text(ctx.l10n.optAllFrames)),
+                  // l10n-ignore-end
+                ],
+                selected: {scope},
+                onSelectionChanged: (v) => setS(() => scope = v.first),
+                showSelectedIcon: false,
+              ),
+              SwitchListTile(
+                key: const ValueKey('pal-apply-dither'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ctx.l10n.optDither),
+                subtitle: Text(ctx.l10n.paletteApplyDitherHelp, style: const TextStyle(fontSize: 12)),
+                value: dither,
+                onChanged: (v) => setS(() => dither = v),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.commonCancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.l10n.commonApply)),
+          ],
+        );
+      }),
+    );
+    if (go != true || !mounted) return;
+    _mutate('Palettize($i,$scope,$dither)');
+    if (!mounted) return;
+    _toast(context.l10n.paletteApplied(p.shownName));
+    Navigator.of(context).pop(); // back to the canvas, where the result (and Undo) is
+  }
+
+  // ---- My palettes ----
+
+  Future<void> _saveToLibrary(int i) async {
+    final src = _palettes[i];
+    if (src.colors.isEmpty) return;
+    final l10n = context.l10n;
+    // The copy carries the name as shown, so the built-in palette is saved under its
+    // translated name rather than the engine's "Default".
+    final copy = PaletteInfo(src.shownName, List.of(src.colors), names: List.of(src.names));
+    final at = _library.indexWhere((e) => e.name == copy.name);
+    final next = List.of(_library);
+    if (at >= 0) {
+      // The library is outside undo, like every palette operation: replacing reconfirms.
+      final ok = await _confirm(l10n.paletteMineReplaceTitle(copy.name), l10n.paletteMineReplaceBody, l10n.optReplace);
+      if (!ok) return;
+      next[at] = copy;
+    } else {
+      if (_library.length >= kMaxLibraryPalettes) {
+        _toast(l10n.paletteLimit(kMaxLibraryPalettes));
+        return;
+      }
+      next.add(copy);
+    }
+    await _store.saveLibrary(next);
+    if (!mounted) return;
+    setState(() => _library = next);
+    _toast(l10n.paletteSavedToMine(copy.name));
+  }
+
+  // A tap on a library palette copies it into the drawing and returns, as a preset does.
+  void _importLibrary(PaletteInfo p) {
+    if (p.colors.isEmpty || !_belowCap()) return;
+    _mutate(buildImportScript(p.name, p.colors, names: p.names));
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
+
+  void _libraryActions(int k) {
+    final p = _library[k];
+    showAppSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(ctx.l10n.paletteColorCount(p.colors.length)),
+          ),
+          _useForNewTile(ctx, p),
+          ListTile(
+            leading: const Icon(Icons.edit),
+            title: Text(ctx.l10n.commonRename),
+            onTap: () {
+              Navigator.pop(ctx);
+              _renameLibrary(k);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete),
+            title: Text(ctx.l10n.commonDelete),
+            onTap: () {
+              Navigator.pop(ctx);
+              _deleteLibrary(k);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _presetActions(PaletteInfo p) {
+    showAppSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(children: [
+          ListTile(
+            title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(ctx.l10n.paletteColorCount(p.colors.length)),
+          ),
+          _useForNewTile(ctx, p),
+        ]),
+      ),
+    );
+  }
+
+  Widget _useForNewTile(BuildContext ctx, PaletteInfo p) => ListTile(
+        key: const ValueKey('pal-use-for-new'),
+        leading: const Icon(Icons.flag_outlined),
+        title: Text(ctx.l10n.paletteUseForNew),
+        enabled: p.colors.isNotEmpty && !_isStart(p),
+        onTap: () {
+          Navigator.pop(ctx);
+          _setStart(p);
+        },
+      );
+
+  bool _isStart(PaletteInfo p) => _start != null && samePalette(_start!, p);
+
+  // The starting palette is not destructive (no drawing changes, and one tap sets another),
+  // so it takes effect without a reconfirm.
+  Future<void> _setStart(PaletteInfo? p) async {
+    final l10n = context.l10n;
+    await _store.saveStart(p);
+    if (!mounted) return;
+    setState(() => _start = p);
+    _toast(l10n.paletteStartLine(p?.name ?? l10n.paletteBuiltinName));
+  }
+
+  Future<void> _renameLibrary(int k) async {
+    final l10n = context.l10n;
+    final name = await _nameDialog(l10n.paletteRenameTitle, _library[k].name, l10n.commonRename);
+    if (name == null || !mounted || k >= _library.length) return;
+    final old = _library[k];
+    final next = List.of(_library)..[k] = PaletteInfo(sanitizePaletteName(name), old.colors, names: old.names);
+    await _store.saveLibrary(next);
+    if (mounted) setState(() => _library = next);
+  }
+
+  Future<void> _deleteLibrary(int k) async {
+    final p = _library[k];
+    final l10n = context.l10n;
+    final ok = await _confirm(l10n.paletteDeleteTitle(p.name), l10n.paletteMineDeleteBody, l10n.commonDelete);
+    if (!ok || k >= _library.length) return;
+    final next = List.of(_library)..removeAt(k);
+    await _store.saveLibrary(next);
+    if (mounted) setState(() => _library = next);
   }
 
   // ---- add flow ----
@@ -518,17 +749,35 @@ class _PalettePageState extends State<PalettePage> {
     );
   }
 
-  Widget _presetCard(PaletteInfo p) {
+  Widget _presetCard(PaletteInfo p) =>
+      _shelfCard(p, onTap: () => _importPreset(p), onActions: () => _presetActions(p));
+
+  // A palette that is not the drawing's: a preset or one of My palettes. A tap copies it into
+  // the drawing; the menu (also a long-press or a right-click) holds what else it can do. It
+  // wears a flag when it is the palette new drawings start with.
+  Widget _shelfCard(PaletteInfo p, {Key? key, required VoidCallback onTap, required VoidCallback onActions}) {
+    final start = _isStart(p);
     return Card(
+      key: key,
       color: const Color(0xFF1E2226),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => _importPreset(p),
+        onTap: onTap,
+        onLongPress: onActions,
+        onSecondaryTap: onActions,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: const EdgeInsets.fromLTRB(12, 0, 4, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
+              if (start)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Tooltip(
+                    message: context.l10n.paletteStartBadge,
+                    child: const Icon(Icons.flag, size: 16, color: _green),
+                  ),
+                ),
               Expanded(
                 child: Text(p.name,
                     overflow: TextOverflow.ellipsis,
@@ -536,13 +785,65 @@ class _PalettePageState extends State<PalettePage> {
               ),
               Text(context.l10n.paletteColorCount(p.colors.length),
                   style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              IconButton(
+                tooltip: context.l10n.paletteActions,
+                icon: const Icon(Icons.more_vert, size: 20, color: Colors.white70),
+                onPressed: onActions,
+              ),
             ]),
-            const SizedBox(height: 8),
             _swatchGrid(p),
           ]),
         ),
       ),
     );
+  }
+
+  // What new drawings start with, said in one line whatever it is: a library palette, a
+  // preset, or a palette since deleted (the setting is a copy). Reset returns to the built-in.
+  Widget _startRow() {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 16, 0, 0),
+      child: Row(children: [
+        const Icon(Icons.flag, size: 16, color: Colors.white54),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            l10n.paletteStartLine(_start?.name ?? l10n.paletteBuiltinName),
+            key: const ValueKey('pal-start-line'),
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+        ),
+        if (_start != null)
+          TextButton(
+            key: const ValueKey('pal-start-reset'),
+            onPressed: () => _setStart(null),
+            child: Text(l10n.paletteStartReset),
+          ),
+      ]),
+    );
+  }
+
+  Widget _librarySection() {
+    final l10n = context.l10n;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 16, 8, 4),
+        child: Text(l10n.paletteMine, style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+      ),
+      if (_library.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          child: Text(l10n.paletteMineEmpty, style: const TextStyle(color: Colors.white38, fontSize: 13)),
+        ),
+      for (var k = 0; k < _library.length; k++)
+        _shelfCard(
+          _library[k],
+          key: ValueKey('lib-$k'),
+          onTap: () => _importLibrary(_library[k]),
+          onActions: () => _libraryActions(k),
+        ),
+    ]);
   }
 
   Widget _swatchGrid(PaletteInfo p) {
@@ -612,6 +913,8 @@ class _PalettePageState extends State<PalettePage> {
 
   Widget _presetsFooter() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _startRow(),
+      _librarySection(),
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 20, 8, 4),
         child: Text(context.l10n.palettePresets,

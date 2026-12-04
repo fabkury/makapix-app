@@ -64,8 +64,14 @@ extension _EditorPersistence on _EditorPageState {
       _restoreProvenance(_resumeDocBytes);
       _adopt(curId, meta?.title ?? defaultDrawingTitle, meta?.createdAt ?? DateTime.now());
     } else {
-      // No restorable current drawing → track the default 64×64 doc as a fresh one.
+      // No restorable current drawing → track the default 64×64 doc as a fresh one. It is a
+      // new drawing like any other, so it starts on the artist's starting palette, unless they
+      // already drew on it in the moments before this resolved.
       _provenance = DocProvenance.fresh();
+      final start = await const PrefsPaletteLibraryStore().loadStart();
+      if (!mounted) return;
+      _freshStartPalette = _isBlankDocument() ? start : null;
+      _sendStartPalette();
       await _createFreshDrawing(title: defaultDrawingTitle);
     }
     // Unmounted while the restore was in flight (a pillar switch right after opening the
@@ -366,10 +372,23 @@ extension _EditorPersistence on _EditorPageState {
     required String title,
     required void Function() mutateEngine,
   }) async {
+    // Read before the outgoing drawing is released, so nothing awaits between the release
+    // and the new document.
+    final start = await const PrefsPaletteLibraryStore().loadStart();
     if (!await _releaseOutgoingDrawingInteractive(null)) return;
+    _freshStartPalette = start;
     mutateEngine();
+    _sendStartPalette();
     _provenance = DocProvenance.fresh(); // a new document is provably never-imported from birth
     await _createFreshDrawing(title: title);
+  }
+
+  // Swap the engine's built-in palette for the artist's starting palette, right after a
+  // `NewDocument` (see `_freshStartPalette`). Nothing is sent when none is set.
+  void _sendStartPalette() {
+    final p = _freshStartPalette;
+    final script = p == null ? null : buildStartPaletteScript(p);
+    if (script != null) _send(script);
   }
 
   // Open an existing library drawing (from the gallery): ask keep/discard/cancel for a non-blank

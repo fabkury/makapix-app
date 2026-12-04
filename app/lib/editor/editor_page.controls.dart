@@ -1537,6 +1537,9 @@ extension _EditorControls on _EditorPageState {
     if (op == 'Replace color') { // l10n-ignore: engine op token
       icon = const Icon(Icons.find_replace, size: 17, color: Colors.white);
       name = l10n.optReplace;
+    } else if (op == 'Palettize') { // l10n-ignore: engine op token
+      icon = const Icon(Icons.format_paint_outlined, size: 17, color: Colors.white);
+      name = l10n.paletteApplyShort;
     } else {
       final toolId = _kEchoOpTools[op];
       final def = toolId == null ? null : tools.where((t) => t.dsl == toolId).firstOrNull;

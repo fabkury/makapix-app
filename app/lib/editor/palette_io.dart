@@ -157,11 +157,17 @@ int swatchColumns(double rowWidth, {double swatch = 24, double spacing = 4}) {
 }
 
 /// The batched DSL that creates a new palette and fills it — one engine.run call, so the
-/// row-2 strip never observes a half-imported palette.
-String buildImportScript(String name, List<Color> colors) {
+/// row-2 strip never observes a half-imported palette. [names], when given, is aligned with
+/// [colors] (null = unnamed): `NewPalette` activates the new palette, so each
+/// `NamePaletteColor` that follows names a slot of it.
+String buildImportScript(String name, List<Color> colors, {List<String?> names = const []}) {
   final sb = StringBuffer('NewPalette(${sanitizePaletteName(name)})');
   for (final c in colors) {
     sb.write('\nAddPaletteColor(${hexRgba(c)})');
+  }
+  for (var i = 0; i < names.length && i < colors.length; i++) {
+    final n = names[i] == null ? '' : sanitizePaletteName(names[i]!, fallback: '');
+    if (n.isNotEmpty) sb.write('\nNamePaletteColor($i, $n)');
   }
   return sb.toString();
 }

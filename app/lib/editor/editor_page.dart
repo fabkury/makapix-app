@@ -55,6 +55,7 @@ import 'help_topics.dart';
 import 'levels_math.dart';
 import 'open_file.dart';
 import 'palette_io.dart';
+import 'palette_library.dart';
 import 'palette_page.dart';
 import 'patterns/gradient_dither.dart';
 import 'patterns/pattern_tile.dart';
@@ -248,6 +249,14 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool _persistenceReady = false;
   Future<void>? _journalAttaching;
   Uint8List? _resumeDocBytes;
+
+  // The palette a drawing made with New starts with, when the artist chose one on the
+  // Palettes page (null = the engine's built-in palette). Read from the app's preferences by
+  // `_switchToNewDrawing` just before each New; `_sendStartPalette` swaps it in right after a
+  // `NewDocument`. It is kept here because a fresh drawing's Journal re-sends `NewDocument` as
+  // its origin line (`_JournalMode.freshBlank`), which puts the built-in palette back: the
+  // swap is sent again there, so it is on the record and a replay starts on the same palette.
+  PaletteInfo? _freshStartPalette;
   // The composited canvas image. A ValueNotifier so playback can repaint just the canvas
   // without a full-tree setState — that churn made the row-3 drag tiles' taps (e.g. Pause) flaky.
   final ValueNotifier<ui.Image?> _imageVN = ValueNotifier<ui.Image?>(null);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/palette_io.dart';
+import 'package:makapix_club/editor/palette_library.dart';
 import 'package:makapix_club/editor/palette_page.dart';
 
 class FakePaletteHost implements PaletteHost {
@@ -43,14 +44,16 @@ Future<void> pumpPalettePage(
   WidgetTester t,
   FakePaletteHost host, {
   List<PaletteInfo> presets = const [],
+  PaletteLibraryStore? library,
 }) async {
+  final store = library ?? MemoryPaletteLibraryStore();
   await t.pumpWidget(MaterialApp(
     theme: ThemeData(brightness: Brightness.dark),
     home: Builder(
       builder: (ctx) => Center(
         child: ElevatedButton(
           onPressed: () => Navigator.of(ctx).push(MaterialPageRoute(
-            builder: (_) => PalettePage(host: host, presetLoader: () async => presets),
+            builder: (_) => PalettePage(host: host, presetLoader: () async => presets, library: store),
           )),
           child: const Text('open'),
         ),
@@ -177,6 +180,7 @@ void main() {
 
     await t.longPress(find.text('Full'));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.widgetWithText(ListTile, 'Clear')); // below the sheet fold
     await t.tap(find.widgetWithText(ListTile, 'Clear'));
     await t.pumpAndSettle();
     expect(find.text('Clear "Full"?'), findsOneWidget);
@@ -267,6 +271,7 @@ void main() {
 
     await t.longPress(find.text('Messy'));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.widgetWithText(ListTile, 'Sort')); // below the sheet fold
     await t.tap(find.widgetWithText(ListTile, 'Sort'));
     await t.pumpAndSettle();
     expect(find.text('Sort "Messy"?'), findsOneWidget);
@@ -276,10 +281,140 @@ void main() {
 
     await t.longPress(find.text('Messy'));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.widgetWithText(ListTile, 'Sort')); // below the sheet fold
     await t.tap(find.widgetWithText(ListTile, 'Sort'));
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Sort'));
     await t.pumpAndSettle();
     expect(host.scripts, ['SortPaletteAt(1)']);
+  });
+
+  // ---- My palettes, the starting palette, Apply to artwork ----
+
+  testWidgets('Save to my palettes stores a copy, shows it, and reconfirms before replacing', (t) async {
+    final store = MemoryPaletteLibraryStore();
+    final host = FakePaletteHost([
+      const PaletteInfo('Warm', [_red, _green], names: ['fire', null]),
+    ]);
+    await pumpPalettePage(t, host, library: store);
+    expect(find.textContaining('Nothing saved yet'), findsOneWidget);
+
+    await t.longPress(find.text('Warm'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('pal-save-to-mine')));
+    await t.tap(find.byKey(const ValueKey('pal-save-to-mine')));
+    await t.pumpAndSettle();
+    expect(store.library.single.name, 'Warm');
+    expect(store.library.single.colors, [_red, _green]);
+    expect(store.library.single.names, ['fire', null]);
+    expect(find.text('Saved "Warm" to My palettes'), findsOneWidget);
+    expect(find.byKey(const ValueKey('lib-0')), findsOneWidget);
+    expect(find.textContaining('Nothing saved yet'), findsNothing);
+    expect(host.scripts, isEmpty, reason: 'the drawing is not touched');
+
+    // Saving the same name again asks first; Cancel keeps one entry.
+    await t.tap(find.byTooltip('Palette actions').first);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('pal-save-to-mine')));
+    await t.tap(find.byKey(const ValueKey('pal-save-to-mine')));
+    await t.pumpAndSettle();
+    expect(find.text('Replace "Warm"?'), findsOneWidget);
+    await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await t.pumpAndSettle();
+    expect(store.library.length, 1);
+  });
+
+  testWidgets('a tap on one of My palettes copies it into the drawing, names included, and returns', (t) async {
+    final store = MemoryPaletteLibraryStore(library: [
+      const PaletteInfo('Kit', [_red, _green], names: [null, 'leaf']),
+    ]);
+    final host = FakePaletteHost([const PaletteInfo('Mine', [_red])]);
+    await pumpPalettePage(t, host, library: store);
+    await t.tap(find.text('Kit'));
+    await t.pumpAndSettle();
+    expect(host.scripts, [
+      'NewPalette(Kit)\nAddPaletteColor(#FF0000FF)\nAddPaletteColor(#00FF00FF)\nNamePaletteColor(1, leaf)',
+    ]);
+    expect(find.text('Palettes'), findsNothing, reason: 'load-and-return');
+  });
+
+  testWidgets('deleting one of My palettes reconfirms', (t) async {
+    final store = MemoryPaletteLibraryStore(library: [const PaletteInfo('Kit', [_red])]);
+    final host = FakePaletteHost([const PaletteInfo('Mine', [_red])]);
+    await pumpPalettePage(t, host, library: store);
+    await t.longPress(find.text('Kit'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ListTile, 'Delete'));
+    await t.pumpAndSettle();
+    expect(find.text('Delete "Kit"?'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await t.pumpAndSettle();
+    expect(store.library, isEmpty);
+    expect(find.text('Kit'), findsNothing);
+  });
+
+  testWidgets('Use for new drawings sets the starting palette from a preset; Reset clears it', (t) async {
+    final store = MemoryPaletteLibraryStore();
+    final host = FakePaletteHost([const PaletteInfo('Mine', [_red])]);
+    await pumpPalettePage(t, host, library: store, presets: const [
+      PaletteInfo('PICO-8', [_red, _green]),
+    ]);
+    expect(find.text('New drawings start with "Default"'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pal-start-reset')), findsNothing);
+
+    await t.ensureVisible(find.text('PICO-8'));
+    await t.longPress(find.text('PICO-8'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('pal-use-for-new')));
+    await t.pumpAndSettle();
+    expect(store.start!.name, 'PICO-8');
+    expect(store.start!.colors, [_red, _green]);
+    expect(find.byKey(const ValueKey('pal-start-line')), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('pal-start-line'))).data, 'New drawings start with "PICO-8"');
+    expect(find.byIcon(Icons.flag), findsNWidgets(2), reason: 'the line and the badge on the card');
+    expect(host.scripts, isEmpty, reason: 'the open drawing is not touched');
+
+    await t.tap(find.byKey(const ValueKey('pal-start-reset')));
+    await t.pumpAndSettle();
+    expect(store.start, isNull);
+    expect(t.widget<Text>(find.byKey(const ValueKey('pal-start-line'))).data, 'New drawings start with "Default"');
+  });
+
+  testWidgets('Apply to artwork sends Palettize with the chosen scope and dither, then returns', (t) async {
+    final host = FakePaletteHost([
+      const PaletteInfo('Blank', []),
+      const PaletteInfo('Warm', [_red, _green]),
+    ], pendingDraft: true);
+    await pumpPalettePage(t, host);
+
+    await t.longPress(find.text('Blank'));
+    await t.pumpAndSettle();
+    expect(t.widget<ListTile>(find.byKey(const ValueKey('pal-apply'))).enabled, isFalse);
+    await t.tapAt(const Offset(400, 50)); // dismiss the sheet
+    await t.pumpAndSettle();
+
+    await t.longPress(find.text('Warm'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('pal-apply')));
+    await t.tap(find.byKey(const ValueKey('pal-apply')));
+    await t.pumpAndSettle();
+    expect(find.text('Apply "Warm" to the artwork'), findsOneWidget);
+    expect(find.textContaining('pending edit is not included'), findsOneWidget);
+    await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await t.pumpAndSettle();
+    expect(host.scripts, isEmpty);
+
+    await t.longPress(find.text('Warm'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('pal-apply')));
+    await t.tap(find.byKey(const ValueKey('pal-apply')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('All frames'));
+    await t.tap(find.byKey(const ValueKey('pal-apply-dither')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Apply'));
+    await t.pumpAndSettle();
+    expect(host.scripts, ['Palettize(1,all,true)']);
+    expect(find.text('Palettes'), findsNothing, reason: 'back on the canvas');
   });
 }
