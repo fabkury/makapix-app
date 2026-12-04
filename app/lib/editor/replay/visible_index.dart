@@ -101,7 +101,7 @@ const Set<String> _kAlwaysEvent = {
   // Clipboard / selected-pixel operations.
   'Cut', 'Paste', 'PasteToFrame', 'FillSelection', 'ClearSelection',
   // History.
-  'Undo', 'Redo',
+  'Undo', 'Redo', 'UndoSteps', 'RedoSteps',
   // Direct painting verbs that land a whole region at once.
   'FillNoise', 'FillCursor',
   // Aborting a stroke restores pre-stroke pixels (visible when anything was painted).

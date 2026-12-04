@@ -42,6 +42,7 @@ abstract class EditorAccess {
   void toggleOnion();
   void undo();
   void redo();
+  void openHistory(); // the History list (ADR 0063), as holding the Undo tile does
   void commitDraft();
   void cancelDraft();
   void selectAll();

@@ -2063,5 +2063,16 @@
   "pushPrefsLoadFailed": "Не удалось загрузить настройки уведомлений.",
   "pushAskTitle": "Включить уведомления?",
   "pushAskBody": "Makapix Club может уведомлять вас о комментариях, реакциях и новых работах авторов, на которых вы подписаны, даже когда приложение закрыто. Какие именно, вы выбираете в настройках.",
-  "pushAskLater": "Не сейчас"
+  "pushAskLater": "Не сейчас",
+  "historyTitle": "История",
+  "historyStart": "Начало",
+  "historyEmpty": "Шагов пока нет",
+  "historyShowSteps": "Показать шаги",
+  "historyHideSteps": "Скрыть шаги",
+  "historyOpEdit": "Изменение",
+  "historyOpPalettize": "Применить палитру",
+  "historyOpMergeLayers": "Объединить слои",
+  "historyOpReorderLayers": "Изменить порядок слоёв",
+  "historyOpCopyToFrames": "Скопировать в кадры",
+  "historyOpReorderFrames": "Изменить порядок кадров"
 }

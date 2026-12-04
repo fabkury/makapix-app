@@ -281,6 +281,7 @@ class Engine {
       _lib.lookupFunction<_CompositeC, _CompositeD>('mkpx_composite_frame_storage');
   late final _StateD _state = _lib.lookupFunction<_StateC, _StateD>('mkpx_state_json');
   late final _StateD _memJson = _lib.lookupFunction<_StateC, _StateD>('mkpx_mem_json');
+  late final _StateD _historyJson = _lib.lookupFunction<_StateC, _StateD>('mkpx_history_json');
   late final _StateD _usedColors = _lib.lookupFunction<_StateC, _StateD>('mkpx_used_colors_json');
   late final _StateD _usedColorsSorted = _lib.lookupFunction<_StateC, _StateD>('mkpx_used_colors_sorted_json');
   late final _U64D _saveEstimate = _lib.lookupFunction<_U64C, _U64D>('mkpx_save_estimate');
@@ -421,6 +422,15 @@ class Engine {
 
   String stateJson() {
     final p = _state(_s);
+    final s = p.toDartString();
+    _freeStr(p);
+    return s;
+  }
+
+  /// The History list (ADR 0063) as JSON: `{"pos":N,"steps":[["brush",2],...]}`, oldest step
+  /// first, `pos` of them applied. Parsed by `HistoryList.parse`.
+  String historyJson() {
+    final p = _historyJson(_s);
     final s = p.toDartString();
     _freeStr(p);
     return s;

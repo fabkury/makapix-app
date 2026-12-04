@@ -2063,5 +2063,16 @@
   "pushPrefsLoadFailed": "通知設定を読み込めませんでした。",
   "pushAskTitle": "通知をオンにしますか？",
   "pushAskBody": "アプリを閉じていても、コメント、リアクション、フォロー中のアーティストの新しい作品を Makapix Club がお知らせします。どの通知を受け取るかは設定で選べます。",
-  "pushAskLater": "あとで"
+  "pushAskLater": "あとで",
+  "historyTitle": "履歴",
+  "historyStart": "最初の状態",
+  "historyEmpty": "まだ操作がありません",
+  "historyShowSteps": "操作を表示",
+  "historyHideSteps": "操作を隠す",
+  "historyOpEdit": "編集",
+  "historyOpPalettize": "パレットを適用",
+  "historyOpMergeLayers": "レイヤーを結合",
+  "historyOpReorderLayers": "レイヤーを並べ替え",
+  "historyOpCopyToFrames": "フレームにコピー",
+  "historyOpReorderFrames": "フレームを並べ替え"
 }

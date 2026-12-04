@@ -28,6 +28,7 @@ BindingTable defaultBindings() {
     // Edit
     'edit.undo': [p(LogicalKeyboardKey.keyZ)],
     'edit.redo': [sp(LogicalKeyboardKey.keyZ), p(LogicalKeyboardKey.keyY)],
+    'edit.history': [const Chord(LogicalKeyboardKey.keyZ, alt: true, primary: true)],
     'edit.copy': [p(LogicalKeyboardKey.keyC)],
     'edit.paste': [p(LogicalKeyboardKey.keyV)],
     'edit.selectAll': [p(LogicalKeyboardKey.keyA)],

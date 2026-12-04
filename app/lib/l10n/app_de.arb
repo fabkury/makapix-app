@@ -2063,5 +2063,16 @@
   "pushPrefsLoadFailed": "Deine Benachrichtigungseinstellungen konnten nicht geladen werden.",
   "pushAskTitle": "Benachrichtigungen einschalten?",
   "pushAskBody": "Makapix Club kann dich über Kommentare, Reaktionen und neue Werke von Künstlern, denen du folgst, benachrichtigen, auch wenn die App geschlossen ist. Welche, wählst du in den Einstellungen.",
-  "pushAskLater": "Nicht jetzt"
+  "pushAskLater": "Nicht jetzt",
+  "historyTitle": "Protokoll",
+  "historyStart": "Anfang",
+  "historyEmpty": "Noch keine Schritte",
+  "historyShowSteps": "Schritte anzeigen",
+  "historyHideSteps": "Schritte ausblenden",
+  "historyOpEdit": "Änderung",
+  "historyOpPalettize": "Palette anwenden",
+  "historyOpMergeLayers": "Ebenen vereinen",
+  "historyOpReorderLayers": "Ebenen neu anordnen",
+  "historyOpCopyToFrames": "In Frames kopieren",
+  "historyOpReorderFrames": "Frames neu anordnen"
 }

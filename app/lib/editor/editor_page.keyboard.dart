@@ -49,6 +49,8 @@ class _EditorKeyboardHost implements EditorAccess {
   @override
   void redo() => _s._doToolAction('Redo');
   @override
+  void openHistory() => _s._openHistory();
+  @override
   void commitDraft() => _s._commitActiveDraft();
   @override
   void cancelDraft() => _s._cancelActiveDraft();

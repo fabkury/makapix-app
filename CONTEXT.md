@@ -137,6 +137,14 @@ exists), and the **Constrain pill** (top-left). A pill holds symbols, never text
 _Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a row-1 toggle
 such as the Draft chip or the Slow chip)
 
+**History**:
+The list of the **steps** the editor can still undo or redo, newest on top, opened by holding
+the Undo or the Redo tile (ADR 0063). A step is one undo record, named after what made it. A
+tap on a row moves the artwork there. A **run** is consecutive steps of one operation on one
+frame, shown as one row. The **Start** is the last row: the artwork before the oldest step
+still kept. Not the Journal, which records the whole session for Replay.
+_Avoid_: undo list, undo stack, history panel, timeline (the film strip)
+
 **Help band**:
 The strip at the very bottom of the editor: two lines of text (one in landscape) that never
 change size. It shows the **tool tip** of the selected tool, or the **control tip** of the

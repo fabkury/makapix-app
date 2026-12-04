@@ -335,7 +335,7 @@ impl Session {
             | CursorStrokeEnd | PlotCursor | StrokeDraftCommit | StrokeDraftCancel
             | StrokeDraftUndo | SetStrokeDraft(_) => Op::of_tool(self.tool),
             AirbrushCursor => Op::Airbrush,
-            FillCursor => Op::Bucket,
+            FillCursor | FillSelection => Op::Bucket, // a fill is a fill, tapped or not
             BlurLayer => Op::Blur,
             MaskStamp(..) => Op::Text,
             SpriteStamp(..) => Op::Emoji,
@@ -347,7 +347,6 @@ impl Session {
             Paste | PasteToFrame(_) | PasteDraft | PasteMove(..) | PasteCommit | PasteCancel => Op::Paste,
             Cut => Op::Cut,
             ClearSelection | ClearLayers(_) => Op::Clear,
-            FillSelection => Op::Fill,
             Outline(..) => Op::Outline,
             ReplaceColor(..) => Op::ReplaceColor,
             Palettize(..) => Op::Palettize,
@@ -362,7 +361,8 @@ impl Session {
             | RotateDraftMove(..) | RotateDraftCommit | RotateDraftCancel => Op::Rotate,
             ScaleLayer(..) | ScaleFrame(..) | ScaleDraftBegin | ScaleDraftBeginFrame
             | ScaleDraftSet(..) | ScaleDraftMove(..) | ScaleDraftCommit | ScaleDraftCancel => Op::Scale,
-            ResizeCanvas(..) | ScaleImage(..) => Op::CanvasSize,
+            ResizeCanvas(..) => Op::CanvasSize,
+            ScaleImage(..) => Op::ScaleImage,
             CropToSelection | CropCanvas(..) => Op::Crop,
             AddLayer | AddLayerAt(_) | InsertBlankLayers(..) => Op::AddLayer,
             RemoveLayer(_) | RemoveLayers(_) | RemoveLayersNamed(..) => Op::DeleteLayer,

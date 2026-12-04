@@ -56,6 +56,8 @@ class FakeEditorAccess implements EditorAccess {
   @override
   void redo() => calls.add('redo');
   @override
+  void openHistory() => calls.add('openHistory');
+  @override
   void commitDraft() => calls.add('commitDraft');
   @override
   void cancelDraft() => calls.add('cancelDraft');

@@ -92,6 +92,7 @@ fn commands_are_named_by_group() {
          RemoveFrame(2)
          ResizeCanvas(20,20,center)
          CropCanvas(0,0,16,16)
+         ScaleImage(32,32,false)
          SelectAll()
          ClearSelection()"
     ));
@@ -118,6 +119,7 @@ fn commands_are_named_by_group() {
             "delete_frame",
             "canvas_size",
             "crop",
+            "scale_image",
             "select",
             "clear",
         ]

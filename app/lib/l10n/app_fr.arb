@@ -2063,5 +2063,16 @@
   "pushPrefsLoadFailed": "Impossible de charger vos paramètres de notification.",
   "pushAskTitle": "Activer les notifications ?",
   "pushAskBody": "Makapix Club peut vous avertir des commentaires, des réactions et des nouvelles œuvres des artistes que vous suivez, même lorsque l'application est fermée. Vous choisissez lesquelles dans les Paramètres.",
-  "pushAskLater": "Pas maintenant"
+  "pushAskLater": "Pas maintenant",
+  "historyTitle": "Historique",
+  "historyStart": "Début",
+  "historyEmpty": "Aucune étape pour l'instant",
+  "historyShowSteps": "Afficher les étapes",
+  "historyHideSteps": "Masquer les étapes",
+  "historyOpEdit": "Modification",
+  "historyOpPalettize": "Appliquer la palette",
+  "historyOpMergeLayers": "Fusionner les calques",
+  "historyOpReorderLayers": "Réorganiser les calques",
+  "historyOpCopyToFrames": "Copier vers des images",
+  "historyOpReorderFrames": "Réorganiser les images"
 }

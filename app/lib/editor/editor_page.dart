@@ -52,6 +52,8 @@ import 'emoji/emoji_library.dart';
 import 'emoji/emoji_picker_page.dart';
 import 'gallery/gallery_page.dart';
 import 'help_topics.dart';
+import 'history/history_model.dart';
+import 'history/history_sheet.dart';
 import 'levels_math.dart';
 import 'open_file.dart';
 import 'palette_io.dart';

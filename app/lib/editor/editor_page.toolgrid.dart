@@ -160,11 +160,49 @@ extension _EditorToolgrid on _EditorPageState {
   }
 
   // A pinned action tile (Undo/Redo): fixed at the left of row-3, never scrolls, not reorderable.
+  // Hold either one (right-click on desktop) for the History list (ADR 0063), whatever face
+  // the Redo tile wears and whether or not the tile is enabled.
   Widget _pinnedActionTile(ToolDef def) {
     return GestureDetector(
       onTap: () => _doToolAction(def.dsl),
+      onLongPress: _openHistory,
+      onSecondaryTap: _openHistory,
       child: _tileVisual(def, selected: false, enabled: _actionEnabled(def.dsl)),
     );
+  }
+
+  // ---- History (ADR 0063) ---------------------------------------------------------------
+
+  HistoryList _readHistory() => _engineReady ? HistoryList.parse(engine.historyJson()) : HistoryList.empty;
+
+  // The History list: every step the engine still keeps, newest on top; a tap jumps there and
+  // the sheet stays open. The scrim is transparent because the canvas above the sheet IS the
+  // preview. Inside a Move draft or a Stroke Draft the Undo tile does not step the history
+  // (it discards the draft, or takes back the Draft's last stroke), so there is no list to
+  // offer until the draft is settled.
+  void _openHistory() {
+    if (!_engineReady || _hasMoveDraft || _hasStrokeDraft) return;
+    _finishInteraction(); // a stroke in flight becomes a step before the list is read
+    if (_playing) _pause();
+    showAppSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFF1A1C1F),
+      barrierColor: Colors.transparent,
+      builder: (ctx) => HistorySheet(
+        read: _readHistory,
+        onJump: _historyJump,
+        frameCount: () => engine.frameCount,
+      ),
+    );
+  }
+
+  // Jump to a state of the timeline (0 = the Start, k = just after step k-1): one UndoSteps
+  // or RedoSteps through the same funnel a tap on the Undo tile takes, so the Journal, the
+  // autosave gate, and the refresh all come along.
+  void _historyJump(int state) {
+    final dsl = historyJumpDsl(_readHistory().pos, state);
+    if (dsl != null) _act(dsl);
   }
 
   // The pinned 3rd tile (3-row mode only): defaults to Pencil, but long-press picks any tool. It tap-

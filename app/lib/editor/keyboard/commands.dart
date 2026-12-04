@@ -157,6 +157,13 @@ List<CommandDef> buildCommands() {
       invoke: (a) => a.redo(),
     ),
     CommandDef(
+      id: 'edit.history',
+      label: (l) => l.historyTitle,
+      category: CommandCategory.edit,
+      enabled: _always,
+      invoke: (a) => a.openHistory(),
+    ),
+    CommandDef(
       id: 'edit.copy',
       label: (l) => l.cmdCopySelection,
       category: CommandCategory.edit,

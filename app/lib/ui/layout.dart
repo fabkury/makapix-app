@@ -48,12 +48,16 @@ class CenteredContent extends StatelessWidget {
 /// coordinates of the navigator's overlay; null for no window) the scrim is not painted and
 /// touches reach the page below, instead of closing the sheet. A tap anywhere else outside the
 /// sheet still closes it. It is asked again whenever the window is resized.
+///
+/// [barrierColor] replaces the scrim's color; a transparent one leaves the page behind the
+/// sheet at full brightness (the History list, whose preview is the canvas above it).
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = false,
   bool showDragHandle = false,
   Color? backgroundColor,
+  Color? barrierColor,
   Rect? Function()? barrierHole,
 }) {
   if (barrierHole != null) {
@@ -69,7 +73,7 @@ Future<T?> showAppSheet<T>({
       barrierOnTapHint: localizations.scrimOnTapHint(localizations.bottomSheetLabel),
       backgroundColor: backgroundColor,
       constraints: const BoxConstraints(maxWidth: kSheetMaxWidth),
-      modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
+      modalBarrierColor: barrierColor ?? Theme.of(context).bottomSheetTheme.modalBarrierColor,
       showDragHandle: showDragHandle,
     ));
   }
@@ -78,6 +82,7 @@ Future<T?> showAppSheet<T>({
     isScrollControlled: isScrollControlled,
     showDragHandle: showDragHandle,
     backgroundColor: backgroundColor,
+    barrierColor: barrierColor,
     constraints: const BoxConstraints(maxWidth: kSheetMaxWidth),
     builder: builder,
   );

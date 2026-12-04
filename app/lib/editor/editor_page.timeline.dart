@@ -388,6 +388,7 @@ extension _EditorTimeline on _EditorPageState {
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
         ),
         _menuRow('watchReplay', Icons.replay, l10n.menuWatchReplay),
+        _menuRow('history', Icons.history, l10n.historyTitle),
         const PopupMenuDivider(),
         _menuRow('social', Icons.groups_outlined, l10n.menuSocial, submenu: true),
         _menuRow('file', Icons.folder_outlined, l10n.menuFile, submenu: true),
@@ -422,6 +423,9 @@ extension _EditorTimeline on _EditorPageState {
         break;
       case 'watchReplay':
         _watchReplay();
+        break;
+      case 'history':
+        _openHistory();
         break;
       case 'file':
         _fileMenu();

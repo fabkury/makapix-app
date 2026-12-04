@@ -2063,5 +2063,16 @@
   "pushPrefsLoadFailed": "无法加载你的通知设置。",
   "pushAskTitle": "开启通知？",
   "pushAskBody": "即使应用已关闭，Makapix Club 也可以把评论、回应以及你关注的创作者的新作品通知给你。你可以在设置中选择接收哪些通知。",
-  "pushAskLater": "暂不"
+  "pushAskLater": "暂不",
+  "historyTitle": "历史记录",
+  "historyStart": "起点",
+  "historyEmpty": "还没有步骤",
+  "historyShowSteps": "展开步骤",
+  "historyHideSteps": "收起步骤",
+  "historyOpEdit": "编辑",
+  "historyOpPalettize": "应用调色板",
+  "historyOpMergeLayers": "合并图层",
+  "historyOpReorderLayers": "调整图层顺序",
+  "historyOpCopyToFrames": "复制到帧",
+  "historyOpReorderFrames": "调整帧顺序"
 }
