@@ -60,9 +60,9 @@ DECISIONS = [
      "art\" does not fit, and the reviewer rejected \"Éditeur pixel\" as not French."),
     ("The App Store subtitle", "\"Pixel art studio & community\" stays, in every locale: the subtitle must "
      "name the community (your decision). The Play short description now names it too."),
-    ("\"No paywall\" on slide 2", "Three reviewers noted that it is the nearest thing to a price word on the "
-     "slides. It names no price, so I kept it. If you would rather be strict with Apple 2.3.7, the "
-     "replacement is \"Nothing to unlock\", in all eight languages."),
+    ("\"Nothing to unlock\" on slide 2", "Replaces \"No paywall\" in all eight languages (your decision, "
+     "2026-12-03). Apple rejected 1.23.0 under guideline 2.3.7 because the earlier dark set said the app "
+     "is free; no slide now carries a word about price or paying."),
     ("\"Nothing grayed out\"", "Removed from the caption on slide 2. In that real screenshot Undo and Redo "
      "are dimmed, because the history is empty, and a caption must not argue with its own picture."),
     ("The description's last lines", "It keeps the sentence that the app is free with no ads (allowed in a "

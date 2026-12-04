@@ -1,9 +1,9 @@
 New:
-• Control tips: tap an option of a tool and the strip at the bottom explains it.
-• Mirror tool: mirror drawing now has its own tool. Pick a mode there, then draw with any other tool.
-• Constrain: new Isometric mode.
-• Scale image, in the Canvas menu, scales the whole artwork.
-• Eraser: Intensity slider, for soft erasing.
-• Profiles: flip the stats row to see what a member gave.
-• Reactions: guests are counted too.
-Plus polishes.
+• Emoji tool: 1,800 pixel emoji to place in full color. Search by name, scale up to 8×.
+• Wrap is now its own tool: whatever crosses an edge comes back on the other side.
+• Select: Expand and Contract buttons.
+• Echo: this frame, the frames before, the frames after, in any mix.
+• Copy to other frames: choose the direction and the place in the stack.
+• Duplicate frame: one tap on the frame strip.
+• Replace original now updates the layers file too.
+Plus fixes.
