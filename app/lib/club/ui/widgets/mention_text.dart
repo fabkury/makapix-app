@@ -1,11 +1,19 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/link_detect.dart';
 import '../../models/mention_markup.dart';
 import '../profile_page.dart';
+import 'external_links.dart';
 
 /// Renders text that may carry `<@sqid>` mention markup, with each mention a
-/// tappable `@handle` that opens that member's profile.
+/// tappable `@handle` that opens that member's profile, and with each web link
+/// in it tappable too.
+///
+/// Links are found by `link_detect.dart` (explicit `http(s)://` only) and are
+/// looked for in the literal text between mentions, never across one. A tap
+/// asks first ([confirmOpenExternalUrl]), because this is text anyone can
+/// write. A link is underlined, which is what tells it from a mention.
 ///
 /// Design: `docs/mentions/README.md` §5.4 V1/V2. The two hosts are the comment
 /// tile (`comments_section.dart`) and the description block
@@ -13,8 +21,8 @@ import '../profile_page.dart';
 ///
 /// Give it [markup] plus the server's [mentions] array. When [markup] is null —
 /// a server that predates the feature, or an optimistic local comment — it
-/// falls back to [plain] and renders one ordinary [Text], so nothing about the
-/// old path changes.
+/// falls back to [plain]. Text with neither a mention nor a link renders as
+/// one ordinary [Text].
 ///
 /// The link color follows `markdown_bio.dart`: `colorScheme.primary`, weight
 /// 600, no underline. Mentions read as links without shouting.
@@ -42,6 +50,10 @@ class MentionText extends StatefulWidget {
   /// wherever a host wants to intercept navigation.
   final void Function(MentionedSegment mention)? onTapMention;
 
+  /// Overrides the default tap action on a web link (ask, then open it in the
+  /// browser). Handy in tests.
+  final void Function(String url)? onTapLink;
+
   const MentionText({
     super.key,
     required this.markup,
@@ -53,6 +65,7 @@ class MentionText extends StatefulWidget {
     this.textAlign,
     this.maxMentions = kMaxMentionsPerText,
     this.onTapMention,
+    this.onTapLink,
   });
 
   @override
@@ -60,7 +73,7 @@ class MentionText extends StatefulWidget {
 }
 
 class _MentionTextState extends State<MentionText> {
-  /// One recognizer per linked mention, rebuilt whenever the text changes and
+  /// One recognizer per linked mention or web link, rebuilt whenever the text changes and
   /// disposed with the widget — a leaked `TapGestureRecognizer` keeps its
   /// closure (and this element) alive.
   final List<TapGestureRecognizer> _recognizers = [];
@@ -90,15 +103,36 @@ class _MentionTextState extends State<MentionText> {
     );
   }
 
+  void _openLink(String url) {
+    final override = widget.onTapLink;
+    if (override != null) {
+      override(url);
+      return;
+    }
+    confirmOpenExternalUrl(context, url);
+  }
+
   @override
   Widget build(BuildContext context) {
     final markup = widget.markup;
 
-    // No markup to speak of: the ordinary path, unchanged. [plain] wins here —
-    // it is the field every other client renders, so a server that ever sent
-    // the two out of step would still show what everyone else shows.
-    if (markup == null || !hasMentionMarkup(markup)) {
-      _disposeRecognizers();
+    // Recognizers are per-build: the previous set belongs to text that is gone.
+    _disposeRecognizers();
+
+    // No markup to speak of: [plain] wins — it is the field every other client
+    // renders, so a server that ever sent the two out of step would still show
+    // what everyone else shows.
+    final hasMentions = markup != null && hasMentionMarkup(markup);
+    final segments = hasMentions
+        ? parseMentionMarkup(
+            markup,
+            handles: MentionRef.handlesOf(widget.mentions),
+            maxMentions: widget.maxMentions,
+          )
+        : <MentionSegment>[if (widget.plain.isNotEmpty) PlainSegment(widget.plain)];
+
+    // Nothing to link at all: one ordinary Text, no span tree.
+    if (!hasMentions && !hasLink(widget.plain)) {
       return Text(
         widget.plain,
         style: widget.style,
@@ -108,26 +142,37 @@ class _MentionTextState extends State<MentionText> {
       );
     }
 
-    final segments = parseMentionMarkup(
-      markup,
-      handles: MentionRef.handlesOf(widget.mentions),
-      maxMentions: widget.maxMentions,
-    );
-
-    // Recognizers are per-build: the previous set belongs to text that is gone.
-    _disposeRecognizers();
-
     final base = widget.style;
     final linkStyle = (base ?? const TextStyle()).copyWith(
       color: Theme.of(context).colorScheme.primary,
       fontWeight: FontWeight.w600,
+    );
+    final primary = Theme.of(context).colorScheme.primary;
+    final urlStyle = (base ?? const TextStyle()).copyWith(
+      color: primary,
+      decoration: TextDecoration.underline,
+      decorationColor: primary,
     );
 
     final spans = <InlineSpan>[];
     for (final s in segments) {
       switch (s) {
         case PlainSegment(:final text):
-          spans.add(TextSpan(text: text));
+          for (final piece in splitLinks(text)) {
+            switch (piece) {
+              case LinkPlain(:final text):
+                spans.add(TextSpan(text: text));
+              case LinkUrl(:final url):
+                final recognizer = TapGestureRecognizer()
+                  ..onTap = () => _openLink(url);
+                _recognizers.add(recognizer);
+                spans.add(TextSpan(
+                  text: url,
+                  style: urlStyle,
+                  recognizer: recognizer,
+                ));
+            }
+          }
         case MentionedSegment():
           final recognizer = TapGestureRecognizer()..onTap = () => _open(s);
           _recognizers.add(recognizer);
