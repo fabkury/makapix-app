@@ -21,6 +21,7 @@ const Color kFramesSelect = Color(0xFFFFC107);
 const Color _kTileBg = Color(0xFF101214);
 const Color _kThumbBg = Color(0xFF3A3D42);
 const Color _kSelectedWash = Color(0x48FFC107);
+const Color _kBlockedWash = Color(0xC0101214);
 
 class FrameTile extends StatelessWidget {
   const FrameTile({
@@ -32,6 +33,7 @@ class FrameTile extends StatelessWidget {
     required this.active,
     required this.selected,
     required this.scale,
+    this.blocked = false,
   });
 
   final ui.Image? image;
@@ -43,6 +45,10 @@ class FrameTile extends StatelessWidget {
   final bool active;
   final bool selected;
   final double scale;
+
+  /// A frame that cannot be chosen (the page that picks the frames a layer is copied to):
+  /// drawn under a dark wash.
+  final bool blocked;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +76,7 @@ class FrameTile extends StatelessWidget {
               padding: const EdgeInsets.all(2),
               child: Center(child: AspectRatio(aspectRatio: imgAspect, child: thumb)),
             ),
+            if (blocked) const ColoredBox(color: _kBlockedWash),
             if (selected) ...[
               const ColoredBox(color: _kSelectedWash),
               Positioned(
@@ -97,7 +104,7 @@ class FrameTile extends StatelessWidget {
                 child: Text('$number',
                     maxLines: 1,
                     softWrap: false,
-                    style: TextStyle(fontSize: 10 * scale, color: active ? Colors.white : Colors.white70, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 10 * scale, color: blocked ? Colors.white38 : (active ? Colors.white : Colors.white70), fontWeight: FontWeight.w600)),
               ),
               const SizedBox(width: 4),
               Expanded(

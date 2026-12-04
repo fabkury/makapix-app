@@ -42,6 +42,7 @@ import 'frames/frame_grid_geometry.dart';
 import 'frames/frame_model.dart';
 import 'frames/frame_set.dart';
 import 'frames/frames_host.dart';
+import 'frames/copy_frames_page.dart';
 import 'frames/frames_page.dart';
 import 'layers/layer_model.dart';
 import 'layers/layer_names.dart';

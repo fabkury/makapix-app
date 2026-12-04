@@ -1,12 +1,17 @@
 // "Copy to other frames" in the layer sheet, on the REAL editor: three buttons side by side
-// (Before, All, After), each enabled only when there is a frame on its side, each asking top or
-// bottom of the stack before it copies. The engine's own tests cover where the copies land;
-// this checks the wiring: the right frames, the right placement word, Cancel leaves the sheet
-// open and copies nothing, and an answer copies and closes the sheet.
+// (Before, Choose…, After). Before and After are enabled only when there is a frame on their
+// side and ask top or bottom of the stack in a dialog before they copy; Choose… opens the page
+// where the target frames are picked and the same question is answered on its bottom bar. The
+// engine's own tests cover where the copies land; this checks the wiring: the right frames, the
+// right placement word, Cancel / Back leave the sheet open and copy nothing, and an answer
+// copies and closes the sheet.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:makapix_club/editor/frames/copy_frames_page.dart';
+import 'package:makapix_club/editor/frames/frame_tile.dart';
 
 import 'editor_harness.dart';
 
@@ -19,7 +24,7 @@ List<String> _copies(Directory dir) => [
     ];
 
 void main() {
-  testWidgets('layer sheet: Before / All / After ask top or bottom, then copy', (tester) async {
+  testWidgets('layer sheet: Before / Choose… / After ask top or bottom, then copy', (tester) async {
     const locale = Locale('en');
     final dir = await pumpEditor(tester, locale);
     final l = l10nFor(locale);
@@ -33,7 +38,7 @@ void main() {
       await tester.longPress(find.byIcon(Icons.visibility).first);
       await settleReal(tester, rounds: 9);
       expect(sheet, findsOneWidget);
-      await tester.ensureVisible(button(l.layerCopyAllOthers));
+      await tester.ensureVisible(button(l.layerCopyChoose));
       await tester.pump();
     }
 
@@ -52,10 +57,10 @@ void main() {
     await openSheet();
     expect(find.text(l.layerCopyToOtherFrames.toUpperCase()), findsOneWidget);
     expect(enabled(l.layerCopyBefore), isFalse);
-    expect(enabled(l.layerCopyAllOthers), isFalse);
+    expect(enabled(l.layerCopyChoose), isFalse);
     expect(enabled(l.layerCopyAfter), isFalse);
     // The three share one row.
-    final tops = [l.layerCopyBefore, l.layerCopyAllOthers, l.layerCopyAfter].map((s) => tester.getRect(button(s)).top);
+    final tops = [l.layerCopyBefore, l.layerCopyChoose, l.layerCopyAfter].map((s) => tester.getRect(button(s)).top);
     expect(tops.toSet().length, 1);
     await tester.tapAt(const Offset(4, 4));
     await settleReal(tester, rounds: 9);
@@ -68,7 +73,7 @@ void main() {
     await goToFrame(2);
     await openSheet();
     expect(enabled(l.layerCopyBefore), isTrue);
-    expect(enabled(l.layerCopyAllOthers), isTrue);
+    expect(enabled(l.layerCopyChoose), isTrue);
     expect(enabled(l.layerCopyAfter), isTrue);
 
     // Cancel: nothing is copied and the sheet is still there.
@@ -102,25 +107,46 @@ void main() {
     await goToFrame(3);
     expect(layers(), 2, reason: 'Before leaves the frames after alone');
 
-    // All, from frame 3: the title counts the two other frames. On the last frame there is
-    // nothing after it.
+    // Choose…, from frame 3 (on the last frame there is nothing after it): the page opens with
+    // nothing selected, Back returns to the sheet and copies nothing.
+    final page = find.byType(CopyFramesPage);
+    Finder pageTile(int n) => find.ancestor(
+        of: find.descendant(of: page, matching: find.text('$n')), matching: find.byType(FrameTile));
     await openSheet();
     expect(enabled(l.layerCopyAfter), isFalse);
-    await press(l.layerCopyAllOthers);
-    expect(find.text(l.copyPlacementTitle(2)), findsOneWidget);
-    await tester.tap(find.text(l.copyPlacementBottom));
+    await tester.tap(button(l.layerCopyChoose));
     await settleReal(tester, rounds: 9);
+    expect(page, findsOneWidget);
+    expect(find.text(l.copyChooseIdleHint), findsOneWidget);
+    expect(tester.widget<FrameTile>(pageTile(3)).blocked, isTrue, reason: 'the source frame');
+    await tester.pageBack();
+    await settleReal(tester, rounds: 14); // a route's exit outlasts nine rounds
+    expect(page, findsNothing);
+    expect(sheet, findsOneWidget, reason: 'Back returns to the sheet');
+
+    // Choose… again: frame 1 alone, at the bottom. The answer copies and closes page and sheet.
+    await tester.tap(button(l.layerCopyChoose));
+    await settleReal(tester, rounds: 9);
+    await tester.tap(pageTile(3)); // the source: refused
+    await settleReal(tester, rounds: 2);
+    expect(find.text(l.copyChooseSourceFrame), findsOneWidget);
+    await tester.tap(pageTile(1));
+    await settleReal(tester, rounds: 2);
+    await tester.tap(find.byKey(const ValueKey('copy-frames-bottom')));
+    await settleReal(tester, rounds: 14);
+    expect(page, findsNothing);
+    expect(sheet, findsNothing, reason: 'the copy closes the sheet');
     expect(layers(), 2, reason: 'the source frame is not a target');
     await goToFrame(1);
     expect(layers(), 3);
     await goToFrame(2);
-    expect(layers(), 2);
+    expect(layers(), 1, reason: 'a frame that was not chosen is left alone');
 
     await closeEditor(tester);
     expect(_copies(dir), [
       'CopyLayerToFrames(2, bottom)',
       'CopyLayerToFrames(0, top)',
-      'CopyLayerToFrames(0-1, bottom)',
+      'CopyLayerToFrames(0, bottom)',
     ]);
   });
 }

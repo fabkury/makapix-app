@@ -50,6 +50,7 @@ class FrameGrid extends StatefulWidget {
     required this.onTileMenu,
     required this.onBand,
     required this.onColumnsChanged,
+    this.blocked = const {},
   });
 
   final List<FrameInfo> frames;
@@ -80,6 +81,9 @@ class FrameGrid extends StatefulWidget {
   /// A rubber-band update: the tiles inside it; [additive] when Primary is held; [done] on release.
   final void Function(Set<int> ids, {required bool additive, required bool done}) onBand;
   final ValueChanged<int> onColumnsChanged;
+
+  /// Frame ids drawn as not choosable. The grid still reports their taps; the page refuses them.
+  final Set<int> blocked;
 
   @override
   State<FrameGrid> createState() => FrameGridState();
@@ -376,6 +380,7 @@ class FrameGridState extends State<FrameGrid> {
               active: i == widget.activeIndex,
               selected: widget.selection.contains(f.id),
               scale: widget.scale,
+              blocked: widget.blocked.contains(f.id),
             ),
           );
         },

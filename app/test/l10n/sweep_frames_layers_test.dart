@@ -2,6 +2,7 @@
 // batch E4. Both pages run on the scripted hosts of the page tests: no engine.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makapix_club/editor/frames/copy_frames_page.dart';
 import 'package:makapix_club/editor/frames/frame_model.dart';
 import 'package:makapix_club/editor/frames/frames_page.dart';
 import 'package:makapix_club/editor/layers/layer_model.dart';
@@ -29,6 +30,21 @@ Widget _frames() {
     canvas: (w: 32, h: 48),
   );
   return FramesPage(host: host, columns: 4);
+}
+
+/// The page behind the layer sheet's "Choose…": twelve frames, the first the layer's own, the
+/// third already at the layer cap (in the first row, so it is on screen at every size).
+Widget _copyFrames() {
+  final host = FakeFramesHost(
+    [
+      for (var i = 0; i < 12; i++)
+        FrameInfo(id: 100 + i, layers: [
+          for (var k = 0; k < (i == 2 ? kMaxLayers : 1); k++) const LayerInfo(name: 'Layer 1', presentTiles: 1),
+        ]),
+    ],
+    canvas: (w: 32, h: 48),
+  );
+  return CopyFramesPage(host: host, columns: 4);
 }
 
 /// Six layers covering every tag a row can carry: the engine's names (translated on screen), a
@@ -147,6 +163,12 @@ void main() {
   });
 
   // ---- Layers page ----
+  sweepScreen('Copy to frames page', build: _copyFrames);
+  sweepScreen('Copy to frames page, two selected', build: _copyFrames, act: _selectFrames);
+  sweepScreen('Copy to frames page, select menu', build: _copyFrames, act: _openSelectMenu);
+  sweepScreen('Copy to frames page, the source frame tapped', build: _copyFrames, act: (tester) => _tapText(tester, '1'));
+  sweepScreen('Copy to frames page, a full frame tapped', build: _copyFrames, act: (tester) => _tapText(tester, '3'));
+
   sweepScreen('Layers page', build: _layers, allowLatin: fixture);
   sweepScreen('Layers page, locked layers refuse a merge', build: _layers, allowLatin: fixture, act: (tester) async {
     await _selectLayers(tester);

@@ -578,28 +578,49 @@ extension _EditorSheets on _EditorPageState {
               WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
             }),
           ]),
-          // This layer into the frames before the active one on the film strip, into every
-          // other frame, or into the frames after it. Each button asks top or bottom of the
-          // stack first; that answer is the go-ahead, and the sheet closes on it. Strict
-          // (CopyLayerToFrames): a target at the layer cap refuses the whole copy with a toast.
+          // This layer into the frames before the active one on the film strip, into the
+          // frames after it, or (Choose…) into frames picked on a page of their own
+          // (frames/copy_frames_page.dart). Before and After ask top or bottom of the stack in
+          // a dialog; the page asks it on its bottom bar. Either way that answer is the
+          // go-ahead, and the sheet closes on it. Strict (CopyLayerToFrames): a target at the
+          // layer cap refuses the whole copy with a toast; the page does not offer such frames.
           _sheetSection(ctx.l10n.layerCopyToOtherFrames),
           () {
             final at = engine.activeFrame, n = engine.frameCount;
             final before = [for (var k = 0; k < at; k++) k];
             final after = [for (var k = at + 1; k < n; k++) k];
+            void copy(List<int> targets, bool bottom) {
+              Navigator.pop(ctx);
+              _clearLayerGroup(); // SetActiveLayer collapses the engine group to [cur]
+              final copy = frameSetDsl('CopyLayerToFrames', targets, [copyPlacementArg(bottom: bottom)]); // l10n-ignore: engine verb
+              _act('SetActiveLayer($cur); $copy');
+            }
+
             VoidCallback? copyTo(List<int> targets) => targets.isEmpty
                 ? null
                 : () async {
                     final bottom = await showCopyPlacementDialog(ctx, frameCount: targets.length);
                     if (bottom == null || !ctx.mounted) return; // dismissed: the sheet stays
-                    Navigator.pop(ctx);
-                    _clearLayerGroup(); // SetActiveLayer collapses the engine group to [cur]
-                    final copy = frameSetDsl('CopyLayerToFrames', targets, [copyPlacementArg(bottom: bottom)]); // l10n-ignore: engine verb
-                    _act('SetActiveLayer($cur); $copy');
+                    copy(targets, bottom);
                   };
+            Future<void> choose() async {
+              final picked = await Navigator.of(ctx).push<CopyFramesChoice>(MaterialPageRoute(
+                builder: (_) => CopyFramesPage(
+                  host: _EditorFramesHost(this),
+                  columns: _framesColumns,
+                  onColumnsChanged: (c) {
+                    _framesColumns = c;
+                    _persistFramesColumns();
+                  },
+                ),
+              ));
+              if (picked == null || !ctx.mounted) return; // Back: the sheet stays
+              copy(picked.targets, picked.bottom);
+            }
+
             return _sheetBtnRow([
               _sheetBtn(Icons.arrow_back, ctx.l10n.layerCopyBefore, copyTo(before)),
-              _sheetBtn(Icons.dynamic_feed, ctx.l10n.layerCopyAllOthers, copyTo([...before, ...after])),
+              _sheetBtn(Icons.grid_view, ctx.l10n.layerCopyChoose, n > 1 ? choose : null),
               _sheetBtn(Icons.arrow_forward, ctx.l10n.layerCopyAfter, copyTo(after), iconAtEnd: true),
             ]);
           }(),
