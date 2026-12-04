@@ -523,7 +523,7 @@ fn set(s: Set, n: usize) -> String {
 
 fn fx(f: Fx) -> String {
     let Fx(kind, color, a, b) = f;
-    match kind % 2 {
+    match kind % 9 {
         0 => format!(
             "outline,#{:08X},{},{},{}",
             color,
@@ -531,7 +531,29 @@ fn fx(f: Fx) -> String {
             if b < 0 { "square" } else { "round" },
             a.unsigned_abs() % 5 + 1
         ),
-        _ => format!("shadow,#{:08X},{},{}", color, a % 9, b % 9),
+        1 => format!("shadow,#{:08X},{},{}", color, a % 9, b % 9),
+        2 => format!("color,#{:08X},{}", color, blend(a as u8)),
+        3 => format!(
+            "gradient,{},{},{},{},{},{},{},{},{},#{:08X}@0,#{:08X}@{}",
+            ["Linear", "Reflected", "Radial", "Diamond", "Conical"][(kind / 9) as usize % 5],
+            a % 40,
+            b % 40,
+            b % 33,
+            a % 33,
+            color as u8,
+            blend(b as u8),
+            if a & 1 == 0 { "linear" } else { "smooth" },
+            ["0", "4", "blue", "ign"][(b as u8 / 16) as usize % 4],
+            color,
+            !color,
+            500 + a as i32 * 3
+        ),
+        4 => format!("hsv,{},{},{}", a as i32 * 14, b as i32 * 7, (color % 2001) as i32 - 1000),
+        5 => format!("levels,{},{},{}", a.unsigned_abs(), 100 + color % 3000, 255 - b.unsigned_abs()),
+        6 => format!("bc,{},{}", a as i32 * 2, color % 4001),
+        7 => "invert".into(),
+        // The palette index is all a caller gives: the session fills the colors in.
+        _ => format!("palettize,{},{}", a % 3, if b < 0 { "dither" } else { "plain" }),
     }
 }
 

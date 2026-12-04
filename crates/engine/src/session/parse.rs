@@ -749,6 +749,7 @@ impl Session {
         // Whatever the verb did (paint, undo, a structural change), every layer's cached look
         // is brought up to date before anyone composites (ADR 0064). The cache validates itself,
         // so this is for speed; correctness never depends on it.
+        self.sync_palettize(); // Palettize effects follow their palette (ADR 0064)
         self.refresh_looks();
     }
 }

@@ -171,6 +171,47 @@ impl Session {
         });
     }
 
+    /// Re-point every Palettize effect after the palette list changed shape: `f` maps an old
+    /// palette index to its new one, or to `None` when that palette is gone (the effect then
+    /// keeps its colors and follows nothing).
+    pub(super) fn remap_palettize(&mut self, f: impl Fn(usize) -> Option<usize>) {
+        for l in self.doc.frames.iter_mut().flat_map(|fr| fr.layers.iter_mut()) {
+            for e in l.effects.iter_mut() {
+                if let EffectKind::Palettize { palette, .. } = &mut e.kind {
+                    if *palette >= 0 {
+                        *palette = f(*palette as usize).map_or(-1, |p| p as i32);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Make every Palettize effect hold the current colors of the palette it follows (user
+    /// decision, ADR 0064: editing a palette color recolors the layers that follow it). Runs
+    /// after every verb. Like the palette itself this is outside undo: an Effect restored by an
+    /// undo is brought back in line here, so a followed palette and its followers never differ.
+    /// An index past the palette list (a hand-written script, a stale snapshot) follows nothing.
+    pub(super) fn sync_palettize(&mut self) {
+        let palettes = &self.doc.palettes;
+        for l in self.doc.frames.iter_mut().flat_map(|fr| fr.layers.iter_mut()) {
+            for e in l.effects.iter_mut() {
+                if let EffectKind::Palettize { palette, colors, .. } = &mut e.kind {
+                    if *palette < 0 {
+                        continue;
+                    }
+                    match palettes.get(*palette as usize) {
+                        Some(p) => {
+                            if p.colors[..] != colors[..] {
+                                *colors = p.colors.clone().into();
+                            }
+                        }
+                        None => *palette = -1,
+                    }
+                }
+            }
+        }
+    }
+
     /// `PreviewEffect(layer, index, spec…)`: show an Effect's settings without committing them.
     /// Never recorded, never journaled. A locked layer or a bad index previews nothing (and is
     /// not refused: a preview is not an edit).
@@ -461,6 +502,57 @@ mod tests {
         let bytes = s.save_bytes();
         s.load_bytes(&bytes).unwrap();
         assert!(!s.can_paste_effects());
+    }
+
+    #[test]
+    fn palettize_follows_its_palette_through_edits_moves_and_deletion() {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Pencil); SetPrimaryColor(#808080); Tap(8,8)").unwrap();
+        // Palette 1 = black and white; the effect is added by index alone and picks its colors up.
+        s.run_script("NewPalette(BW); ClearPalette(); AddPaletteColor(#000000); AddPaletteColor(#ffffff)").unwrap();
+        s.run_script("AddEffect(0,palettize,1,plain)").unwrap();
+        let spec = |s: &Session| s.doc.active_frame().layers[0].effects[0].kind.spec();
+        assert_eq!(spec(&s), "palettize,1,plain,#000000FF,#FFFFFFFF");
+        let first = shown(&s, 8, 8);
+        assert!(first == Rgba8::BLACK || first == Rgba8::WHITE);
+        // Editing a palette color recolors the layer at once.
+        let slot = if first == Rgba8::BLACK { 0 } else { 1 };
+        s.run_script(&format!("EditPaletteColor({},#ff0000)", slot)).unwrap();
+        assert_eq!(shown(&s, 8, 8), Rgba8::rgb(255, 0, 0));
+        // The effect follows the palette object when the list is reordered...
+        s.run_script("MovePalette(1,0)").unwrap();
+        assert!(spec(&s).starts_with("palettize,0,"));
+        s.run_script("DuplicatePalette(0); MovePalette(0,1)").unwrap();
+        assert!(spec(&s).starts_with("palettize,1,"));
+        // ...and keeps its colors, following nothing, once the palette is deleted.
+        let colors_before = spec(&s);
+        s.run_script("DeletePalette(1)").unwrap();
+        assert_eq!(spec(&s), colors_before.replacen("palettize,1,", "palettize,-1,", 1));
+        assert_eq!(shown(&s, 8, 8), Rgba8::rgb(255, 0, 0));
+        s.run_script("EditPaletteColor(0,#00ff00)").unwrap();
+        assert_eq!(shown(&s, 8, 8), Rgba8::rgb(255, 0, 0), "detached: later palette edits do not reach it");
+    }
+
+    #[test]
+    fn a_layer_move_carries_its_gradient_overlay() {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(2,2,5,5); ShapeCommit()")
+            .unwrap();
+        s.run_script("AddEffect(0,gradient,Linear,2,2,5,2,255,Normal,linear,0,#FF0000FF@0,#0000FFFF@1000)").unwrap();
+        assert_eq!(shown(&s, 2, 3), Rgba8::rgb(255, 0, 0));
+        assert_eq!(shown(&s, 5, 3), Rgba8::rgb(0, 0, 255));
+        s.run_script("NudgeLayers(6,4)").unwrap();
+        assert_eq!(shown(&s, 8, 7), Rgba8::rgb(255, 0, 0), "the overlay moved with the pixels");
+        assert_eq!(shown(&s, 11, 7), Rgba8::rgb(0, 0, 255));
+        s.run_script("Undo()").unwrap();
+        assert_eq!(shown(&s, 2, 3), Rgba8::rgb(255, 0, 0));
+        // The Move tool's draft: the preview and the commit agree.
+        s.run_script("SelectTool(Move); MoveDraftBegin(); MoveDraftMove(3,0)").unwrap();
+        let preview = s.move_draft_preview_frame().expect("a draft is open");
+        let preview = render::composite_frame(&preview, s.doc.canvas_rect()).content_hash();
+        s.run_script("MoveDraftCommit()").unwrap();
+        assert_eq!(render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect()).content_hash(), preview);
+        assert_eq!(shown(&s, 5, 3), Rgba8::rgb(255, 0, 0));
     }
 
     #[test]

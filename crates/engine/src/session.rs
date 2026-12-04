@@ -554,6 +554,8 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: Edg
     } else {
         for f in &d.floats {
             if let Some(li) = frame.layer_index_by_id(f.lid) {
+                // A whole-layer move carries the layer's Effects along (ADR 0064).
+                crate::fx::translate(&mut frame.layers[li].effects, d.offset.x, d.offset.y);
                 let buf = &mut frame.layers[li].pixels;
                 buf.clear();
                 if wrap.any() {
@@ -5034,6 +5036,7 @@ impl Session {
         self.edit_frame(|s| {
             let cr = s.doc.canvas_rect();
             for &li in &layers {
+                crate::fx::translate(&mut s.doc.active_frame_mut().layers[li].effects, dx, dy); // ADR 0064
                 let src = s.doc.active_frame().layers[li].pixels.clone();
                 let buf = &mut s.doc.active_frame_mut().layers[li].pixels;
                 buf.clear();
@@ -5517,6 +5520,13 @@ impl Session {
             return;
         }
         self.doc.palettes.remove(i);
+        // Palettize effects name a palette by index (ADR 0064): the ones above shift down, the
+        // ones on the deleted palette keep their colors and follow nothing.
+        self.remap_palettize(|p| match p.cmp(&i) {
+            std::cmp::Ordering::Less => Some(p),
+            std::cmp::Ordering::Equal => None,
+            std::cmp::Ordering::Greater => Some(p - 1),
+        });
         let a = self.doc.active_palette;
         self.doc.active_palette = if i < a { a - 1 } else { a.min(self.doc.palettes.len() - 1) };
     }
@@ -5529,6 +5539,7 @@ impl Session {
         let mut p = self.doc.palettes[i].clone();
         p.name.push_str(" copy");
         self.doc.palettes.insert(i + 1, p);
+        self.remap_palettize(|p| Some(if p > i { p + 1 } else { p })); // ADR 0064
         self.doc.active_palette = i + 1;
     }
     /// Move palette `from` so it ends up at index `to`; the active palette follows the object,
@@ -5540,6 +5551,18 @@ impl Session {
         }
         let p = self.doc.palettes.remove(from);
         self.doc.palettes.insert(to, p);
+        // Palettize effects follow the object, as the active palette does (ADR 0064).
+        self.remap_palettize(|a| {
+            Some(if a == from {
+                to
+            } else if from < a && to >= a {
+                a - 1
+            } else if from > a && to <= a {
+                a + 1
+            } else {
+                a
+            })
+        });
         let a = self.doc.active_palette;
         self.doc.active_palette = if a == from {
             to

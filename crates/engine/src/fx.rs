@@ -15,8 +15,11 @@
 
 use crate::buffer::RgbaBuffer;
 use crate::color::{self, Rgba8};
-use crate::geom::IRect;
+use crate::document::BlendMode;
+use crate::geom::{IRect, Point};
+use crate::tool::{self, DitherKind, GradientKind, Stop};
 use crate::util::Hasher;
+use std::sync::Arc;
 
 /// Effects one layer may carry (user decision, ADR 0064).
 pub const MAX_EFFECTS: usize = 16;
@@ -24,6 +27,11 @@ pub const MAX_EFFECTS: usize = 16;
 pub const MAX_OUTLINE_WIDTH: u8 = 64;
 /// Drop shadow offset cap per axis (a full canvas).
 pub const MAX_SHADOW_OFFSET: i32 = 512;
+/// Gradient overlay: stops per gradient, and how far (canvas pixels) an endpoint may lie.
+pub const MAX_GRADIENT_STOPS: usize = 16;
+pub const MAX_GRADIENT_COORD: i32 = 2048;
+/// Colors a Palettize effect carries (a palette's cap).
+pub const MAX_PALETTIZE_COLORS: usize = 256;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EffectKind {
@@ -34,6 +42,33 @@ pub enum EffectKind {
     /// The content's silhouette in `color`, shifted by `(dx, dy)`, under the content. Hard-edged:
     /// a shadow pixel's alpha is the content pixel's alpha times the color's alpha.
     Shadow { color: Rgba8, dx: i32, dy: i32 },
+    /// `color` laid over the layer's own pixels with a blend mode; the color's alpha is the
+    /// overlay's opacity. A pixel keeps its alpha, so the layer's shape never changes.
+    ColorOverlay { color: Rgba8, blend: BlendMode },
+    /// A gradient laid over the layer's own pixels, like [`ColorOverlay`](Self::ColorOverlay).
+    /// The endpoints are canvas coordinates (the Gradient tool's drag); a stop is a color and
+    /// its position in thousandths. The dither is anchored to the canvas, as the tool's is.
+    GradientOverlay {
+        kind: GradientKind,
+        p0: (i32, i32),
+        p1: (i32, i32),
+        opacity: u8,
+        blend: BlendMode,
+        smooth: bool,
+        dither: DitherKind,
+        stops: Vec<(Rgba8, u16)>,
+    },
+    /// The HSV adjustment: hue in tenths of a degree, saturation and value in thousandths.
+    Hsv { h: i32, s: i32, v: i32 },
+    /// The Levels adjustment: black point, gamma in thousandths, white point.
+    Levels { lo: u8, gamma: i32, hi: u8 },
+    /// Brightness (-255..255) and contrast (a multiplier in thousandths, 1000 = unchanged).
+    BrightnessContrast { brightness: i32, contrast: i32 },
+    Invert,
+    /// Every pixel snapped to a palette. `colors` is that palette as the Effect last saw it;
+    /// `palette` is the index of the document palette it follows (the session keeps `colors`
+    /// equal to it), or -1 once that palette is gone and the colors are simply kept.
+    Palettize { palette: i32, dither: bool, colors: Arc<[Rgba8]> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,11 +84,52 @@ impl EffectKind {
         match self {
             EffectKind::Outline { .. } => "outline",
             EffectKind::Shadow { .. } => "shadow",
+            EffectKind::ColorOverlay { .. } => "color",
+            EffectKind::GradientOverlay { .. } => "gradient",
+            EffectKind::Hsv { .. } => "hsv",
+            EffectKind::Levels { .. } => "levels",
+            EffectKind::BrightnessContrast { .. } => "bc",
+            EffectKind::Invert => "invert",
+            EffectKind::Palettize { .. } => "palettize",
         }
     }
 
     /// The canonical spec (see the module doc).
     pub fn spec(&self) -> String {
+        match self {
+            EffectKind::ColorOverlay { color, blend } => return format!("color,{},{}", color.to_hex(), blend.name()),
+            EffectKind::GradientOverlay { kind, p0, p1, opacity, blend, smooth, dither, stops } => {
+                let mut s = format!(
+                    "gradient,{},{},{},{},{},{},{},{},{}",
+                    kind.token(),
+                    p0.0,
+                    p0.1,
+                    p1.0,
+                    p1.1,
+                    opacity,
+                    blend.name(),
+                    if *smooth { "smooth" } else { "linear" },
+                    dither.to_dsl()
+                );
+                for (c, t) in stops {
+                    s.push_str(&format!(",{}@{}", c.to_hex(), t));
+                }
+                return s;
+            }
+            EffectKind::Hsv { h, s, v } => return format!("hsv,{},{},{}", h, s, v),
+            EffectKind::Levels { lo, gamma, hi } => return format!("levels,{},{},{}", lo, gamma, hi),
+            EffectKind::BrightnessContrast { brightness, contrast } => return format!("bc,{},{}", brightness, contrast),
+            EffectKind::Invert => return "invert".to_string(),
+            EffectKind::Palettize { palette, dither, colors } => {
+                let mut s = format!("palettize,{},{}", palette, if *dither { "dither" } else { "plain" });
+                for c in colors.iter() {
+                    s.push(',');
+                    s.push_str(&c.to_hex());
+                }
+                return s;
+            }
+            _ => {}
+        }
         match *self {
             EffectKind::Outline { color, inside, square, width } => format!(
                 "outline,{},{},{},{}",
@@ -63,6 +139,7 @@ impl EffectKind {
                 width
             ),
             EffectKind::Shadow { color, dx, dy } => format!("shadow,{},{},{}", color.to_hex(), dx, dy),
+            _ => unreachable!("handled above"),
         }
     }
 
@@ -78,6 +155,9 @@ impl EffectKind {
         };
         let int = |i: usize| -> Result<i32, String> {
             arg(i)?.parse::<i32>().map_err(|_| format!("effect '{}': bad number '{}'", kind, tokens[i]))
+        };
+        let blend = |i: usize| -> Result<BlendMode, String> {
+            BlendMode::from_name(arg(i)?).ok_or_else(|| format!("effect '{}': bad blend mode '{}'", kind, tokens[i]))
         };
         let want = |n: usize| -> Result<(), String> {
             if tokens.len() == n {
@@ -107,6 +187,80 @@ impl EffectKind {
                 let lim = MAX_SHADOW_OFFSET;
                 Ok(EffectKind::Shadow { color: color(1)?, dx: int(2)?.clamp(-lim, lim), dy: int(3)?.clamp(-lim, lim) })
             }
+            "color" => {
+                want(3)?;
+                Ok(EffectKind::ColorOverlay { color: color(1)?, blend: blend(2)? })
+            }
+            "gradient" => {
+                if tokens.len() < 12 {
+                    return Err("gradient: kind, x0, y0, x1, y1, opacity, blend, linear|smooth, dither, then 2 or more stops".into());
+                }
+                let gk = GradientKind::parse(arg(1)?).ok_or_else(|| format!("gradient: bad kind '{}'", tokens[1]))?;
+                let lim = MAX_GRADIENT_COORD;
+                let pt = |i: usize| -> Result<(i32, i32), String> { Ok((int(i)?.clamp(-lim, lim), int(i + 1)?.clamp(-lim, lim))) };
+                let smooth = match arg(8)? {
+                    "smooth" => true,
+                    "linear" => false,
+                    o => return Err(format!("gradient: 'linear' or 'smooth', got '{}'", o)),
+                };
+                let dither = DitherKind::parse(arg(9)?).ok_or_else(|| format!("gradient: bad dither '{}'", tokens[9]))?;
+                let mut stops = Vec::new();
+                for tok in &tokens[10..] {
+                    let (c, t) = tok.split_once('@').ok_or_else(|| format!("gradient: stop '{}' needs @position", tok))?;
+                    let c = Rgba8::from_hex(c).ok_or_else(|| format!("gradient: bad stop color '{}'", c))?;
+                    let t = t.parse::<i32>().map_err(|_| format!("gradient: bad stop position '{}'", t))?;
+                    stops.push((c, t.clamp(0, 1000) as u16));
+                }
+                if stops.len() > MAX_GRADIENT_STOPS {
+                    return Err(format!("gradient: at most {} stops", MAX_GRADIENT_STOPS));
+                }
+                Ok(EffectKind::GradientOverlay {
+                    kind: gk,
+                    p0: pt(2)?,
+                    p1: pt(4)?,
+                    opacity: int(6)?.clamp(0, 255) as u8,
+                    blend: blend(7)?,
+                    smooth,
+                    dither,
+                    stops,
+                })
+            }
+            "hsv" => {
+                want(4)?;
+                Ok(EffectKind::Hsv { h: int(1)?.clamp(-1800, 1800), s: int(2)?.clamp(-1000, 1000), v: int(3)?.clamp(-1000, 1000) })
+            }
+            "levels" => {
+                want(4)?;
+                let lo = int(1)?.clamp(0, 254);
+                let hi = int(3)?.clamp(lo + 1, 255);
+                Ok(EffectKind::Levels { lo: lo as u8, gamma: int(2)?.clamp(100, 10_000), hi: hi as u8 })
+            }
+            "bc" => {
+                want(3)?;
+                Ok(EffectKind::BrightnessContrast { brightness: int(1)?.clamp(-255, 255), contrast: int(2)?.clamp(0, 4000) })
+            }
+            "invert" => {
+                want(1)?;
+                Ok(EffectKind::Invert)
+            }
+            "palettize" => {
+                if tokens.len() < 3 {
+                    return Err("palettize: palette index, plain|dither, then the colors".into());
+                }
+                let dither = match arg(2)? {
+                    "dither" => true,
+                    "plain" => false,
+                    o => return Err(format!("palettize: 'plain' or 'dither', got '{}'", o)),
+                };
+                let mut colors = Vec::new();
+                for tok in &tokens[3..] {
+                    colors.push(Rgba8::from_hex(tok).ok_or_else(|| format!("palettize: bad color '{}'", tok))?);
+                }
+                if colors.len() > MAX_PALETTIZE_COLORS {
+                    return Err(format!("palettize: at most {} colors", MAX_PALETTIZE_COLORS));
+                }
+                Ok(EffectKind::Palettize { palette: int(1)?.clamp(-1, 255), dither, colors: colors.into() })
+            }
             other => Err(format!("unknown effect '{}'", other)),
         }
     }
@@ -118,9 +272,44 @@ impl EffectKind {
     }
 
     fn apply(&self, src: &RgbaBuffer) -> RgbaBuffer {
-        match *self {
-            EffectKind::Outline { color, inside, square, width } => outline(src, color, inside, square, width),
-            EffectKind::Shadow { color, dx, dy } => shadow(src, color, dx, dy),
+        match self {
+            EffectKind::Outline { color, inside, square, width } => outline(src, *color, *inside, *square, *width),
+            EffectKind::Shadow { color, dx, dy } => shadow(src, *color, *dx, *dy),
+            EffectKind::ColorOverlay { color, blend } => {
+                let (color, blend) = (*color, *blend);
+                map_pixels(src, |_, _, p| lay_over(p, color, blend, 255))
+            }
+            EffectKind::GradientOverlay { kind, p0, p1, opacity, blend, smooth, dither, stops } => {
+                let o = origin_of(src);
+                let mut sorted: Vec<Stop> = stops.iter().map(|&(c, t)| Stop::new(c, t as f32 / 1000.0)).collect();
+                if sorted.len() < 2 {
+                    return src.clone(); // nothing to interpolate between
+                }
+                sorted.sort_by(|a, b| a.t.total_cmp(&b.t));
+                let (a, b) = (Point::new(o.x + p0.0, o.y + p0.1), Point::new(o.x + p1.0, o.y + p1.1));
+                let d = dither.at(o);
+                map_pixels(src, |x, y, p| {
+                    let g = tool::gradient_eval_sorted(*kind, &sorted, a, b, x, y, *smooth, d);
+                    lay_over(p, g, *blend, *opacity)
+                })
+            }
+            EffectKind::Hsv { h, s, v } => {
+                let (dh, ds, dv) = (*h as f32 / 10.0, *s as f32 / 1000.0, *v as f32 / 1000.0);
+                map_pixels(src, |_, _, p| color::hsv_shift(p, dh, ds, dv))
+            }
+            EffectKind::Levels { lo, gamma, hi } => {
+                let lut = color::levels_lut(*lo, *gamma, *hi);
+                map_pixels(src, |_, _, p| color::apply_levels_lut(p, &lut))
+            }
+            EffectKind::BrightnessContrast { brightness, contrast } => {
+                let (db, cf) = (*brightness, *contrast as f32 / 1000.0);
+                map_pixels(src, |_, _, p| color::brightness_contrast(p, db, cf))
+            }
+            EffectKind::Invert => map_pixels(src, |_, _, p| color::invert(p)),
+            EffectKind::Palettize { dither, colors, .. } => match tool::Palettizer::new(colors, *dither, origin_of(src)) {
+                Some(mut pz) => map_pixels(src, |x, y, p| pz.map(x, y, p)),
+                None => src.clone(), // an empty palette changes nothing
+            },
         }
     }
 }
@@ -128,6 +317,20 @@ impl EffectKind {
 impl Effect {
     pub fn new(kind: EffectKind) -> Effect {
         Effect { on: true, kind }
+    }
+}
+
+/// Shift every position an Effect list holds in canvas coordinates by `(dx, dy)`: today the
+/// endpoints of a Gradient overlay. Called when a whole layer is moved, so an overlay travels
+/// with the pixels it tints.
+pub fn translate(effects: &mut [Effect], dx: i32, dy: i32) {
+    let lim = MAX_GRADIENT_COORD;
+    for e in effects.iter_mut() {
+        if let EffectKind::GradientOverlay { p0, p1, .. } = &mut e.kind {
+            for p in [p0, p1] {
+                *p = ((p.0 + dx).clamp(-lim, lim), (p.1 + dy).clamp(-lim, lim));
+            }
+        }
     }
 }
 
@@ -168,6 +371,42 @@ pub fn json(effects: &[Effect]) -> String {
     }
     s.push(']');
     s
+}
+
+// ---- Per-pixel effects ----
+
+/// The storage coordinate of canvas (0, 0) for a layer buffer: the gutter is a full canvas on
+/// every side (`Document::gutter_for`), so storage is three canvases wide and tall.
+fn origin_of(buf: &RgbaBuffer) -> Point {
+    Point::new((buf.width() / 3) as i32, (buf.height() / 3) as i32)
+}
+
+/// `src` with every content pixel (alpha above zero) replaced by `f(x, y, pixel)`, in storage
+/// coordinates. Copy-on-write: tiles `f` leaves alone stay shared with `src`.
+fn map_pixels(src: &RgbaBuffer, mut f: impl FnMut(i32, i32, Rgba8) -> Rgba8) -> RgbaBuffer {
+    let mut out = src.clone();
+    let Some(b) = src.opaque_bounds() else { return out };
+    for y in b.y..b.bottom() {
+        for x in b.x..b.right() {
+            let p = src.get(x, y);
+            if p.a == 0 {
+                continue;
+            }
+            let q = f(x, y, p);
+            if q != p {
+                out.set(x, y, q);
+            }
+        }
+    }
+    out
+}
+
+/// One pixel of an overlay: `top` laid over the pixel's color with a blend mode and opacity,
+/// the pixel's own alpha kept. The pixel is treated as opaque for the blend, so the overlay
+/// tints it in full and the layer's edge softness is untouched.
+fn lay_over(p: Rgba8, top: Rgba8, blend: BlendMode, opacity: u8) -> Rgba8 {
+    let c = color::composite(blend, top, Rgba8::rgb(p.r, p.g, p.b), opacity);
+    Rgba8::new(c.r, c.g, c.b, p.a)
 }
 
 // ---- Outline ----
@@ -432,8 +671,89 @@ mod tests {
         assert_eq!(apply(&b, &[off]).content_hash_uncached(), b.content_hash_uncached());
     }
 
+    fn fx1(src: &RgbaBuffer, spec: &str) -> RgbaBuffer {
+        apply(src, &[Effect::new(EffectKind::parse_spec(spec).unwrap())])
+    }
+
+    /// A 12×12 canvas (36×36 storage) with a 4×4 block at canvas (2,2), half of it translucent.
+    fn block() -> (RgbaBuffer, Point) {
+        let mut b = RgbaBuffer::new(36, 36);
+        let o = origin_of(&b);
+        b.fill_rect(IRect::new(o.x + 2, o.y + 2, 4, 2), Rgba8::rgb(200, 100, 50));
+        b.fill_rect(IRect::new(o.x + 2, o.y + 4, 4, 2), Rgba8::new(200, 100, 50, 128));
+        (b, o)
+    }
+
+    #[test]
+    fn overlays_tint_the_pixels_and_keep_the_shape() {
+        let (b, o) = block();
+        let full = fx1(&b, "color,#0000FFFF,Normal");
+        assert_eq!(full.get(o.x + 2, o.y + 2), Rgba8::rgb(0, 0, 255));
+        assert_eq!(full.get(o.x + 2, o.y + 4), Rgba8::new(0, 0, 255, 128), "alpha is the pixel's own");
+        assert_eq!(full.get(o.x, o.y), Rgba8::TRANSPARENT, "nothing appears outside the content");
+        let half = fx1(&b, "color,#0000FF80,Normal");
+        assert_eq!(half.get(o.x + 2, o.y + 2), color::over(Rgba8::new(0, 0, 255, 128), Rgba8::rgb(200, 100, 50)));
+        let mul = fx1(&b, "color,#808080FF,Multiply");
+        assert_eq!(
+            mul.get(o.x + 2, o.y + 2),
+            color::composite(BlendMode::Multiply, Rgba8::rgb(128, 128, 128), Rgba8::rgb(200, 100, 50), 255)
+        );
+        // A gradient across the block: left end red, right end green, exact at the endpoints.
+        let g = fx1(&b, "gradient,Linear,2,2,5,2,255,Normal,linear,0,#FF0000FF@0,#00FF00FF@1000");
+        assert_eq!(g.get(o.x + 2, o.y + 2), Rgba8::rgb(255, 0, 0));
+        assert_eq!(g.get(o.x + 5, o.y + 2), Rgba8::rgb(0, 255, 0));
+        assert_eq!(g.get(o.x + 5, o.y + 5).a, 128);
+        assert_eq!(fx1(&b, "gradient,Linear,2,2,5,2,0,Normal,linear,0,#FF0000FF@0,#00FF00FF@1000").content_hash_uncached(), b.content_hash_uncached());
+    }
+
+    #[test]
+    fn adjustments_match_the_destructive_tools() {
+        let (b, o) = block();
+        let p = Rgba8::rgb(200, 100, 50);
+        assert_eq!(fx1(&b, "hsv,1200,-250,100").get(o.x + 2, o.y + 2), color::hsv_shift(p, 120.0, -0.25, 0.1));
+        assert_eq!(fx1(&b, "bc,20,1500").get(o.x + 2, o.y + 2), color::brightness_contrast(p, 20, 1.5));
+        let lut = color::levels_lut(10, 1400, 240);
+        assert_eq!(fx1(&b, "levels,10,1400,240").get(o.x + 2, o.y + 2), color::apply_levels_lut(p, &lut));
+        assert_eq!(fx1(&b, "invert").get(o.x + 2, o.y + 4), Rgba8::new(55, 155, 205, 128));
+        // Identities change nothing (and share every tile with the source).
+        for id in ["hsv,0,0,0", "bc,0,1000", "levels,0,1000,255"] {
+            assert_eq!(fx1(&b, id).content_hash_uncached(), b.content_hash_uncached(), "{}", id);
+        }
+    }
+
+    #[test]
+    fn palettize_snaps_to_its_colors_and_an_empty_palette_is_inert() {
+        let (b, o) = block();
+        let snapped = fx1(&b, "palettize,0,plain,#000000FF,#FFFFFFFF,#C86432FF");
+        assert_eq!(snapped.get(o.x + 2, o.y + 2), Rgba8::rgb(200, 100, 50), "an exact entry is kept");
+        let bw = fx1(&b, "palettize,0,plain,#000000FF,#FFFFFFFF");
+        let c = bw.get(o.x + 2, o.y + 2);
+        assert!(c == Rgba8::BLACK || c == Rgba8::WHITE);
+        assert_eq!(bw.get(o.x + 2, o.y + 4).a, 128, "alpha is kept");
+        assert_eq!(fx1(&b, "palettize,-1,plain").content_hash_uncached(), b.content_hash_uncached());
+    }
+
     #[test]
     fn spec_round_trips_and_is_strict() {
+        for spec in [
+            "color,#11223344,HardLight",
+            "gradient,Radial,-3,4,20,21,200,Screen,smooth,blue,#FF0000FF@0,#00FF0080@500,#0000FFFF@1000",
+            "hsv,-1800,1000,-5",
+            "levels,3,2500,200",
+            "bc,-40,750",
+            "invert",
+            "palettize,2,dither,#000000FF,#FFFFFFFF",
+            "palettize,-1,plain",
+        ] {
+            let k = EffectKind::parse_spec(spec).unwrap();
+            assert_eq!(k.spec(), spec);
+        }
+        assert_eq!(EffectKind::parse_spec("levels,250,50,10").unwrap().spec(), "levels,250,100,251", "clamped to a drawable Levels");
+        assert!(EffectKind::parse_spec("color,#000,Shiny").is_err());
+        assert!(EffectKind::parse_spec("gradient,Linear,0,0,1,1,255,Normal,linear,0,#000@0").is_err(), "one stop is not a gradient");
+        assert!(EffectKind::parse_spec("gradient,Spiral,0,0,1,1,255,Normal,linear,0,#000@0,#fff@1000").is_err());
+        assert!(EffectKind::parse_spec("invert,1").is_err());
+        assert!(EffectKind::parse_spec("palettize,0,sometimes").is_err());
         for spec in ["outline,#11223344,inside,square,7", "shadow,#000000C8,-3,12"] {
             let k = EffectKind::parse_spec(spec).unwrap();
             assert_eq!(k.spec(), spec);
