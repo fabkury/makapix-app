@@ -49,6 +49,7 @@ extension _EditorCanvas on _EditorPageState {
     final shown = switch (topic) {
       HelpTopic.moveFrame || HelpTopic.moveLayer || HelpTopic.moveSelection => _tool == 'Move',
       HelpTopic.draft => _kCoatTools.contains(_tool),
+      HelpTopic.pixelTap => _kPixelTapTools.contains(_tool),
       HelpTopic.aa => _aaCapable,
       HelpTopic.precision => _precisionCapable,
       HelpTopic.hold => _isPrecision,
@@ -81,6 +82,7 @@ extension _EditorCanvas on _EditorPageState {
     return switch (topic) {
       HelpTopic.slow => const SlowSymbol(size: size, color: color),
       HelpTopic.draft => const FittedBox(child: _DraftSymbol(color: color)),
+      HelpTopic.pixelTap => const PixelTapSymbol(size: size, color: color),
       HelpTopic.precision || HelpTopic.hold => const Icon(Icons.gps_fixed, size: size, color: color),
       HelpTopic.constrainFree => constrain(ConstrainMode.free),
       HelpTopic.constrainStraight => constrain(ConstrainMode.straight),
@@ -317,6 +319,7 @@ extension _EditorCanvas on _EditorPageState {
             }
             _touchPos[e.pointer] = e.localPosition;
             _pointerStamp = e.timeStamp;
+            if (_touchPos.length == 1) _drawKind = e.kind;
             if (_touchPos.length >= 2) {
               // a second finger → pan/zoom; abort any single-finger draw in progress
               if (!_pinching) {
@@ -455,7 +458,12 @@ extension _EditorCanvas on _EditorPageState {
                   // a distinct visual from the selection's black/white ants (the airbrush shows its
                   // spray disc, an approximation, due to its randomized dabs).
                   Builder(builder: (_) {
-                    final fp = _footprintEdges(_cursorX, _cursorY, airbrush: _tool == 'Airbrush');
+                    var fp = _footprintEdges(_cursorX, _cursorY, airbrush: _tool == 'Airbrush');
+                    // Pixel tap (ADR 0067, user decision): the brush outline stays, so a Size
+                    // change still shows, and the one pixel Draw will paint is outlined too.
+                    if (_pixelTapLive) {
+                      fp = [...fp, ..._footprintEdges(_cursorX, _cursorY, airbrush: false, sizeOverride: 1)];
+                    }
                     return CustomPaint(
                       painter: CursorOutlinePainter(
                         fp,
@@ -729,7 +737,11 @@ extension _EditorCanvas on _EditorPageState {
       _eraserX = p.dx.toInt();
       _eraserY = p.dy.toInt();
     }
-    _send('PointerDown(${p.dx.toInt()},${p.dy.toInt()})');
+    if (_pixelTapLive) {
+      _beginPixelTap(pos, p.dx.toInt(), p.dy.toInt()); // one pixel for now (ADR 0067)
+    } else {
+      _send('PointerDown(${p.dx.toInt()},${p.dy.toInt()})');
+    }
     if (_tool == 'Eyedropper') _syncPickedPrimary(); // swatch shows the pick immediately
     // Overlay-only repaint; the strips refresh on stroke end. Selection tools/Move re-pull the
     // marquee. [audit F-9/F-11]
@@ -848,6 +860,13 @@ extension _EditorCanvas on _EditorPageState {
     }
     final p = _toCanvas(pos, box);
     final cx = p.dx.toInt(), cy = p.dy.toInt();
+    if (_tapDown != null) {
+      // Pixel tap (ADR 0067): the press is a tap until it travels. Then the one-pixel stroke
+      // gives way to the real one, begun where the finger landed.
+      if (_stillPixelTap(pos, cx, cy)) return;
+      _abortPixelTap();
+      _send('PointerDown($_tapCx,$_tapCy)');
+    }
     // Same-cell dedupe: a repeat of the last cell adds nothing for the stroke tools (the
     // engine interpolates between DISTINCT cells; an Eyedropper re-pick of the same cell is
     // the same color). The Airbrush is excluded — it sprays per EVENT (airbrush_active in
@@ -953,6 +972,12 @@ extension _EditorCanvas on _EditorPageState {
     }
     _paintLastCx = _paintLastCy = null; // stroke over — drop the dedupe stamp [battery F4]
     _send('PointerUp()');
+    if (_tapDown != null) {
+      // It was a tap: the one-pixel stroke stands (recorded by the send above), and the
+      // engine gets its Size back (ADR 0067).
+      _tapDown = null;
+      _send('SetBrushSize($_brushSize)');
+    }
     _refreshState();
     _redraw();
     // A pick ends when the finger lifts (a drag keeps sampling until then): go back to painting.
@@ -1123,7 +1148,7 @@ extension _EditorCanvas on _EditorPageState {
       _eraserX = null;
       _eraserY = null;
       _paintLastCx = _paintLastCy = null; // stroke aborted — drop the dedupe stamp [battery F4]
-      _send('CancelStroke()');
+      if (!_abortPixelTap()) _send('CancelStroke()');
     }
     _refreshState();
     _redraw();

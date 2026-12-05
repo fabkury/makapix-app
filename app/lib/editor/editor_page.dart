@@ -98,6 +98,7 @@ import 'thumbnail.dart';
 import 'widgets/geared_slider.dart';
 import 'widgets/help_band.dart';
 import 'widgets/painters.dart';
+import 'widgets/pixel_tap_symbol.dart';
 import 'widgets/slow_symbol.dart';
 import 'widgets/tool_tile.dart';
 import 'widgets/strip_scroller.dart';
@@ -152,6 +153,7 @@ const _kCurrentDrawing = 'editor.currentDrawingId'; // last-open library drawing
 const _kShareFormatPref = 'editor.shareFormat_v1'; // last-used Share format for animations (GIF/WebP)
 const _kExportStillFormatPref = 'editor.exportStillFormat_v1'; // last-used frame/layer export format (PNG/WebP)
 const _kPickReturnPref = 'editor.pickReturn_v1'; // the Color picker's Return chip (2026-11-23), persisted
+const _kPixelTapPref = 'editor.pixelTap_v1'; // the shared Pixel tap chip (ADR 0067), persisted across restarts
 const _kAaPref = 'editor.aa_v1'; // the shared AA (anti-alias) toggle (ADR 0008), persisted across restarts
 // The Gradient tool's extra colors (#RRGGBBAA list) and color count: a tool setting, not an
 // artwork fact, so it is one editor-wide preference (like AA) rather than per drawing — and it
@@ -209,6 +211,13 @@ const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Shape', 
 // (ADR 0059).
 // The single-coat tools (ADR 0007): the ones a Stroke Draft applies to (ADR 0046).
 const _kCoatTools = {'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
+// Pixel tap (ADR 0067): the tools whose canvas tap can shrink to one pixel. Every tool with a
+// Size slider except the Airbrush (a 1 px spray in Dots or Mist can land nothing).
+const _kPixelTapTools = {'Pencil', 'Brush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
+// How far (logical px) a press may wander and still be a tap under Pixel tap: a fingertip
+// rolls as it lands and lifts; a mouse or stylus does not.
+const double _kPixelTapSlopTouch = 12.0;
+const double _kPixelTapSlopPrecise = 3.0;
 const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Blur', 'Bucket', 'Line', 'Shape', 'Text', 'Emoji'}; // l10n-ignore: tool ids
 
 class EditorPage extends ConsumerStatefulWidget {
@@ -529,6 +538,21 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Draft (one coat) until the commit pill lands them. Session-only, default off.
   // `_strokeDraftLen` = strokes in the open Draft, from the engine state JSON ("stroke_draft").
   bool _strokeDraft = false;
+  // Pixel tap (ADR 0067): one chip shared by _kPixelTapTools, default off, persisted
+  // (_kPixelTapPref). On = a tap on the canvas paints ONE pixel whatever the Size; a drag keeps
+  // the brush. Shell-only: the engine never hears about it, a tap is a size-1 stroke.
+  bool _pixelTap = false;
+  // Whether Pixel tap changes anything for the active tool right now (at Size 1 it cannot).
+  bool get _pixelTapLive => _pixelTap && _kPixelTapTools.contains(_tool) && _brushSize > 1;
+  // A press that is still a tap: where it landed (screen), its cell, and the slop it may
+  // wander. Non-null from pointer-down until it lifts (a tap) or travels (a drag). The engine
+  // holds a provisional size-1 stroke meanwhile, kept OUT of the Journal until the press
+  // resolves (`_tapJournaled`): a drag must replay as the plain stroke it turned into.
+  Offset? _tapDown;
+  int _tapCx = 0, _tapCy = 0;
+  double _tapSlop = _kPixelTapSlopTouch;
+  bool _tapJournaled = false;
+  PointerDeviceKind _drawKind = PointerDeviceKind.touch; // the device of the drawing pointer
   int _strokeDraftLen = 0;
   bool get _hasStrokeDraft => _strokeDraftLen > 0;
   // Move tool mode: false = move the layer/pixels (default); true = move only the selection mask.

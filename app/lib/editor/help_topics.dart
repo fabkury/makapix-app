@@ -22,6 +22,7 @@ enum HelpTopic {
   // Row-1 chips shared by several tools.
   slow,
   draft,
+  pixelTap,
   aa,
   precision,
   hold,
@@ -123,6 +124,7 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.moveSelection => l.optSelection,
       HelpTopic.slow => l.optSlow,
       HelpTopic.draft => l.optDraft,
+      HelpTopic.pixelTap => l.optPixelTap,
       HelpTopic.aa => 'AA', // l10n-ignore: never translated (GLOSSARY)
       HelpTopic.precision => l.optPrecision,
       HelpTopic.hold => l.optHold,
@@ -206,6 +208,7 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.moveSelection => l.helpMoveSelection,
       HelpTopic.slow => l.helpSlow,
       HelpTopic.draft => l.helpDraft,
+      HelpTopic.pixelTap => l.helpPixelTap,
       HelpTopic.aa => l.helpAa,
       HelpTopic.precision => l.helpPrecision,
       HelpTopic.hold => l.helpHold,

@@ -28,6 +28,7 @@ extension _EditorEngine on _EditorPageState {
         await prefs.setStringList(_prefsHiddenArrivedKey, kHiddenOnArrivalTools.toList());
       }
       final aa = prefs.getBool(_kAaPref) ?? false;
+      final pixelTap = prefs.getBool(_kPixelTapPref) ?? false;
       final pickReturn = prefs.getBool(_kPickReturnPref) ?? true;
       final gradSaved = prefs.getStringList(_kGradExtraPref);
       final gradCount = prefs.getInt(_kGradCountPref);
@@ -59,6 +60,7 @@ extension _EditorEngine on _EditorPageState {
           // Unknown dsl dropped, an all-hidden set discarded (the one-visible floor), new tools
           // visible by construction.
           _hiddenTools = reconcileHiddenTools(hiddenSaved, all);
+          _pixelTap = pixelTap;
           if (aa != _aa) {
             _aa = aa;
             // The prefs read is async and can land after engine boot already pushed the
@@ -174,6 +176,13 @@ extension _EditorEngine on _EditorPageState {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_kAaPref, _aa);
+    } catch (_) {}
+  }
+
+  Future<void> _persistPixelTap() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kPixelTapPref, _pixelTap);
     } catch (_) {}
   }
 
@@ -320,7 +329,8 @@ extension _EditorEngine on _EditorPageState {
     if (_eraserX != null && _eraserY != null) {
       // While erasing, outline the eraser footprint at its current position so the user sees
       // exactly which pixels are being erased — and, under symmetry, its mirrored images too.
-      final fp = _footprintEdges(_eraserX!, _eraserY!, airbrush: false);
+      // A press still deciding under Pixel tap erases one pixel (ADR 0067).
+      final fp = _footprintEdges(_eraserX!, _eraserY!, airbrush: false, sizeOverride: _tapDown != null ? 1 : null);
       _outlineEdges = [..._selectionEdges, ...fp, ..._mirrorEdges(fp)];
     } else {
       _outlineEdges = _selectionEdges;
@@ -344,9 +354,9 @@ extension _EditorEngine on _EditorPageState {
   // that footprint. The cells live in a byte mask over the footprint's canvas-clipped bounding
   // box, not a hash set: Size reaches 255 since 2026-11-28 (a 65k-cell stamp, a 200k-cell spray
   // disc) and this runs on every eraser move and cursor rebuild.
-  List<List<int>> _footprintEdges(int ex, int ey, {required bool airbrush}) {
+  List<List<int>> _footprintEdges(int ex, int ey, {required bool airbrush, int? sizeOverride}) {
     final w = engine.width, h = engine.height;
-    final size = _brushSize < 1 ? 1 : _brushSize;
+    final size = sizeOverride ?? (_brushSize < 1 ? 1 : _brushSize);
     // The window lo..=hi around the anchor, and the test a window cell must pass.
     int lo, hi;
     bool Function(int dx, int dy) inside;
@@ -441,13 +451,23 @@ extension _EditorEngine on _EditorPageState {
     return _parseHex(h);
   }
 
-  void _send(String dsl, {bool activity = true}) {
+  // `journal: false` runs the line without recording it: only the Pixel tap's provisional
+  // stroke uses it (see _beginPixelTap), and every such line is either undone the same way or
+  // recorded later, so the Journal still replays to the same document.
+  void _send(String dsl, {bool activity = true, bool journal = true}) {
     if (!_engineReady) return;
+    // A recorded line while a Pixel tap is still undecided: the provisional stroke enters the
+    // Journal first, so the record keeps the order the engine ran things in.
+    if (journal && _tapDown != null && !_tapJournaled) {
+      _tapJournaled = true;
+      _journal?.record('SetBrushSize(1)');
+      _journal?.record('PointerDown($_tapCx,$_tapCy)');
+    }
     _sendSeq++; // playback decode-on-change stamp (see _onPlayTick)
     // Any edit disarms the keyboard "Delete frame" second-press (ADR 0022) — the confirm must
     // apply to the state the artist armed. Playback ticks (activity:false) are not edits.
     if (activity) _frameDeleteArm.disarm();
-    _journal?.record(dsl); // the Journal tap: verbatim, before run (record what was SENT)
+    if (journal) _journal?.record(dsl); // the Journal tap: verbatim, before run (record what was SENT)
     final err = engine.run(dsl);
     if (err != null) debugPrint('DSL error: $err  <- $dsl');
     // Playback verbs pass activity:false — AdvanceClock at vsync rate must not re-arm the
@@ -955,7 +975,7 @@ extension _EditorEngine on _EditorPageState {
     _endingInteraction = true;
     try {
       if (_drawPointer != null) {
-        _send('CancelStroke()');
+        if (!_abortPixelTap()) _send('CancelStroke()');
         _drawPointer = null;
       }
       if (_pinching) {
@@ -1036,6 +1056,7 @@ extension _EditorEngine on _EditorPageState {
     // engine tool; leaving it must drop the engine off Select Layer and redraw so the shading clears.
     final leavingSelectLayer = _tool == 'SelectLayer' && t != 'SelectLayer';
     if (_playing) _pause(); // selecting another tool stops the animation preview
+    _abortPixelTap(); // a press still deciding never spans a tool switch (ADR 0067)
     _axisDrag = null; // an axis drag never spans a tool switch
     // The keyboard can select a hidden Mirror tool (Shift+J). Mirroring set there does not
     // outlive the visit: no tile would show it once another tool is active (ADR 0054).
@@ -1323,6 +1344,55 @@ extension _EditorEngine on _EditorPageState {
   }
 
   // The Draft chip. Turning it off commits the open Draft (the engine does, on the verb).
+  // ---- Pixel tap (ADR 0067) -------------------------------------------------------------
+  // With the chip on, a press starts as a provisional size-1 stroke (the pixel shows at
+  // once). Lifting inside the slop keeps it: the tap. Traveling discards it and restarts the
+  // stroke from the press point at the real Size: the drag, which loses nothing.
+
+  void _setPixelTap(bool on) {
+    setState(() => _pixelTap = on);
+    _persistPixelTap();
+    _redraw(full: false, refetchSelection: false); // the reticle gains or loses its pixel mark
+  }
+
+  // Open the provisional size-1 stroke at cell (cx,cy). Unrecorded until the press resolves.
+  void _beginPixelTap(Offset pos, int cx, int cy) {
+    _tapDown = pos;
+    _tapCx = cx;
+    _tapCy = cy;
+    _tapSlop = _drawKind == PointerDeviceKind.touch ? _kPixelTapSlopTouch : _kPixelTapSlopPrecise;
+    _tapJournaled = false;
+    _send('SetBrushSize(1)', journal: false);
+    _send('PointerDown($cx,$cy)', journal: false);
+  }
+
+  // Whether a press now at `pos`, over cell (cx,cy), is still a tap: it has not left both the
+  // slop circle and the cell it landed on (at high zoom one cell is far wider than the slop).
+  bool _stillPixelTap(Offset pos, int cx, int cy) =>
+      (pos - _tapDown!).distance <= _tapSlop || (cx == _tapCx && cy == _tapCy);
+
+  // Drop the provisional stroke and give the engine its Size back. Recorded only if the
+  // provisional stroke already reached the Journal. False when no tap was pending.
+  bool _abortPixelTap() {
+    if (_tapDown == null) return false;
+    final rec = _tapJournaled;
+    _tapDown = null;
+    _send('CancelStroke()', journal: rec);
+    _send('SetBrushSize($_brushSize)', journal: rec);
+    return true;
+  }
+
+  // The Precision Draw button under Pixel tap: one pixel at the reticle.
+  void _plotCursor() {
+    if (_pixelTapLive) {
+      _send('SetBrushSize(1)');
+      _send('PlotCursor()');
+      _send('SetBrushSize($_brushSize)');
+    } else {
+      _send('PlotCursor()');
+    }
+  }
+
   void _setStrokeDraft(bool on) {
     setState(() => _strokeDraft = on);
     _send('SetStrokeDraft($on)');

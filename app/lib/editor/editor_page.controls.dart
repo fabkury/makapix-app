@@ -236,7 +236,7 @@ extension _EditorControls on _EditorPageState {
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(minimumSize: const Size(0, 34), backgroundColor: const Color(0xFF4080C0)),
-              onPressed: () { _send('PlotCursor()'); _refreshState(); _redraw(); },
+              onPressed: () { _plotCursor(); _refreshState(); _redraw(); },
               icon: const Icon(Icons.brush, size: 16),
               label: Text(l10n.optDraw),
             ),
@@ -688,6 +688,28 @@ extension _EditorControls on _EditorPageState {
         ));
       }
       children.add(_patternSwatch());
+    }
+    // Pixel tap (ADR 0067): near the end of row-1, before the Draft chip (user placement).
+    if (_kPixelTapTools.contains(_tool)) {
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('pixel-tap-chip'),
+          selected: _pixelTap,
+          label: Semantics(
+            label: l10n.optPixelTap,
+            child: Opacity(opacity: _pixelTap ? 1.0 : 0.45, child: const PixelTapSymbol()),
+          ),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.pixelTap),
+          showCheckmark: false,
+          selectedColor: const Color(0xFF30A050),
+          side: BorderSide(color: _pixelTap ? Colors.white70 : Colors.white24),
+          onSelected: (v) {
+            _setPixelTap(v);
+            _showHelp(HelpTopic.pixelTap);
+          },
+        ),
+      ));
     }
     // Stroke Draft (ADR 0046): the Draft chip, at the very END of row-1 on the single-coat tools.
     if (_kCoatTools.contains(_tool)) {
