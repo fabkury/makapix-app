@@ -236,11 +236,13 @@ void main() {
     await tester.tapAt(const Offset(206, 40));
     await settleReal(tester, rounds: 3);
 
-    // Switch the first one off, move it down, remove the last.
+    // Switch the first one off; open it and move it down; open the last and remove it.
     await _tapIn(tester, find.descendant(of: row(0), matching: find.byType(Switch)));
     expect(tester.widget<Switch>(find.descendant(of: row(0), matching: find.byType(Switch))).value, isFalse);
-    await _tapIn(tester, find.descendant(of: row(0), matching: find.byTooltip(l.sheetDown)));
+    await _tapIn(tester, find.descendant(of: row(0), matching: find.text(l.fxNameShadow)));
+    await _tapIn(tester, find.byTooltip(l.sheetDown));
     expect(tester.widget<Switch>(find.descendant(of: row(1), matching: find.byType(Switch))).value, isFalse, reason: 'it moved');
+    await _tapIn(tester, find.descendant(of: row(2), matching: find.text(l.fxNameTransform)));
     await _tapIn(tester, find.byKey(const ValueKey('fx-remove-2')));
     expect(row(2), findsNothing);
 

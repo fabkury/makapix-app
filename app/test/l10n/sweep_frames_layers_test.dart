@@ -49,20 +49,31 @@ Widget _copyFrames() {
 
 /// Six layers covering every tag a row can carry: the engine's names (translated on screen), a
 /// copy, an unnamed one, a typed name; hidden, locked, translucent, blended, empty.
-Widget _layers({int frames = 3}) {
+Widget _layers({int frames = 3, bool effects = false}) {
   final host = FakeLayersHost(
-    const [
+    [
+      // With Effects on (ADR 0064): a row with "fx", and Live layers that read as their kind.
+      if (effects) ...const [
+        LayerRow(id: 490, name: 'Shape', presentTiles: 2, liveKind: 'shape', fxCount: 2),
+        LayerRow(id: 491, name: 'Text', presentTiles: 2, liveKind: 'text', liveTitle: _typed),
+        LayerRow(id: 492, name: 'Emoji', presentTiles: 2, liveKind: 'emoji'),
+        LayerRow(id: 493, name: 'Line', presentTiles: 2, liveKind: 'line', fxCount: 1, locked: true),
+      ],
+      ...const [
       LayerRow(id: 500, name: 'Layer 1', presentTiles: 9000),
       LayerRow(id: 501, name: 'Layer 2', presentTiles: 9000, locked: true),
       LayerRow(id: 502, name: 'Layer 2 copy', presentTiles: 1, visible: false),
       LayerRow(id: 503, name: '', presentTiles: 1, opacity: 128),
       LayerRow(id: 504, name: _typed, presentTiles: 1, blend: 'HardLight'),
       LayerRow(id: 505, name: 'Layer 6'),
+      ],
     ],
     active: 1,
     frames: frames,
     canvas: (w: 32, h: 48),
-  );
+  )
+    ..effectsOnV = effects
+    ..canPasteEffectsV = effects;
   return LayersPage(host: host);
 }
 
@@ -180,6 +191,13 @@ void main() {
     await settleOpen(tester);
   });
   sweepScreen('Layers page, More sheet', build: _layers, allowLatin: fixture, act: _layersMore);
+  // Effects and Live layers (ADR 0064): the rows' badges and names, and the More sheet's
+  // Effects section. "fx" is the same in every language.
+  sweepScreen('Layers page, Live layers and effects', build: () => _layers(effects: true), allowLatin: [...fixture, 'fx']);
+  sweepScreen('Layers page, More sheet, effects', build: () => _layers(effects: true), allowLatin: [...fixture, 'fx'], act: (tester) async {
+    await _layersMore(tester);
+    await tester.ensureVisible(find.byIcon(Icons.layers_clear));
+  });
   sweepScreen('Layers page, More sheet, end', build: () => _layers(frames: 1), allowLatin: fixture, act: (tester) async {
     await _layersMore(tester);
     await tester.ensureVisible(find.byIcon(Icons.open_with).last);

@@ -403,9 +403,27 @@ extension _EditorLive on _EditorPageState {
   }) {
     final v = (drag[id] ?? value).clamp(min, max).toDouble();
     String fmt(double x) => show != null ? show(x) : (integer ? x.round().toString() : fmtFixed(x, 2));
-    return Row(children: [
-      SizedBox(width: 92, child: Text(label, style: const TextStyle(fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis)),
-      Expanded(
+    // The label and the value share a line and the slider has the next one to itself: beside
+    // the slider a label had 92 px, which no language's "Opacity" is sure to fit.
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
+        const SizedBox(width: 8),
+        InkWell(
+          onTap: () => _editSliderValue(label, drag[id] ?? value, typedMin ?? min, typedMax ?? max, (nv) {
+            apply(integer ? nv.roundToDouble() : nv, commit: true);
+            if (ctx.mounted) setS(() {});
+          }, integer: integer, decimals: 2),
+          borderRadius: BorderRadius.circular(4),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Text(fmt(drag[id] ?? value),
+                style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline, decorationColor: Colors.white24)),
+          ),
+        ),
+      ]),
+      SizedBox(
+        height: 32,
         child: Slider(
           key: ValueKey('fx-slider-$id'),
           value: v,
@@ -423,19 +441,6 @@ extension _EditorLive on _EditorPageState {
           },
         ),
       ),
-      SizedBox(
-        width: 46,
-        child: InkWell(
-          onTap: () => _editSliderValue(label, drag[id] ?? value, typedMin ?? min, typedMax ?? max, (nv) {
-            apply(integer ? nv.roundToDouble() : nv, commit: true);
-            if (ctx.mounted) setS(() {});
-          }, integer: integer, decimals: 2),
-          borderRadius: BorderRadius.circular(4),
-          child: Text(fmt(drag[id] ?? value),
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline, decorationColor: Colors.white24)),
-        ),
-      ),
     ]);
   }
 
@@ -450,7 +455,7 @@ extension _EditorLive on _EditorPageState {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(children: [
-          SizedBox(width: 92, child: Text(ctx.l10n.fxColor, style: const TextStyle(fontSize: 12))),
+          Expanded(child: Text(ctx.l10n.fxColor, style: const TextStyle(fontSize: 12))),
           Container(
             width: 44,
             height: 24,
@@ -458,7 +463,6 @@ extension _EditorLive on _EditorPageState {
             clipBehavior: Clip.antiAlias,
             child: CustomPaint(painter: const CheckerPainter(), child: ColoredBox(color: Color(argb))),
           ),
-          const Spacer(),
           const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
         ]),
       ),
@@ -514,12 +518,11 @@ extension _EditorLive on _EditorPageState {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(children: [
-            SizedBox(width: 92, child: Text(label, style: const TextStyle(fontSize: 12))),
+            Text(label, style: const TextStyle(fontSize: 12)),
+            const SizedBox(width: 12),
             Expanded(
                 child: Text(value,
-                    textAlign: TextAlign.end,
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
-                    overflow: TextOverflow.ellipsis)),
+                    textAlign: TextAlign.end, style: const TextStyle(fontSize: 12, color: Colors.white70))),
             const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
           ]),
         ),
@@ -730,53 +733,55 @@ extension _EditorLive on _EditorPageState {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Row(children: [
-                      Flexible(child: Text(fxName(l, list[i].kind), style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                      // The whole width for the name: "Gradient overlay" is long in every language.
+                      Expanded(child: Text(fxName(l, list[i].kind), style: const TextStyle(fontSize: 13))),
                       Icon(open == i ? Icons.expand_less : Icons.expand_more, size: 18, color: Colors.white54),
                     ]),
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: l.sheetUp,
-                visualDensity: VisualDensity.compact,
-                onPressed: (i > 0 && !locked)
-                    ? () {
-                        run('MoveEffect($layer,$i,${i - 1})');
-                        if (open == i) setS(() => open = i - 1);
-                      }
-                    : null,
-                icon: const Icon(Icons.arrow_upward, size: 16),
-              ),
-              IconButton(
-                tooltip: l.sheetDown,
-                visualDensity: VisualDensity.compact,
-                onPressed: (i + 1 < list.length && !locked)
-                    ? () {
-                        run('MoveEffect($layer,$i,${i + 1})');
-                        if (open == i) setS(() => open = i + 1);
-                      }
-                    : null,
-                icon: const Icon(Icons.arrow_downward, size: 16),
-              ),
-              IconButton(
-                key: ValueKey('fx-remove-$i'),
-                tooltip: l.commonRemove,
-                visualDensity: VisualDensity.compact,
-                onPressed: locked
-                    ? null
-                    : () {
-                        run('RemoveEffect($layer,$i)');
-                        setS(() => open = null);
-                      },
-                icon: const Icon(Icons.close, size: 16),
-              ),
             ]),
             if (open == i && !locked)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 12, bottom: 6),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: _fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  ..._fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit)),
+                  // Where it sits in the list, and its removal.
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    IconButton(
+                      tooltip: l.sheetUp,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: i > 0
+                          ? () {
+                              run('MoveEffect($layer,$i,${i - 1})');
+                              setS(() => open = i - 1);
+                            }
+                          : null,
+                      icon: const Icon(Icons.arrow_upward, size: 18),
+                    ),
+                    IconButton(
+                      tooltip: l.sheetDown,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: i + 1 < list.length
+                          ? () {
+                              run('MoveEffect($layer,$i,${i + 1})');
+                              setS(() => open = i + 1);
+                            }
+                          : null,
+                      icon: const Icon(Icons.arrow_downward, size: 18),
+                    ),
+                    IconButton(
+                      key: ValueKey('fx-remove-$i'),
+                      tooltip: l.commonRemove,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        run('RemoveEffect($layer,$i)');
+                        setS(() => open = null);
+                      },
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                    ),
+                  ]),
+                ]),
               ),
           ],
           const SizedBox(height: 6),
