@@ -1238,3 +1238,23 @@ class ConstrainGlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(ConstrainGlyphPainter old) => old.mode != mode || old.color != color;
 }
+
+/// The mark on a palette swatch that holds the current color: a black dot in a white rim, so it
+/// reads on any swatch color, the transparency checker included.
+class CurrentColorDot extends StatelessWidget {
+  final double size;
+  const CurrentColorDot({super.key, required this.size});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: Colors.black,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: size * 0.2),
+          ),
+        ),
+      );
+}

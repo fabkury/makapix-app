@@ -1425,7 +1425,14 @@ extension _EditorControls on _EditorPageState {
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
         // diagonal: translucent palette colors read as a dual indicator (opaque top-left
         // triangle / composited bottom-right); opaque ones stay a plain fill.
-        child: AlphaSwatch(color: c, width: 31 * s, height: 29 * s, diagonal: true, borderRadius: 3, borderColor: Colors.black26),
+        // The swatch that holds the primary color carries a dot (user request, 2026-12-05).
+        // Matched by color, not by slot: the primary is a color, so a color that sits in two
+        // slots is marked in both.
+        child: Stack(children: [
+          AlphaSwatch(color: c, width: 31 * s, height: 29 * s, diagonal: true, borderRadius: 3, borderColor: Colors.black26),
+          if (c.toARGB32() == _primary.toARGB32())
+            Positioned(right: 3 * s, bottom: 3 * s, child: CurrentColorDot(size: 10 * s)),
+        ]),
       ),
     );
     if (name != null) {
