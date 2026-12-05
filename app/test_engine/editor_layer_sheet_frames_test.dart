@@ -66,9 +66,9 @@ void main() {
       // Walk the sheet's layer to the top of frame 1's stack, then tap frame 2 (one layer):
       // the index clamps.
       for (var n = 0; n < 2; n++) {
-        await tester.ensureVisible(inSheet(l.sheetUp));
+        await tester.ensureVisible(inSheet(l.sheetUp).first);
         await tester.pump();
-        await tester.tap(inSheet(l.sheetUp));
+        await tester.tap(inSheet(l.sheetUp).first);
         await tester.pump();
         await settleReal(tester, rounds: 6);
       }

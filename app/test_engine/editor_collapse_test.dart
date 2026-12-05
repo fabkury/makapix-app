@@ -42,7 +42,7 @@ void main() {
     // The layer sheet: with one layer both buttons are disabled.
     await tester.longPress(find.byIcon(Icons.visibility).first);
     await settleReal(tester, rounds: 9);
-    expect(enabled(l.layerMergeVisible), isFalse);
+    expect(enabled(l.sheetMergeAllVisible), isFalse);
     expect(enabled(l.frameFlatten), isFalse);
     await dismiss();
 
@@ -51,10 +51,10 @@ void main() {
     expect(layers(), 3);
     await tester.longPress(find.byIcon(Icons.visibility).first);
     await settleReal(tester, rounds: 9);
-    expect(enabled(l.layerMergeVisible), isTrue);
-    await press(l.layerMergeVisible);
+    expect(enabled(l.sheetMergeAllVisible), isTrue);
+    await press(l.sheetMergeAllVisible);
     expect(find.byType(BottomSheet), findsOneWidget, reason: 'the layer sheet stays open');
-    expect(enabled(l.layerMergeVisible), isFalse);
+    expect(enabled(l.sheetMergeAllVisible), isFalse);
     expect(enabled(l.frameFlatten), isFalse);
     await dismiss();
     expect(layers(), 1);
@@ -71,7 +71,7 @@ void main() {
     await addLayers(2);
     await tester.longPress(find.text('1').first);
     await settleReal(tester, rounds: 9);
-    expect(enabled(l.layerMergeVisible), isTrue);
+    expect(enabled(l.sheetMergeAllVisible), isTrue);
     await press(l.frameFlatten);
     expect(find.byType(BottomSheet), findsOneWidget, reason: 'the frame sheet stays open');
     expect(enabled(l.frameFlatten), isFalse);
@@ -81,7 +81,7 @@ void main() {
     await addLayers(1);
     await tester.longPress(find.text('1').first);
     await settleReal(tester, rounds: 9);
-    await press(l.layerMergeVisible);
+    await press(l.sheetMergeAllVisible);
     await dismiss();
     expect(layers(), 1);
 
@@ -89,6 +89,31 @@ void main() {
     await tester.tap(find.byIcon(Icons.undo));
     await settleReal(tester, rounds: 3);
     expect(layers(), 2);
+
+    // Merge up: on the bottom layer of two, Up is the only way to merge (Down has nothing
+    // below). The labels are shared with Arrange in English, so take the later button.
+    var mergedUp = false;
+    for (final bottomFirst in [true, false]) {
+      final tiles = find.byIcon(Icons.visibility);
+      await tester.longPress(bottomFirst ? tiles.first : tiles.last);
+      await settleReal(tester, rounds: 9);
+      final up = button(l.sheetMergeUp).last;
+      bool on(Finder f) => tester.widget<FilledButton>(f).onPressed != null;
+      if (on(up)) {
+        expect(on(button(l.sheetMergeDown).last), isFalse);
+        await tester.ensureVisible(up);
+        await tester.pump();
+        await tester.tap(up);
+        await settleReal(tester, rounds: 4);
+        expect(find.byType(BottomSheet), findsOneWidget, reason: 'the layer sheet stays open');
+        expect(on(button(l.sheetMergeUp).last), isFalse);
+        mergedUp = true;
+      }
+      await dismiss();
+      if (mergedUp) break;
+    }
+    expect(mergedUp, isTrue);
+    expect(layers(), 1);
 
     await closeEditor(tester);
   });

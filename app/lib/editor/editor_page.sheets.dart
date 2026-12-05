@@ -586,11 +586,21 @@ extension _EditorSheets on _EditorPageState {
                   }
                 : null),
           ]),
-          const SizedBox(height: 8),
-          // On its own row: as a third button beside Up and Down its label was cut off on a
-          // phone ("Merge do…"), and it is longer in every other language.
+          // Merge, a section of its own (suggested by user Monster): this layer with a
+          // neighbor, then the whole frame's stack. Up is MergeDown on the layer above, so this
+          // layer is the one that stays in both directions and the sheet does not move; it is
+          // this layer's lock that refuses it, as the layer below's refuses Down.
+          _sheetSection(ctx.l10n.sheetMerge),
           _sheetBtnRow([
-            _sheetBtn(Icons.call_merge, ctx.l10n.layerMergeDown, (cur > 0 && !belowLocked)
+            _sheetBtn(Icons.merge, ctx.l10n.sheetMergeUp, (cur + 1 < count && !locked)
+                ? () {
+                    _clearLayerGroup(); // the engine collapses its group to the merged layer
+                    _act('MergeDown(${cur + 1})'); // l10n-ignore: engine verb
+                    setS(() {});
+                    WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
+                  }
+                : null),
+            _sheetBtn(Icons.call_merge, ctx.l10n.sheetMergeDown, (cur > 0 && !belowLocked)
                 ? () {
                     _clearLayerGroup(); // the engine collapses its group to the merged layer
                     _act('MergeDown($cur)');
@@ -606,7 +616,7 @@ extension _EditorSheets on _EditorPageState {
           // the engine's refusal, shown as a toast.
           // l10n-ignore-start: engine verbs
           _sheetBtnRow([
-            _sheetBtn(Icons.call_merge, ctx.l10n.layerMergeVisible,
+            _sheetBtn(Icons.layers, ctx.l10n.sheetMergeAllVisible,
                 layers.where((x) => (x as Map)['visible'] == true).length >= 2 ? () => collapse('MergeVisible') : null),
             _sheetBtn(Icons.compress, ctx.l10n.frameFlatten, count >= 2 ? () => collapse('FlattenFrames') : null),
           ]),
@@ -832,9 +842,9 @@ extension _EditorSheets on _EditorPageState {
             }),
           ]),
           // This frame's layers (ADR 0038): the visible ones into one, or every layer into one.
-          _sheetSection(ctx.l10n.sectionLayers),
+          _sheetSection(ctx.l10n.sheetMerge),
           _sheetBtnRow([
-            _sheetBtn(Icons.call_merge, ctx.l10n.layerMergeVisible, frameLayers.where((x) => (x as Map)['visible'] == true).length >= 2
+            _sheetBtn(Icons.layers, ctx.l10n.sheetMergeAllVisible, frameLayers.where((x) => (x as Map)['visible'] == true).length >= 2
                 ? () {
                     if (cur == engine.activeFrame) _clearLayerGroup();
                     _act('MergeVisible($cur)');
