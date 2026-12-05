@@ -858,6 +858,24 @@ extension _EditorTimeline on _EditorPageState {
                               ),
                           ]),
                         ),
+                      // bottom-left: the Live layer's kind and "fx" (ADR 0064)
+                      if (liveLayersOn && (layerLive(l) != null || layerFx(l).isNotEmpty))
+                        Positioned(
+                          left: 1,
+                          bottom: 1,
+                          child: Container(
+                            key: ValueKey('layer-badge-$i'),
+                            padding: const EdgeInsets.symmetric(horizontal: 1),
+                            color: const Color(0xCC000000),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              if (layerLive(l) != null)
+                                Icon(liveKindIcon(layerLive(l)!.kind), size: 11, color: const Color(0xFF8FB8F0)),
+                              if (layerFx(l).isNotEmpty)
+                                const Text('fx', // l10n-ignore: the universal abbreviation
+                                    style: TextStyle(fontSize: 9, height: 1.1, color: Color(0xFF8FB8F0), fontWeight: FontWeight.w700)),
+                            ]),
+                          ),
+                        ),
                       // bottom-right: two-letter blend-mode badge, only when non-Normal
                       if (blendBadgeText(context.l10n, '${l['blend'] ?? 'Normal'}').isNotEmpty) // l10n-ignore: engine blend mode
                         Positioned(

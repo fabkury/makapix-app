@@ -1,0 +1,815 @@
+part of 'editor_page.dart';
+// ignore_for_file: invalid_use_of_protected_member
+// (These extensions are part of _EditorPageState, a State subclass, so calling the @protected
+// setState here is safe; see editor_page.text.dart.)
+
+// Live layers and Effects in the shell (ADR 0064; docs/live-layers/DESIGN.md).
+//
+// The engine owns the rules (`crates/engine/src/session/live.rs`, `session/effects.rs`); this
+// file is the four places the artist meets them:
+//   * the Commit pill's third button, Keep live;
+//   * reopening a Live layer as a Draft of its tool (the layer sheet's Edit button, or picking
+//     the tool while the layer is active);
+//   * the redraw of Text and Emoji layers after a file opens (the shell draws those kinds);
+//   * the Effects sheet.
+// Everything here is behind `liveLayersOn`.
+
+// l10n-ignore-start: engine verbs and spec tokens
+
+/// What an in-place edit of a Live layer changed in the tools, to put back when it ends.
+typedef _LiveRestore = void Function();
+
+extension _EditorLive on _EditorPageState {
+  // ---- what the active layer is ---------------------------------------------------------------
+
+  Map<String, dynamic>? get _activeLayerMap {
+    final layers = _layerList();
+    final i = _activeLayerIndex();
+    return (i >= 0 && i < layers.length && layers[i] is Map<String, dynamic>) ? layers[i] as Map<String, dynamic> : null;
+  }
+
+  /// The active layer's Live entry, or null on a Pixel layer or with the feature off.
+  LiveInfo? get _activeLive => liveLayersOn ? layerLive(_activeLayerMap) : null;
+
+  bool get _hasSelection => _selectionEdges.isNotEmpty;
+
+  // ---- Keep live --------------------------------------------------------------------------------
+
+  /// Whether the pending Draft can be kept live. A Draft over a Live layer of its own kind is
+  /// that layer being edited, and Commit already writes it back: no third button then. A Draft
+  /// that would become an Effect has none while a selection exists or in Frame scope (an Effect
+  /// covers its whole layer).
+  bool get _canKeepLive {
+    if (!liveLayersOn) return false;
+    final live = _activeLive;
+    if (_isDraftTool && _hasShapeDraft) {
+      if (_tool == 'Gradient') return !_hasSelection;
+      return live == null || !live.isFigure;
+    }
+    if (_isTextTool && _text != null) return live?.kind != 'text' && _text!.layout.mask != null;
+    if (_isEmojiTool && _emoji != null) return live?.kind != 'emoji';
+    if (_tool == 'Rotate' && _hasRotateDraft) return !_rotateFrame && !_hasSelection;
+    if (_tool == 'Resize' && _hasResizeDraft) return !_resizeFrame && !_hasSelection;
+    if (_tool == 'HsvShift' && _hasHsvDraft) return !_hsvFrame && !_hasSelection;
+    if (_tool == 'BrightnessContrast' && _hasBcDraft) return !_bcFrame && !_hasSelection;
+    if (_tool == 'Levels' && _hasLevelsDraft) return !_lvFrame && !_hasSelection;
+    return false;
+  }
+
+  /// The Commit pill's third button.
+  void _keepLiveActiveDraft() {
+    if (!_canKeepLive) return;
+    if (_isDraftTool && _hasShapeDraft) {
+      final verb = _tool == 'Gradient' ? 'GradientKeepLive()' : 'ShapeKeepLive()';
+      _send(verb);
+      setState(() {
+        _shapeA = null;
+        _shapeB = null;
+        _shapeDrag = 0;
+        _shapeRot = 0;
+        _triTip = 0;
+      });
+      _refreshState();
+      _redraw();
+      _revealActiveLayerAfterLayout();
+    } else if (_isTextTool && _text != null) {
+      _commitText(live: true);
+    } else if (_isEmojiTool && _emoji != null) {
+      _commitEmoji(live: true);
+    } else if (_tool == 'Rotate') {
+      _send('RotateDraftKeepLive()');
+      _rotateDragging = false;
+      _refreshState();
+      _redraw();
+    } else if (_tool == 'Resize') {
+      _send('ScaleDraftKeepLive()');
+      _resizeDragging = false;
+      _refreshState();
+      _redraw();
+    } else if (_tool == 'HsvShift') {
+      _send('SetHsvShift($_hsvH, $_hsvS, $_hsvV)');
+      _act('HsvKeepLive()');
+      _resetHsvDraft();
+    } else if (_tool == 'BrightnessContrast') {
+      _send('SetBrightnessContrast(${_bcBright.round()}, ${1.0 + _bcContrast / 100})');
+      _act('BcKeepLive()');
+      _resetBcDraft();
+    } else if (_tool == 'Levels') {
+      _send('SetLevels($_lvLow, $_lvGammaTh, $_lvHigh)');
+      _act('LevelsKeepLive()');
+      _resetLevelsDraft();
+    }
+  }
+
+  /// The settings a Text layer keeps for the open Draft [d].
+  HeldText _liveTextOf(_TextDraft d) => HeldText(
+        words: _textCtrl.text,
+        font: _textFontId ?? '',
+        align: _textAlign.index,
+        letter: _textLetterSp,
+        line: _textLineSp,
+        wrap: d.wrap,
+        color: _hex(_primary),
+        dx: d.layout.maskX,
+        dy: d.layout.maskY,
+      );
+
+  /// `MaskKeepLive(…)` for the open Text Draft, or null when it has no ink.
+  String? _textKeepLiveDsl(_TextDraft d) {
+    final m = d.layout.mask;
+    if (m == null) return null;
+    final t = _liveTextOf(d);
+    return 'MaskKeepLive(${d.x + d.layout.maskX},${d.y + d.layout.maskY},${m.dslArgs},${t.color},${t.dataHex})';
+  }
+
+  /// `SpriteKeepLive(…)` for the open Emoji Draft.
+  String _emojiKeepLiveDsl(_EmojiDraft d) => 'SpriteKeepLive(${d.dslArgs},${HeldEmoji(_emojiId ?? '', d.scale).dataHex})';
+
+  // ---- reopening a Live layer -------------------------------------------------------------------
+
+  /// End an in-place edit: put the tools back as they were before the layer was opened.
+  void _endLiveEdit() {
+    final r = _liveRestore;
+    if (r == null) return;
+    _liveRestore = null;
+    r();
+  }
+
+  /// Reopen the active layer as a Draft of its tool, if it is a Live layer the tool in hand
+  /// (or [forceTool]) edits. Returns whether a Draft was opened.
+  Future<bool> _reopenActiveLive({bool selectTool = false}) async {
+    final live = _activeLive;
+    final map = _activeLayerMap;
+    if (live == null || map == null) return false;
+    if (map['locked'] == true) {
+      if (selectTool) _toast(context.l10n.refuseLayerLocked);
+      return false;
+    }
+    switch (live.kind) {
+      case 'shape' || 'line':
+        final s = LiveShape.parse(live.spec);
+        if (s == null) return false;
+        final tool = s.kind == 'Line' ? 'Line' : 'Shape';
+        if (!selectTool && _tool != tool) return false;
+        _openFigure(s, tool);
+        return true;
+      case 'text':
+        if (!selectTool && _tool != 'Text') return false;
+        final h = HeldSpec.parse(live.spec);
+        final t = h == null ? null : HeldText.of(h.data);
+        if (h == null || t == null) return false;
+        return _openHeldText(h, t);
+      case 'emoji':
+        if (!selectTool && _tool != 'Emoji') return false;
+        final h = HeldSpec.parse(live.spec);
+        final e = h == null ? null : HeldEmoji.of(h.data);
+        if (h == null || e == null) return false;
+        return _openHeldEmoji(h, e);
+    }
+    return false;
+  }
+
+  void _openFigure(LiveShape s, String tool) {
+    final prev = (
+      primary: _primary,
+      previous: _previousPrimary,
+      fill: _shapeFill,
+      lw: _lineWidth,
+      aa: _aa,
+      sym: _symMode,
+      ax: _symAx,
+      ay: _symAy,
+      wrap: _wrapMode,
+      kind: _shapeKind,
+    );
+    _liveReopening = true;
+    try {
+      _endLiveEdit();
+      setState(() {
+        if (tool == 'Shape') _shapeKind = s.kind;
+        _shapeFill = s.fill;
+        _lineWidth = s.lineWidth;
+        _aa = s.aa;
+      });
+      _selectTool(tool); // cancels any other Draft, selects the engine tool, pushes the settings
+      final argb = argbOfHex(s.color);
+      if (argb != null) {
+        setState(() => _primary = Color(argb));
+        _send('SetPrimaryColor(${s.color})');
+      }
+      _setSymmetry(s.symMode, ax: s.symAx, ay: s.symAy, keepAxes: false);
+      _setWrapMode(s.wrapMode);
+      setState(() {
+        _shapeA = Offset(s.ax.toDouble(), s.ay.toDouble());
+        _shapeB = Offset(s.bx.toDouble(), s.by.toDouble());
+        _shapeRot = s.rotMrad / 1000;
+        _triTip = s.tipMilli / 1000;
+        _shapeDrag = 0;
+      });
+      _pushShape();
+      _redraw();
+    } finally {
+      _liveReopening = false;
+    }
+    _liveRestore = () {
+      setState(() {
+        _shapeFill = prev.fill;
+        _lineWidth = prev.lw;
+        _aa = prev.aa;
+        _shapeKind = prev.kind;
+        _primary = prev.primary;
+        _previousPrimary = prev.previous;
+      });
+      _send('SetPrimaryColor(${_hex(prev.primary)})');
+      _send('SetShapeFill($_shapeFill); SetLineWidth($_lineWidth)');
+      _send('SetAA($_aa)');
+      if (_tool == 'Shape') _send('SelectTool($_shapeKind)');
+      _setSymmetry(prev.sym, ax: prev.ax, ay: prev.ay, keepAxes: false);
+      _setWrapMode(prev.wrap);
+    };
+  }
+
+  Future<bool> _openHeldText(HeldSpec h, HeldText t) async {
+    final lib = _fontLib;
+    if (lib == null || lib.entry(t.font) == null) return false;
+    final font = await lib.load(t.font);
+    if (!mounted || font == null) return false;
+    final prev = (
+      primary: _primary,
+      previous: _previousPrimary,
+      fontId: _textFontId,
+      font: _textFont,
+      align: _textAlign,
+      letter: _textLetterSp,
+      line: _textLineSp,
+      words: _textWordsMemory,
+      wrap: _textLastWrap,
+    );
+    _liveReopening = true;
+    try {
+      _endLiveEdit();
+      _selectTool('Text');
+      final argb = argbOfHex(t.color);
+      setState(() {
+        _textFontId = t.font;
+        _textFont = font;
+        _textAlign = TextAlignX.values[t.align];
+        _textLetterSp = t.letter;
+        _textLineSp = t.line;
+        if (argb != null) _primary = Color(argb);
+      });
+      if (argb != null) _send('SetPrimaryColor(${t.color})');
+      _textWordsMemory = t.words;
+      _openTextDraft(h.x - t.dx, h.y - t.dy, t.wrap);
+    } finally {
+      _liveReopening = false;
+    }
+    _liveRestore = () {
+      setState(() {
+        _textFontId = prev.fontId;
+        _textFont = prev.font;
+        _textAlign = prev.align;
+        _textLetterSp = prev.letter;
+        _textLineSp = prev.line;
+        _textLastWrap = prev.wrap;
+        _primary = prev.primary;
+        _previousPrimary = prev.previous;
+      });
+      _textWordsMemory = prev.words;
+      _send('SetPrimaryColor(${_hex(prev.primary)})');
+    };
+    return true;
+  }
+
+  bool _openHeldEmoji(HeldSpec h, HeldEmoji e) {
+    final lib = _emojiLib;
+    final i = lib?.indexOf(e.id);
+    if (lib == null || i == null) return false;
+    final prev = (id: _emojiId, scale: _emojiScale);
+    _liveReopening = true;
+    try {
+      _endLiveEdit();
+      _selectTool('Emoji');
+      setState(() {
+        _emojiId = e.id;
+        _emojiScale = e.scale;
+        _emoji = _EmojiDraft(h.x, h.y, lib.sprite(i), e.scale);
+      });
+      _syncEmojiDraft();
+    } finally {
+      _liveReopening = false;
+    }
+    _liveRestore = () => setState(() {
+          _emojiId = prev.id;
+          _emojiScale = prev.scale;
+        });
+    return true;
+  }
+
+  /// The layer sheet's Edit button: make [layer] active and open it with its tool.
+  Future<void> _editLiveLayer(int layer) async {
+    if (_activeLayerIndex() != layer) _act('SetActiveLayer($layer)');
+    await _reopenActiveLive(selectTool: true);
+  }
+
+  // ---- redraw after a load ----------------------------------------------------------------------
+
+  /// Draw every Text and Emoji layer again from its settings (user decision, ADR 0065: the
+  /// settings are the truth, the stored pixels a working copy). The engine takes the redraw
+  /// only while the history is empty, which it is right after a load; later calls are ignored.
+  Future<void> _redrawHeldLayers() async {
+    if (!liveLayersOn || !_engineReady) return;
+    final frames = (_state['frame_detail'] as List?) ?? const [];
+    final jobs = <(int, int, LiveInfo)>[];
+    for (var f = 0; f < frames.length; f++) {
+      final layers = (frames[f] is Map ? (frames[f] as Map)['layers'] : null) as List? ?? const [];
+      for (var l = 0; l < layers.length; l++) {
+        final live = layerLive(layers[l]);
+        if (live != null && !live.isFigure) jobs.add((f, l, live));
+      }
+    }
+    if (jobs.isEmpty) return;
+    final lines = <String>[];
+    for (final (f, l, live) in jobs) {
+      final h = HeldSpec.parse(live.spec);
+      if (h == null) continue;
+      if (live.kind == 'text') {
+        final t = HeldText.of(h.data);
+        final lib = _fontLib ?? await PixelFontLibrary.shared();
+        if (t == null || lib.entry(t.font) == null) continue;
+        final font = await lib.load(t.font);
+        if (font == null) continue;
+        final m = layoutText(
+                t.words,
+                font,
+                TextLayoutOptions(
+                    align: TextAlignX.values[t.align], letterSpacing: t.letter, lineSpacing: t.line, wrapWidth: t.wrap))
+            .mask;
+        if (m != null) lines.add('LiveRedrawMask($f,$l,${m.dslArgs},${t.color})');
+      } else {
+        final e = HeldEmoji.of(h.data);
+        final lib = _emojiLib ?? await EmojiLibrary.shared();
+        final i = e == null ? null : lib.indexOf(e.id);
+        if (e == null || i == null) continue;
+        lines.add('LiveRedrawSprite($f,$l,${e.scale},${lib.sprite(i).dslArgs})');
+      }
+    }
+    if (!mounted || !_engineReady || lines.isEmpty) return;
+    for (final line in lines) {
+      _send(line, activity: false);
+    }
+    _redraw();
+  }
+
+  // ---- names and badges -------------------------------------------------------------------------
+
+  /// The name to show for a `frame_detail` layer entry (see [shownLayerName]).
+  String _shownLayerName(AppLocalizations l, Object? layer) {
+    final stored = layer is Map ? '${layer['name'] ?? ''}' : '';
+    final live = liveLayersOn ? layerLive(layer) : null;
+    String? title;
+    if (live?.kind == 'text') {
+      final h = HeldSpec.parse(live!.spec);
+      title = (h == null ? null : HeldText.of(h.data))?.title();
+    }
+    return shownLayerName(l, stored, liveKind: live?.kind, liveTitle: title);
+  }
+
+  // ---- the Effects sheet ------------------------------------------------------------------------
+
+  GradientSeed get _gradientSeed => GradientSeed(
+        kind: _gradKind,
+        smooth: _gradSmooth,
+        dither: _gradDither.dsl,
+        stops: [for (final c in _gradColors()) _hex(c)],
+      );
+
+  /// One row of the sheet: a label, a slider that previews while it moves and commits on
+  /// release, and the value (tap to type).
+  Widget _fxSlider(
+    BuildContext ctx,
+    StateSetter setS,
+    Map<String, double> drag,
+    String id,
+    String label,
+    double value,
+    double min,
+    double max, {
+    required void Function(double v, {required bool commit}) apply,
+    String Function(double)? show,
+    double? typedMin,
+    double? typedMax,
+    bool integer = true,
+  }) {
+    final v = (drag[id] ?? value).clamp(min, max).toDouble();
+    String fmt(double x) => show != null ? show(x) : (integer ? x.round().toString() : fmtFixed(x, 2));
+    return Row(children: [
+      SizedBox(width: 92, child: Text(label, style: const TextStyle(fontSize: 12), maxLines: 2, overflow: TextOverflow.ellipsis)),
+      Expanded(
+        child: Slider(
+          key: ValueKey('fx-slider-$id'),
+          value: v,
+          min: min,
+          max: max,
+          onChanged: (nv) {
+            final r = integer ? nv.roundToDouble() : nv;
+            setS(() => drag[id] = r);
+            apply(r, commit: false);
+          },
+          onChangeEnd: (nv) {
+            final r = integer ? nv.roundToDouble() : nv;
+            apply(r, commit: true);
+            setS(() => drag.remove(id));
+          },
+        ),
+      ),
+      SizedBox(
+        width: 46,
+        child: InkWell(
+          onTap: () => _editSliderValue(label, drag[id] ?? value, typedMin ?? min, typedMax ?? max, (nv) {
+            apply(integer ? nv.roundToDouble() : nv, commit: true);
+            if (ctx.mounted) setS(() {});
+          }, integer: integer, decimals: 2),
+          borderRadius: BorderRadius.circular(4),
+          child: Text(fmt(drag[id] ?? value),
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 12, decoration: TextDecoration.underline, decorationColor: Colors.white24)),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _fxColorRow(BuildContext ctx, String hex, ValueChanged<String> onPick) {
+    final argb = argbOfHex(hex) ?? 0xFF000000;
+    return InkWell(
+      key: const ValueKey('fx-color'),
+      onTap: () async {
+        final c = await _pickColorValue(Color(argb));
+        if (c != null) onPick(_hex(c));
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          SizedBox(width: 92, child: Text(ctx.l10n.fxColor, style: const TextStyle(fontSize: 12))),
+          Container(
+            width: 44,
+            height: 24,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: Colors.white38)),
+            clipBehavior: Clip.antiAlias,
+            child: CustomPaint(painter: const CheckerPainter(), child: ColoredBox(color: Color(argb))),
+          ),
+          const Spacer(),
+          const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
+        ]),
+      ),
+    );
+  }
+
+  Widget _fxChoice(String label, List<String> names, int sel, ValueChanged<int> onPick) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (label.isNotEmpty) Text(label, style: const TextStyle(fontSize: 12)),
+          for (var i = 0; i < names.length; i++)
+            ChoiceChip(
+              label: Text(names[i], style: const TextStyle(fontSize: 12)),
+              selected: i == sel,
+              showCheckmark: false,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) => onPick(i),
+            ),
+        ]),
+      );
+
+  Widget _fxToggle(String label, bool value, ValueChanged<bool> onChanged) => FilterChip(
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+        selected: value,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        onSelected: onChanged,
+      );
+
+  /// A list to pick one of [names] from; returns the index, or null when dismissed.
+  Future<int?> _fxPickFromList(String title, List<String> names, int sel) => showAppSheet<int>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: const Color(0xFF1A1C1F),
+        builder: (ctx) => _sheetScaffold(ctx, [
+          _sheetSection(title),
+          for (var i = 0; i < names.length; i++)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              selected: i == sel,
+              selectedTileColor: const Color(0x224080C0),
+              title: Text(names[i]),
+              trailing: i == sel ? const Icon(Icons.check, color: Color(0xFF4080C0)) : null,
+              onTap: () => Navigator.pop(ctx, i),
+            ),
+        ]),
+      );
+
+  Widget _fxLinkRow(String label, String value, VoidCallback onTap, {Key? key}) => InkWell(
+        key: key,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            SizedBox(width: 92, child: Text(label, style: const TextStyle(fontSize: 12))),
+            Expanded(
+                child: Text(value,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                    overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
+          ]),
+        ),
+      );
+
+  /// The settings of one Effect. [put] sends a new spec: a preview while a slider moves, one
+  /// undo step when it lands.
+  List<Widget> _fxEditor(BuildContext ctx, StateSetter setS, Map<String, double> drag, FxItem fx,
+      void Function(String spec, {required bool commit}) put) {
+    final l = ctx.l10n;
+    final spec = fx.spec;
+    Widget num(String id, String label, int tok, double min, double max,
+            {double scale = 1, double? typedMin, double? typedMax, bool integer = true, int offset = 0}) =>
+        _fxSlider(ctx, setS, drag, id, label, (fxInt(spec, tok) - offset) / scale, min, max,
+            typedMin: typedMin,
+            typedMax: typedMax,
+            integer: integer,
+            apply: (v, {required commit}) => put(fxSet(spec, tok, (v * scale).round() + offset), commit: commit));
+    void set(int tok, Object v) => put(fxSet(spec, tok, v), commit: true);
+    Widget blendRow(int tok) => _fxLinkRow(l.layerBlend, blendName(l, fxTok(spec, tok)), () async {
+          final at = kBlendModes.indexOf(fxTok(spec, tok));
+          final i = await _fxPickFromList(l.layerBlend, [for (final m in kBlendModes) blendName(l, m)], at);
+          if (i != null) set(tok, kBlendModes[i]);
+        }, key: const ValueKey('fx-blend'));
+    final w = _canvasW.toDouble(), h = _canvasH.toDouble();
+    switch (fx.kind) {
+      case 'outline':
+        return [
+          _fxColorRow(ctx, fxTok(spec, 1), (c) => set(1, c)),
+          _fxChoice('', [l.optOutside, l.optInside], fxTok(spec, 2) == 'inside' ? 1 : 0, (i) => set(2, i == 1 ? 'inside' : 'outside')),
+          _fxChoice('', [l.optRound, l.optSquare], fxTok(spec, 3) == 'square' ? 1 : 0, (i) => set(3, i == 1 ? 'square' : 'round')),
+          num('w', l.optWidth, 4, 1, 16, typedMax: 64),
+        ];
+      case 'shadow':
+        return [
+          _fxColorRow(ctx, fxTok(spec, 1), (c) => set(1, c)),
+          num('dx', l.fxOffsetX, 2, -32, 32, typedMin: -512, typedMax: 512),
+          num('dy', l.fxOffsetY, 3, -32, 32, typedMin: -512, typedMax: 512),
+        ];
+      case 'color':
+        return [
+          _fxColorRow(ctx, fxTok(spec, 1), (c) => set(1, c)),
+          blendRow(2),
+        ];
+      case 'gradient':
+        return [
+          num('x0', l.fxStartX, 2, -w, 2 * w),
+          num('y0', l.fxStartY, 3, -h, 2 * h),
+          num('x1', l.fxEndX, 4, -w, 2 * w),
+          num('y1', l.fxEndY, 5, -h, 2 * h),
+          num('op', l.layerOpacity, 6, 0, 255),
+          blendRow(7),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('fx-gradient-restyle'),
+              onPressed: () => put(fxGradientRestyle(spec, _gradientSeed), commit: true),
+              icon: const Icon(Icons.gradient, size: 16),
+              label: Text(l.fxFromGradientTool, style: const TextStyle(fontSize: 12)),
+            ),
+          ),
+        ];
+      case 'transform':
+        final flip = fxTok(spec, 10);
+        final fh = flip == 'h' || flip == 'both', fv = flip == 'v' || flip == 'both';
+        String flipOf(bool a, bool b) => a && b ? 'both' : (a ? 'h' : (b ? 'v' : 'none'));
+        return [
+          num('ox', l.fxOffsetX, 3, -w, w, typedMin: -2048, typedMax: 2048),
+          num('oy', l.fxOffsetY, 4, -h, h, typedMin: -2048, typedMax: 2048),
+          num('sx', l.helpNameScaleX, 5, 0.1, 8, scale: 1000, integer: false, typedMax: 16),
+          num('sy', l.helpNameScaleY, 6, 0.1, 8, scale: 1000, integer: false, typedMax: 16),
+          // Degrees on screen, milliradians in the spec.
+          _fxSlider(ctx, setS, drag, 'rot', l.optAngle, (fxInt(spec, 7) * 180 / (math.pi * 1000)).roundToDouble().clamp(0, 359), 0, 359,
+              apply: (v, {required commit}) => put(fxSet(spec, 7, (v * math.pi * 1000 / 180).round()), commit: commit)),
+          num('kx', l.fxSkewX, 8, -2, 2, scale: 1000, integer: false, typedMin: -4, typedMax: 4),
+          num('ky', l.fxSkewY, 9, -2, 2, scale: 1000, integer: false, typedMin: -4, typedMax: 4),
+          Wrap(spacing: 6, children: [
+            _fxToggle(l.canvasFlipH, fh, (v) => set(10, flipOf(v, fv))),
+            _fxToggle(l.canvasFlipV, fv, (v) => set(10, flipOf(fh, v))),
+          ]),
+        ];
+      case 'hsv':
+        return [
+          num('h', l.helpNameHue, 1, -180, 180, scale: 10),
+          num('s', l.helpNameSaturation, 2, -100, 100, scale: 10),
+          num('v', l.helpNameValue, 3, -100, 100, scale: 10),
+        ];
+      case 'bc':
+        return [
+          num('b', l.helpNameBrightness, 1, -255, 255),
+          num('c', l.helpNameContrast, 2, -100, 100, scale: 10, offset: 1000),
+        ];
+      case 'levels':
+        return [
+          num('lo', l.optLowInput, 1, 0, 254),
+          num('g', l.optGamma, 2, 0.1, 4, scale: 1000, integer: false, typedMax: 10),
+          num('hi', l.optHighInput, 3, 1, 255),
+        ];
+      case 'palettize':
+        final palettes = palettesFromState(_state);
+        final at = fxInt(spec, 1);
+        final name = (at >= 0 && at < palettes.length) ? palettes[at].shownName : l.fxPaletteGone;
+        return [
+          _fxLinkRow(l.fxPalette, name, () async {
+            final i = await _fxPickFromList(l.fxPalette, [for (final p in palettes) p.shownName], at);
+            if (i != null) put(fxPalettizeAim(spec, i), commit: true);
+          }, key: const ValueKey('fx-palette')),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _fxToggle(l.optDither, fxTok(spec, 2) == 'dither', (v) {
+              // Keep the colors: the engine refreshes them from the palette anyway.
+              put(fxSet(spec, 2, v ? 'dither' : 'plain'), commit: true);
+            }),
+          ),
+        ];
+    }
+    return const [];
+  }
+
+  /// The Effects of [layer] of the active frame, over the live canvas.
+  Future<void> _openEffectsSheet(int layer) async {
+    if (!liveLayersOn) return;
+    if (_playing) _pause();
+    int? open; // the Effect whose settings are showing
+    final drag = <String, double>{};
+    await showAppSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFF1A1C1F),
+      barrierColor: Colors.transparent, // the canvas stays readable: the sheet edits what it shows
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        final l = ctx.l10n;
+        final layers = _layerList();
+        if (layer >= layers.length) return const SizedBox.shrink();
+        final map = layers[layer];
+        final list = layerFx(map);
+        final locked = map is Map && map['locked'] == true;
+        if (open != null && open! >= list.length) open = null;
+
+        void run(String dsl) {
+          _send('CancelEffectPreview()', activity: false);
+          _act(dsl);
+          if (ctx.mounted) setS(() {});
+        }
+
+        void put(int i, String spec, {required bool commit}) {
+          if (commit) {
+            run('SetEffect($layer,$i,$spec)');
+          } else {
+            _send('PreviewEffect($layer,$i,$spec)', activity: false);
+            _redraw(refetchSelection: false);
+          }
+        }
+
+        Future<void> add() async {
+          final hasTransform = list.any((e) => e.kind == 'transform');
+          final kinds = [for (final k in kFxKinds) if (k != 'transform' || !hasTransform) k];
+          final i = await _fxPickFromList(l.fxAdd, [for (final k in kinds) fxName(l, k)], -1);
+          if (i == null) return;
+          final spec = fxDefault(kinds[i],
+              color: _hex(_primary),
+              w: _canvasW,
+              h: _canvasH,
+              gradient: _gradientSeed,
+              palette: (_state['active_palette'] as int?) ?? 0);
+          run('AddEffect($layer,$spec)');
+          if (ctx.mounted) setS(() => open = layerFx(_layerList()[layer]).length - 1);
+        }
+
+        return _sheetScaffold(ctx, [
+          Row(children: [
+            Expanded(
+              child: Text('${l.fxTitle} · ${_shownLayerName(l, map)}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15), overflow: TextOverflow.ellipsis),
+            ),
+            IconButton(
+              key: const ValueKey('fx-copy'),
+              tooltip: l.fxCopy,
+              onPressed: list.isEmpty ? null : () => run('CopyEffects($layer)'),
+              icon: const Icon(Icons.copy, size: 18),
+            ),
+            IconButton(
+              key: const ValueKey('fx-paste'),
+              tooltip: l.fxPaste,
+              onPressed: (_state['can_paste_effects'] == true && !locked) ? () => run('PasteEffects($layer)') : null,
+              icon: const Icon(Icons.content_paste, size: 18),
+            ),
+          ]),
+          if (list.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(l.fxEmpty, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            ),
+          for (var i = 0; i < list.length; i++) ...[
+            Row(key: ValueKey('fx-row-$i'), children: [
+              Tooltip(
+                message: l.fxOn,
+                child: Switch(
+                  value: list[i].on,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onChanged: locked ? null : (v) => run('SetEffectOn($layer,$i,$v)'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: InkWell(
+                  onTap: () => setS(() => open = open == i ? null : i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(children: [
+                      Flexible(child: Text(fxName(l, list[i].kind), style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis)),
+                      Icon(open == i ? Icons.expand_less : Icons.expand_more, size: 18, color: Colors.white54),
+                    ]),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: l.sheetUp,
+                visualDensity: VisualDensity.compact,
+                onPressed: (i > 0 && !locked)
+                    ? () {
+                        run('MoveEffect($layer,$i,${i - 1})');
+                        if (open == i) setS(() => open = i - 1);
+                      }
+                    : null,
+                icon: const Icon(Icons.arrow_upward, size: 16),
+              ),
+              IconButton(
+                tooltip: l.sheetDown,
+                visualDensity: VisualDensity.compact,
+                onPressed: (i + 1 < list.length && !locked)
+                    ? () {
+                        run('MoveEffect($layer,$i,${i + 1})');
+                        if (open == i) setS(() => open = i + 1);
+                      }
+                    : null,
+                icon: const Icon(Icons.arrow_downward, size: 16),
+              ),
+              IconButton(
+                key: ValueKey('fx-remove-$i'),
+                tooltip: l.commonRemove,
+                visualDensity: VisualDensity.compact,
+                onPressed: locked
+                    ? null
+                    : () {
+                        run('RemoveEffect($layer,$i)');
+                        setS(() => open = null);
+                      },
+                icon: const Icon(Icons.close, size: 16),
+              ),
+            ]),
+            if (open == i && !locked)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 12, bottom: 6),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit))),
+              ),
+          ],
+          const SizedBox(height: 6),
+          if (list.length >= kMaxEffects)
+            Text(l.fxFull(kMaxEffects), style: const TextStyle(fontSize: 12, color: Colors.white54))
+          else
+            _sheetBtnRow([
+              KeyedSubtree(key: const ValueKey('fx-add'), child: _sheetBtn(Icons.add, l.fxAdd, locked ? null : add)),
+            ]),
+          if (list.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: TapAgainDeleteButton(
+                key: const ValueKey('fx-apply'),
+                label: l.fxApply,
+                icon: Icons.layers,
+                armKey: (layer, _sendSeq),
+                onConfirmed: locked
+                    ? null
+                    : () {
+                        run('ApplyEffects($layer)');
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+              ),
+            ),
+          ],
+        ]);
+      }),
+    );
+    if (!mounted || !_engineReady) return;
+    _send('CancelEffectPreview()', activity: false);
+    _redraw();
+  }
+}
+// l10n-ignore-end

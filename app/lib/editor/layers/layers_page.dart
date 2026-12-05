@@ -275,6 +275,9 @@ class _LayersPageState extends State<LayersPage> {
       canShiftUp: _canShiftUp,
       canShiftDown: _canShiftDown,
       frameCount: host.frameCount,
+      effectsOn: host.effectsOn,
+      canPasteEffects: host.canPasteEffects,
+      anyEffects: idx.any((i) => _rows[i].fxCount > 0),
     );
     if (op == null || !mounted) return;
     await _applyOp(op, idx);
@@ -292,6 +295,8 @@ class _LayersPageState extends State<LayersPage> {
         _runBatch(dslForLayerOp(op, idx), _BatchKind.structural);
       case SetVisibleOp() || SetLockedOp() || ResetLayersOp():
         _runBatch(dslForLayerOp(op, idx), _BatchKind.property);
+      case PasteEffectsOp() || ClearEffectsOp():
+        _runBatch(dslForLayerOp(op, idx), _BatchKind.content); // the thumbnails show the look
       case OpacityOp():
         final v = await showLayersOpacityDialog(context, selectedCount: idx.length, initial: _rows[idx.first].opacity);
         if (v == null || !mounted) return;

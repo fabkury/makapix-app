@@ -27,6 +27,12 @@ class _EditorLayersHost implements LayersHost {
   ({int w, int h}) get canvasSize => (w: _s.engine.width, h: _s.engine.height);
 
   @override
+  bool get effectsOn => liveLayersOn;
+
+  @override
+  bool get canPasteEffects => _s._state['can_paste_effects'] == true;
+
+  @override
   bool get canUndo => _s._state['can_undo'] == true;
 
   @override

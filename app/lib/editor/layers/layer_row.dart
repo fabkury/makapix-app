@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
 import '../blend_l10n.dart';
+import '../live/live_l10n.dart';
 import '../frames/frame_tile.dart' show kFramesAccent, kFramesSelect;
 import '../widgets/painters.dart';
 import 'layer_model.dart';
@@ -73,7 +74,10 @@ class LayerRowTile extends StatelessWidget {
       if (layer.locked) Icon(Icons.lock, size: 14 * scale, color: Colors.white54),
       if (layer.opacity < 255) Text(context.l10n.percent((layer.opacity * 100 / 255).round()), style: tagStyle),
       if (layer.blend != 'Normal') Text(blendBadgeText(context.l10n, layer.blend), style: tagStyle),
-      if (layer.isEmpty) Text(context.l10n.layersTagEmpty, style: tagStyle.copyWith(fontStyle: FontStyle.italic)),
+      // Live layers and Effects (ADR 0064): the kind's symbol, and "fx".
+      if (layer.liveKind != null) Icon(liveKindIcon(layer.liveKind!), size: 14 * scale, color: const Color(0xFF8FB8F0)),
+      if (layer.fxCount > 0) Text('fx', style: tagStyle.copyWith(color: const Color(0xFF8FB8F0), fontWeight: FontWeight.w700)), // l10n-ignore: the universal abbreviation
+      if (layer.isEmpty && layer.liveKind == null) Text(context.l10n.layersTagEmpty, style: tagStyle.copyWith(fontStyle: FontStyle.italic)),
     ];
     return SizedBox(
       height: height,
@@ -100,7 +104,7 @@ class LayerRowTile extends StatelessWidget {
               AspectRatio(aspectRatio: imgAspect, child: Opacity(opacity: dim ? 0.4 : 1, child: thumb)),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(shownLayerName(context.l10n, layer.name), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: nameStyle),
+                child: Text(shownLayerName(context.l10n, layer.name, liveKind: layer.liveKind, liveTitle: layer.liveTitle), maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: nameStyle),
               ),
               for (final t in tags) ...[const SizedBox(width: 8), t],
             ]),

@@ -62,6 +62,15 @@ class ResetLayersOp extends LayersOp {
   const ResetLayersOp();
 }
 
+/// Effects (ADR 0064): the copied list onto every selected layer, or none left on them.
+class PasteEffectsOp extends LayersOp {
+  const PasteEffectsOp();
+}
+
+class ClearEffectsOp extends LayersOp {
+  const ClearEffectsOp();
+}
+
 /// Opens the rename dialog on the page.
 class RenameLayersOp extends LayersOp {
   const RenameLayersOp();
@@ -110,6 +119,8 @@ String dslForLayerOp(LayersOp op, List<int> indices, {int? delta, int? opacity, 
     OpacityOp() => layerSetDsl('SetLayersOpacity', indices, ['${(opacity ?? 255).clamp(0, 255)}']),
     BlendOp() => layerSetDsl('SetLayersBlend', indices, [blend ?? 'Normal']), // l10n-ignore: engine blend mode
     ResetLayersOp() => layerSetDsl('ResetLayers', indices),
+    PasteEffectsOp() => layerSetDsl('PasteEffects', indices),
+    ClearEffectsOp() => layerSetDsl('ClearEffects', indices),
     RenameLayersOp() => layerSetDsl('RenameLayers', indices, [sanitizeName(name ?? '')]),
     FlipLayersOp(:final horizontal) => layerSetDsl(horizontal ? 'FlipLayersH' : 'FlipLayersV', indices),
     RotateLayersOp(:final quarters) => layerSetDsl('RotateLayers', indices, ['$quarters']),
@@ -141,6 +152,9 @@ Future<LayersOp?> showLayersMoreSheet(
   required bool canShiftUp,
   required bool canShiftDown,
   required int frameCount,
+  bool effectsOn = false,
+  bool canPasteEffects = false,
+  bool anyEffects = false,
 }) {
   final n = selectedCount;
   return showAppSheet<LayersOp>(
@@ -178,6 +192,11 @@ Future<LayersOp?> showLayersMoreSheet(
               _row(Icons.opacity, l.layersOpacityMenu, l.layersOpacitySub, () => pick(const OpacityOp())),
               _row(Icons.gradient, l.layersBlendMenu, l.layersBlendSub, () => pick(const BlendOp())),
               _row(Icons.restart_alt, l.layersReset, l.layersResetSub, () => pick(const ResetLayersOp())),
+              if (effectsOn) ...[
+                _section(l.fxTitle),
+                _row(Icons.content_paste, l.fxPaste, l.fxPasteSub, canPasteEffects ? () => pick(const PasteEffectsOp()) : null),
+                _row(Icons.layers_clear, l.fxClear, l.fxClearSub, anyEffects ? () => pick(const ClearEffectsOp()) : null),
+              ],
               _section(l.commonNameLabel),
               _row(Icons.drive_file_rename_outline, l.layersRenameMenu, l.layersRenameSub('{n}'), () => pick(const RenameLayersOp())),
               _section(l.sectionContent),

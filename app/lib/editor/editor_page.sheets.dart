@@ -384,13 +384,54 @@ extension _EditorSheets on _EditorPageState {
           ],
           _sheetHeader(
             thumb: cached, // stale-while-revalidate: old thumb beats a checkerboard flash
-            title: shownLayerName(ctx.l10n, '${l['name']}'),
+            title: _shownLayerName(ctx.l10n, l),
             subtitle: ctx.l10n.layerOfCount(cur + 1, count),
             onRename: () {
               Navigator.pop(ctx);
-              _renameLayer(cur, shownLayerName(context.l10n, '${l['name']}'));
+              _renameLayer(cur, _shownLayerName(context.l10n, l));
             },
           ),
+          // Live layers and Effects (ADR 0064): the Effects sheet; and for a Live layer, its
+          // tool (Edit) or its pixels (Rasterize, two taps like every step that loses something).
+          if (liveLayersOn) ...[
+            const SizedBox(height: 10),
+            _sheetBtnRow([
+              KeyedSubtree(
+                key: const ValueKey('layer-effects'),
+                child: _sheetBtn(Icons.auto_awesome,
+                    layerFx(l).isEmpty ? ctx.l10n.fxTitle : '${ctx.l10n.fxTitle} · ${layerFx(l).length}', () {
+                  Navigator.pop(ctx);
+                  _openEffectsSheet(cur);
+                }),
+              ),
+              if (layerLive(l) != null)
+                KeyedSubtree(
+                  key: const ValueKey('layer-live-edit'),
+                  child: _sheetBtn(Icons.edit, ctx.l10n.liveEdit, locked
+                      ? null
+                      : () {
+                          Navigator.pop(ctx);
+                          _editLiveLayer(cur);
+                        }),
+                ),
+            ]),
+            if (layerLive(l) != null)
+              SizedBox(
+                width: double.infinity,
+                child: TapAgainDeleteButton(
+                  key: const ValueKey('layer-rasterize'),
+                  label: ctx.l10n.liveRasterize,
+                  icon: Icons.grid_on,
+                  armKey: ('rasterize', cur, _sendSeq), // l10n-ignore: key
+                  onConfirmed: locked
+                      ? null
+                      : () {
+                          _act('RasterizeLayer($cur)');
+                          setS(() {});
+                        },
+                ),
+              ),
+          ],
           const SizedBox(height: 10),
           // The Layers page (ADR 0033): the whole stack as a list, multi-select, batch
           // operations. Opens with nothing selected, like the ☰ entry.

@@ -1,0 +1,271 @@
+// Live layers and Effects on the REAL editor (ADR 0064): the Commit pill's Keep live button,
+// reopening a Live layer with its tool, the redraw of a Text layer after a relaunch, and the
+// Effects sheet. What reached the engine is read from the Journal.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:makapix_club/editor/emoji/emoji_library.dart';
+import 'package:makapix_club/editor/live/live_flag.dart';
+import 'package:makapix_club/editor/widgets/tool_tile.dart';
+
+import 'editor_harness.dart';
+
+Finder _tile(String dsl) => find.byWidgetPredicate((w) => w is ToolTile && w.tool.dsl == dsl);
+final _keep = find.byKey(const ValueKey('keep-live'));
+final _commit = find.byIcon(Icons.check);
+final _field = find.byKey(const ValueKey('editor-text-field'));
+final _textCommit = find.byKey(const ValueKey('editor-text-commit'));
+final _textKeep = find.byKey(const ValueKey('editor-text-keep-live'));
+final _emojiOutline = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is EmojiDraftPainter);
+final _sheet = find.byType(BottomSheet);
+Finder _badge(int layer) => find.byKey(ValueKey('layer-badge-$layer'));
+const _onCanvas = Offset(206, 300);
+
+Future<void> _selectTool(WidgetTester tester, String dsl) async {
+  await tester.ensureVisible(_tile(dsl).first);
+  await tester.pump();
+  await tester.tap(_tile(dsl).first);
+  await settleReal(tester, rounds: 3);
+}
+
+List<String> _journal(Directory dir) => [
+      for (final f in dir.listSync(recursive: true))
+        if (f is File && f.path.endsWith('journal.mkpxj')) ...f.readAsLinesSync().where((l) => l.startsWith('+')),
+    ];
+
+/// Journal lines that call [verb].
+List<String> _calls(Directory dir, String verb) => _journal(dir).where((l) => l.contains('$verb(')).toList();
+
+/// The editor takes no canvas input until its drawing is restored (ADR 0014): repeat [gesture]
+/// until [opened] shows.
+Future<void> _until(WidgetTester tester, Finder opened, Future<void> Function() gesture) async {
+  for (var i = 0; i < 40 && opened.evaluate().isEmpty; i++) {
+    await gesture();
+    await settleReal(tester, rounds: 3);
+  }
+  expect(opened, findsWidgets);
+}
+
+Future<void> _dragFigure(WidgetTester tester) async {
+  final g = await tester.startGesture(_onCanvas - const Offset(50, 40));
+  await tester.pump(const Duration(milliseconds: 30));
+  await g.moveBy(const Offset(60, 30));
+  await tester.pump(const Duration(milliseconds: 30));
+  await g.moveBy(const Offset(40, 40));
+  await tester.pump(const Duration(milliseconds: 30));
+  await g.up();
+}
+
+/// Opens the layer sheet of the [n]th layer tile (0 = the first tile in the strip).
+Future<void> _openLayerSheet(WidgetTester tester, int n) async {
+  final tile = find.ancestor(of: find.byIcon(Icons.visibility).at(n), matching: find.byType(GestureDetector)).at(1);
+  await tester.longPressAt(tester.getCenter(tile));
+  await settleReal(tester, rounds: 9);
+  expect(_sheet, findsOneWidget);
+}
+
+Future<void> _tapIn(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f);
+  await tester.pump();
+  await tester.tap(f);
+  await settleReal(tester, rounds: 9); // a sheet that closes takes its exit animation
+}
+
+void main() {
+  setUp(() => liveLayersOn = true);
+  tearDown(() => liveLayersOn = false);
+
+  testWidgets('with the switch off there is no Keep live button', (tester) async {
+    liveLayersOn = false;
+    await pumpEditor(tester, const Locale('en'));
+    await _selectTool(tester, 'Shape');
+    await _until(tester, _commit, () => _dragFigure(tester));
+    expect(_keep, findsNothing);
+  });
+
+  testWidgets('a shape Draft kept live becomes a Shape layer, which its tool reopens and edits in place', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await _selectTool(tester, 'Shape');
+    await _until(tester, _keep, () => _dragFigure(tester));
+    await tester.tap(_keep);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing, reason: 'the Draft is gone');
+    expect(_badge(1), findsOneWidget, reason: 'the new layer wears its kind');
+    expect(_badge(0), findsNothing);
+    expect(find.byIcon(Icons.visibility), findsNWidgets(2), reason: 'a layer was added');
+
+    // The Shape layer sits above the active layer. Its sheet has Effects, Edit and Rasterize.
+    final shapeTile = find.ancestor(of: _badge(1), matching: find.byType(GestureDetector)).first;
+    await tester.longPressAt(tester.getCenter(shapeTile));
+    await settleReal(tester, rounds: 9);
+    expect(find.descendant(of: _sheet, matching: find.text(l.toolShape)), findsWidgets, reason: 'named by its kind');
+    await _tapIn(tester, find.byKey(const ValueKey('layer-live-edit')));
+    expect(_sheet, findsNothing);
+    expect(_commit, findsOneWidget, reason: 'Edit opens the layer as a Draft of its tool');
+    expect(_keep, findsNothing, reason: 'over its own layer, Commit is the edit');
+
+    // Commit writes the layer back: no new layer, nothing stamped.
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing);
+    expect(_badge(1), findsOneWidget);
+    expect(find.byIcon(Icons.visibility), findsNWidgets(2), reason: 'still two layers');
+
+    // Painting on it is refused with its kind.
+    await _selectTool(tester, 'Pencil');
+    await tester.tapAt(_onCanvas);
+    await settleReal(tester, rounds: 4);
+    expect(find.text(l.refuseLiveShape), findsOneWidget);
+
+    // Rasterize takes two taps and leaves a Pixel layer.
+    await tester.longPressAt(tester.getCenter(shapeTile));
+    await settleReal(tester, rounds: 9);
+    final rasterize = find.byKey(const ValueKey('layer-rasterize'));
+    await _tapIn(tester, rasterize);
+    expect(find.byKey(const ValueKey('layer-live-edit')), findsOneWidget, reason: 'the first tap only arms');
+    await _tapIn(tester, rasterize);
+    expect(find.byKey(const ValueKey('layer-live-edit')), findsNothing);
+    await tester.tapAt(const Offset(206, 40));
+    await settleReal(tester, rounds: 4);
+    expect(_badge(1), findsNothing);
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'ShapeKeepLive'), hasLength(1));
+    expect(_calls(dir, 'ShapeCommit'), hasLength(1), reason: 'the in-place edit');
+    expect(_calls(dir, 'RasterizeLayer'), hasLength(1));
+  });
+
+  testWidgets('an emoji and a text kept live become layers; the text is redrawn after a relaunch and reopens with its words',
+      (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _selectTool(tester, 'Emoji');
+    final pick = find.byKey(const ValueKey('emoji-pick-button'));
+    for (var i = 0; i < 50 && tester.widget<ElevatedButton>(pick).onPressed == null; i++) {
+      await settleReal(tester, rounds: 1);
+    }
+    await _until(tester, _emojiOutline, () => tester.tapAt(_onCanvas));
+    await tester.tap(_keep);
+    await settleReal(tester, rounds: 4);
+    expect(_emojiOutline, findsNothing);
+    if (_badge(1).evaluate().isEmpty) {
+      await closeEditor(tester);
+      fail('no emoji layer; journal tail: ${_journal(dir).skip(25).map((l) => l.length > 120 ? l.substring(0, 120) : l).join(" | ")}');
+    }
+
+    await _selectTool(tester, 'Text');
+    await _until(tester, _field, () => tester.tapAt(_onCanvas + const Offset(0, 90)));
+    await tester.enterText(_field, 'Hi there');
+    await settleReal(tester, rounds: 2);
+    await tester.tap(_textKeep);
+    await settleReal(tester, rounds: 4);
+    expect(_field, findsNothing);
+    expect(_badge(1), findsWidgets, reason: 'the Text layer, just above the active layer');
+    if (_badge(2).evaluate().isEmpty) {
+      await closeEditor(tester);
+      fail('no text layer; journal tail: ${_journal(dir).skip(25).map((l) => l.length > 150 ? l.substring(0, 150) : l).join(" | ")}');
+    }
+
+    // Relaunch on the same drawing: the layers are still Live (the file kept them).
+    await closeEditor(tester);
+    expect(_calls(dir, 'SpriteKeepLive'), hasLength(1));
+    expect(_calls(dir, 'SpriteStamp'), isEmpty);
+    expect(_calls(dir, 'MaskKeepLive'), hasLength(1));
+    expect(_calls(dir, 'MaskStamp'), isEmpty);
+    await pumpEditor(tester, const Locale('en'), reopen: dir);
+    await settleReal(tester, rounds: 8);
+    // The harness returns as soon as a drawing file exists, which on a reopen is at once:
+    // wait for the restore itself.
+    for (var i = 0; i < 40 && _badge(2).evaluate().isEmpty; i++) {
+      await settleReal(tester, rounds: 2);
+    }
+    expect(_badge(2), findsWidgets);
+    expect(_badge(1), findsWidgets);
+
+    final textTile = find.ancestor(of: _badge(1), matching: find.byType(GestureDetector)).first;
+    await tester.longPressAt(tester.getCenter(textTile));
+    await settleReal(tester, rounds: 9);
+    expect(find.descendant(of: _sheet, matching: find.text('Hi there')), findsWidgets, reason: 'titled by its words');
+    await _tapIn(tester, find.byKey(const ValueKey('layer-live-edit')));
+    for (var i = 0; i < 20 && _field.evaluate().isEmpty; i++) {
+      await settleReal(tester, rounds: 2);
+    }
+    expect(tester.widget<TextField>(_field).controller!.text, 'Hi there');
+    await tester.enterText(_field, 'Hi again');
+    await settleReal(tester, rounds: 2);
+    expect(_textKeep, findsNothing);
+    await tester.tap(_textCommit);
+    await settleReal(tester, rounds: 4);
+    await closeEditor(tester);
+    expect(_calls(dir, 'MaskKeepLive'), hasLength(2), reason: 'the commit wrote the layer back');
+    expect(_calls(dir, 'MaskStamp'), isEmpty);
+    expect(_calls(dir, 'LiveRedrawMask'), isEmpty, reason: 'the redraw after a load is not journaled');
+  });
+
+  testWidgets('the Effects sheet adds, tunes, switches, reorders, copies and applies', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await settleReal(tester, rounds: 10);
+    await _openLayerSheet(tester, 0);
+    await _tapIn(tester, find.byKey(const ValueKey('layer-effects')));
+    expect(find.text(l.fxEmpty), findsOneWidget);
+    Finder row(int i) => find.byKey(ValueKey('fx-row-$i'));
+
+    Future<void> add(String name) async {
+      await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
+      await _tapIn(tester, find.text(name).last);
+    }
+
+    await add(l.fxNameShadow);
+    expect(find.text(l.fxEmpty), findsNothing);
+    expect(row(0), findsOneWidget);
+    expect(find.byKey(const ValueKey('fx-slider-dx')), findsOneWidget, reason: 'a new Effect opens its settings');
+
+    // A slider drag previews (no Journal line) and lands as ONE SetEffect.
+    await tester.drag(find.byKey(const ValueKey('fx-slider-dx')), const Offset(40, 0));
+    await settleReal(tester, rounds: 3);
+
+    await add(l.toolInvert);
+    await add(l.fxNameTransform);
+    expect(row(2), findsOneWidget);
+    // One Transform per layer: the Add list no longer offers it.
+    await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
+    expect(find.text(l.fxNameTransform), findsOneWidget, reason: 'only the row in the sheet below, not in the Add list');
+    await tester.tapAt(const Offset(206, 40));
+    await settleReal(tester, rounds: 3);
+
+    // Switch the first one off, move it down, remove the last.
+    await _tapIn(tester, find.descendant(of: row(0), matching: find.byType(Switch)));
+    expect(tester.widget<Switch>(find.descendant(of: row(0), matching: find.byType(Switch))).value, isFalse);
+    await _tapIn(tester, find.descendant(of: row(0), matching: find.byTooltip(l.sheetDown)));
+    expect(tester.widget<Switch>(find.descendant(of: row(1), matching: find.byType(Switch))).value, isFalse, reason: 'it moved');
+    await _tapIn(tester, find.byKey(const ValueKey('fx-remove-2')));
+    expect(row(2), findsNothing);
+
+    // Copy, then Paste is offered; Apply takes two taps and closes the sheet.
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('fx-paste'))).onPressed, isNull);
+    await _tapIn(tester, find.byKey(const ValueKey('fx-copy')));
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('fx-paste'))).onPressed, isNotNull);
+    final apply = find.byKey(const ValueKey('fx-apply'));
+    await _tapIn(tester, apply);
+    expect(_sheet, findsOneWidget, reason: 'the first tap only arms');
+    await _tapIn(tester, apply);
+    if (_sheet.evaluate().isNotEmpty) {
+      await closeEditor(tester);
+      fail('sheet still open; journal tail: ${_journal(dir).skip(25).join(" | ")}');
+    }
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'AddEffect'), hasLength(3));
+    expect(_calls(dir, 'AddEffect').first, contains('shadow,#000000FF,1,1'));
+    expect(_calls(dir, 'PreviewEffect'), isEmpty);
+    expect(_calls(dir, 'SetEffect'), hasLength(1));
+    expect(_calls(dir, 'SetEffectOn').single, contains('(0,0,false)'));
+    expect(_calls(dir, 'MoveEffect').single, contains('(0,0,1)'));
+    expect(_calls(dir, 'RemoveEffect').single, contains('(0,2)'));
+    expect(_calls(dir, 'CopyEffects'), hasLength(1));
+    expect(_calls(dir, 'ApplyEffects'), hasLength(1));
+  });
+}

@@ -263,7 +263,11 @@ class JournalRecorder {
         // The Effects sheet's live preview (ADR 0064): the commit is one `SetEffect` or
         // `AddEffect`.
         t.startsWith('PreviewEffect(') ||
-        t == 'CancelEffectPreview()';
+        t == 'CancelEffectPreview()' ||
+        // The redraw of Text and Emoji layers after a load (ADR 0065): the loaded file already
+        // holds their pixels, and the verb acts only before any history.
+        t.startsWith('LiveRedrawMask(') ||
+        t.startsWith('LiveRedrawSprite(');
   }
 
   /// Close the current chapter and open the next, anchored on [baseBytes]. The header is

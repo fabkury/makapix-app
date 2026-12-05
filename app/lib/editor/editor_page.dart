@@ -55,6 +55,9 @@ import 'help_topics.dart';
 import 'history/history_model.dart';
 import 'history/history_sheet.dart';
 import 'levels_math.dart';
+import 'live/effect_model.dart';
+import 'live/live_flag.dart';
+import 'live/live_l10n.dart';
 import 'open_file.dart';
 import 'palette_io.dart';
 import 'palette_library.dart';
@@ -122,6 +125,7 @@ part 'editor_page.frames.dart';
 part 'editor_page.layers.dart';
 part 'editor_page.text.dart';
 part 'editor_page.emoji.dart';
+part 'editor_page.live.dart';
 
 const double _kMinZoom = 0.25, _kMaxZoom = 32.0;
 // One zoom step: the keyboard Commands, the Hand tool's row-1 buttons, and its double tap.
@@ -947,6 +951,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   final TextEditingController _textCtrl = TextEditingController();
   final FocusNode _textFocus = FocusNode(debugLabel: 'text-draft');
   _TextDraft? _text;
+  // Live layers (ADR 0064, editor_page.live.dart): what to put back in the tools when the
+  // in-place edit of a Live layer ends, and the guard while one is being opened.
+  _LiveRestore? _liveRestore;
+  bool _liveReopening = false;
   String _textLaidOut = ''; // the words the Draft's layout was last built from
   int? _textLastWrap; // the Wrap width the Wrap chip restores
   // Active canvas gesture: 0 none · 1 starting a Draft (a tap, or a drag sweeping its box) ·

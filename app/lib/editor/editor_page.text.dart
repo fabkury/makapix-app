@@ -166,12 +166,33 @@ extension _EditorText on _EditorPageState {
   /// Commit the Text Draft: one `MaskStamp` (one undo step, one journal line). Missing-glyph
   /// markers are dropped — the mask never held them. An empty text has nothing to stamp and
   /// simply closes. On a hidden or locked layer the Draft stays open and the editor says why.
-  void _commitText() {
+  ///
+  /// [live] keeps the words as a Text layer instead (ADR 0064). On an active Text layer every
+  /// commit does: the Draft is that layer being edited.
+  void _commitText({bool live = false}) {
     final d = _text;
     if (d == null) return;
     final m = d.layout.mask;
     if (m == null) {
       _cancelText();
+      return;
+    }
+    final inPlace = _activeLive?.kind == 'text';
+    if (live || inPlace) {
+      if (inPlace && _activeLayerMap?['locked'] == true) {
+        _toast(context.l10n.refuseLayerLocked);
+        return;
+      }
+      final keep = _textKeepLiveDsl(d)!;
+      _textFocus.unfocus();
+      setState(() {
+        _text = null;
+        _textDrag = 0;
+      });
+      _rememberTextFont();
+      _act(keep);
+      _endLiveEdit();
+      _revealActiveLayerAfterLayout();
       return;
     }
     if (!_activeLayerEditable) {
@@ -201,6 +222,7 @@ extension _EditorText on _EditorPageState {
       _textDrag = 0;
       _textDownPos = _textDragNow = null;
     });
+    if (!_liveReopening) _endLiveEdit();
     _redraw();
   }
 
@@ -561,6 +583,17 @@ extension _EditorText on _EditorPageState {
           ),
           if (missing) const Positioned(right: 2, top: 2, child: _AmberDot()),
         ]),
+        // Keep live (ADR 0064), here as well as on the Commit pill: the keyboard may cover that.
+        if (_canKeepLive)
+          IconButton(
+            key: const ValueKey('editor-text-keep-live'),
+            tooltip: l10n.liveKeepLive,
+            iconSize: 20,
+            visualDensity: VisualDensity.compact,
+            style: IconButton.styleFrom(backgroundColor: const Color(0xFF3A6FB0), foregroundColor: Colors.white),
+            onPressed: _keepLiveActiveDraft,
+            icon: const Icon(Icons.auto_awesome),
+          ),
       ]),
     );
   }

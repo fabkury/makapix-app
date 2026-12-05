@@ -20,6 +20,10 @@ abstract class LayersHost {
 
   ({int w, int h}) get canvasSize;
 
+  /// Whether Effects exist in this build (ADR 0064), and whether a copied list is waiting.
+  bool get effectsOn;
+  bool get canPasteEffects;
+
   bool get canUndo;
   bool get canRedo;
 

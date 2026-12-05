@@ -607,6 +607,7 @@ extension _EditorEngine on _EditorPageState {
       _state = json.decode(engine.stateJson()) as Map<String, dynamic>;
       if (_revealAfterLoad) {
         _revealAfterLoad = false;
+        _redrawHeldLayers(); // Text and Emoji layers are drawn again from their settings (ADR 0065)
         _revealActiveFrameAfterLayout();
         _revealActiveLayerAfterLayout();
       }
@@ -1112,6 +1113,10 @@ extension _EditorEngine on _EditorPageState {
     }
     // Show Select Layer's overlay immediately on entry; clear it (redraw) when leaving it.
     if (t == 'SelectLayer' || leavingSelectLayer) _redraw();
+    // Picking the tool of the active Live layer opens that layer for editing (ADR 0064).
+    if (liveLayersOn && !_liveReopening && (t == 'Shape' || t == 'Line' || t == 'Text' || t == 'Emoji')) {
+      _reopenActiveLive();
+    }
   }
 
   // Re-push every shell-side tool setting to the engine. One block shared by _selectTool and
@@ -1237,6 +1242,7 @@ extension _EditorEngine on _EditorPageState {
       _shapeRot = 0;
       _triTip = 0;
     });
+    _endLiveEdit();
     _refreshState();
     _redraw();
   }
@@ -1251,6 +1257,7 @@ extension _EditorEngine on _EditorPageState {
       _shapeRot = 0;
       _triTip = 0;
     });
+    if (!_liveReopening) _endLiveEdit();
     _redraw();
   }
 

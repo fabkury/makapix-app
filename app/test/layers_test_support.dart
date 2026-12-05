@@ -17,6 +17,14 @@ class FakeLayersHost implements LayersHost {
   int frames;
   ({int w, int h}) canvas;
   bool canUndoV = false;
+  bool effectsOnV = false, canPasteEffectsV = false;
+
+  @override
+  bool get effectsOn => effectsOnV;
+
+  @override
+  bool get canPasteEffects => canPasteEffectsV;
+
   bool canRedoV = false;
   int seq = 0;
 

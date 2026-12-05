@@ -222,6 +222,15 @@ extension _EditorCanvas on _EditorPageState {
         if (_isTextTool && (_text?.layout.missing.isNotEmpty ?? false))
           const Positioned(right: 0, top: 0, child: _AmberDot()),
       ]),
+      // Keep live (ADR 0064): the Draft becomes a Live layer, or an Effect on the layer.
+      if (_canKeepLive) ...[
+        const SizedBox(width: 3),
+        KeyedSubtree(
+          key: const ValueKey('keep-live'),
+          child: _selMenuButton(Icons.auto_awesome, context.l10n.liveKeepLive, _keepLiveActiveDraft,
+              color: const Color(0xFF3A6FB0), iconColor: Colors.white),
+        ),
+      ],
     ]);
   }
 

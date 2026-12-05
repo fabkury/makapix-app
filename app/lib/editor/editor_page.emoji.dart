@@ -99,9 +99,29 @@ extension _EditorEmoji on _EditorPageState {
 
   /// Commit the Emoji Draft: one `SpriteStamp` (one undo step, one journal line). On a hidden
   /// or locked layer the Draft stays open and the editor says why.
-  void _commitEmoji() {
+  ///
+  /// [live] keeps the emoji as an Emoji layer instead (ADR 0064). On an active Emoji layer
+  /// every commit does: the Draft is that layer being edited.
+  void _commitEmoji({bool live = false}) {
     final d = _emoji;
     if (d == null) return;
+    final inPlace = _activeLive?.kind == 'emoji';
+    if (live || inPlace) {
+      if (inPlace && _activeLayerMap?['locked'] == true) {
+        _toast(context.l10n.refuseLayerLocked);
+        return;
+      }
+      final keep = _emojiKeepLiveDsl(d);
+      setState(() {
+        _emoji = null;
+        _emojiDrag = 0;
+      });
+      _rememberEmoji();
+      _act(keep);
+      _endLiveEdit();
+      _revealActiveLayerAfterLayout();
+      return;
+    }
     if (!_activeLayerEditable) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
@@ -126,6 +146,7 @@ extension _EditorEmoji on _EditorPageState {
       _emojiDrag = 0;
       _emojiDownPos = null;
     });
+    if (!_liveReopening) _endLiveEdit();
     _redraw();
   }
 

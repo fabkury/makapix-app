@@ -124,7 +124,11 @@ const Set<String> _kAlwaysEvent = {
   'ClearLayers', 'CopyLayersToFrames',
   // Effects (ADR 0064): each change to a layer's list shows at once. `ApplyEffects` paints the
   // same look into the pixels, so it changes nothing a viewer sees and is no beat.
-  'AddEffect', 'SetEffect', 'RemoveEffect', 'MoveEffect', 'SetEffectOn',
+  'AddEffect', 'SetEffect', 'RemoveEffect', 'MoveEffect', 'SetEffectOn', 'PasteEffects', 'ClearEffects',
+  // Keep live (ADR 0064): the Draft lands as a Live layer or as an Effect. `RasterizeLayer`,
+  // like `ApplyEffects`, changes nothing a viewer sees.
+  'ShapeKeepLive', 'MaskKeepLive', 'SpriteKeepLive', 'RotateDraftKeepLive', 'ScaleDraftKeepLive',
+  'HsvKeepLive', 'BcKeepLive', 'LevelsKeepLive', 'GradientKeepLive',
 };
 
 /// Verbs that stamp one step of a gesture at the cursor — stream ticks. The precision pen's

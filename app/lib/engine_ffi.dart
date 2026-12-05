@@ -926,9 +926,11 @@ class Engine {
       .lookupFunction<Void Function(Uint32), void Function(int)>('mkpx_set_live_format');
   static bool _liveFormatApplied = false;
   static void _applyLiveFormat() {
-    if (_liveFormatApplied) return;
+    if (_liveFormatApplied || !liveLayersOn) return;
     _liveFormatApplied = true;
-    _sSetLiveFormat(kLiveLayers ? 1 : 0);
+    // Only ever switched ON from here: the native default is off, and an isolate (whose Dart
+    // statics start fresh) must not switch off what the main isolate switched on.
+    if (liveLayersOn) _sSetLiveFormat(1);
   }
 
   static (int, int) get exportProgressStatic {

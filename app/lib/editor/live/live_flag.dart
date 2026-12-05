@@ -6,3 +6,7 @@
 
 /// Whether this build has Live layers and Effects.
 const bool kLiveLayers = bool.fromEnvironment('LIVE_LAYERS');
+
+/// Whether Live layers and Effects are on in this process: the build switch, which a test may
+/// turn on before it mounts the editor (and must turn off again).
+bool liveLayersOn = kLiveLayers;

@@ -8,6 +8,7 @@
 import 'package:makapix_club/l10n/l10n.dart';
 
 import '../frames/frame_model.dart' show kMaxLayers, kTileBytes;
+import '../live/effect_model.dart';
 import '../frames/frame_set.dart' show formatFrameSet, formatFrameSetHuman, sanitizeLayerName;
 
 export '../frames/frame_model.dart' show kMaxLayers;
@@ -23,6 +24,9 @@ class LayerRow {
     this.opacity = 255,
     this.blend = 'Normal', // l10n-ignore: engine blend mode
     this.presentTiles = 0,
+    this.fxCount = 0,
+    this.liveKind,
+    this.liveTitle,
   });
 
   final int id;
@@ -36,6 +40,12 @@ class LayerRow {
 
   /// Materialized 32×32 tiles — the layer's payload in [kTileBytes] units.
   final int presentTiles;
+
+  /// Effects on the layer (ADR 0064), and for a Live layer its kind (`shape`, `line`, `text`,
+  /// `emoji`) and, for a Text layer, its first words.
+  final int fxCount;
+  final String? liveKind;
+  final String? liveTitle;
 
   bool get isEmpty => presentTiles == 0;
   int get payloadBytes => presentTiles * kTileBytes;
@@ -66,9 +76,20 @@ List<LayerRow> parseLayerDetail(List<dynamic>? frameDetail, int activeFrame) {
       opacity: ((l['opacity'] as num?) ?? 255).toInt(),
       blend: (l['blend'] as String?) ?? 'Normal', // l10n-ignore: engine blend mode
       presentTiles: ((l['present_tiles'] as num?) ?? 0).toInt(),
+      fxCount: layerFx(l).length,
+      liveKind: layerLive(l)?.kind,
+      liveTitle: _liveTitle(layerLive(l)),
     ));
   }
   return out;
+}
+
+String? _liveTitle(LiveInfo? live) {
+  if (live == null || live.kind != 'text') return null; // l10n-ignore: engine token
+  final h = HeldSpec.parse(live.spec);
+  final t = h == null ? null : HeldText.of(h.data);
+  final title = t?.title() ?? '';
+  return title.isEmpty ? null : title;
 }
 
 /// The canonical 0-based wire form (`0-3 7`) — the frame set's formatter; the grammar is one.
