@@ -77,17 +77,13 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
     null, // Search
   ];
   static const int _contributePage = 0;
-  static const int _recentPage = 2;
   static const int _pulsePage = 3;
   static const int _searchPage = 5;
   int get _pageCount => _pageFeeds.length;
 
-  // The home opens on Pulse once this install has seen the server answer for it, and on Recent
-  // ("New artworks", like the website) until then — a server from before Pulse would only have
-  // an empty page to land on. Decided from what the last session learned, never from a
-  // request (ADR 0035). Set in initState, not lazily: a home that never shows its pages (signed
-  // out) is still disposed, and a lazy read of the provider there would come too late.
-  late final int _initialPage;
+  // Pulse is the Club's landing page: the signed-in home opens on it at every mount — a cold
+  // start and each return from the editor alike (the shell remounts the Club pillar).
+  static const int _initialPage = _pulsePage;
   late final PageController _pages;
   // Owned here (not by SearchView) so the top-bar Search icon can focus the query field.
   final FocusNode _searchFocus = FocusNode();
@@ -101,7 +97,6 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
   @override
   void initState() {
     super.initState();
-    _initialPage = ref.read(pulseLandingProvider) ? _pulsePage : _recentPage;
     _page = _initialPage;
     _pages = PageController(initialPage: _initialPage);
     _lifecycle = AppLifecycleListener(onResume: () {
@@ -352,8 +347,7 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
     final mySqid = auth.me?.user.sub;
     final canModerate = ref.watch(isModeratorProvider);
     final cs = Theme.of(context).colorScheme;
-    // Pulse is fetched as soon as the home shows, whichever page it opened on: that answer is
-    // what lets the next launch open on Pulse (pulseLandingProvider).
+    // Pulse is fetched as soon as the home shows, even while a pushed page covers it.
     ref.listen(pulseProvider, (_, _) {});
     // Trending-hashtag strip below the top bar — the feed pages and Pulse (hidden on
     // Contribute and Search), and only once tags have loaded.

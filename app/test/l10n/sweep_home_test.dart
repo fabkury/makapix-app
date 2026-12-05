@@ -2,7 +2,6 @@
 // the hashtag feed, the comments page, and the About dialog (batch C3).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:makapix_club/club/state/pulse_providers.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
 import 'package:makapix_club/club/ui/about_dialog.dart';
 import 'package:makapix_club/club/ui/club_home_page.dart';
@@ -38,15 +37,16 @@ void main() {
     build: () => const ClubHomePage(),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(backend: b),
+    act: (tester) => tester.tap(find.byIcon(Icons.visibility_outlined)),
   );
 
-  // The landing page once the server has Pulse: one card of every kind.
+  // The landing page: one card of every kind.
   sweepScreen(
     'Club home, Pulse',
     prefs: _rulesAccepted,
     build: () => const ClubHomePage(),
     backend: fixtureBackend,
-    overrides: (b) => [...clubOverrides(backend: b), pulseLandingProvider.overrideWithValue(true)],
+    overrides: (b) => clubOverrides(backend: b),
     allowLatin: const ['p3a', ..._commentBodies],
   );
 
@@ -56,7 +56,7 @@ void main() {
     prefs: _rulesAccepted,
     build: () => const ClubHomePage(),
     backend: () => fixtureBackend()..on('GET', r'/pulse', (_) => const FakeStatus(404)),
-    overrides: (b) => [...clubOverrides(backend: b), pulseLandingProvider.overrideWithValue(true)],
+    overrides: (b) => clubOverrides(backend: b),
   );
 
   sweepScreen(
@@ -66,6 +66,7 @@ void main() {
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
     act: (tester) => tester.tap(find.byIcon(Icons.menu)),
+    allowLatin: const ['p3a', ..._commentBodies], // Pulse shows behind the menu
   );
 
   sweepScreen(
@@ -74,6 +75,7 @@ void main() {
     build: () => const ClubHomePage(),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(offline: true, backend: b),
+    allowLatin: const ['p3a', ..._commentBodies],
   );
 
   sweepScreen(

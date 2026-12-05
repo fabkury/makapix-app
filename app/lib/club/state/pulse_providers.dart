@@ -1,8 +1,6 @@
 // Pulse: the timeline of what members do (likes, new artworks, comments, …), grouped by the
 // server into one card per member, kind, and burst of activity (messages/0008-pulse/).
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/pulse_api.dart';
 import '../cache/artwork_cache.dart';
@@ -41,41 +39,6 @@ final pulseAvailableProvider = StateProvider<bool?>((_) => null);
 /// return ([refreshPulseIfStale]).
 final pulseFetchedAtProvider = StateProvider<DateTime?>((_) => null);
 
-/// Whether the Club home opens on Pulse: true once this install has seen the server answer
-/// `GET /pulse`. Read from preferences in `main()` before the first frame and never changed
-/// mid-run — the launch path does not wait on the network (ADR 0035), so it goes by what the
-/// last session learned. Until then the home opens on Recent, as it did before Pulse.
-final pulseLandingProvider = Provider<bool>((_) => false);
-
-/// The remembered "this server has Pulse" bit behind [pulseLandingProvider].
-class PulseLandingMemory {
-  PulseLandingMemory._();
-
-  static const String key = 'club.pulse_live_v1';
-
-  /// Never throws and never waits long: a preferences failure means "not seen yet".
-  static Future<bool> read() async {
-    try {
-      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 2));
-      return prefs.getBool(key) ?? false;
-    } catch (e) {
-      debugPrint('[pulse] landing read skipped: $e');
-      return false;
-    }
-  }
-
-  /// Fire-and-forget: a failed write only costs the landing page of the next launch.
-  static Future<void> write(bool live) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(key) == live) return;
-      await prefs.setBool(key, live);
-    } catch (e) {
-      debugPrint('[pulse] landing write skipped: $e');
-    }
-  }
-}
-
 /// The timeline: an auto-loading paged list of cards. Keep-alive like the home feeds, and
 /// viewer-scoped like them (blocks and monitored hashtags are applied server-side), so an
 /// account switch refetches it. Watching [pulseFilterProvider] makes a new filter refetch too.
@@ -92,7 +55,6 @@ final pulseProvider =
     if (!alive) return;
     ref.read(pulseAvailableProvider.notifier).state = available;
     if (firstPage) ref.read(pulseFetchedAtProvider.notifier).state = DateTime.now();
-    PulseLandingMemory.write(available);
   }
 
   final n = PagedNotifier<PulseCard>((cursor) async {

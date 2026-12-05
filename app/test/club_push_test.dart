@@ -11,7 +11,6 @@ import 'package:makapix_club/club/push/push_messaging.dart';
 import 'package:makapix_club/club/state/edit_bridge.dart' show openClubProvider;
 import 'package:makapix_club/club/state/auth_controller.dart';
 import 'package:makapix_club/club/state/live_hints.dart';
-import 'package:makapix_club/club/state/pulse_providers.dart';
 import 'package:makapix_club/club/state/push_controller.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
 import 'package:makapix_club/club/ui/artwork_detail_page.dart';
@@ -349,7 +348,6 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           ...clubOverrides(backend: backend),
-          pulseLandingProvider.overrideWithValue(false),
           liveHintJitterProvider.overrideWithValue(() => Duration.zero),
           pendingPushOpenProvider.overrideWith((ref) => open),
         ],

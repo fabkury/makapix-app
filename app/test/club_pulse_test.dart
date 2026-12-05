@@ -13,7 +13,6 @@ import 'package:makapix_club/club/state/pulse_providers.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
 import 'package:makapix_club/club/ui/club_home_page.dart';
 import 'package:makapix_club/club/ui/pulse_view.dart';
-import 'package:makapix_club/club/ui/widgets/feed_grid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'l10n/club_fixtures.dart';
@@ -39,13 +38,10 @@ PulseApi _api(FakeBackend backend) {
   return PulseApi(client);
 }
 
-Future<void> _pumpHome(WidgetTester tester, FakeBackend backend, {required bool landing}) async {
+Future<void> _pumpHome(WidgetTester tester, FakeBackend backend) async {
   SharedPreferences.setMockInitialValues({kRulesPrefKey: kRulesVersion});
   await tester.pumpWidget(ProviderScope(
-    overrides: [
-      ...clubOverrides(backend: backend),
-      pulseLandingProvider.overrideWithValue(landing),
-    ],
+    overrides: clubOverrides(backend: backend),
     child: const MaterialApp(home: ClubHomePage()),
   ));
   for (var i = 0; i < 6; i++) {
@@ -326,18 +322,8 @@ void main() {
   });
 
   group('Club home', () {
-    testWidgets('opens on Recent until this install has seen the server answer for Pulse',
-        (tester) async {
-      await _pumpHome(tester, fixtureBackend(), landing: false);
-      expect(find.byType(FeedGrid), findsOneWidget);
-      expect(find.byType(PulseView), findsNothing);
-      // The home asked for Pulse anyway, and remembers the answer for the next launch.
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(PulseLandingMemory.key), isTrue);
-    });
-
-    testWidgets('opens on Pulse after that, one card per known kind', (tester) async {
-      await _pumpHome(tester, fixtureBackend(), landing: true);
+    testWidgets('opens on Pulse, one card per known kind', (tester) async {
+      await _pumpHome(tester, fixtureBackend());
       expect(find.byType(PulseView), findsOneWidget);
       expect(find.byIcon(kPulseIcon), findsOneWidget, reason: 'the selected top-bar icon');
       // The first cards are on screen; the unknown "joined" card is not among the eight.
@@ -355,7 +341,7 @@ void main() {
           asked.add(r.queryParameters['kinds'] as String?);
           return {'items': fixturePulseJson(), 'next_cursor': null};
         });
-      await _pumpHome(tester, backend, landing: true);
+      await _pumpHome(tester, backend);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Comments'));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -363,14 +349,12 @@ void main() {
       expect(asked, [null, 'comments']);
     });
 
-    testWidgets('a server without Pulse (404) shows the page as coming, and is remembered',
+    testWidgets('a server without Pulse (404) shows the page as coming',
         (tester) async {
       final backend = fixtureBackend()..on('GET', r'/pulse', (_) => const FakeStatus(404));
-      await _pumpHome(tester, backend, landing: true);
+      await _pumpHome(tester, backend);
       expect(find.byType(PulseCardTile), findsNothing);
       expect(find.textContaining('coming soon'), findsOneWidget);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(PulseLandingMemory.key), isFalse);
     });
 
     testWidgets('coming back to Pulse refetches only once it is a minute old', (tester) async {
@@ -380,7 +364,7 @@ void main() {
           calls++;
           return {'items': fixturePulseJson(), 'next_cursor': null};
         });
-      await _pumpHome(tester, backend, landing: true);
+      await _pumpHome(tester, backend);
       expect(calls, 1);
       final container = ProviderScope.containerOf(tester.element(find.byType(PulseView)));
 

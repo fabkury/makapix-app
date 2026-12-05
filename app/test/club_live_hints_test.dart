@@ -16,7 +16,6 @@ import 'package:makapix_club/club/models/post.dart';
 import 'package:makapix_club/club/state/auth_controller.dart';
 import 'package:makapix_club/club/state/live_hints.dart';
 import 'package:makapix_club/club/state/notifications_sse.dart';
-import 'package:makapix_club/club/state/pulse_providers.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
 import 'package:makapix_club/club/ui/artwork_detail_page.dart';
 import 'package:makapix_club/club/ui/club_home_page.dart';
@@ -31,9 +30,8 @@ Future<void> _settle(WidgetTester tester, [int frames = 8]) async {
   }
 }
 
-List<Override> _overrides(FakeBackend backend, {bool pulseLanding = false}) => [
+List<Override> _overrides(FakeBackend backend) => [
       ...clubOverrides(backend: backend),
-      pulseLandingProvider.overrideWithValue(pulseLanding),
       liveHintJitterProvider.overrideWithValue(() => Duration.zero),
     ];
 
@@ -302,6 +300,9 @@ void main() {
         child: const MaterialApp(home: ClubHomePage()),
       ));
       await _settle(tester);
+      // The home opens on Pulse; these are about the Recent feed.
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
+      await _settle(tester);
       return (backend, fetches);
     }
 
@@ -354,7 +355,7 @@ void main() {
         return {'items': fixturePulseJson(), 'next_cursor': null};
       });
     await tester.pumpWidget(ProviderScope(
-      overrides: _overrides(backend, pulseLanding: true),
+      overrides: _overrides(backend),
       child: const MaterialApp(home: ClubHomePage()),
     ));
     await _settle(tester);
