@@ -1738,6 +1738,8 @@
   "pickHarmonyComplement": "Complémentaire",
   "pickHarmonyTriad": "Triade",
   "pickHarmonySquare": "Carré",
+  "pickStyleWheel": "Cercle chromatique",
+  "pickStyleSquare": "Carré de couleur",
   "patternsTitle": "Motifs",
   "patternOnLabel": "ON",
   "patternOffLabel": "OFF",

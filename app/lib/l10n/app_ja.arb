@@ -1738,6 +1738,8 @@
   "pickHarmonyComplement": "補色",
   "pickHarmonyTriad": "トライアド",
   "pickHarmonySquare": "スクエア",
+  "pickStyleWheel": "色相環",
+  "pickStyleSquare": "カラースクエア",
   "patternsTitle": "パターン",
   "patternOnLabel": "オン",
   "patternOffLabel": "オフ",

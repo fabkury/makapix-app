@@ -1738,6 +1738,8 @@
   "pickHarmonyComplement": "Комплементарный",
   "pickHarmonyTriad": "Триада",
   "pickHarmonySquare": "Квадрат",
+  "pickStyleWheel": "Цветовой круг",
+  "pickStyleSquare": "Цветовой квадрат",
   "patternsTitle": "Узоры",
   "patternOnLabel": "ВКЛ",
   "patternOffLabel": "ВЫКЛ",

@@ -94,12 +94,140 @@ void main() {
 
   testWidgets('SV square tracks a diagonal drag under iOS bouncing physics', (tester) async {
     await pumpAt(tester, const Size(430, 932));
-    // From the center (S=50, V=50) drag toward the top-right corner: S rises, V rises.
-    await tester.drag(find.byKey(const Key('pickerSvSquare')), const Offset(100, -100), warnIfMissed: false);
+    // The drag is off-finger: the color starts where it is (red: S=100, V=100) and moves by the
+    // finger's travel, toward the bottom-left here. The BROKEN version lost the vertical part.
+    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('pickerSvSquare'))));
+    await g.moveBy(const Offset(-30, 30)); // the recognizer takes the first step to engage
+    await g.moveBy(const Offset(-70, 70));
+    await g.up();
     await tester.pump();
-    // S = (140+100)/280 ≈ 86%, V = 1 − (140−100)/280 ≈ 86% — both fields track.
-    expect(field(tester, 's'), '86');
-    expect(field(tester, 'v'), '86');
+    // S = 1 − 70/280 = 75%, V = 1 − 70/280 = 75%: both fields track.
+    expect(field(tester, 's'), '75');
+    expect(field(tester, 'v'), '75');
+  });
+
+  group('off-finger dragging', () {
+    testWidgets('touching the square moves nothing; a tap puts the color under the finger', (tester) async {
+      await pumpAt(tester, const Size(430, 932));
+      final center = tester.getCenter(find.byKey(const Key('pickerSvSquare')));
+      final g = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(field(tester, 's'), '100', reason: 'a finger down is not a pick');
+      expect(field(tester, 'v'), '100');
+      await g.up();
+      await tester.pump();
+      expect(field(tester, 's'), '50', reason: 'the finished tap is');
+      expect(field(tester, 'v'), '50');
+    });
+
+    testWidgets('a drag anywhere on the square moves the color from where it is', (tester) async {
+      await pumpAt(tester, const Size(430, 932));
+      final sq = tester.getRect(find.byKey(const Key('pickerSvSquare')));
+      // Finger near the bottom-left corner, far from the color (top-right corner): 70 px left.
+      final g = await tester.startGesture(sq.bottomLeft + const Offset(150, -20));
+      await g.moveBy(const Offset(-30, 0)); // the recognizer takes the first step to engage
+      await g.moveBy(const Offset(-70, 0));
+      await g.up();
+      await tester.pump();
+      expect(field(tester, 's'), '75', reason: '1 − 70/280');
+      expect(field(tester, 'v'), '100', reason: 'no vertical travel');
+    });
+
+    testWidgets('the bars still follow the finger', (tester) async {
+      await pumpAt(tester, const Size(430, 932));
+      final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('pickerHueRamp'))));
+      await tester.pump();
+      expect(field(tester, 'h'), '180', reason: 'the hue is set on the way down');
+      await g.up();
+    });
+  });
+
+  group('color wheel', () {
+    final toggle = find.byKey(const Key('pickerStyleToggle'));
+    final wheel = find.byKey(const Key('pickerWheel'));
+    final bar = find.byKey(const Key('pickerValueBar'));
+
+    Future<void> pumpWheel(WidgetTester tester, Size size) async {
+      SharedPreferences.setMockInitialValues({
+        kColorPickerModePref: 'hsv',
+        kColorPickerStylePref: 'wheel',
+      });
+      await pumpAt(tester, size);
+    }
+
+    testWidgets('the button swaps the square for the wheel, and the choice persists', (tester) async {
+      await pumpAt(tester, const Size(430, 932));
+      expect(wheel, findsNothing);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(wheel, findsOneWidget);
+      expect(bar, findsOneWidget);
+      expect(find.byKey(const Key('pickerSvSquare')), findsNothing);
+      expect(find.byKey(const Key('pickerHueRamp')), findsNothing);
+      expect(tester.getSize(wheel), const Size(280, 280), reason: 'the same footprint as the square');
+      expect((await SharedPreferences.getInstance()).getString(kColorPickerStylePref), 'wheel');
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(wheel, findsNothing);
+      expect((await SharedPreferences.getInstance()).getString(kColorPickerStylePref), 'square');
+    });
+
+    testWidgets('a stored wheel choice is restored', (tester) async {
+      await pumpWheel(tester, const Size(430, 932));
+      expect(wheel, findsOneWidget);
+    });
+
+    testWidgets('a tap picks hue by angle and saturation by distance', (tester) async {
+      await pumpWheel(tester, const Size(430, 932));
+      final c = tester.getCenter(wheel);
+      await tester.tapAt(c + const Offset(0, 70)); // straight down, halfway out
+      await tester.pump();
+      expect(field(tester, 'h'), '90', reason: 'clockwise from the right: down is 90°');
+      expect(field(tester, 's'), '50');
+      expect(field(tester, 'v'), '100', reason: 'the wheel never touches the value');
+      await tester.tapAt(c + const Offset(-135, -135)); // a corner of the box, outside the disc
+      await tester.pump();
+      expect(field(tester, 'h'), '225');
+      expect(field(tester, 's'), '100', reason: 'lands on the rim');
+    });
+
+    testWidgets('a drag is off-finger on the wheel too', (tester) async {
+      await pumpWheel(tester, const Size(430, 932));
+      final c = tester.getCenter(wheel);
+      final g = await tester.startGesture(c + const Offset(-60, 60));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(field(tester, 's'), '100', reason: 'a finger down is not a pick');
+      // Red sits on the rim at the right; 70 px left is halfway to the center.
+      await g.moveBy(const Offset(-30, 0)); // the recognizer takes the first step to engage
+      await g.moveBy(const Offset(-70, 0));
+      await g.up();
+      await tester.pump();
+      expect(field(tester, 'h'), '0');
+      expect(field(tester, 's'), '50');
+    });
+
+    testWidgets('the brightness bar follows the finger, bright at the top', (tester) async {
+      await pumpWheel(tester, const Size(430, 932));
+      final r = tester.getRect(bar);
+      await tester.tapAt(r.center);
+      await tester.pump();
+      expect(field(tester, 'v'), '50');
+      await tester.drag(bar, Offset(0, r.height / 4), warnIfMissed: false);
+      await tester.pump();
+      expect(field(tester, 'v'), '25');
+      expect(field(tester, 'h'), '0', reason: 'the bar never touches the hue');
+    });
+
+    testWidgets('fits a 320 px phone and a landscape phone', (tester) async {
+      for (final size in const [Size(320, 568), Size(844, 390)]) {
+        await pumpWheel(tester, size);
+        expect(tester.takeException(), isNull);
+        final w = tester.getRect(wheel), b = tester.getRect(bar);
+        expect(w.left, greaterThanOrEqualTo(14), reason: 'room for the ring at the rim');
+        expect(b.right, lessThanOrEqualTo(size.width - 2));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
   });
 
   testWidgets('a plain tap still sets the hue immediately (the down handler)', (tester) async {
@@ -112,13 +240,13 @@ void main() {
   testWidgets('the picker area fits, markers included, at iPhone 12 portrait width', (tester) async {
     // Overflowed content paints but is NOT hit-testable (the old dialog's dead-zone bug), and
     // the scrollable clips at its edges: the square and the ramp must sit on screen with room
-    // for the markers they draw past their bounds (9 px: the SV ring, r=7 plus its stroke).
+    // for the markers they draw past their bounds (14 px: the ring, r=12 plus its stroke).
     await pumpAt(tester, const Size(390, 844));
     final ramp = tester.getRect(find.byKey(const Key('pickerHueRamp')));
     final square = tester.getRect(find.byKey(const Key('pickerSvSquare')));
     expect(ramp.width, 26);
-    expect(ramp.right, lessThanOrEqualTo(390 - 9));
-    expect(square.left, greaterThanOrEqualTo(9));
+    expect(ramp.right, lessThanOrEqualTo(390 - 14));
+    expect(square.left, greaterThanOrEqualTo(14));
     await tester.tapAt(Offset(ramp.right - 1, ramp.center.dy));
     await tester.pump();
     expect(field(tester, 'h'), '180', reason: 'a tap at the ramp right edge lands');

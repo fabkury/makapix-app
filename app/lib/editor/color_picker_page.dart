@@ -16,9 +16,12 @@ import 'widgets/painters.dart';
 // something grabbable. Sizing is MediaQuery-driven and computed in build().
 const double _kHueW = 26, _kGap = 8;
 const double _kMaxSq = 280, _kMinSq = 96;
-// The page's content padding. Both painters draw their markers past the paint bounds (the SV
-// ring is r=7 with a 3px stroke at a clamped center; the hue marker overhangs 1px per side);
-// the padding is part of the scroll content, so it is also the slack that keeps a marker at an
+// The ring that marks the current color on the square and on the wheel. It is filled with the
+// color and large enough to read at a glance (user request, 2026-12-05).
+const double _kRingR = 12;
+// The page's content padding. The painters draw their markers past the paint bounds (the ring
+// is r=12 with a 4px stroke at a clamped center; a bar marker overhangs 2px per side); the
+// padding is part of the scroll content, so it is also the slack that keeps a marker at an
 // extreme from being clipped.
 const double _kPagePad = 16;
 // The widest the stacked controls grow on a tablet or desktop window.
@@ -35,7 +38,14 @@ const String kColorPickerModePref = 'editor.colorPickerMode_v1';
 // The harmony kind the Harmonies strip shows: a lasting preference too.
 const String kColorPickerHarmonyPref = 'editor.colorPickerHarmony_v1';
 
+// Which coarse picker the picker area shows: a lasting preference too.
+const String kColorPickerStylePref = 'editor.colorPickerStyle_v1';
+
 enum _ColorFieldMode { rgb, hsv }
+
+/// The two coarse pickers. [square]: Saturation×Value square beside a hue ramp. [wheel]: a disc
+/// (angle = hue, radius = saturation) beside a brightness bar.
+enum _PickerStyle { square, wheel }
 
 // The page's sliders are geared lighter than the row-1 house 6×: their tracks are page-wide, so
 // 6× made crossing a range a chore (user decision 2026-12-04). Hue keeps the house ratio: 360
@@ -45,11 +55,16 @@ const double kColorSliderGearRatio = 4.0;
 // The row the arrow keys nudge: one of the three model rows, or alpha.
 const int _kAlphaRow = 3;
 
-/// The color picker page: a Saturation×Value square with a hue ramp beside it for fast coarse
-/// picking, then one geared slider and one typed field for every number (the selected model's
+/// The color picker page: a coarse picker for fast picking (a Saturation×Value square with a hue
+/// ramp beside it, or a hue wheel with a brightness bar: the user's choice, remembered), then
+/// one geared slider and one typed field for every number (the selected model's
 /// three channels and alpha), a hex field, and colors derived from the pick (a shade ramp and
 /// harmonies). Every slider is the house [GearedSlider]: drag-only, geared down (4:1; 6:1 for hue), with its track
 /// painted in the colors it would produce.
+///
+/// On the square and on the wheel a drag is **off-finger**: the color moves by as much as the
+/// finger does, from where it was, so the finger never has to cover the color being picked. A
+/// tap still puts the color at the tapped point. The two bars follow the finger directly.
 ///
 /// This page is the editor's one color-picking contract: every editable color (the primary,
 /// a gradient stop, a palette slot, anything added later) opens it, and it always offers the
@@ -81,6 +96,9 @@ class ColorPickerPage extends StatefulWidget {
 class _ColorPickerPageState extends State<ColorPickerPage> {
   double h = 0, s = 0, v = 0, a = 255;
   _ColorFieldMode _mode = _ColorFieldMode.rgb;
+  _PickerStyle _style = _PickerStyle.square;
+  // Where the finger was at the last step of a drag on the square or the wheel.
+  Offset? _dragLast;
   int _activeRow = 0;
   // The color the shade ramp and the harmonies are built from. It follows every edit EXCEPT a
   // tap on one of those derived swatches, so the strips hold still while they are explored
@@ -127,9 +145,11 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
       final hsv = prefs.getString(kColorPickerModePref) == _ColorFieldMode.hsv.name;
       final stored = prefs.getString(kColorPickerHarmonyPref);
       final kind = HarmonyKind.values.where((k) => k.name == stored).firstOrNull;
-      if (hsv || (kind != null && kind != _harmony)) {
+      final wheel = prefs.getString(kColorPickerStylePref) == _PickerStyle.wheel.name;
+      if (hsv || wheel || (kind != null && kind != _harmony)) {
         setState(() {
           if (hsv) _mode = _ColorFieldMode.hsv;
+          if (wheel) _style = _PickerStyle.wheel;
           _harmony = kind ?? _harmony;
         });
       }
@@ -144,6 +164,17 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
     unawaited(
       SharedPreferences.getInstance()
           .then((p) => p.setString(kColorPickerModePref, m.name))
+          .catchError((_) => true),
+    );
+  }
+
+  void _setStyle(_PickerStyle st) {
+    if (st == _style) return;
+    _unfocus();
+    setState(() => _style = st);
+    unawaited(
+      SharedPreferences.getInstance()
+          .then((p) => p.setString(kColorPickerStylePref, st.name))
           .catchError((_) => true),
     );
   }
@@ -422,19 +453,81 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
 
   // ---- the picker area ----
 
-  // Live update from a drag/tap on the saturation×value square.
-  void _onSv(Offset local, Size size) {
+  // A tap on the saturation×value square: the color goes to the tapped point.
+  void _tapSv(Offset local, double sq) {
     _unfocus(); // touching the picker area means the user is done typing
     _edit(() {
-      s = (local.dx / size.width).clamp(0.0, 1.0);
-      v = 1 - (local.dy / size.height).clamp(0.0, 1.0);
+      s = (local.dx / sq).clamp(0.0, 1.0);
+      v = 1 - (local.dy / sq).clamp(0.0, 1.0);
     });
+  }
+
+  // A drag on the square or the wheel starts: nothing moves yet (off-finger dragging).
+  void _dragStart(Offset local) {
+    _unfocus();
+    _dragLast = local;
+  }
+
+  // How far the finger moved since the last step. Read from the 2-D position because a
+  // per-axis recognizer reports its own axis only in `delta`.
+  Offset _dragStep(Offset local) {
+    final d = local - (_dragLast ?? local);
+    _dragLast = local;
+    return d;
+  }
+
+  // A drag on the square: the color moves by the finger's travel from where it was.
+  void _dragSv(Offset local, double sq) {
+    final d = _dragStep(local);
+    if (d == Offset.zero) return;
+    _edit(() {
+      s = (s + d.dx / sq).clamp(0.0, 1.0);
+      v = (v - d.dy / sq).clamp(0.0, 1.0);
+    });
+  }
+
+  // The wheel: hue is the angle (0° at the right, clockwise, like the hue ramp read top to
+  // bottom), saturation the distance from the center.
+  Offset _wheelPoint(double sq) {
+    final r = sq / 2, ang = h * math.pi / 180;
+    return Offset(r + math.cos(ang) * s * r, r + math.sin(ang) * s * r);
+  }
+
+  // Take a point of the wheel's box as the color; a point outside the disc lands on the rim.
+  void _setWheelPoint(Offset p, double sq) {
+    final r = sq / 2, dx = p.dx - r, dy = p.dy - r;
+    final dist = math.sqrt(dx * dx + dy * dy);
+    _edit(() {
+      s = (dist / r).clamp(0.0, 1.0);
+      // The exact center has no angle: keep the hue.
+      if (dist > 0) {
+        h = ((math.atan2(dy, dx) * 180 / math.pi) % 360).clamp(0.0, 359.999);
+      }
+    });
+  }
+
+  void _tapWheel(Offset local, double sq) {
+    _unfocus();
+    _setWheelPoint(local, sq);
+  }
+
+  void _dragWheel(Offset local, double sq) {
+    final d = _dragStep(local);
+    if (d == Offset.zero) return;
+    _setWheelPoint(_wheelPoint(sq) + d, sq);
   }
 
   // Live update from a drag/tap on the hue ramp.
   void _onHue(Offset local, double height) {
     _unfocus(); // touching the picker area means the user is done typing
     _edit(() => h = (local.dy / height * 360).clamp(0.0, 359.999));
+  }
+
+  // Live update from a drag/tap on the brightness bar (the wheel's companion): full value at
+  // the top.
+  void _onValue(Offset local, double height) {
+    _unfocus();
+    _edit(() => v = 1 - (local.dy / height).clamp(0.0, 1.0));
   }
 
   void _applyHex(String text) {
@@ -468,18 +561,59 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
   // same-axis recognizer wins the arena (the nested-scrollable rule).
   // Every update handler reads the full 2-D localPosition, so whichever
   // axis claims the gesture, the color still tracks both axes.
+  //
+  // A drag is off-finger (it moves the color from where it is, by the finger's travel), so
+  // there is no down handler here: only a finished tap puts the color under the finger.
   Widget _buildSvSquare(double sq) => SizedBox(
     width: sq,
     height: sq,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onVerticalDragDown: (d) => _onSv(d.localPosition, Size(sq, sq)),
-      onVerticalDragUpdate: (d) => _onSv(d.localPosition, Size(sq, sq)),
-      onHorizontalDragUpdate: (d) => _onSv(d.localPosition, Size(sq, sq)),
+      onTapUp: (d) => _tapSv(d.localPosition, sq),
+      onVerticalDragStart: (d) => _dragStart(d.localPosition),
+      onVerticalDragUpdate: (d) => _dragSv(d.localPosition, sq),
+      onHorizontalDragStart: (d) => _dragStart(d.localPosition),
+      onHorizontalDragUpdate: (d) => _dragSv(d.localPosition, sq),
       child: CustomPaint(
         key: const Key('pickerSvSquare'),
         painter: _SvPainter(h, s, v),
         size: Size(sq, sq),
+      ),
+    ),
+  );
+
+  // The hue wheel: same recognizers and the same off-finger drag as the square.
+  Widget _buildWheel(double sq) => SizedBox(
+    width: sq,
+    height: sq,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (d) => _tapWheel(d.localPosition, sq),
+      onVerticalDragStart: (d) => _dragStart(d.localPosition),
+      onVerticalDragUpdate: (d) => _dragWheel(d.localPosition, sq),
+      onHorizontalDragStart: (d) => _dragStart(d.localPosition),
+      onHorizontalDragUpdate: (d) => _dragWheel(d.localPosition, sq),
+      child: CustomPaint(
+        key: const Key('pickerWheel'),
+        painter: _WheelPainter(h, s, v),
+        size: Size(sq, sq),
+      ),
+    ),
+  );
+
+  // The brightness bar beside the wheel, in the hue ramp's place and with its recognizers.
+  Widget _buildValueBar(double sq) => SizedBox(
+    width: _kHueW,
+    height: sq,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragDown: (d) => _onValue(d.localPosition, sq),
+      onVerticalDragUpdate: (d) => _onValue(d.localPosition, sq),
+      onHorizontalDragUpdate: (d) => _onValue(d.localPosition, sq),
+      child: CustomPaint(
+        key: const Key('pickerValueBar'),
+        painter: _ValuePainter(h, s, v),
+        size: Size(_kHueW, sq),
       ),
     ),
   );
@@ -505,11 +639,17 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
 
   Widget _buildPickerArea(double sq) => Row(
     mainAxisSize: MainAxisSize.min,
-    children: [
-      _buildSvSquare(sq),
-      const SizedBox(width: _kGap),
-      _buildHueRamp(sq),
-    ],
+    children: _style == _PickerStyle.square
+        ? [
+            _buildSvSquare(sq),
+            const SizedBox(width: _kGap),
+            _buildHueRamp(sq),
+          ]
+        : [
+            _buildWheel(sq),
+            const SizedBox(width: _kGap),
+            _buildValueBar(sq),
+          ],
   );
 
   // ---- swatches: before/after, sources, derived ----
@@ -732,26 +872,54 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
     ],
   );
 
-  Widget _buildModeChips() => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: Wrap(
-      spacing: 6,
-      children: [
-        for (final m in _ColorFieldMode.values)
-          ChoiceChip(
-            label: Text(
-              m == _ColorFieldMode.rgb
-                  ? context.l10n.colorModelRgb
-                  : context.l10n.toolHsvShort,
-            ),
-            selected: _mode == m,
-            selectedColor: const Color(0xFF30A050),
-            visualDensity: VisualDensity.compact,
-            onSelected: (_) => _setMode(m),
-          ),
-      ],
-    ),
+  // The RGB/HSV chips, and at the row's end the button that swaps the coarse picker.
+  Widget _buildModeChips() => Row(
+    children: [
+      Expanded(
+        child: Wrap(
+          spacing: 6,
+          children: [
+            for (final m in _ColorFieldMode.values)
+              ChoiceChip(
+                label: Text(
+                  m == _ColorFieldMode.rgb
+                      ? context.l10n.colorModelRgb
+                      : context.l10n.toolHsvShort,
+                ),
+                selected: _mode == m,
+                selectedColor: const Color(0xFF30A050),
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) => _setMode(m),
+              ),
+          ],
+        ),
+      ),
+      _buildStyleToggle(),
+    ],
   );
+
+  // Shows a small picture of the OTHER coarse picker: a tap switches to it.
+  Widget _buildStyleToggle() {
+    final toWheel = _style == _PickerStyle.square;
+    return IconButton(
+      key: const Key('pickerStyleToggle'),
+      tooltip: toWheel
+          ? context.l10n.pickStyleWheel
+          : context.l10n.pickStyleSquare,
+      visualDensity: VisualDensity.compact,
+      onPressed: () =>
+          _setStyle(toWheel ? _PickerStyle.wheel : _PickerStyle.square),
+      icon: ClipRRect(
+        borderRadius: BorderRadius.circular(toWheel ? 12 : 3),
+        child: CustomPaint(
+          size: const Size(24, 24),
+          painter: toWheel
+              ? const _WheelPainter(0, 0, 1, marker: false)
+              : _SvPainter(h, 1, 1, marker: false),
+        ),
+      ),
+    );
+  }
 
   String _harmonyLabel(HarmonyKind k) => switch (k) {
     HarmonyKind.analogous => context.l10n.pickHarmonyAnalogous,
@@ -983,10 +1151,61 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
   }
 }
 
+// The ring at the current color: filled with it, black under white so it reads on anything.
+void _paintRing(Canvas canvas, Offset c, Color fill) {
+  canvas.drawCircle(c, _kRingR, Paint()..color = fill);
+  canvas.drawCircle(
+    c,
+    _kRingR,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..color = Colors.black
+      ..strokeWidth = 4,
+  );
+  canvas.drawCircle(
+    c,
+    _kRingR,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..color = Colors.white
+      ..strokeWidth = 2,
+  );
+}
+
+// The marker across a vertical bar at [y]: black under white, like the ring.
+void _paintBarMarker(Canvas canvas, Size size, double y) {
+  final r = Rect.fromLTWH(-1, y - 2, size.width + 2, 4);
+  canvas.drawRect(
+    r,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..color = Colors.black
+      ..strokeWidth = 4,
+  );
+  canvas.drawRect(
+    r,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..color = Colors.white
+      ..strokeWidth = 2,
+  );
+}
+
+const _kHues = [
+  Color(0xFFFF0000),
+  Color(0xFFFFFF00),
+  Color(0xFF00FF00),
+  Color(0xFF00FFFF),
+  Color(0xFF0000FF),
+  Color(0xFFFF00FF),
+  Color(0xFFFF0000),
+];
+
 /// The saturation (x) × value (y) square for the current hue, with a ring at the current S,V.
 class _SvPainter extends CustomPainter {
   final double h, s, v;
-  _SvPainter(this.h, this.s, this.v);
+  final bool marker;
+  const _SvPainter(this.h, this.s, this.v, {this.marker = true});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1009,46 +1228,102 @@ class _SvPainter extends CustomPainter {
           colors: [Colors.transparent, Colors.black],
         ).createShader(rect),
     );
-    final c = Offset(
-      (s * size.width).clamp(0, size.width).toDouble(),
-      ((1 - v) * size.height).clamp(0, size.height).toDouble(),
-    );
-    canvas.drawCircle(
-      c,
-      7,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = Colors.black
-        ..strokeWidth = 3,
-    );
-    canvas.drawCircle(
-      c,
-      7,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = Colors.white
-        ..strokeWidth = 1.5,
+    if (!marker) return;
+    _paintRing(
+      canvas,
+      Offset(
+        (s * size.width).clamp(0, size.width).toDouble(),
+        ((1 - v) * size.height).clamp(0, size.height).toDouble(),
+      ),
+      HSVColor.fromAHSV(1, h, s, v).toColor(),
     );
   }
 
   @override
-  bool shouldRepaint(_SvPainter o) => o.h != h || o.s != s || o.v != v;
+  bool shouldRepaint(_SvPainter o) =>
+      o.h != h || o.s != s || o.v != v || o.marker != marker;
+}
+
+/// The hue wheel: hue around (0° at the right, clockwise), saturation outward, shown at the
+/// current value, so the color under the ring is the current color. A ring marks it.
+class _WheelPainter extends CustomPainter {
+  final double h, s, v;
+  final bool marker;
+  const _WheelPainter(this.h, this.s, this.v, {this.marker = true});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.shortestSide / 2;
+    final center = size.center(Offset.zero);
+    final rect = Rect.fromCircle(center: center, radius: r);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(rect));
+    canvas.drawRect(
+      rect,
+      Paint()..shader = const SweepGradient(colors: _kHues).createShader(rect),
+    );
+    // white at the center fading out to the pure hue at the rim
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Colors.white, Color(0x00FFFFFF)],
+        ).createShader(rect),
+    );
+    if (v < 1) {
+      canvas.drawRect(
+        rect,
+        Paint()..color = Colors.black.withValues(alpha: 1 - v),
+      );
+    }
+    canvas.restore();
+    if (!marker) return;
+    final ang = h * math.pi / 180;
+    _paintRing(
+      canvas,
+      center + Offset(math.cos(ang), math.sin(ang)) * (s.clamp(0.0, 1.0) * r),
+      HSVColor.fromAHSV(1, h, s, v).toColor(),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_WheelPainter o) =>
+      o.h != h || o.s != s || o.v != v || o.marker != marker;
+}
+
+/// The vertical brightness bar beside the wheel: the current hue and saturation at full value
+/// (top) down to black, with a marker at the current value.
+class _ValuePainter extends CustomPainter {
+  final double h, s, v;
+  const _ValuePainter(this.h, this.s, this.v);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [HSVColor.fromAHSV(1, h, s, 1).toColor(), Colors.black],
+        ).createShader(rect),
+    );
+    _paintBarMarker(
+      canvas,
+      size,
+      ((1 - v) * size.height).clamp(0, size.height).toDouble(),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ValuePainter o) => o.h != h || o.s != s || o.v != v;
 }
 
 /// The vertical hue ramp (0–360°) with a marker at the current hue.
 class _HuePainter extends CustomPainter {
   final double h;
-  _HuePainter(this.h);
-
-  static const _hues = [
-    Color(0xFFFF0000),
-    Color(0xFFFFFF00),
-    Color(0xFF00FF00),
-    Color(0xFF00FFFF),
-    Color(0xFF0000FF),
-    Color(0xFFFF00FF),
-    Color(0xFFFF0000),
-  ];
+  const _HuePainter(this.h);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1059,16 +1334,13 @@ class _HuePainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: _hues,
+          colors: _kHues,
         ).createShader(rect),
     );
-    final y = (h / 360 * size.height).clamp(0, size.height).toDouble();
-    canvas.drawRect(
-      Rect.fromLTWH(-1, y - 2, size.width + 2, 4),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = Colors.white
-        ..strokeWidth = 2,
+    _paintBarMarker(
+      canvas,
+      size,
+      (h / 360 * size.height).clamp(0, size.height).toDouble(),
     );
   }
 
