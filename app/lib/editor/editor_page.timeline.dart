@@ -558,6 +558,8 @@ extension _EditorTimeline on _EditorPageState {
           _showHideToolsSheet,
         ),
         _sheetItem(ctx, Icons.fit_screen, ctx.l10n.viewFit, _fitView),
+        // ADR 0068: with every tool option remembered, this is the way back to the defaults.
+        _sheetItem(ctx, Icons.restart_alt, ctx.l10n.viewResetToolSettings, _resetToolSettings),
       ]);
 
   List<dynamic> _layerList() {

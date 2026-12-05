@@ -92,6 +92,7 @@ import 'replay/timelapse_export.dart';
 import 'replay/timelapse_plan.dart';
 import 'makapix_icon.dart';
 import 'tool_l10n.dart';
+import 'tool_settings_store.dart';
 import 'tools.dart';
 import 'thumbnail.dart';
 import 'widgets/geared_slider.dart';
@@ -127,6 +128,7 @@ part 'editor_page.layers.dart';
 part 'editor_page.text.dart';
 part 'editor_page.emoji.dart';
 part 'editor_page.live.dart';
+part 'editor_page.toolprefs.dart';
 
 const double _kMinZoom = 0.25, _kMaxZoom = 32.0;
 // One zoom step: the keyboard Commands, the Hand tool's row-1 buttons, and its double tap.
@@ -319,6 +321,17 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // the Frames page narrates its own refusals on its status line and suppresses the toast.
   int _refusalSeqSeen = -1;
   bool _suppressRefusalToast = false;
+  // ---- Remembered tool settings (ADR 0068, editor_page.toolprefs.dart): no tool option is
+  // session-only. `_toolPrefsLoading` is the startup read `_initPersistence` waits for;
+  // `_toolPrefsLoaded` keeps a save from storing the defaults over the stored settings before
+  // that read has landed; `_toolPrefsSaved` is the text stored last; `_toolDefaultsJson` and
+  // `_gradExtraDefaults` are the fresh-install values, captured in initState for the reset.
+  Future<void>? _toolPrefsLoading;
+  bool _toolPrefsLoaded = false;
+  String? _toolPrefsSaved;
+  Timer? _toolPrefsTimer;
+  late final String _toolDefaultsJson;
+  late final List<Color> _gradExtraDefaults;
   String _tool = 'Pencil'; // l10n-ignore: tool id
   Color _primary = const Color(0xFF000000);
   // The last primary before the current one — the X Command's swap partner ("swap with
@@ -342,7 +355,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // (Line/Rect/Ellipse/Triangle), and the round Eraser. Default OFF; persisted (_kAaPref).
   bool _aa = false;
   // Symmetry / mirror drawing (ADR 0026): a session setting — Off with a centered axis on every
-  // editor open, never persisted, never in .mkpx. Mode 0 Off · 1 H (left ↔ right, vertical
+  // editor open until ADR 0068; the MODE is remembered now, the axis is not, and neither is in .mkpx. Mode 0 Off · 1 H (left ↔ right, vertical
   // axis line) · 2 V (top ↔ bottom) · 3 Both. Each axis is an integer in HALF-PIXEL canvas
   // units (`x' = A − x`; even = through a pixel column, odd = between two), null = centered
   // (follows resizes). Set only from the Mirror tool (ADR 0054), where one finger on the canvas
@@ -351,23 +364,23 @@ class _EditorPageState extends ConsumerState<EditorPage>
   int? _symAx, _symAy;
   // The Color picker's Return chip: after a pick, go back to the last paint tool, so the picked
   // color can be used at once. On by default, persisted (_kPickReturnPref). `_lastPaintTool` is
-  // the most recently selected member of _kPaintTools (session-only; Pencil until one is chosen).
+  // the most recently selected member of _kPaintTools (remembered, ADR 0068; Pencil until one is chosen).
   bool _pickReturn = true;
   String _lastPaintTool = 'Pencil'; // l10n-ignore: tool id
   bool _eyedropLayer = false; // Eyedropper source: false = composited frame (default), true = active layer's raw pixels
   bool _selColorLayer = false; // Select Color source: false = composited frame (default), true = active layer's raw pixels
-  bool _copyLayer = true; // Copy source: true = active layer's raw pixels (default), false = composited frame; session-only
+  bool _copyLayer = true; // Copy source: true = active layer's raw pixels (default), false = composited frame; remembered (ADR 0068)
   // Eraser Intensity (ADR 0051): how much alpha one Eraser stroke removes, 1..255. 255 is the
-  // hard eraser and the default; session-only, so every launch opens on it. Its own field and
+  // hard eraser and the default; remembered since ADR 0068. Its own field and
   // verb, not `_intensity`: the engine's Eraser never read `SetIntensity`.
   int _eraseIntensity = 255;
-  bool _eraseFrame = false; // Eraser scope (ADR 0043): false = the active layer (default), true = every visible, unlocked layer of the frame; session-only
+  bool _eraseFrame = false; // Eraser scope (ADR 0043): false = the active layer (default), true = every visible, unlocked layer of the frame; remembered (ADR 0068)
   bool _perfect = false; // Pencil pixel-perfect: drop L-corner doubles on a 1px stroke
   int _threshold = 0; // Bucket / Select-by-Color color tolerance: exact-match by default
   bool _contiguous = true;
   // Bucket / Select Color "Diagonal" (2026-09-16): 8-connected regions — a flood or color
   // selection also joins through diagonal neighbors. Shared by both tools like Contiguous,
-  // shown only under Contiguous (inert in Global), session-only (resets to off).
+  // shown only under Contiguous (inert in Global), remembered (ADR 0068).
   bool _diagonal = false;
   bool _fillAllLayers = false; // Bucket: decide the fill region from the composited image
   bool _shapeFill = false; // shapes default to Outline (the engine is told on tool select)
@@ -460,7 +473,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       _intensityByTool[_tool] ?? switch (_tool) { 'Airbrush' => 50, 'Dodge' || 'Burn' => 128, 'Blur' => 90, _ => 25 };
   set _intensity(int v) => _intensityByTool[_tool] = v;
   String _selMode = 'Replace'; // l10n-ignore: engine mode
-  // Select tool, Expand / Contract dialog: the thickness and shape used last (session-only,
+  // Select tool, Expand / Contract dialog: the thickness and shape used last (remembered,
   // shared by both buttons). The shape is the engine token: 'Round' | 'Square' | 'Diamond'.
   int _selGrowBy = 1;
   String _selGrowShape = 'Round'; // l10n-ignore: engine token
@@ -509,9 +522,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // SetLevelsScope in the engine). Layer is the default.
   bool _flipFrame = false, _rotateFrame = false, _resizeFrame = false, _invertFrame = false, _hsvFrame = false, _bcFrame = false, _lvFrame = false;
   // Outline tool (2026-09-04 rider): Side (outside/inside), Corners (round = 4-connected,
-  // square = 8-connected), Width 1–4. Session-only, like the other row-1 action options.
+  // square = 8-connected), Width 1–4. Remembered, like every tool option (ADR 0068).
   bool _outlineInside = false, _outlineSquare = false;
-  bool _outlineAllLayers = false; // Outline: read every visible layer, still write the active one; session-only
+  bool _outlineAllLayers = false; // Outline: read every visible layer, still write the active one; remembered (ADR 0068)
   int _outlineWidth = 1;
   // Rotate tool cleanEdge resampling (SetCleanEdge/SetCleanEdgeWidth): free-angle rotations
   // sample the edge-aware cleanEdge reconstruction instead of nearest-neighbor. On by default
@@ -525,16 +538,16 @@ class _EditorPageState extends ConsumerState<EditorPage>
   double _resizeCleanEdgeWidth = 1.0;
   // Wrap (ADR 0057): which edges of the canvas wrap around, for every tool that writes past an
   // edge. 0 off · 1 H (left and right) · 2 V (top and bottom) · 3 both, in engine order. Set
-  // only from the Wrap tool; session-only. (Until ADR 0057 this was a chip on the Move tool.
+  // only from the Wrap tool; remembered (ADR 0068). (Until ADR 0057 this was a chip on the Move tool.
   // The former "Protect pixels" companion was removed from the UI 2026-09-04, ADR 0023; the
   // engine's SetProtectPixels and SetWrap verbs stay functional so old journals replay.)
   int _wrapMode = 0;
   // Slow (ADR 0020): the Move / Move-selection / Paste draft drags are geared down (drag_gear.dart)
-  // so an exact pixel is easy to land. Shared by the Move and CopyPaste tools, session-only (not
-  // persisted, like Wrap) and UI-only — the engine never hears about it.
+  // so an exact pixel is easy to land. Shared by the Move and CopyPaste tools, remembered
+  // (ADR 0068) and UI-only — the engine never hears about it.
   bool _slowDrafts = false;
   // Stroke Draft (ADR 0046): one chip shared by the single-coat tools. On = strokes collect in a
-  // Draft (one coat) until the commit pill lands them. Session-only, default off.
+  // Draft (one coat) until the commit pill lands them. Remembered (ADR 0068), default off.
   // `_strokeDraftLen` = strokes in the open Draft, from the engine state JSON ("stroke_draft").
   bool _strokeDraft = false;
   // Pixel tap (ADR 0067): one chip shared by _kPixelTapTools, default off, persisted
@@ -557,7 +570,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Move tool mode: false = move the layer/pixels (default); true = move only the selection mask.
   bool _moveSelectionMode = false;
   // Move tool "Frame" mode (ADR 0041): the draft lifts every unlocked layer of the frame, not
-  // just the active layer / move-group. Session-only; never true together with
+  // just the active layer / move-group. Remembered (ADR 0068); never true together with
   // `_moveSelectionMode` (the row-1 toggle is Frame · Layer · Selection).
   bool _moveFrameMode = false;
   // The verb that opens the pixel move draft for the current mode. // l10n-ignore: DSL verbs
@@ -627,7 +640,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // that meaning until it lifts, whatever happens to the tool meanwhile); `_handMoved` says it
   // left the tap slop and became a pan. `_handTapPos`/`_handTapStamp` remember the last tap for
   // the double tap; `_pointerStamp` is the timestamp of the pointer event being handled.
-  // Echo tool (ADR 0049), session-only like the Move mode: the target its swatches apply to
+  // Echo tool (ADR 0049), remembered like the Move mode (ADR 0068): the target its swatches apply to
   // (Frame, or the active layer), the frames a tap runs on (this frame, the ones before it,
   // the ones after it, in any combination but never none), and whether a tap then steps to
   // the next frame.
@@ -661,8 +674,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // grammar, not a Binding; mid-drag changes re-evaluate on the next pointer event.
   bool _constrainHeld = false;
   // The Constrain pill's mode (ADR 0050, 0055): Free, Straight, Diagonal or Isometric, cycled by a tap on the
-  // pill. One mode for every tool, kept for the session only: it is never persisted, so the
-  // editor always opens on Free. Input-space like the held Shift: no verb, nothing journaled.
+  // pill. One mode for every tool, remembered across restarts since ADR 0068 (it always
+  // opened on Free before). Input-space like the held Shift: no verb, nothing journaled.
   ConstrainMode _constrainMode = ConstrainMode.free;
   // Control tips (ADR 0056): the control whose explanation the help band shows in place of
   // the tool's tip. Set by a tap on a control that has a HelpTopic (_showHelp); cleared by
@@ -1087,7 +1100,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
     // The ants timer starts stopped; _syncAntsAnimation() runs it only while marching ants
     // are actually on screen (a selection/eraser outline, the cursor footprint, or a
     // selection draft). [audit][battery F2]
-    _loadToolOrder();
+    // Every field still holds its default here: what Reset tool settings goes back to.
+    _toolDefaultsJson = encodeToolSettings(_toolSettingsMap());
+    _gradExtraDefaults = List.of(_gradExtra);
+    _toolPrefsLoading = _loadToolOrder();
     _textCtrl.addListener(_onTextChanged);
     _initTextTool();
     _initEmojiTool();
@@ -1151,8 +1167,20 @@ class _EditorPageState extends ConsumerState<EditorPage>
   /// their own inside [TapAgainDeleteButton]). Keyed by frame index; `_send` disarms it.
   final _frameDeleteArm = TapAgainArm();
 
+  // Every settings change in the editor goes through setState, so this is the one place that
+  // books a save of the remembered tool settings (ADR 0068).
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _touchToolSettings();
+  }
+
   @override
   void dispose() {
+    // The settings as they stand, so a pillar switch never loses the last second of changes.
+    _toolPrefsTimer?.cancel();
+    _toolPrefsTimer = null;
+    _saveToolSettingsNow();
     _frameDeleteArm.dispose();
     _playTicker?.dispose(); // legal while active; must precede super.dispose (mixin asserts)
     _viewTicker?.dispose();
@@ -1229,6 +1257,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      _saveToolSettingsNow(); // Android can kill a backgrounded app with no further callback
       final now = DateTime.now().millisecondsSinceEpoch;
       if (now - _lastLifecycleFlushMs > 2000) {
         _lastLifecycleFlushMs = now;

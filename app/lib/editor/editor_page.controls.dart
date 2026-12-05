@@ -355,7 +355,7 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'Eraser') {
       // Eraser scope (ADR 0043), leading the row like the Copy and Move toggles: Layer = the
       // active layer (default); Frame = every visible, unlocked layer of the frame, whatever
-      // the active layer is. Session-only.
+      // the active layer is. Remembered (ADR 0068).
       children.add(KeyedSubtree(
         key: const ValueKey('erase-scope-toggle'),
         child: _toggle([l10n.optFrame, l10n.optLayer], _eraseFrame ? 0 : 1, help: const [HelpTopic.eraseFrame, HelpTopic.eraseLayer], (i) {
@@ -831,7 +831,7 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'CopyPaste') {
       // Copy source: Layer = the active layer's raw stored pixels (default); Frame = the
       // composited frame, what the canvas shows. Cut is a layer edit, so it is hidden in Frame
-      // mode rather than pretending to cut a composite. Session-only, like the Eyedropper's.
+      // mode rather than pretending to cut a composite. Remembered, like the Eyedropper's (ADR 0068).
       children.add(_toggle(scope, _copyLayer ? 0 : 1, help: const [HelpTopic.copyLayer, HelpTopic.copyFrame], (i) {
         setState(() => _copyLayer = i == 0);
         _send('SetCopySource(${_copyLayer ? 'Layer' : 'Frame'})');
@@ -1443,7 +1443,7 @@ extension _EditorControls on _EditorPageState {
 
   // Slow (ADR 0020): one shared chip on the Move and CopyPaste rows — the same flag gears the
   // Move / Move-selection / Paste draft drags (drag_gear.dart). Takes effect on the NEXT drag
-  // (the divisor is captured at drag begin); a pending draft is untouched. Session-only, UI-only.
+  // (the divisor is captured at drag begin); a pending draft is untouched. UI-only; remembered (ADR 0068).
   // The tool a recorded operation came from, by the engine's op token: its icon and its
   // translated name stand for the operation on an Echo swatch (ADR 0049).
   // l10n-ignore-start: engine op tokens and tool ids
@@ -1755,7 +1755,7 @@ extension _EditorControls on _EditorPageState {
   // ---- Symmetry / mirror drawing (ADR 0026, ADR 0054) -----------------------------------------
   // One global mode across the mirroring tools, set only in the Mirror tool: its row-1 holds the
   // four modes, Recenter, the axis readout and the Slow chip, and its canvas drag moves the
-  // axis. Session-only state. (Until ADR 0054 every mirroring tool carried a Mirror chip.)
+  // axis. The mode is remembered, the axis is not (ADR 0068). (Until ADR 0054 every mirroring tool carried a Mirror chip.)
 
   /// Row-1 of the Mirror tool.
   List<Widget> _mirrorToolRow() {
@@ -1834,7 +1834,7 @@ extension _EditorControls on _EditorPageState {
 
   // ---- Wrap (ADR 0057) -----------------------------------------------------------------------
   // One global mode across every tool that writes past an edge of the canvas, set only in the
-  // Wrap tool. Session-only state. (Until ADR 0057 it was a chip on the Move tool, Move only.)
+  // Wrap tool. Remembered (ADR 0068). (Until ADR 0057 it was a chip on the Move tool, Move only.)
 
   /// Row-1 of the Wrap tool: the four modes in engine order (0 off, 1 H, 2 V, 3 both).
   Widget _wrapToolRow() {

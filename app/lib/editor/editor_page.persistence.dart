@@ -52,6 +52,9 @@ extension _EditorPersistence on _EditorPageState {
       debugPrint('persistence init failed (editor still usable, no autosave): $e');
       return;
     }
+    // ADR 0068: the remembered tool settings land before the drawing opens, so the Journal's
+    // replay baseline (taken at the attach below) is the settings the artist will draw with.
+    await _toolPrefsLoading;
     if (!mounted) return;
 
     final curId = _prefs?.getString(_kCurrentDrawing);
@@ -79,6 +82,8 @@ extension _EditorPersistence on _EditorPageState {
     if (!mounted) return;
     _refreshState();
     _redraw();
+    // A remembered Precision tool: its reticle belongs on the drawing that just opened.
+    if (_isPrecision) _parkReticle();
 
     // ADR 0014 [G-39]: from here on the canvas may accept strokes — before this point a stroke
     // would have been clobbered by the restore and left pixels in no Journal.

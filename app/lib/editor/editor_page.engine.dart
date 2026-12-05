@@ -117,6 +117,9 @@ extension _EditorEngine on _EditorPageState {
           if (_patternActive) _send(_patternDsl);
           if (!_gradDither.isOff) _send('SetGradientDither(${_gradDither.dsl})');
         });
+        // Last: the remembered tool and tool options (ADR 0068). After the toolbar state above,
+        // which its hidden-tools rule reads.
+        _restoreToolSettings(prefs);
       }
     } catch (_) {/* prefs unavailable → keep defaults */}
   }
@@ -1817,7 +1820,7 @@ extension _EditorEngine on _EditorPageState {
 
   // The Select tool's Expand / Contract buttons: ask for the thickness and shape, then grow or
   // shrink the selection mask (one undo step). The dialog opens on the values used last; both
-  // buttons share them, session-only. Cancel changes nothing.
+  // buttons share them, remembered (ADR 0068). Cancel changes nothing.
   Future<void> _growSelectionDialog({required bool expand}) async {
     final r = await showSelectionGrowDialog(context, expand: expand, thickness: _selGrowBy, shape: _selGrowShape);
     if (r == null || !mounted) return;

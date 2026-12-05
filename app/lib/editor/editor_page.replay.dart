@@ -383,6 +383,7 @@ extension _EditorReplay on _EditorPageState {
     if (!_engineReady) return;
     _resendEngineTool();
     _pushToolSettings();
+    _pushAdjustScopes(); // a remembered Frame scope is in force from the first line (ADR 0068)
     _send('SetPrimaryColor(${_hex(_primary)})');
     if (_tool == 'Gradient') {
       _send('SetGradientType($_gradKind)');
