@@ -1,6 +1,8 @@
 // Makapix Club app — Flutter entry point. Kept deliberately thin (Flutter requires
 // lib/main.dart as the default build target); the neutral app root lives in app.dart
 // and the two co-equal pillars in lib/editor/ and lib/club/.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +11,8 @@ import 'club/api/club_user_agent.dart';
 import 'club/state/pulse_providers.dart';
 import 'dev/battery_stats.dart';
 import 'editor/emoji/emoji_licenses.dart';
+import 'editor/live/live_flag.dart';
+import 'editor/live/pre_live_backup.dart';
 import 'editor/text/font_licenses.dart';
 import 'l10n/app_locale.dart';
 import 'shell/launch_pillar.dart';
@@ -22,6 +26,10 @@ Future<void> main() async {
   // plugins, and the Dio clients capture it synchronously when built — so it is awaited here,
   // before any provider can construct one. Never throws; a plugin failure leaves the fallback.
   await ClubUserAgent.init();
+  // A build with Live layers copies the drawings aside before it touches one (the editor
+  // waits on the same run). Started here so it happens whichever pillar opens. Local files
+  // only, never awaited on the launch path.
+  if (liveLayersOn) unawaited(preLiveBackup());
   // Which pillar to mount first: the editor if that is where the user was within the last
   // 24 h (ADR 0035), else the Club. Decided before the first frame so nothing flashes; a
   // preferences hiccup means the Club. Never throws, bounded at 2 s.

@@ -500,7 +500,9 @@ extension _EditorFileIo on _EditorPageState {
     }
     // The layers file offered by the "Share the layers (.mkpx)" checkbox, taken at the same
     // instant as everything else.
-    final mkpxBytes = engine.saveCompactWithMeta(_provenance.toMeta());
+    // A build with Live layers writes `.mkpx` v11, which the Club and every released client
+    // refuse (ADR 0065): until the launch it offers no layers file at all.
+    final mkpxBytes = liveLayersOn ? null : engine.saveCompactWithMeta(_provenance.toMeta());
     // Encode off the UI thread so a multi-frame WebP doesn't jank/ANR [audit F-12], behind the
     // progress modal so no edit can land mid-assembly.
     final (bytes, canceled, _) =

@@ -170,6 +170,7 @@ extension _EditorLive on _EditorPageState {
   }
 
   void _openFigure(LiveShape s, String tool) {
+    _endLiveEdit(); // an edit still open gives its tools back first: `prev` must be the artist's own
     final prev = (
       primary: _primary,
       previous: _previousPrimary,
@@ -184,7 +185,6 @@ extension _EditorLive on _EditorPageState {
     );
     _liveReopening = true;
     try {
-      _endLiveEdit();
       setState(() {
         if (tool == 'Shape') _shapeKind = s.kind;
         _shapeFill = s.fill;
@@ -234,6 +234,7 @@ extension _EditorLive on _EditorPageState {
     if (lib == null || lib.entry(t.font) == null) return false;
     final font = await lib.load(t.font);
     if (!mounted || font == null) return false;
+    _endLiveEdit(); // as `_openFigure`
     final prev = (
       primary: _primary,
       previous: _previousPrimary,
@@ -247,7 +248,6 @@ extension _EditorLive on _EditorPageState {
     );
     _liveReopening = true;
     try {
-      _endLiveEdit();
       _selectTool('Text');
       final argb = argbOfHex(t.color);
       setState(() {
@@ -285,10 +285,10 @@ extension _EditorLive on _EditorPageState {
     final lib = _emojiLib;
     final i = lib?.indexOf(e.id);
     if (lib == null || i == null) return false;
+    _endLiveEdit(); // as `_openFigure`
     final prev = (id: _emojiId, scale: _emojiScale);
     _liveReopening = true;
     try {
-      _endLiveEdit();
       _selectTool('Emoji');
       setState(() {
         _emojiId = e.id;
