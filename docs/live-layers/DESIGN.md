@@ -231,12 +231,10 @@ Choices I made without asking. Any of them can be overturned.
   the budget has room for, it is refused and rolled back like any over-budget change.
 - **Keep live sits on the Text tool's own bar too**, since the keyboard can cover the pill.
 - **No control tip for Keep live yet**: it has a tooltip, like Commit and Cancel beside it.
-- **A build with the switch on copies the phone's drawings aside by itself**, once, before it
-  loads or saves one (`live/pre_live_backup.dart`): to
-  `Android/data/club.makapix.app/files/pre-live-backup/`, where `adb pull` reaches them. The
-  rule was "back up the phone's drawings to the laptop before installing"; a release build's
-  private folder cannot be read over adb, so the copy has to be made by the app, and it is
-  pulled to the laptop right after the first launch. If the copy fails the editor runs
-  without saving anything.
+- **The first test build copied the phone's drawings aside by itself** before touching one
+  (a release build's private folder cannot be read over adb). The user chose not to ship that
+  step to beta testers (2026-12-05), so it was removed; the code is in git history at
+  `1bb9659c` (`live/pre_live_backup.dart`). A tester who falls back to a build without the
+  switch cannot open what the beta saved: accepted for now.
 - **A build with the switch on offers no layers file when posting to the Club**: the file
   would be v11, which the server and every released client refuse. The picture posts as usual.

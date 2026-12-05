@@ -40,11 +40,6 @@ extension _EditorPersistence on _EditorPageState {
   Future<void> _initPersistence() async {
     try {
       final dir = await getApplicationSupportDirectory();
-      // A build with Live layers writes a format the store build refuses: the drawings are
-      // copied aside before one is loaded or saved, or this editor does not persist at all.
-      if (liveLayersOn && !await preLiveBackup()) {
-        throw StateError('the drawings could not be copied aside first');
-      }
       _store = DrawingStore(dir);
       _prefs = await SharedPreferences.getInstance();
       // Stored keyboard Bindings (6.B-ready; the file doesn't exist until a rebinding UI

@@ -15,6 +15,9 @@
 #         ./release_android.ps1 -DryRun              # preflight + gates + print the plan; no changes
 #         ./release_android.ps1 -VersionName 1.1.0   # bump the user-visible version too
 #         ./release_android.ps1 -SkipGates           # only when the gates just ran
+#         ./release_android.ps1 -Track internal -Live -VersionName 1.25.0-beta.1 -NotesDir distribution/whatsnew-beta
+#                                                    # the beta: Live layers and Effects switched on
+#                                                    # (ADR 0064). Refused for the production track.
 #
 # Release notes: every distribution/whatsnew/whatsnew-<language> file (Play language codes,
 # ≤500 chars each). A translation committed before the English file is refused as stale.
@@ -24,7 +27,8 @@ param(
   [string]$NotesDir = "distribution/whatsnew",           # whatsnew-<Play language> files
   [string]$NotesFile,                                     # override: one file, en-US only
   [switch]$SkipGates,
-  [switch]$DryRun
+  [switch]$DryRun,
+  [switch]$Live                                           # the beta build: Live layers and Effects on
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,6 +44,9 @@ function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 Step "Preflight"
 $dirty = git -C $root status --porcelain
 if ($dirty) { Fail "working tree is not clean — commit or stash first:`n$dirty" }
+# A build with Live layers writes .mkpx v11, which every build without the switch refuses (ADR
+# 0065). It must never reach the production track; and a beta carries a name that says so.
+if ($Live -and $Track -eq "production") { Fail "-Live is a beta build: it cannot go to the production track" }
 $branch = git -C $root rev-parse --abbrev-ref HEAD
 if ($branch -ne "main") { Fail "releases are cut from main (current branch: $branch)" }
 if (-not (Test-Path $keyFile) -and -not $DryRun) {
@@ -66,6 +73,10 @@ $verLine = (Get-Content $pubspec) -match '^version:' | Select-Object -First 1
 if ($verLine -notmatch '^version:\s*(\S+)\+(\d+)\s*$') { Fail "cannot parse '$verLine' in app/pubspec.yaml" }
 $curName = $Matches[1]; $curCode = [int]$Matches[2]
 $name = if ($VersionName) { $VersionName } else { $curName }
+# Checked on the name actually released: after a beta, pubspec holds the beta's name, and a
+# production release must be given its own (-VersionName 1.25.0).
+if ($Live -and $name -notmatch 'beta') { Fail "-Live needs a beta version name, e.g. -VersionName 1.25.0-beta.1" }
+if (-not $Live -and $name -match 'beta') { Fail "'$name' is a beta name: pass -VersionName for a regular release, or -Live for a beta" }
 
 # ---- Gates -----------------------------------------------------------------
 if ($SkipGates) {
@@ -116,7 +127,8 @@ Write-Host "    releasing as $name+$code (was $curName+$curCode)"
 if ($DryRun) {
   Step "DryRun — stopping before any changes"
   Write-Host "Would: write 'version: $name+$code' to app/pubspec.yaml"
-  Write-Host "Would: ./build_android.ps1 -Bundle   (prod backend — the default)"
+  $liveWould = if ($Live) { " -Live" } else { "" }
+  Write-Host "Would: ./build_android.ps1 -Bundle$liveWould   (prod backend — the default)"
   $notesFrom = if ($NotesFile) { $NotesFile } else { "$NotesDir (every whatsnew-*)" }
   Write-Host "Would: upload $aab to '$Track' with notes from $notesFrom"
   Write-Host "Would: commit + tag v$name+$code + push origin main --follow-tags"
@@ -128,7 +140,7 @@ Step "Writing version: $name+$code"
 (Get-Content $pubspec) -replace '^version:\s*\S+\s*$', "version: $name+$code" | Set-Content $pubspec -Encoding utf8
 
 Step "Building signed prod AAB"
-& "$root\build_android.ps1" -Bundle
+& "$root\build_android.ps1" -Bundle -Live:$Live
 if ($LASTEXITCODE -ne 0) { Fail "AAB build failed (pubspec already bumped — fix and rerun)" }
 
 # ---- Upload -----------------------------------------------------------------

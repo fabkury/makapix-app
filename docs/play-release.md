@@ -28,6 +28,23 @@ together (`play_publish.py publish --notes-dir`). Update them in the same commit
 release script refuses a translation last committed before `whatsnew-en-US`, so last release's notes
 never ship in another language. `-NotesFile <file>` overrides with a single en-US file.
 
+**The beta (Live layers and Effects, ADR 0064).** One app, two channels: the beta is the same
+package on a testing track, built from `main` with the switch on.
+
+```powershell
+./release_android.ps1 -Track internal -Live -VersionName 1.25.0-beta.2 -NotesDir distribution/whatsnew-beta
+```
+
+- `-Live` is refused for the production track, and needs a version name containing `beta`.
+- Testers are the internal-testing list in Play Console (up to 100 accounts; no Google review).
+- Version codes are one line across all tracks, and a tester gets the highest code they are
+  entitled to. After every production release, release the beta again on top of it, or testers
+  fall back to the production build, which cannot open `.mkpx` v11 drawings the beta saved
+  (ADR 0065; accepted for now, user decision 2026-12-05).
+- After a beta, `pubspec.yaml` holds the beta's name: the next production release must pass
+  `-VersionName` (the script refuses a beta name without `-Live`).
+- Its notes live in `distribution/whatsnew-beta/`, so the production notes stay untouched.
+
 Notes on tracks:
 
 - `-Track` defaults to **production** (since 2026-08-10; it was `internal` before). Use

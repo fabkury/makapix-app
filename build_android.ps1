@@ -9,7 +9,9 @@
 # Usage:  ./build_android.ps1            (build APK, prod back end — the default everywhere)
 #         ./build_android.ps1 -Install   (build APK, then install to a USB-connected phone)
 #         ./build_android.ps1 -Dev       (point the app at the development back end)
-#         ./build_android.ps1 -Live      (turn on Live layers and Effects, unreleased: ADR 0064)
+#         ./build_android.ps1 -Live      (turn on Live layers and Effects, unreleased: ADR 0064;
+#                                         with -Bundle it makes the beta's bundle, which
+#                                         release_android.ps1 keeps off the production track)
 #         ./build_android.ps1 -Bundle    (build a signed .aab for Play upload instead of an APK)
 #         ./build_android.ps1 -ScalingLab (developer APK: adds the scaling lab to Club Settings;
 #                                         never applied to a -Bundle)
@@ -61,9 +63,13 @@ if ($fcmDefines.Count -eq 0) {
 
 if ($Bundle) {
   # Signed Android App Bundle for the Play Store (release signing comes from app/android/key.properties).
-  Write-Host "==> Building release AAB (CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
+  # -Live makes the beta's bundle (Live layers and Effects on, ADR 0064). Such a build writes
+  # .mkpx v11, which a build without the switch refuses (ADR 0065): testing tracks only.
+  $liveBundleDefine = if ($Live) { "--dart-define=LIVE_LAYERS=true" } else { $null }
+  $liveNote = if ($Live) { ", LIVE LAYERS ON: a beta, never for production" } else { "" }
+  Write-Host "==> Building release AAB (CLUB_ENV=$clubEnv$liveNote)..." -ForegroundColor Cyan
   Push-Location "$root\app"
-  flutter build appbundle --release --dart-define=CLUB_ENV=$clubEnv @fcmDefines
+  flutter build appbundle --release --dart-define=CLUB_ENV=$clubEnv $liveBundleDefine @fcmDefines
   Pop-Location
   if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -76,8 +82,7 @@ if ($Bundle) {
 Write-Host "==> Building release APK (CLUB_ENV=$clubEnv)..." -ForegroundColor Cyan
 Push-Location "$root\app"
 $labDefine = if ($ScalingLab) { "--dart-define=SCALING_LAB=true" } else { $null }
-# -Live turns on Live layers and Effects (ADR 0064), unreleased work. APK only: a bundle goes
-# to Play, and a store build never has the switch.
+# -Live turns on Live layers and Effects (ADR 0064), unreleased work.
 $liveDefine = if ($Live) { "--dart-define=LIVE_LAYERS=true" } else { $null }
 flutter build apk --release --dart-define=CLUB_ENV=$clubEnv $labDefine $liveDefine @fcmDefines
 Pop-Location
