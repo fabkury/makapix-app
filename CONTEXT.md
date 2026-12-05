@@ -84,6 +84,13 @@ current color until commit; Undo takes back its latest stroke. Offered by the si
 tools only (Brush, Airbrush, Eraser, Dodge, Burn, Blur).
 _Avoid_: stroke group, multi-stroke, paint session
 
+**Pixel tap**:
+The chip that makes a tap on the canvas paint exactly one pixel, whatever the Size, while a
+drag keeps the brush (ADR 0067). One switch for the Pencil, Brush, Eraser, Dodge, Burn and
+Blur; its face is a symbol, a pixel inside a dashed brush outline. In precision mode it is the
+Draw button that paints one pixel.
+_Avoid_: single-pixel dabs (the working name), dot, tap dot
+
 **Blur**:
 The paint tool that softens the pixels already on the layer (ADR 0047). A single-coat brush
 that lays no color: one stroke blurs what it covers once, and its Intensity is how far pixels
