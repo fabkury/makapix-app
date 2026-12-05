@@ -92,3 +92,5 @@ keeps every stroke. Nothing of a Draft is saved: leaving the Editor discards it.
 
 **Extended by ADR 0047 (2026-11-29):** the Blur tool is a sixth coat tool with the chip. In a
 Blur Draft the Intensity (the blur radius) is read live for the whole Draft.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Draft chip is no longer session-only; it is remembered across restarts. ☰ → View → Reset tool settings is the way back to the default.

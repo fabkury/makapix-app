@@ -73,3 +73,5 @@ state probe gains `"wrap"`.
 **Tests.** `crates/engine/tests/wrap.rs`, `app/test_engine/editor_wrap_tool_test.dart`.
 
 **Not checked.** The eight translations are mine and unreviewed.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Wrap mode is no longer session-only. It is remembered across restarts, and still turns off when the Wrap tile is hidden. ☰ → View → Reset tool settings is the way back to the default.

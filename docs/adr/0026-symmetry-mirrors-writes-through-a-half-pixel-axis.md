@@ -81,3 +81,5 @@ explicitly whether it mirrors (drafts, Gradient, Outline, and Replace color do n
 cover the odd/even center, an axis pixel written once, the figure overlap, the unioned flood, and
 the canonical speck; the 24-hash AA-OFF pin suite must not move. Diagonal and rotational symmetry
 extend the mode enum additively when wanted.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Mirror mode is no longer session-only. It is remembered across restarts; the axis position is not, and opens centered. ☰ → View → Reset tool settings is the way back to the default.

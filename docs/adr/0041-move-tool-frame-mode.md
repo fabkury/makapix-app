@@ -42,3 +42,5 @@ one-undo-step commit all work in Frame mode without their own code.
   `move_draft_paint` loops over the floats in both branches.
 - No journal epoch bump: a build without the verb skips the unknown line on replay, and the
   following Move and Commit lines are then no-ops.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Move mode (Frame, Layer or Selection) is no longer session-only; it is remembered across restarts. ☰ → View → Reset tool settings is the way back to the default.

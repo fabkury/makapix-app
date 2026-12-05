@@ -46,3 +46,5 @@ coverage, not the layer it lands on.
 - No journal epoch bump: the verb is new, so an older build skips its line on replay and erases
   the active layer only. Journals recorded before this change carry no `SetEraseScope` and replay
   in Layer scope, as they were drawn.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Eraser scope is no longer session-only; it is remembered across restarts. ☰ → View → Reset tool settings is the way back to the default.

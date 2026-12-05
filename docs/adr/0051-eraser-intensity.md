@@ -65,3 +65,5 @@ not move.
 - No journal epoch bump: the verb is new, so an older build skips its line on replay and erases
   hard. Journals recorded before this change carry no `SetEraseIntensity` and replay at 255, as
   they were drawn. No `.mkpx` or FFI change.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Eraser Intensity is no longer session-only; it is remembered across restarts. ☰ → View → Reset tool settings is the way back to the default.

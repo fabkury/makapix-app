@@ -69,3 +69,5 @@ of exactly equal magnitude, so rounding each one can no longer split them by a p
 
 **Not done.** No keyboard Command cycles the pill (Shift covers the keyboard). The Rotate tool's
 knob does not snap to angles; that would be a different constraint.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Constrain mode is now remembered across restarts; the editor no longer always opens on Free. ☰ → View → Reset tool settings is the way back to the default.

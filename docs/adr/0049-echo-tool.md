@@ -100,3 +100,5 @@ pushes the strip, so whatever the Echo tool can re-apply, the Repeat tile can to
 - The advance chip is off unless This frame alone is lit: a tap that spans frames leaves no
   next frame to step to.
 - With This frame off the active frame does not run, so the marquee stays where it was.
+
+**Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Echo tool's target, frame span and advance chip are no longer session-only; they are remembered across restarts. ☰ → View → Reset tool settings is the way back to the default.
