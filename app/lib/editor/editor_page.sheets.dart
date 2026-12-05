@@ -69,14 +69,15 @@ extension _EditorSheets on _EditorPageState {
 
   // One action button; every non-destructive action in the sheets uses this idiom.
   // [iconAtEnd] puts the icon after the label (a forward arrow reads best there).
-  Widget _sheetBtn(IconData icon, String label, VoidCallback? onTap, {bool iconAtEnd = false}) => FilledButton.tonalIcon(
+  Widget _sheetBtn(IconData icon, String label, VoidCallback? onTap, {bool iconAtEnd = false, bool flipIcon = false}) => FilledButton.tonalIcon(
         iconAlignment: iconAtEnd ? IconAlignment.end : IconAlignment.start,
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           visualDensity: VisualDensity.compact,
         ),
         onPressed: onTap,
-        icon: Icon(icon, size: 16),
+        // flipIcon: the glyph upside down, for a pair whose two icons would look the same.
+        icon: flipIcon ? Transform.flip(flipY: true, child: Icon(icon, size: 16)) : Icon(icon, size: 16),
         // Two lines before the ellipsis: half a phone's width holds "Duplicate" but not
         // every language's word for it.
         label: Text(label,
@@ -608,7 +609,7 @@ extension _EditorSheets on _EditorPageState {
                     // Post-frame: the strip must relayout its shrunken roll first.
                     WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
                   }
-                : null),
+                : null, flipIcon: true), // the arrows point down, where Up's point up
           ]),
           const SizedBox(height: 8),
           // The whole frame's stack (ADR 0038): the visible layers into one, or every layer
