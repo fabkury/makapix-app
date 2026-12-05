@@ -554,6 +554,7 @@
   "artworkStopAnimation": "停止动画",
   "artworkPlayAnimation": "播放动画",
   "artworkColorsPerFrame": "每帧 ≤ {count} 色",
+  "artworkDurationSeconds": "{seconds}秒",
   "artworkIsRemix": "再创作",
   "artworkRemixCount": "{count} 个再创作",
   "artworkNoRemixes": "作者不允许再创作",

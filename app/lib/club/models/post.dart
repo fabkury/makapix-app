@@ -27,6 +27,11 @@ class Post {
   final int height;
   final int frameCount;
   final int? uniqueColors;
+
+  /// The whole loop's length in milliseconds, as the viewer plays it (the server clamps it
+  /// the same way as `AnimationTimeline`): set on animated posts, null on static ones
+  /// (messages/0019-post-duration).
+  final int? totalDurationMs;
   final bool transparencyActual;
   final bool alphaActual;
   final DateTime? createdAt;
@@ -84,6 +89,7 @@ class Post {
     required this.height,
     required this.frameCount,
     required this.uniqueColors,
+    this.totalDurationMs,
     required this.transparencyActual,
     required this.alphaActual,
     required this.createdAt,
@@ -138,6 +144,7 @@ class Post {
         height: (j['height'] as num?)?.toInt() ?? 0,
         frameCount: (j['frame_count'] as num?)?.toInt() ?? 1,
         uniqueColors: (j['unique_colors'] as num?)?.toInt(),
+        totalDurationMs: (j['total_duration_ms'] as num?)?.toInt(),
         transparencyActual: j['transparency_actual'] == true,
         alphaActual: j['alpha_actual'] == true,
         createdAt: DateTime.tryParse((j['created_at'] ?? '').toString()),

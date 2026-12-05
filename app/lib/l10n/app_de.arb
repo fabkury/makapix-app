@@ -554,6 +554,7 @@
   "artworkStopAnimation": "Animation stoppen",
   "artworkPlayAnimation": "Animation abspielen",
   "artworkColorsPerFrame": "≤ {count} Farben / Frame",
+  "artworkDurationSeconds": "{seconds} s",
   "artworkIsRemix": "Remix",
   "artworkRemixCount": "{count, plural, one{{count} Remix} other{{count} Remixe}}",
   "artworkNoRemixes": "Der Künstler erlaubt keine Remixe",

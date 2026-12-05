@@ -97,6 +97,31 @@ void main() {
     await inLocale(tester, 'ja', () => expect(fmtFixed(1.25, 2), '1.25'));
   });
 
+  testWidgets("artwork duration: 3 significant digits, the language's separator and unit",
+      (tester) async {
+    // The server's table (messages/0019-post-duration/0001).
+    const table = {
+      30: '0.03', 80: '0.08', 1250: '1.25', 1234: '1.23', 1500: '1.5', 2000: '2',
+      12345: '12.3', 102000: '102', 1234567: '1230',
+    };
+    await inLocale(tester, 'en', () {
+      table.forEach((ms, s) => expect(formatDurationSeconds(ms), '$s s', reason: '$ms'));
+    });
+    await tester.pumpWidget(const SizedBox());
+    for (final lang in ['de', 'fr', 'es', 'pt']) {
+      await inLocale(tester, lang, () {
+        expect(formatDurationSeconds(1250), '1,25 s', reason: lang);
+        expect(formatDurationSeconds(1234567), '1230 s', reason: lang);
+      });
+      await tester.pumpWidget(const SizedBox());
+    }
+    await inLocale(tester, 'ru', () => expect(formatDurationSeconds(30), '0,03 с'));
+    await tester.pumpWidget(const SizedBox());
+    await inLocale(tester, 'ja', () => expect(formatDurationSeconds(12345), '12.3秒'));
+    await tester.pumpWidget(const SizedBox());
+    await inLocale(tester, 'zh', () => expect(formatDurationSeconds(1500), '1.5秒'));
+  });
+
   testWidgets('Spanish, Portuguese, French, German', (tester) async {
     await inLocale(tester, 'es', () {
       expect(timeAgo(_ago(const Duration(days: 35))), '1 mes');

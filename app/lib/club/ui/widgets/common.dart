@@ -62,6 +62,16 @@ String statsCount(int n) {
 String formatFramesAndSize({required int frameCount, required int width, required int height}) =>
     '${frameCount < 1 ? 1 : frameCount} × ($width×$height)';
 
+/// An animation's length in seconds, rounded to 3 significant digits with trailing zeros
+/// dropped, as the website shows it (messages/0019-post-duration): 1250 → "1.25 s",
+/// 2000 → "2 s", 12345 → "12.3 s", 1234567 → "1230 s". The language's decimal separator.
+String formatDurationSeconds(int ms) {
+  final l10n = appL10n;
+  // JavaScript's Number((ms / 1000).toPrecision(3)), the website's formula.
+  final seconds = double.parse((ms / 1000).toStringAsPrecision(3));
+  return l10n.artworkDurationSeconds(NumberFormat('0.####', l10n.localeName).format(seconds));
+}
+
 /// File size in the nearest of bytes/KiB/MiB, e.g. 512 → "512 bytes",
 /// 38214 → "37.3 KiB", 5452595 → "5.2 MiB".
 String formatFileSize(int bytes) {

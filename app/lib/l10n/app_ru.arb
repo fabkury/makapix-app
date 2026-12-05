@@ -554,6 +554,7 @@
   "artworkStopAnimation": "Остановить анимацию",
   "artworkPlayAnimation": "Воспроизвести анимацию",
   "artworkColorsPerFrame": "≤ {count} цв. / кадр",
+  "artworkDurationSeconds": "{seconds} с",
   "artworkIsRemix": "Ремикс",
   "artworkRemixCount": "{count, plural, one{{count} ремикс} few{{count} ремикса} many{{count} ремиксов} other{{count} ремикса}}",
   "artworkNoRemixes": "Автор не разрешает ремиксы",

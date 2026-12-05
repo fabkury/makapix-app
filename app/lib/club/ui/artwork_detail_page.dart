@@ -567,6 +567,8 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
       if (post.createdAt != null)
         DateFormat.yMMMd(l10n.localeName).add_jm().format(post.createdAt!.toLocal()),
       formatFramesAndSize(frameCount: post.frameCount, width: post.width, height: post.height),
+      if (post.totalDurationMs != null && post.totalDurationMs! > 0)
+        formatDurationSeconds(post.totalDurationMs!),
       if (post.uniqueColors != null) l10n.artworkColorsPerFrame(post.uniqueColors!),
       if (native != null) '${formatFileSize(native.fileBytes)} ${native.format.toUpperCase()}',
       if (post.license != null) post.license!.identifier,

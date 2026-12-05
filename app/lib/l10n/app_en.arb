@@ -1121,6 +1121,8 @@
   "@artworkPlayAnimation": {"description": "Tooltip: play the animation of an animated artwork."},
   "artworkColorsPerFrame": "≤ {count} colors / frame",
   "@artworkColorsPerFrame": {"description": "Part of the technical line under an artwork title: at most this many distinct colors in any one frame. Keep the ≤ sign.", "placeholders": {"count": {"type": "int"}}},
+  "artworkDurationSeconds": "{seconds} s",
+  "@artworkDurationSeconds": {"description": "Part of the technical line under an artwork title: how long the whole animation lasts, in seconds. {seconds} is like 1.25 or 12.3 (already formatted). Just the number and the unit, no word like \"loop\"; a no-break space keeps them together.", "placeholders": {"seconds": {"type": "String"}}},
   "artworkIsRemix": "Remix",
   "@artworkIsRemix": {"description": "Small badge under an artwork title: this artwork is a remix of other artworks."},
   "artworkRemixCount": "{count, plural, one{{count} remix} other{{count} remixes}}",

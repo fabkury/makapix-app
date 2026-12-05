@@ -21,6 +21,7 @@ final _recent = <String, dynamic>{
       'height': 64,
       'frame_count': 50,
       'unique_colors': 214,
+      'total_duration_ms': 4000,
       'transparency_actual': false,
       'alpha_actual': false,
       'created_at': '2026-04-21T15:43:33.700608Z',
@@ -74,6 +75,7 @@ void main() {
       expect(p.sqid, 'eDfc');
       expect(p.title, 'brown monster');
       expect(p.isAnimated, isTrue); // frame_count 50
+      expect(p.totalDurationMs, 4000);
       expect(p.owner.handle, 'Fab');
       expect(p.owner.userKey, '611753f6-9fcf-45fa-9276-aec88ce6490c');
       expect(p.reactionCount, 3);

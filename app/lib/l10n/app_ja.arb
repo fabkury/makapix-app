@@ -554,6 +554,7 @@
   "artworkStopAnimation": "アニメーションを停止",
   "artworkPlayAnimation": "アニメーションを再生",
   "artworkColorsPerFrame": "1フレームあたり{count}色以下",
+  "artworkDurationSeconds": "{seconds}秒",
   "artworkIsRemix": "リミックス",
   "artworkRemixCount": "リミックス{count}件",
   "artworkNoRemixes": "この作品はリミックスが許可されていません",
