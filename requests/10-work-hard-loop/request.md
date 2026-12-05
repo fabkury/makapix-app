@@ -1,0 +1,1 @@
+Please make a looping animation that is all about "work hard". I.e., it is all about working hard. The output format must be a layered .mkpx file. Actually, make two: one in 128x128, another in 64x64.
