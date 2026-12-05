@@ -121,83 +121,43 @@ complete and tested. Store releases are built without the switch until launch.
 
 | Slice | State |
 |---|---|
-| 1. Groundwork, Outline, Drop shadow | Engine, format, build switch done. |
-| 2. Effects sheet | Engine done (copy, paste, clear). Flutter sheet not started. |
-| 3. Overlays and color adjustments | Engine done. Flutter not started. |
-| 4. Shape and Line layers | Engine done (`72c37984`). Flutter not started. |
-| 5. Text and Emoji layers | Engine done (`c045caff`). Flutter not started. |
-| 6. Transform | Engine done (`5b00cb19`), with Keep live on rotate, scale, HSV, Brightness/Contrast, Levels and gradient Drafts. Flutter not started. |
-| 7. Launch preparation | Not started |
+| 1. Groundwork, Outline, Drop shadow | Done |
+| 2. Effects sheet | Done |
+| 3. Overlays and color adjustments | Done |
+| 4. Shape and Line layers | Done |
+| 5. Text and Emoji layers | Done |
+| 6. Transform | Done |
+| 7. Launch preparation | Repeat and Echo (ADR 0066), the eight-language sweeps, the engine review and the translation reviews are done. What is left is under "What a launch still needs". |
 
-### Where I stopped (paused a second time 2026-12-04, at the user's request)
+Everything is on `main` behind the switch. A build made with `-Live` has the whole feature; any
+other build has none of it and reads and writes `.mkpx` v10 as before.
 
-The tree is clean at `5b00cb19`. `cargo test --workspace` passes (573 engine tests) and the
-fuzz target type-checks. Every engine message has its string in the eight languages and its
-rule in `refusal_l10n.dart`. **Nothing of the feature is on screen yet**: the whole Flutter
-side is the next piece of work.
+### What a launch still needs
 
-1. **Engine review.** An independent review of `c8c74616..5b00cb19` (crates + fuzz) was
-   started and stopped for the pause before it reported. Start it again; fix what it confirms.
-2. **Flutter, in this order.** All of it behind the switch.
-   - Make the switch testable: a mutable `liveLayersOn` (default `kLiveLayers`) read by the UI
-     and by `engine_ffi.dart` `_applyLiveFormat`, so `test_engine` tests can turn it on.
-   - `live/effect_model.dart` (pure Dart, tested): the layer's `fx` list and `live` entry from
-     `frame_detail`, the spec of each Effect kind as editable fields, defaults for a new one.
-   - A new part file `editor_page.live.dart`:
-     the **Keep live** button on the Commit pill (`_commitPill`, `editor_page.canvas.dart`).
-     Shape/Line -> `ShapeKeepLive()`; Text -> `MaskKeepLive(x,y,w,h,bits,#color,data)`;
-     Emoji -> `SpriteKeepLive(x,y,scale,w,h,pixels,data)`; Rotate -> `RotateDraftKeepLive()`;
-     Resize -> `ScaleDraftKeepLive()`; HSV / Brightness-Contrast / Levels -> `HsvKeepLive()`
-     / `BcKeepLive()` / `LevelsKeepLive()` (send the Set verb first, as the commits do);
-     Gradient -> `GradientKeepLive()`. No button when a selection exists or the tool is in
-     Frame scope, for the Effect-making Drafts.
-     `data` is the shell's settings as JSON bytes in lowercase hex: for text the words, font
-     id, align, letter and line spacing, wrap width, color; for emoji the id and scale.
-     On an active Text or Emoji layer the plain Commit must send the KeepLive verb too (a
-     plain stamp is refused there); on an active Shape layer `ShapeCommit()` already edits in
-     place.
-   - **Reopening**: selecting the matching tool while a Live layer is active, or the layer
-     sheet's Edit button, opens the Draft from the layer's settings (for a Shape layer: select
-     the kind, push color, fill, width, AA, Mirror, Wrap, then `ShapeSet`, rotation, tip; this
-     changes the primary color to the layer's, to be listed under "Mine, unasked").
-   - **Redraw on open**: after every load, for each Text and Emoji layer, lay it out again
-     from `data` and send `LiveRedrawMask(frame,layer,w,h,bits,#color)` /
-     `LiveRedrawSprite(frame,layer,scale,w,h,pixels)` (they act only while the history is
-     empty; drop them from the Journal).
-   - **Layer sheet** (`editor_page.sheets.dart`): Effects button, Edit, Rasterize and Apply
-     effects (two-tap, `TapAgainDeleteButton`), Copy / Paste effects.
-   - **Effects sheet** over the live canvas: list with a switch, up, down, remove and an
-     expanding settings editor per Effect; sliders send `PreviewEffect(layer,index,spec)`
-     while dragged and one `SetEffect` on release; Add effect; cap 16; one Transform.
-     Palettize picks one of the document's palettes by index.
-   - Badges (kind symbol, "fx") on the layer strip and the Layers page; Layers page batch
-     Paste effects and Clear effects.
-   - `visible_index.dart`: PasteEffects, ClearEffects, ShapeKeepLive, RasterizeLayer,
-     MaskKeepLive, SpriteKeepLive and the six Draft KeepLive verbs as events; CopyEffects and
-     the two LiveRedraw verbs invisible (also `journal_recorder.dart`).
-   - Strings in the eight ARBs through `tools/i18n/arb_add.py`, then `flutter gen-l10n`.
-     Reusable existing keys: optWidth, optRound, optSquare, optOutside, optInside,
-     layerOpacity, layerBlend, helpNameHue/Saturation/Value/Brightness/Contrast, optLowInput,
-     optGamma, optHighInput, optAngle, optDither, toolOutline, toolInvert, toolLevels,
-     toolHsv, toolBrightness, commonRemove, sheetUp, sheetDown.
-   - Tests: unit tests for the model; `test_engine` tests for Keep live, reopen, the Effects
-     sheet; add the new sheet to the editor sweeps.
-3. **Slice 7:** Repeat and Echo ADRs and the journal epoch, control tips, the independent
-   translation reviews (one agent per language), glossary, STATUS.md, the v11 addendum (tag 2
-   and the new Effect specs are missing from it), the ADR 0065 sentence below.
-4. **Full gates, then the phone:** back up its drawings first, `./build_android.ps1 -Live
-   -Install` from PowerShell. The phone is at `192.168.20.63:38189` (it changes when wireless
-   debugging is switched off and on).
+- The user's verdict on a device (this build is for that).
+- Control tips (ADR 0056) for Keep live and the Effects sheet, if wanted.
+- Removing the switch (`live_flag.dart`, `-Live`, `MKPX_LIVE`, `mkpx_set_live_format`), which
+  makes every build write v11: the one-way step ADR 0065 describes.
+- The version bump, the what's-new texts in nine files, STATUS.md's shipped line, and a server
+  message if the Club should accept v11 layer files.
+- `SPEC.md` (git-ignored) still describes the editor without Live layers.
 
-**The two `editor_chrome_test` failures (pt and ru at phone-small) are not from this job:**
-both are the layer sheet's "Choose…" button ("Escolher…", "Выбрать…": a word wider than its
-box), which predates the first Live-layers commit. Left as found.
+### Reviews
 
-ADR 0065 says Shape and Line layers store settings only. As built they also store their
-pixels, like every layer (simpler, and a v10 save can then keep the layer as drawn); the ADR
-needs that sentence corrected.
+- **Engine, independent, 2026-12-05.** Six real defects, five confirmed by running; all fixed
+  in `642b76ca`, each with a test: Palettize re-pointed by undo; a gigabyte of looks held
+  before the budget was read; values stored that the file reader refuses; three paths that
+  repainted a Live layer past the guard; a Keep live fold that could overflow and did not
+  match its preview; the budget counter read before looks existed.
+- **Translations, one independent reviewer per language, 2026-12-05.** Applied; the terms
+  they settled are in `docs/i18n/GLOSSARY.md`.
 
-**How it is built (slice 1).** `crates/engine/src/fx.rs` holds the Effects and their text form
+**Not from this job, left as found:** `test_engine/editor_chrome_test.dart` fails for pt and
+ru at phone-small (the layer sheet's "Choose…" button: a word wider than its box), and
+`test/l10n/sweep_history_test.dart` for fr and ja at phone-small ("Luminosité et contraste
+2 / 4" in the History sheet). Both predate the first Live-layers commit.
+
+**How it is built.** `crates/engine/src/fx.rs` holds the Effects and their text form
 (the *spec*, shared by the DSL, the file, the hash, and the state JSON). `Layer` gained
 `effects` and a cached `look`; `Layer::shown()` is what the compositor reads and it validates
 the cache against a hash of the pixels and the list, so a stale look is never shown. The verbs
@@ -228,3 +188,46 @@ Choices I made without asking. Any of them can be overturned.
   an Effect is stored as its text spec.
 - **The engine's gate is process-wide** (`mkpx_set_live_format`), set once from the build
   switch, because the export and autosave isolates each build their own engine.
+- **Editing a Live layer borrows the tools and gives them back.** Reopening a Shape layer sets
+  the primary color, Fill, Width, AA, Mirror and Wrap to the layer's; a Text layer sets the
+  font, alignment, spacing, words and color; an Emoji layer the emoji and size. When the edit
+  ends (commit, cancel, or a tool switch) every one of those goes back to what it was.
+- **With a figure tool in hand over an active Shape layer, a new drag replaces that layer's
+  figure.** The engine's rule is "a figure Draft over a Shape layer is that layer being
+  edited", so there is no way to stamp a second figure onto a Shape layer. To make another,
+  activate a different layer first.
+- **A Text or Emoji layer's commit over its own layer is always the edit**, also from the
+  plain Commit button; the Keep live button is not shown there.
+- **A Live layer is named by its kind in the current language** ("Forma", "Texto") while it
+  carries the engine's default name; a Text layer reads as its first words. Nothing is stored:
+  the name on file stays "Shape" or "Text" until the artist types one.
+- **Text and Emoji layers are stamped plain**: no selection, pattern, Mirror or Wrap shapes
+  them, and a Move never wraps them. Otherwise the redraw on open could not reproduce them.
+- **The Move tool's raw pointer drag does not move a Live layer** (the Move Draft, which is
+  what the app uses, and the nudge do).
+- **Frame-scope rotate and scale leave Live layers as they are** and say how many. Flipping,
+  rotating or scaling the whole *canvas* rasterizes them and says so; resizing or cropping the
+  canvas only shifts them.
+- **Effect-making Drafts do not open on a Live layer** (rotate, scale and the adjustments
+  repaint pixels while previewing). Its Effects sheet does the same job there.
+- **Keep live on a rotate or scale Draft, on a layer that already has a Transform, composes
+  the two**: what is kept is what the Draft showed. The settings stay the artist's numbers
+  when the result has that shape (a scale multiplies the scales; a rotation adds to the angle
+  of an unskewed, evenly scaled Transform); otherwise they are worked out again from the
+  combined matrix, and a skew can appear that nobody typed. The offset is whole pixels, so
+  the result can sit up to half a pixel from the preview.
+- **Repeat of a kept Transform replaces** the Transform of the layer it lands on (ADR 0066).
+- **Keep live arms Repeat only when it makes something new**, not for an in-place edit.
+- **The Effects sheet**: one Effect open at a time; its position (up, down) and Remove sit
+  with its settings, because beside the name they left a long name no room on a small phone.
+  Add offers no Transform once the layer has one. Apply effects is there, not on the layer
+  sheet. A new Transform pivots on the canvas center. A new Gradient overlay takes the
+  Gradient tool's current colors and runs left to right across the canvas.
+- **Ranges in the sheet's sliders** are narrower than the engine's (a shadow offset slides
+  -32 to 32 and types to 512; a scale slides to 8 and types to 16).
+- **Palettize follows a palette by identity**, not by position: a palette has a uid for the
+  life of the process. The file still stores the position.
+- **Looks are built under the memory budget**: when a change would need more look tiles than
+  the budget has room for, it is refused and rolled back like any over-budget change.
+- **Keep live sits on the Text tool's own bar too**, since the keyboard can cover the pill.
+- **No control tip for Keep live yet**: it has a tooltip, like Commit and Cancel beside it.

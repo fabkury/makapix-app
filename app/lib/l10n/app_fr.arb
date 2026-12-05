@@ -2085,7 +2085,7 @@
   "historyOpRasterize": "Pixelliser",
   "refuseLiveShape": "Ceci est un calque de forme. Pixellisez-le pour peindre dessus.",
   "refuseLiveLine": "Ceci est un calque de ligne. Pixellisez-le pour peindre dessus.",
-  "liveLayersSkipped": "{count, plural, one{{count} calque dynamique est resté inchangé. Pixellisez-le pour le modifier.} other{{count} calques dynamiques sont restés inchangés. Pixellisez-les pour les modifier.}}",
+  "liveLayersSkipped": "{count, plural, one{{count} calque dynamique inchangé. Pixellisez-le pour le modifier.} other{{count} calques dynamiques inchangés. Pixellisez-les pour les modifier.}}",
   "liveLayersRasterized": "{count, plural, one{Cette modification a pixellisé {count} calque dynamique} other{Cette modification a pixellisé {count} calques dynamiques}}",
   "refuseLiveText": "Ceci est un calque de texte. Pixellisez-le pour peindre dessus.",
   "refuseLiveEmoji": "Ceci est un calque d'emoji. Pixellisez-le pour peindre dessus.",
@@ -2093,7 +2093,7 @@
   "liveKeepLive": "Garder dynamique",
   "fxTitle": "Effets",
   "fxAdd": "Ajouter un effet",
-  "fxEmpty": "Ce calque n'a aucun effet. Un effet change l'apparence du calque sans toucher à ses pixels.",
+  "fxEmpty": "Ce calque n'a pas d'effets. Un effet change l'apparence du calque sans toucher à ses pixels.",
   "fxApply": "Appliquer les effets",
   "fxCopy": "Copier les effets",
   "fxPaste": "Coller les effets",
@@ -2119,6 +2119,6 @@
   "fxFromGradientTool": "Reprendre les couleurs de l'outil Dégradé",
   "fxOn": "Afficher cet effet",
   "fxFull": "Un calque peut avoir jusqu'à {max} effets.",
-  "fxPasteSub": "Remplacer les effets des calques sélectionnés par ceux copiés",
+  "fxPasteSub": "Les effets copiés remplacent ceux des calques sélectionnés",
   "fxClearSub": "Retirer tous les effets des calques sélectionnés"
 }

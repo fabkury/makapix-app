@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:makapix_club/editor/emoji/emoji_library.dart';
 import 'package:makapix_club/editor/live/live_flag.dart';
+import 'package:makapix_club/editor/widgets/geared_slider.dart';
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
 import 'editor_harness.dart';
@@ -202,6 +203,37 @@ void main() {
     expect(_calls(dir, 'MaskKeepLive'), hasLength(2), reason: 'the commit wrote the layer back');
     expect(_calls(dir, 'MaskStamp'), isEmpty);
     expect(_calls(dir, 'LiveRedrawMask'), isEmpty, reason: 'the redraw after a load is not journaled');
+  });
+
+  testWidgets('an adjustment Draft and a rotate Draft kept live become Effects on the layer', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await settleReal(tester, rounds: 10);
+    await _selectTool(tester, 'HsvShift');
+    final slider = find.byType(GearedSlider).first;
+    for (var i = 0; i < 20 && _keep.evaluate().isEmpty; i++) {
+      await tester.drag(slider, const Offset(25, 0));
+      await settleReal(tester, rounds: 3);
+    }
+    expect(_keep, findsOneWidget, reason: 'a pending HSV adjustment can be kept live');
+    await tester.tap(_keep);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing, reason: 'the adjustment was consumed');
+    expect(_badge(0), findsOneWidget, reason: 'the layer wears "fx"');
+
+    await _selectTool(tester, 'Rotate');
+    await _tapIn(tester, find.text(l.optAngle).first);
+    expect(_commit, findsOneWidget, reason: 'a rotate Draft is open');
+    expect(_keep, findsOneWidget);
+    await tester.tap(_keep);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing);
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'HsvKeepLive'), hasLength(1));
+    expect(_calls(dir, 'ApplyHsvShift'), isEmpty);
+    expect(_calls(dir, 'RotateDraftKeepLive'), hasLength(1));
+    expect(_calls(dir, 'RotateDraftCommit'), isEmpty);
   });
 
   testWidgets('the Effects sheet adds, tunes, switches, reorders, copies and applies', (tester) async {

@@ -204,6 +204,48 @@ More editor terms (Frames and Layers pages):
 | active (the layer you draw on) | activa | ativa | actif | aktiv | активный | アクティブ | 当前图层 |
 | duration (of a frame) | duración | duração | durée | Dauer | длительность | 表示時間 | 时长 |
 
+### Live layers and Effects
+
+ADR 0064. Settled by the independent review of 2026-12-05 (one reviewer per language).
+
+| en | es | pt | fr | de | ru | ja | zh |
+|---|---|---|---|---|---|---|---|
+| Live layer | capa dinámica | camada dinâmica | calque dynamique | Live-Ebene | динамический слой | ライブレイヤー | 实时图层 |
+| Keep live | Mantener dinámico | Manter dinâmico | Garder dynamique | Live behalten | Оставить динамическим | ライブのまま残す | 保持实时 |
+| Shape / Line / Text / Emoji layer | capa de forma / línea / texto / emoji | camada de forma / linha / texto / emoji | calque de forme / ligne / texte / emoji | Formebene / Linienebene / Textebene / Emoji-Ebene | слой-фигура / слой-линия / текстовый слой / слой эмодзи | 図形 / 直線 / テキスト / 絵文字レイヤー | 形状 / 直线 / 文字 / 表情图层 |
+| Rasterize | Rasterizar | Rasterizar | Pixelliser | Rastern | Растрировать | ラスタライズ | 栅格化 |
+| Effect | efecto | efeito | effet | Effekt | эффект | エフェクト | 效果 |
+| Apply effects | Aplicar efectos | Aplicar efeitos | Appliquer les effets | Effekte anwenden | Применить эффекты | エフェクトを適用 | 应用效果 |
+| Clear effects | Quitar efectos | Limpar efeitos | Retirer les effets | Effekte entfernen | Убрать эффекты | エフェクトをクリア | 清除效果 |
+| Drop shadow | Sombra paralela | Sombra projetada | Ombre portée | Schlagschatten | Тень | ドロップシャドウ | 投影 |
+| Color overlay | Superposición de color | Sobreposição de cor | Incrustation couleur | Farbüberlagerung | Наложение цвета | カラーオーバーレイ | 颜色叠加 |
+| Gradient overlay | Superposición de degradado | Sobreposição de gradiente | Incrustation en dégradé | Verlaufsüberlagerung | Наложение градиента | グラデーションオーバーレイ | 渐变叠加 |
+| Transform (the Effect) | Transformación | Transformação | Transformation | Transformation | Трансформация | 変形 | 变换 |
+| Palettize (the Effect) | Ajustar a paleta | Ajustar à paleta | Réduire à la palette | An Palette anpassen | Приведение к палитре | パレット化 | 调色板映射 |
+| Offset | Desplazamiento | Deslocamento | Décalage | Versatz | Смещение | オフセット | 偏移 |
+| Skew | Sesgo | Inclinação | Inclinaison | Neigung | Наклон | ゆがみ | 倾斜 |
+
+- **"Live" is the word each language's paint programs already use for re-editable objects**:
+  "dinámico / dinâmico / dynamique / динамический" (Adobe's Live Shapes and Smart Filters),
+  "Live-" in German (Affinity's Live-Filter), ライブ in Japanese (ライブシェイプ), 实时 in
+  Chinese (实时形状). Not "dynamische Ebene" in German, which reads as an animated layer in an
+  animation editor; not 动态 in Chinese, which is the Club feed and also reads as animated.
+  Never "smart", "vector" or "object" (`CONTEXT.md` rules those concepts out).
+- **A Live layer is named by its tool's shipped name** (図形, 直線, 直线), never by a new
+  loanword (シェイプ, ライン, 线条).
+- **Effect names are nouns and follow Photoshop's layer styles** in each language. The Effect
+  is "Transformación / Transformation / Трансформация"; the tool section stays the verb.
+- **Palettize, the Effect, is not "Apply palette"**, the one-time action (`paletteApplyShort`,
+  `historyOpPalettize`): on the Effects sheet "Apply" means painting the effects in, so an
+  effect called "Apply palette" would mislead. Each language keeps the two apart.
+- **Clear effects is not the Layers page's Clear**, which erases pixels: French "Retirer",
+  Russian "Убрать", Spanish "Quitar". Portuguese and Japanese use their ordinary Clear
+  ("Limpar", クリア), where no such clash exists.
+- **Gradient endpoints** are 始点 / 終点 in Japanese (as the gradient help says), not 開始 /
+  終了. Layers picked on the Layers page are "выделенные" in Russian, never "выбранные".
+  Spanish "reemplazar" is the editor's replace; "sustituir" is the Club's.
+- **"fx"** on a layer tile and on the Echo strip is not translated.
+
 ### Palettes, patterns, and dither
 
 - **Bayer** is a person's name: Latin in the Latin-script languages, transliterated in

@@ -202,6 +202,19 @@ The editor pillar covers the whole core of SPEC.md (engine, tools, selections, a
 `.mkpx`, FFI, three-row UI) but a handful of SPEC v1.1 items are still open; the Club pillar is complete
 through C3 plus most of C4. Verified against the code 2026-07-26:
 
+**Live layers and Effects — 🚧 on `main`, behind a build switch, unreleased (2026-12-05)** (ADR 0064,
+0065, 0066; design and progress `docs/live-layers/DESIGN.md`; format `docs/mkpx-format/mkpx-format-v11-addendum.md`).
+A build made with `-Live` (`build.ps1`, `build_android.ps1`) has the whole feature; every other build has
+none of it and reads and writes `.mkpx` v10 as before. **Live layers**: a shape, line, text or emoji kept
+editable on a layer of its own (the Commit pill's third button, Keep live), reopened with its tool,
+turned into pixels by Rasterize. **Effects** on any layer, in a reorderable list of up to 16: Outline,
+Drop shadow, Color overlay, Gradient overlay, Transform (move, scale, rotate, flip, skew, one per layer),
+HSV, Levels, Brightness and contrast, Invert, Palettize (follows its palette). A rotate, scale,
+adjustment or gradient Draft kept live becomes an Effect. Both outcomes of Keep live join Repeat and
+Echo. Nothing paints on a Live layer (refused with its kind, or skipped and counted). `.mkpx` v11 = v10
+plus a critical `LYRX` chunk. Engine reviewed independently (six defects found and fixed), translations
+reviewed per language. What a launch still needs is listed in the design doc.
+
 **Localization (i18n) — ✅ shipped in 1.12.0 (2026-10-02)** (ADR 0037; record `docs/i18n/PLAN.md`): the
 whole app in eight languages (en, es, pt-BR, fr, de, ru, ja, zh-Hans), following the device language with
 an override in Settings → Language (and the editor menu; Android 13+ per-app language settings too).
