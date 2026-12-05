@@ -46,6 +46,13 @@ use crate::geom::Point;
 use crate::live::{Held, Live, ShapeSpec};
 use crate::tool::ToolKind;
 
+/// Where a Text or Emoji layer may sit: inside the range its settings can store, so the
+/// pixels are drawn where the settings say.
+fn held_pos(x: i32, y: i32) -> Point {
+    let lim = crate::live::MAX_LIVE_COORD;
+    Point::new(x.clamp(-lim, lim), y.clamp(-lim, lim))
+}
+
 impl Session {
     /// The figure Draft as a Shape layer's settings: the Draft's endpoints in canvas
     /// coordinates and every live setting that shapes the figure. `None` without a Draft or
@@ -60,7 +67,8 @@ impl Session {
             kind: self.tool,
             a: Point::new(a.x - o.x, a.y - o.y),
             b: Point::new(b.x - o.x, b.y - o.y),
-            rot_mrad: (self.shape_rotation * 1000.0).round() as i32,
+            // One turn is enough: the same angle, inside the settings' range.
+            rot_mrad: ((self.shape_rotation as f64 * 1000.0).round() as i64 % 6283) as i32,
             tip_milli: (self.triangle_tip * 1000.0).round() as i32,
             color: self.settings.primary,
             fill: self.settings.shape_fill,
@@ -95,7 +103,7 @@ impl Session {
             self.refuse("the layer is locked, unlock it to change it");
             return true;
         }
-        let live = Live::Shape(spec);
+        let live = Live::Shape(spec).canonical();
         if self.doc.active_frame().layers[li].live.as_ref() != Some(&live) {
             let canvas = self.doc.canvas_rect();
             self.edit_frame(|s| {
@@ -121,7 +129,7 @@ impl Session {
             self.refuse_layer_cap("ShapeKeepLive");
             return;
         }
-        let live = Live::Shape(spec);
+        let live = Live::Shape(spec).canonical();
         let canvas = self.doc.canvas_rect();
         self.edit_frame(|s| {
             let mut l = s.doc.new_layer(live.default_layer_name());
@@ -207,7 +215,7 @@ impl Session {
     /// the module doc). `data` is the shell's settings, hex. Any open mask draft is dropped.
     pub fn mask_keep_live(&mut self, x: i32, y: i32, mask: BitMask, color: Rgba8, data: Vec<u8>) {
         self.mask_draft = None;
-        let pos = Point::new(x, y);
+        let pos = held_pos(x, y);
         let pixels = self.mask_pixels(&mask, pos, color);
         self.keep_held("MaskKeepLive", self.held_target(true), Live::Text(Held { pos, data }), pixels);
     }
@@ -215,7 +223,7 @@ impl Session {
     /// `SpriteKeepLive(x, y, scale, w, h, pixels, data)`: an emoji kept as an Emoji layer.
     pub fn sprite_keep_live(&mut self, x: i32, y: i32, scale: u32, sprite: Sprite, data: Vec<u8>) {
         self.sprite_draft = None;
-        let pos = Point::new(x, y);
+        let pos = held_pos(x, y);
         let pixels = self.sprite_pixels(&sprite, scale, pos);
         self.keep_held("SpriteKeepLive", self.held_target(false), Live::Emoji(Held { pos, data }), pixels);
     }
@@ -671,6 +679,35 @@ mod tests {
         s.run_script("SetWrapMode(off); ResizeCanvas(20,20,center)").unwrap();
         assert_eq!(spec(&s, 1).unwrap(), "text,0,5,6869");
         assert_eq!(shown(&s, 2, 5), Rgba8::rgb(0, 255, 0));
+    }
+
+    #[test]
+    fn nothing_repaints_a_live_layer_behind_the_guard() {
+        // Three paths that record a frame on their own, past `keep_live_pixels` (review 2026-12-05).
+        let mut s = Session::new(16, 16);
+        s.run_script(&format!("Tap(1,1); MaskKeepLive(2,3,{},#00ff00,6869)", MASK)).unwrap();
+        let text = |s: &Session| s.doc.active_frame().layers[1].pixels.content_hash();
+        let before = text(&s);
+        // A frame rotation, by verb and by Draft, and a frame scale: the Text layer stays.
+        s.run_script("RotateFrame(1)").unwrap();
+        assert_eq!(text(&s), before);
+        assert_eq!(s.refusal_state().1, Some("1 live layer left unchanged, rasterize to change"));
+        s.run_script("RotateDraftBeginFrame(); RotateDraftSetAngle(700); RotateDraftCommit()").unwrap();
+        s.run_script("ScaleDraftBeginFrame(); ScaleDraftSet(2000,2000); ScaleDraftCommit(); ScaleFrame(500,500)").unwrap();
+        assert_eq!(text(&s), before);
+        assert_eq!(spec(&s, 1).unwrap(), "text,2,3,6869");
+        // The Move tool's pointer drag does not take a Live layer (the Move Draft and the nudge do).
+        s.run_script("SetActiveLayer(1); SelectTool(Move); Stroke([(2,2),(7,7)])").unwrap();
+        assert_eq!(text(&s), before);
+        // A Move Draft that outlives an undo commits against what the layer holds now.
+        s.run_script("NudgeLayers(3,1); MoveDraftBegin(); MoveDraftMove(2,0); Undo(); MoveDraftCommit()").unwrap();
+        assert_eq!(spec(&s, 1).unwrap(), "text,4,3,6869", "the nudge was undone, the Draft's move applied");
+        assert_eq!(shown(&s, 4, 3), Rgba8::rgb(0, 255, 0), "and the pixels sit where the settings say");
+        assert_eq!(shown(&s, 2, 3), Rgba8::TRANSPARENT);
+        // On a Pixel layer the pointer drag carries the layer's Effects along.
+        let mut t = Session::new(16, 16);
+        t.run_script("Tap(4,4); AddEffect(0,transform,8,8,0,0,1000,1000,1571,0,0,none,plain,1000); SelectTool(Move); Stroke([(2,2),(5,4)])").unwrap();
+        assert_eq!(t.doc.active_frame().layers[0].effects[0].kind.spec(), "transform,14,12,0,0,1000,1000,1571,0,0,none,plain,1000");
     }
 
     #[test]

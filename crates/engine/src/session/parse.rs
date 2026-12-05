@@ -785,7 +785,13 @@ impl Session {
         // is brought up to date before anyone composites (ADR 0064). The cache validates itself,
         // so this is for speed; correctness never depends on it.
         self.sync_palettize(); // Palettize effects follow their palette (ADR 0064)
-        self.refresh_looks();
+        // The looks changed what the document holds: the budget counter is read again, unless
+        // a stroke is under way (its commit reads it). Here nothing can be rolled back, so a
+        // refresh that stopped at the budget just leaves those looks to be computed when read.
+        if self.refresh_looks() && self.stroke.is_none() {
+            self.mem_recalibrate();
+        }
+        self.look_overflow = false;
     }
 }
 

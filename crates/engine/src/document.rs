@@ -2,7 +2,7 @@
 //! settings (SPEC §7, §14, §15). Frames are **pure content** (history lives at the
 //! document level, §10) so structural snapshots are copy-on-write cheap.
 
-use crate::buffer::RgbaBuffer;
+use crate::buffer::{RgbaBuffer, Tile};
 use crate::color::Rgba8;
 use crate::fx::{self, Effect};
 use crate::geom::{IRect, Point, Size};
@@ -337,12 +337,98 @@ impl Frame {
         }
     }
 
+    /// Whether any layer's look is missing or out of date.
+    pub fn looks_stale(&self) -> bool {
+        self.layers.iter().any(|l| match (&l.look, l.has_look()) {
+            (None, false) => false,
+            (Some(k), true) => k.key != l.look_key(),
+            _ => true,
+        })
+    }
+
     /// Drop every cached look, for a snapshot that should not keep derived tiles alive.
     pub fn drop_looks(&mut self) {
         for l in self.layers.iter_mut() {
             l.look = None;
         }
     }
+}
+
+/// Bring the looks of `frames` up to date (only frame `only`, when given) while keeping what
+/// the document holds within `hard` bytes. Returns `(within, changed)`.
+///
+/// Looks are derived tiles, and a few bytes of settings can ask for a great many of them (a
+/// 16x Transform on every layer of every frame). Building them all and reading the budget
+/// afterwards would let a small file, or one Paste effects, hold a gigabyte for a moment: past
+/// Android's allocator wall that is a crash, not a refusal. So the bytes are counted as the
+/// looks are made, and the building stops the moment the document would cross `hard`; the
+/// looks not built stay absent (a layer without a cached look still shows right, it is
+/// computed when read). `within` is false then, and the caller refuses or rolls back.
+///
+/// Layers that show the same thing (same pixels, same Effects) share one look.
+pub fn refresh_looks_within(frames: &mut [Frame], only: Option<usize>, hard: usize) -> (bool, bool) {
+    let wanted = |i: usize| only.is_none_or(|o| o == i);
+    if !frames.iter().enumerate().any(|(i, f)| wanted(i) && f.looks_stale()) {
+        return (true, false); // the common case: nothing to do, nothing walked
+    }
+    // What the document already holds: every tile once, and the looks that are current (kept
+    // by key, to be shared).
+    let mut seen: std::collections::HashSet<*const Tile> = std::collections::HashSet::new();
+    let mut held = 0usize;
+    let mut by_key: std::collections::BTreeMap<Hash, RgbaBuffer> = std::collections::BTreeMap::new();
+    let count = |buf: &RgbaBuffer, seen: &mut std::collections::HashSet<*const Tile>, held: &mut usize| {
+        *held += buf.tile_table_bytes();
+        buf.visit_tile_arcs(&mut |t| {
+            if seen.insert(Arc::as_ptr(t)) {
+                *held += std::mem::size_of::<Tile>();
+            }
+        });
+    };
+    for l in frames.iter().flat_map(|f| f.layers.iter()) {
+        count(&l.pixels, &mut seen, &mut held);
+        if let Some(k) = &l.look {
+            if l.has_look() && k.key == l.look_key() {
+                count(&k.buf, &mut seen, &mut held);
+                by_key.entry(k.key).or_insert_with(|| k.buf.clone());
+            }
+        }
+    }
+    let (mut within, mut changed) = (true, false);
+    for (i, f) in frames.iter_mut().enumerate() {
+        if !wanted(i) {
+            continue;
+        }
+        for l in f.layers.iter_mut() {
+            if !l.has_look() {
+                changed |= l.look.take().is_some();
+                continue;
+            }
+            let key = l.look_key();
+            if l.look.as_ref().is_some_and(|k| k.key == key) {
+                continue;
+            }
+            changed = true;
+            l.look = None;
+            if !within {
+                continue;
+            }
+            let buf = match by_key.get(&key) {
+                Some(b) => b.clone(),
+                None => {
+                    let b = fx::apply(&l.pixels, &l.effects);
+                    by_key.insert(key, b.clone());
+                    b
+                }
+            };
+            count(&buf, &mut seen, &mut held);
+            if held > hard {
+                within = false; // this one is dropped too: it is what crossed the line
+                continue;
+            }
+            l.look = Some(Look { key, buf });
+        }
+    }
+    (within, changed)
 }
 
 /// Hard cap on palettes per document — kept in lockstep with the `.mkpx` loader's UPAL bound
@@ -361,14 +447,27 @@ pub struct Palette {
     /// length; `None` = unnamed). Names belong to the *slot*: they follow their entry through
     /// swap/sort/duplicate/remove and survive an in-place color edit.
     pub color_names: Vec<Option<String>>,
+    /// Which palette this is, for as long as the process lives: a Palettize effect follows a
+    /// palette by this, so it keeps following through a reorder and through an undo that
+    /// restores an older copy of the effect (palettes themselves are outside undo). Never
+    /// saved and never hashed; a copy of a palette that is to be a palette of its own takes a
+    /// fresh one ([`Palette::fresh_uid`]).
+    pub uid: u64,
 }
+
+static NEXT_PALETTE_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Palette {
     /// A palette with all entries unnamed — the invariant-preserving constructor every
     /// creation site should use.
     pub fn new(name: impl Into<String>, colors: Vec<Rgba8>) -> Palette {
         let color_names = vec![None; colors.len()];
-        Palette { name: name.into(), colors, color_names }
+        Palette { name: name.into(), colors, color_names, uid: Palette::fresh_uid() }
+    }
+
+    /// A uid no other palette of this process has.
+    pub fn fresh_uid() -> u64 {
+        NEXT_PALETTE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn default_palette() -> Palette {

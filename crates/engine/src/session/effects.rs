@@ -48,6 +48,23 @@ pub(crate) struct EffectPreview {
     kind: EffectKind,
 }
 
+/// What a rotate or scale Draft did, for [`Session::fold_draft`]: its pivot (canvas half
+/// pixels), the change, and the whole-pixel move made after it.
+struct DraftMap {
+    pivot2: (i32, i32),
+    change: DraftChange,
+    off: crate::geom::Point,
+    clean: bool,
+    clean_width: i32,
+}
+
+enum DraftChange {
+    /// Milliradians, clockwise.
+    Rotate(i32),
+    /// Thousandths, per axis.
+    Scale(i32, i32),
+}
+
 impl Session {
     /// Validate the target of an Effect verb. `None` (after registering a refusal where one is
     /// due) when the verb must do nothing: a layer index out of range is silently ignored, like
@@ -77,7 +94,24 @@ impl Session {
             self.refuse("effects: this layer already has a transform");
             return;
         }
+        let kind = self.settled(kind);
         self.edit_frame(|s| s.doc.active_frame_mut().layers[li].effects.push(Effect::new(kind)));
+    }
+
+    /// An Effect as the session holds it: every value inside its range (so the file format
+    /// writes and reads it back unchanged), and a Palettize bound to its palette's uid with
+    /// that palette's colors, so no later undo can restore a copy that names the palette only
+    /// by an index that has since moved.
+    fn settled(&self, kind: EffectKind) -> EffectKind {
+        match kind.canonical() {
+            EffectKind::Palettize { palette, dither, colors, link: 0 } if palette >= 0 => {
+                match self.doc.palettes.get(palette as usize) {
+                    Some(p) => EffectKind::Palettize { palette, dither, colors: p.colors.clone().into(), link: p.uid },
+                    None => EffectKind::Palettize { palette: -1, dither, colors, link: 0 },
+                }
+            }
+            k => k,
+        }
     }
 
     /// Where the Transform sits in a layer's list, if it has one.
@@ -90,21 +124,67 @@ impl Session {
         self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some()
     }
 
-    /// Fold `change` into layer `li`'s Transform, adding one about `pivot2` when it has none.
-    /// One undo step; nothing when the result equals what is there.
-    fn fold_transform(&mut self, li: usize, pivot2: (i32, i32), change: impl FnOnce(&mut Transform)) -> bool {
+    /// Turn a rotate or scale Draft on layer `li` into its Transform, adding one when it has
+    /// none. The Draft showed its change made to the pixels, with the layer's Transform (if
+    /// any) applied after: so the kept Transform is the old one AFTER the Draft's map, as one
+    /// matrix about the old pivot. One undo step; nothing when the result is what is there.
+    ///
+    /// The settings stay the artist's own numbers wherever the product has that shape: a scale
+    /// multiplies the scales; a rotation adds to (under one flip, subtracts from) the angle of
+    /// a Transform with no skew and even scale. Otherwise they are worked out again from the
+    /// matrix (`Transform::set_matrix`). The offset is whole pixels, so after a Transform that
+    /// is itself between pixels the result can sit up to half a pixel from what the Draft showed.
+    fn fold_draft(&mut self, li: usize, d: DraftMap) -> bool {
         if self.effect_target(li).is_none() {
             return false;
         }
         let at = self.transform_index(li);
-        let mut t = match at {
+        let t1 = match at {
             Some(i) => match &self.doc.active_frame().layers[li].effects[i].kind {
                 EffectKind::Transform(t) => *t,
                 _ => unreachable!("transform_index names a Transform"),
             },
-            None => Transform::identity(pivot2),
+            None => Transform::identity(d.pivot2),
         };
-        change(&mut t);
+        let wrap = |v: i64| v.rem_euclid(6283) as i32;
+        // One turn is every angle; and the sine routine wants a UI-scale angle.
+        let d = DraftMap { change: match d.change { DraftChange::Rotate(r) => DraftChange::Rotate(wrap(r as i64)), c => c }, ..d };
+        let m1 = t1.matrix();
+        let m2 = match d.change {
+            DraftChange::Rotate(mrad) => Transform { rot: mrad, ..Transform::identity((0, 0)) }.matrix(),
+            DraftChange::Scale(sx, sy) => [sx as f64 / 1000.0, 0.0, 0.0, sy as f64 / 1000.0],
+        };
+        let m = [
+            m1[0] * m2[0] + m1[1] * m2[2],
+            m1[0] * m2[1] + m1[1] * m2[3],
+            m1[2] * m2[0] + m1[3] * m2[2],
+            m1[2] * m2[1] + m1[3] * m2[3],
+        ];
+        let mut t = t1;
+        match d.change {
+            DraftChange::Scale(sx, sy) => {
+                let mul = |a: i32, b: i32| (a as i64 * b as i64 / 1000).clamp(0, i32::MAX as i64) as i32;
+                t.scale = (mul(t.scale.0, sx), mul(t.scale.1, sy));
+            }
+            DraftChange::Rotate(mrad) if t.skew == (0, 0) && t.scale.0 == t.scale.1 => {
+                let r = if t.flip_h == t.flip_v { mrad as i64 } else { -(mrad as i64) };
+                t.rot = wrap(t.rot as i64 + r);
+            }
+            DraftChange::Rotate(_) => {
+                if !t.set_matrix(m) {
+                    self.refuse("effects: this layer already has a transform");
+                    return false;
+                }
+            }
+        }
+        // offset' = o1 + M1·o2 + (M − M1)·(p1 − p2), with the pivots in pixels.
+        let (o2x, o2y) = (d.off.x as f64, d.off.y as f64);
+        let (px, py) = ((t1.pivot2.0 - d.pivot2.0) as f64 / 2.0, (t1.pivot2.1 - d.pivot2.1) as f64 / 2.0);
+        let ox = t1.offset.0 as f64 + m1[0] * o2x + m1[1] * o2y + (m[0] - m1[0]) * px + (m[1] - m1[1]) * py;
+        let oy = t1.offset.1 as f64 + m1[2] * o2x + m1[3] * o2y + (m[2] - m1[2]) * px + (m[3] - m1[3]) * py;
+        t.offset = (ox.round() as i32, oy.round() as i32); // a float-to-int cast saturates
+        t.clean = d.clean;
+        t.clean_width = d.clean_width;
         let t = t.clamped();
         match at {
             Some(i) => {
@@ -144,12 +224,7 @@ impl Session {
         let (pivot2, mrad, off) = (self.pivot2_of(d.pivot), (d.angle * 1000.0).round() as i32, d.off);
         let (clean, width) = (d.clean_edge, (d.clean_edge_width * 1000.0).round() as i32);
         self.rotate_draft = None; // the Draft never touched the document: closing it is enough
-        self.fold_transform(li, pivot2, |t| {
-            t.rot += mrad;
-            t.offset = (t.offset.0 + off.x, t.offset.1 + off.y);
-            t.clean = clean;
-            t.clean_width = width;
-        });
+        self.fold_draft(li, DraftMap { pivot2, change: DraftChange::Rotate(mrad), off, clean, clean_width: width });
     }
 
     /// `ScaleDraftKeepLive()`: likewise for the scale Draft (the Resize tool).
@@ -160,15 +235,10 @@ impl Session {
         }
         let Some(li) = self.draft_layer(d.fid, d.layers[0].lid) else { return };
         let (pivot2, off) = (self.pivot2_of(d.pivot), d.off);
-        let (sx, sy) = ((d.scale_x * 1000.0).round() as i64, (d.scale_y * 1000.0).round() as i64);
+        let (sx, sy) = ((d.scale_x * 1000.0).round() as i32, (d.scale_y * 1000.0).round() as i32);
         let (clean, width) = (d.clean_edge, (d.clean_edge_width * 1000.0).round() as i32);
         self.scale_draft = None;
-        self.fold_transform(li, pivot2, |t| {
-            t.scale = ((t.scale.0 as i64 * sx / 1000) as i32, (t.scale.1 as i64 * sy / 1000) as i32);
-            t.offset = (t.offset.0 + off.x, t.offset.1 + off.y);
-            t.clean = clean;
-            t.clean_width = width;
-        });
+        self.fold_draft(li, DraftMap { pivot2, change: DraftChange::Scale(sx, sy), off, clean, clean_width: width });
     }
 
     /// Add `kind` to the active layer for an adjustment Draft's Keep live. Returns whether it
@@ -190,8 +260,9 @@ impl Session {
         if dh == 0.0 && ds == 0.0 && dv == 0.0 {
             return;
         }
-        let kind =
-            EffectKind::Hsv { h: (dh * 10.0).round() as i32, s: (ds * 1000.0).round() as i32, v: (dv * 1000.0).round() as i32 };
+        // The hue is an angle: a shift of 200° is one of -160°, the Effect's own range.
+        let h = ((dh * 10.0).round() as i64 + 1800).rem_euclid(3600) as i32 - 1800;
+        let kind = EffectKind::Hsv { h, s: (ds * 1000.0).round() as i32, v: (dv * 1000.0).round() as i32 };
         if self.keep_adjustment(self.settings.hsv_frame, kind) {
             self.settings.hsv = (0.0, 0.0, 0.0);
         }
@@ -255,9 +326,15 @@ impl Session {
     pub fn set_effect(&mut self, layer: usize, index: usize, kind: EffectKind) {
         self.effect_preview = None;
         let Some(li) = self.effect_target(layer) else { return };
+        let kind = self.settled(kind);
         match self.doc.active_frame().layers[li].effects.get(index) {
             Some(e) if e.kind != kind => {}
             _ => return, // out of range, or already so
+        }
+        // One Transform per layer, by this door too.
+        if matches!(kind, EffectKind::Transform(_)) && self.transform_index(li).is_some_and(|i| i != index) {
+            self.refuse("effects: this layer already has a transform");
+            return;
         }
         self.edit_frame(|s| s.doc.active_frame_mut().layers[li].effects[index].kind = kind);
     }
@@ -356,41 +433,42 @@ impl Session {
         });
     }
 
-    /// Re-point every Palettize effect after the palette list changed shape: `f` maps an old
-    /// palette index to its new one, or to `None` when that palette is gone (the effect then
-    /// keeps its colors and follows nothing).
-    pub(super) fn remap_palettize(&mut self, f: impl Fn(usize) -> Option<usize>) {
-        for l in self.doc.frames.iter_mut().flat_map(|fr| fr.layers.iter_mut()) {
-            for e in l.effects.iter_mut() {
-                if let EffectKind::Palettize { palette, .. } = &mut e.kind {
-                    if *palette >= 0 {
-                        *palette = f(*palette as usize).map_or(-1, |p| p as i32);
-                    }
-                }
-            }
-        }
-    }
-
-    /// Make every Palettize effect hold the current colors of the palette it follows (user
-    /// decision, ADR 0064: editing a palette color recolors the layers that follow it). Runs
-    /// after every verb. Like the palette itself this is outside undo: an Effect restored by an
-    /// undo is brought back in line here, so a followed palette and its followers never differ.
-    /// An index past the palette list (a hand-written script, a stale snapshot) follows nothing.
+    /// Make every Palettize effect name the palette it follows by its current index and hold
+    /// its current colors (user decision, ADR 0064: editing a palette color recolors the layers
+    /// that follow it). Runs after every verb and after a load.
+    ///
+    /// An effect follows a palette by uid (`Palette::uid`), not by index: palettes are outside
+    /// undo, so an Effect an undo restores may carry an index from before a palette was moved
+    /// or deleted, and only the uid still says which palette it meant. An effect whose palette
+    /// is gone keeps its colors and follows nothing. An effect not yet bound (fresh from a
+    /// file) is bound by its index here.
     pub(super) fn sync_palettize(&mut self) {
         let palettes = &self.doc.palettes;
         for l in self.doc.frames.iter_mut().flat_map(|fr| fr.layers.iter_mut()) {
             for e in l.effects.iter_mut() {
-                if let EffectKind::Palettize { palette, colors, .. } = &mut e.kind {
+                let EffectKind::Palettize { palette, colors, link, .. } = &mut e.kind else { continue };
+                if *link == 0 {
                     if *palette < 0 {
                         continue;
                     }
                     match palettes.get(*palette as usize) {
-                        Some(p) => {
-                            if p.colors[..] != colors[..] {
-                                *colors = p.colors.clone().into();
-                            }
+                        Some(p) => *link = p.uid,
+                        None => {
+                            *palette = -1;
+                            continue;
                         }
-                        None => *palette = -1,
+                    }
+                }
+                match palettes.iter().position(|p| p.uid == *link) {
+                    Some(i) => {
+                        *palette = i as i32;
+                        if palettes[i].colors[..] != colors[..] {
+                            *colors = palettes[i].colors.clone().into();
+                        }
+                    }
+                    None => {
+                        *palette = -1;
+                        *link = 0;
                     }
                 }
             }
@@ -776,6 +854,144 @@ mod tests {
         t.run_script("SelectAll(); RotateDraftBegin(); RotateDraftSetAngle(500); RotateDraftKeepLive()").unwrap();
         assert!(list(&t).is_empty());
         assert!(t.rotate_draft_preview_frame().is_some(), "the selection Draft is still open");
+    }
+
+    #[test]
+    fn a_second_draft_kept_live_shows_what_it_previewed() {
+        // An L, so every orientation is distinct. Quarter turns and whole scales resample exactly,
+        // so the preview (the Draft on the pixels, then the layer's Transform) and the one kept
+        // Transform must agree to the pixel, whatever order the two came in.
+        for script in [
+            ["RotateDraftBegin(); RotateDraftSetAngle(1571)", "ScaleDraftBegin(); ScaleDraftSet(2000,1000)"],
+            ["ScaleDraftBegin(); ScaleDraftSet(2000,1000)", "RotateDraftBegin(); RotateDraftSetAngle(1571)"],
+            ["RotateDraftBegin(); RotateDraftSetAngle(1571); RotateDraftMove(3,-2)", "RotateDraftBegin(); RotateDraftSetAngle(3142); RotateDraftMove(1,1)"],
+            ["ScaleDraftBegin(); ScaleDraftSet(2000,2000); ScaleDraftMove(2,0)", "ScaleDraftBegin(); ScaleDraftSet(1000,2000); ScaleDraftMove(0,-3)"],
+        ] {
+            let mut s = Session::new(32, 32);
+            s.run_script("SetCleanEdge(false); SetScaleCleanEdge(false); SetPrimaryColor(#ff0000); Tap(14,14); Tap(15,14); SetPrimaryColor(#0000ff); Tap(14,15)").unwrap();
+            let kept = |s: &mut Session, draft: &str, keep: &str| {
+                s.run_script(draft).unwrap();
+                let preview = s.rotate_draft_preview_frame().or_else(|| s.scale_draft_preview_frame()).expect("a draft is open");
+                let preview = render::composite_frame(&preview, s.doc.canvas_rect());
+                s.run_script(keep).unwrap();
+                let now = render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect());
+                for y in 0..32 {
+                    for x in 0..32 {
+                        assert_eq!(now.get(x, y), preview.get(x, y), "{} at ({}, {}); list {:?}", draft, x, y, list(s));
+                    }
+                }
+            };
+            let keep = |d: &str| if d.starts_with("Rotate") { "RotateDraftKeepLive()" } else { "ScaleDraftKeepLive()" };
+            kept(&mut s, script[0], keep(script[0]));
+            kept(&mut s, script[1], keep(script[1]));
+            assert_eq!(list(&s).len(), 1, "one Transform");
+        }
+        // Overflowing sums saturate or wrap instead of panicking.
+        let mut s = Session::new(16, 16);
+        s.run_script("Tap(3,3); RotateDraftBegin(); RotateDraftSetAngle(500); RotateDraftKeepLive()").unwrap();
+        s.run_script("RotateDraftBegin(); RotateDraftSetAngle(2147483647); RotateDraftMove(2147483000,0); RotateDraftKeepLive()").unwrap();
+        s.run_script("RotateDraftBegin(); RotateDraftMove(2147483000,0); RotateDraftKeepLive()").unwrap();
+        assert_eq!(list(&s).len(), 1);
+    }
+
+    #[test]
+    fn undo_cannot_point_a_palettize_at_another_palette() {
+        let mut s = Session::new(16, 16);
+        s.run_script("Tap(8,8); NewPalette(A); AddPaletteColor(#00ff00); NewPalette(B); AddPaletteColor(#0000ff); NewPalette(C); AddPaletteColor(#ffff00)").unwrap();
+        s.run_script("AddEffect(0,palettize,2,plain); SetLayerOpacity(0,200); DeletePalette(1)").unwrap();
+        assert_eq!(list(&s), vec!["palettize,1,plain,#0000FFFF"], "still B, now at index 1");
+        let hash = s.doc.content_hash();
+        s.run_script("Undo()").unwrap(); // the opacity step: the Effect it restores still means B
+        assert_eq!(list(&s), vec!["palettize,1,plain,#0000FFFF"]);
+        s.run_script("Redo()").unwrap();
+        assert_eq!(s.doc.content_hash(), hash);
+        // A palette that came after the effect lost its own is not adopted by a Redo.
+        s.run_script("DeletePalette(1)").unwrap();
+        assert_eq!(list(&s), vec!["palettize,-1,plain,#0000FFFF"]);
+        s.run_script("SetLayerOpacity(0,100); NewPalette(P); AddPaletteColor(#ff00ff); Undo(); Redo()").unwrap();
+        assert_eq!(list(&s), vec!["palettize,-1,plain,#0000FFFF"]);
+        // A duplicate is a palette of its own: the effect stays with the original.
+        s.run_script("AddEffect(0,palettize,0,plain); DuplicatePalette(0); MovePalette(0,2)").unwrap();
+        assert!(list(&s)[1].starts_with("palettize,2,"), "{:?}", list(&s));
+    }
+
+    #[test]
+    fn looks_are_built_under_the_budget_not_past_it() {
+        use crate::document::refresh_looks_within;
+        // Sixteen layers, each with its own pixel and a Transform that blows it up 16 times
+        // (256 pixels each way: 64 tiles of look per layer).
+        let mut s = Session::new(64, 64);
+        for i in 0..16 {
+            s.run_script(&format!("AddLayer(); SetActiveLayer({0}); SetPrimaryColor(#{1:02x}0000); SelectTool(Rectangle); SetShapeFill(true); ShapeSet(24,24,39,39); ShapeCommit()", i + 1, i * 8 + 1)).unwrap();
+        }
+        let grow = "transform,64,64,0,0,16000,16000,0,0,0,none,plain,1000";
+        let mut frames = s.doc.frames.clone();
+        for l in frames[0].layers.iter_mut().skip(1) {
+            l.effects.push(crate::fx::Effect::new(crate::fx::EffectKind::parse_spec(grow).unwrap()));
+        }
+        // With room for everything, every look is built.
+        let mut all = frames.clone();
+        assert_eq!(refresh_looks_within(&mut all, None, usize::MAX), (true, true));
+        assert!(all[0].layers.iter().skip(1).all(|l| l.look.is_some()));
+        let look_bytes = |fr: &[crate::document::Frame]| fr[0].layers.iter().filter_map(|l| l.look.as_ref()).map(|k| k.buf.present_tiles() * 4096).sum::<usize>();
+        let full = look_bytes(&all);
+        // With room for about a quarter of them, building stops there: it never held them all.
+        let pixels: usize = frames[0].layers.iter().map(|l| l.pixels.present_tiles() * 4096 + l.pixels.tile_table_bytes()).sum();
+        let hard = pixels + full / 4;
+        let (within, changed) = refresh_looks_within(&mut frames, None, hard);
+        assert!(!within && changed);
+        assert!(look_bytes(&frames) <= full / 4, "{} of {}", look_bytes(&frames), full);
+        assert!(frames[0].layers.iter().skip(1).any(|l| l.look.is_none()));
+        // A layer left without its cached look still shows right.
+        let (a, b) = (render::composite_frame(&frames[0], s.doc.canvas_rect()), render::composite_frame(&all[0], s.doc.canvas_rect()));
+        assert_eq!(a.content_hash(), b.content_hash());
+        // Layers that show the same thing share one look: a hundred of them cost one.
+        let mut same = s.doc.frames.clone();
+        let proto = same[0].layers[1].clone();
+        same[0].layers = (0..100).map(|_| proto.clone()).collect();
+        for l in same[0].layers.iter_mut() {
+            l.effects.push(crate::fx::Effect::new(crate::fx::EffectKind::parse_spec(grow).unwrap()));
+        }
+        let one = proto.pixels.present_tiles() * 4096 + 100 * proto.pixels.tile_table_bytes() * 2 + full / 15 + 64 * 4096;
+        assert!(refresh_looks_within(&mut same, None, one).0, "shared looks are billed once");
+        // In the session: pasting the Effect onto every layer of a document near its budget is
+        // refused and rolled back, not survived by luck.
+        s.run_script(&format!("AddEffect(1,{}); CopyEffects(1)", grow)).unwrap();
+        let hard = s.doc.budgeted_bytes() + full / 8;
+        s.set_mem_budgets(hard, hard);
+        let hash = s.doc.content_hash();
+        s.run_script("PasteEffects(2-16)").unwrap();
+        assert_eq!(s.doc.content_hash(), hash, "rolled back");
+        assert!(s.refusal_state().1.is_some_and(|m| m.contains("memory budget")), "{:?}", s.refusal_state());
+    }
+
+    #[test]
+    fn what_the_session_holds_the_file_takes_back() {
+        // Tool settings outside an Effect's or a Live layer's own range, kept live: what is
+        // stored must be something the strict v11 reader accepts (review 2026-12-05).
+        for script in [
+            "Tap(3,3); AddEffect(0,transform,10,10,0,0,2000,1000,0,0,0,none,plain,1000); AddEffect(0,invert); SetEffect(0,1,transform,10,10,0,0,1000,2000,0,0,0,none,plain,1000)",
+            "SelectTool(Rectangle); SetShapeRotation(7000); ShapeSet(2,2,5,5); ShapeKeepLive()",
+            "SelectTool(Rectangle); SetSymmetry(h,5000,c); ShapeSet(2,2,5,5); ShapeKeepLive()",
+            "SelectTool(Rectangle); SetSymmetry(h,-3,c); ShapeSet(2,2,5,5); ShapeKeepLive()",
+            "Tap(3,3); SelectTool(HsvShift); SetHsvShift(200,0,0); HsvKeepLive(); SetHsvShift(0,2,0); HsvKeepLive(); SetHsvShift(0,0,-3); HsvKeepLive()",
+            "Tap(3,3); SelectTool(BrightnessContrast); SetBrightnessContrast(900,9); BcKeepLive()",
+            "Tap(3,3); SelectTool(Levels); SetLevels(255,99999,0); LevelsKeepLive()",
+            "MaskKeepLive(5000,-5000,3,2,2f,#ff0000ff,00)",
+            "SpriteKeepLive(-5000,5000,2,2,1,ff0000ff0000ffff,00)",
+            "Tap(3,3); RotateDraftBegin(); RotateDraftSetAngle(99999); RotateDraftMove(9999,-9999); RotateDraftKeepLive()",
+            "Tap(3,3); ScaleDraftBegin(); ScaleDraftSet(8000,100); ScaleDraftKeepLive(); ScaleDraftBegin(); ScaleDraftSet(8000,100); ScaleDraftKeepLive()",
+        ] {
+            let mut s = Session::new(16, 16);
+            s.run_script(script).unwrap();
+            let bytes = crate::io::save_to_bytes_as(&s.doc, crate::io::FORMAT_VERSION_LIVE);
+            let back = crate::io::load_from_bytes_tolerant_as(&bytes, crate::document::MEM_HARD_BUDGET, true)
+                .unwrap_or_else(|e| panic!("{}: {:?}", script, e));
+            assert!(back.warnings.is_empty(), "{}", script);
+            assert_eq!(crate::io::save_to_bytes_as(&back.doc, crate::io::FORMAT_VERSION_LIVE), bytes, "{}", script);
+            let transforms = s.doc.active_frame().layers[0].effects.iter().filter(|e| matches!(e.kind, crate::fx::EffectKind::Transform(_))).count();
+            assert!(transforms <= 1, "{}", script);
+        }
     }
 
     #[test]

@@ -74,7 +74,14 @@ pub enum EffectKind {
     /// Every pixel snapped to a palette. `colors` is that palette as the Effect last saw it;
     /// `palette` is the index of the document palette it follows (the session keeps `colors`
     /// equal to it), or -1 once that palette is gone and the colors are simply kept.
-    Palettize { palette: i32, dither: bool, colors: Arc<[Rgba8]> },
+    Palettize {
+        palette: i32,
+        dither: bool,
+        colors: Arc<[Rgba8]>,
+        /// The uid of the palette followed (`Palette::uid`), 0 for none or not yet bound. A
+        /// session matter: the spec, the file, and the hash carry the index only.
+        link: u64,
+    },
     /// The layer's content moved, scaled, rotated, flipped, and skewed about a pivot, in ONE
     /// resampling (a chain of separate transforms would each soften pixel art). A layer carries
     /// at most one. See [`Transform`].
@@ -122,6 +129,55 @@ impl Transform {
     /// Whether the content is left exactly where and as it is.
     pub fn is_identity(&self) -> bool {
         self.offset == (0, 0) && self.scale == (1000, 1000) && self.rot == 0 && self.skew == (0, 0) && !self.flip_h && !self.flip_v
+    }
+
+    /// The linear part `R(rot) · K(skew) · S(scale, flips)`, row-major `[m11, m12, m21, m22]`.
+    /// Quarter turns are exact (as the Rotate tool's are): a rounded milliradian value is never
+    /// precisely a multiple of π/2, and the drift would walk samples off pixel centers.
+    pub fn matrix(&self) -> [f64; 4] {
+        let angle = self.rot as f64 / 1000.0;
+        let quarter = (angle / std::f64::consts::FRAC_PI_2).round();
+        let (sin, cos) = if (angle - quarter * std::f64::consts::FRAC_PI_2).abs() < 2e-3 {
+            match (quarter as i64).rem_euclid(4) {
+                0 => (0.0, 1.0),
+                1 => (1.0, 0.0),
+                2 => (0.0, -1.0),
+                _ => (-1.0, 0.0),
+            }
+        } else {
+            crate::util::det_sincos(angle)
+        };
+        let sx = self.scale.0 as f64 / 1000.0 * if self.flip_h { -1.0 } else { 1.0 };
+        let sy = self.scale.1 as f64 / 1000.0 * if self.flip_v { -1.0 } else { 1.0 };
+        let (kx, ky) = (self.skew.0 as f64 / 1000.0, self.skew.1 as f64 / 1000.0);
+        // K = [[1, kx], [ky, 1]], S = diag(sx, sy).
+        let (k11, k12, k21, k22) = (sx, kx * sy, ky * sx, sy);
+        [cos * k11 - sin * k21, cos * k12 - sin * k22, sin * k11 + cos * k21, sin * k12 + cos * k22]
+    }
+
+    /// Set rotation, skew, scale, and flips to the ones whose [`matrix`](Self::matrix) is `m`
+    /// (to the precision of the settings): the rotation takes the first column's direction,
+    /// the skew is horizontal only, and a mirrored `m` flips vertically. Returns false, and
+    /// changes nothing, for a matrix that flattens the plane.
+    pub fn set_matrix(&mut self, m: [f64; 4]) -> bool {
+        let [a, b, c, d] = m;
+        let sx = (a * a + c * c).sqrt(); // IEEE square root: exact on every platform
+        if !sx.is_finite() || sx < 1e-9 {
+            return false;
+        }
+        let rot = crate::util::det_atan2(c, a);
+        let (sin, cos) = crate::util::det_sincos(rot);
+        let sy = -sin * b + cos * d;
+        if !sy.is_finite() || sy.abs() < 1e-9 {
+            return false;
+        }
+        let kx = (cos * b + sin * d) / sy;
+        self.rot = (rot * 1000.0).round() as i32;
+        self.scale = ((sx * 1000.0).round() as i32, (sy.abs() * 1000.0).round() as i32);
+        self.skew = ((kx * 1000.0).round() as i32, 0);
+        self.flip_h = false;
+        self.flip_v = sy < 0.0;
+        true
     }
 
     /// Bring every setting into its range (see the constants). Rotation wraps to one turn.
@@ -211,7 +267,7 @@ impl EffectKind {
                     t.clean_width
                 )
             }
-            EffectKind::Palettize { palette, dither, colors } => {
+            EffectKind::Palettize { palette, dither, colors, .. } => {
                 let mut s = format!("palettize,{},{}", palette, if *dither { "dither" } else { "plain" });
                 for c in colors.iter() {
                     s.push(',');
@@ -379,9 +435,24 @@ impl EffectKind {
                 if colors.len() > MAX_PALETTIZE_COLORS {
                     return Err(format!("palettize: at most {} colors", MAX_PALETTIZE_COLORS));
                 }
-                Ok(EffectKind::Palettize { palette: int(1)?.clamp(-1, 255), dither, colors: colors.into() })
+                Ok(EffectKind::Palettize { palette: int(1)?.clamp(-1, 255), dither, colors: colors.into(), link: 0 })
             }
             other => Err(format!("unknown effect '{}'", other)),
+        }
+    }
+
+    /// The same settings as the parser would hold them: every value inside its range. A verb
+    /// that builds an Effect from tool settings passes it through here, so what the session
+    /// holds is always something the file format can write and read back unchanged.
+    pub fn canonical(self) -> EffectKind {
+        let link = match &self {
+            EffectKind::Palettize { link, .. } => *link,
+            _ => 0,
+        };
+        match EffectKind::parse_spec(&self.spec()) {
+            Ok(EffectKind::Palettize { palette, dither, colors, .. }) => EffectKind::Palettize { palette, dither, colors, link },
+            Ok(k) => k,
+            Err(_) => self,
         }
     }
 
@@ -550,26 +621,7 @@ fn transform(src: &RgbaBuffer, t: &Transform) -> RgbaBuffer {
     let o = origin_of(src);
     let (pvx, pvy) = (o.x as f64 + t.pivot2.0 as f64 / 2.0, o.y as f64 + t.pivot2.1 as f64 / 2.0);
     let (ox, oy) = (t.offset.0 as f64, t.offset.1 as f64);
-    // Quarter turns are made exact (as the Rotate tool's are): a rounded milliradian value is
-    // never precisely a multiple of π/2, and the drift would walk samples off pixel centers.
-    let angle = t.rot as f64 / 1000.0;
-    let quarter = (angle / std::f64::consts::FRAC_PI_2).round();
-    let (sin, cos) = if (angle - quarter * std::f64::consts::FRAC_PI_2).abs() < 2e-3 {
-        match (quarter as i64).rem_euclid(4) {
-            0 => (0.0, 1.0),
-            1 => (1.0, 0.0),
-            2 => (0.0, -1.0),
-            _ => (-1.0, 0.0),
-        }
-    } else {
-        crate::util::det_sincos(angle)
-    };
-    let sx = t.scale.0 as f64 / 1000.0 * if t.flip_h { -1.0 } else { 1.0 };
-    let sy = t.scale.1 as f64 / 1000.0 * if t.flip_v { -1.0 } else { 1.0 };
-    let (kx, ky) = (t.skew.0 as f64 / 1000.0, t.skew.1 as f64 / 1000.0);
-    // M = R · K · S, with K = [[1, kx], [ky, 1]] and S = diag(sx, sy).
-    let (k11, k12, k21, k22) = (sx, kx * sy, ky * sx, sy);
-    let (m11, m12, m21, m22) = (cos * k11 - sin * k21, cos * k12 - sin * k22, sin * k11 + cos * k21, sin * k12 + cos * k22);
+    let [m11, m12, m21, m22] = t.matrix();
     let det = m11 * m22 - m12 * m21;
     if det.abs() < 1e-9 {
         return out; // the two skews cancel the plane into a line: nothing shows
@@ -1001,6 +1053,26 @@ mod tests {
         }
         // Skews that cancel the plane show nothing rather than panic.
         assert!(fx1(&b, "transform,24,24,0,0,1000,1000,0,1000,1000,none,plain,1000").opaque_bounds().is_none());
+    }
+
+    #[test]
+    fn a_matrix_goes_back_to_settings_that_make_it() {
+        for spec in [
+            "transform,0,0,0,0,1000,1000,0,0,0,none,plain,1000",
+            "transform,0,0,0,0,2000,500,785,0,0,none,plain,1000",
+            "transform,0,0,0,0,1500,1500,4000,250,0,v,plain,1000",
+            "transform,0,0,0,0,700,1300,1571,-500,300,h,plain,1000",
+            "transform,0,0,0,0,1000,3000,3142,0,1000,both,plain,1000",
+        ] {
+            let EffectKind::Transform(t) = EffectKind::parse_spec(spec).unwrap() else { unreachable!() };
+            let mut back = Transform::identity((0, 0));
+            assert!(back.set_matrix(t.matrix()), "{}", spec);
+            let (m, n) = (t.matrix(), back.clamped().matrix());
+            for i in 0..4 {
+                assert!((m[i] - n[i]).abs() < 4e-3, "{}: m[{}] {} vs {}", spec, i, m[i], n[i]);
+            }
+        }
+        assert!(!Transform::identity((0, 0)).set_matrix([1.0, 1.0, 1.0, 1.0]), "a flattened plane has no settings");
     }
 
     #[test]

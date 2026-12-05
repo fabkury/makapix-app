@@ -564,13 +564,18 @@ fn move_draft_paint(d: &MoveDraft, frame: &mut crate::document::Frame, wrap: Edg
                 }
                 // A Text or Emoji layer moves as a pure shift, never wrapped: its pixels must
                 // stay what a redraw from its settings would draw.
-                let wrap = if frame.layers[li].live.is_some() { EdgeWrap::OFF } else { wrap };
+                // It is shifted from what the layer holds NOW, not from the lift: an undo while
+                // the Draft was open may have changed the settings, and the two must agree.
+                let held = frame.layers[li].live.is_some();
+                let wrap = if held { EdgeWrap::OFF } else { wrap };
+                let now = held.then(|| frame.layers[li].pixels.clone());
+                let src = now.as_ref().unwrap_or(&f.pixels);
                 let buf = &mut frame.layers[li].pixels;
                 buf.clear();
                 if wrap.any() {
-                    buf.blit_wrapped(&f.pixels, d.offset.x, d.offset.y, canvas, wrap);
+                    buf.blit_wrapped(src, d.offset.x, d.offset.y, canvas, wrap);
                 } else {
-                    buf.blit_over(&f.pixels, Point::new(d.offset.x, d.offset.y));
+                    buf.blit_over(src, Point::new(d.offset.x, d.offset.y));
                 }
             }
         }
@@ -816,6 +821,11 @@ pub struct Session {
     /// True while a Live verb rewrites its own layer's pixels, so the paint guard
     /// (`keep_live_pixels`) does not take the write for a stray paint.
     live_write: bool,
+    /// Set when a look refresh stopped at the memory budget (`refresh_looks_within`); the
+    /// structural budget gate reads and clears it, and the change is rolled back.
+    look_overflow: bool,
+    /// The offset of the Move tool's pointer drag in flight, for the Effects it carries.
+    move_drag_offset: Point,
 }
 
 impl Session {
@@ -870,6 +880,8 @@ impl Session {
             effect_preview: None,
             effects_clipboard: None,
             live_write: false,
+            look_overflow: false,
+            move_drag_offset: Point::new(0, 0),
         }
     }
 
@@ -1762,10 +1774,19 @@ impl Session {
     }
 
     /// Bring every layer's cached look up to date (ADR 0064); see `Frame::refresh_looks`.
-    pub(crate) fn refresh_looks(&mut self) {
-        for f in self.doc.frames.iter_mut() {
-            f.refresh_looks();
+    /// Bring every look up to date, within the memory budget. Returns whether any changed.
+    pub(crate) fn refresh_looks(&mut self) -> bool {
+        self.refresh_looks_of(None)
+    }
+
+    /// [`refresh_looks`](Self::refresh_looks) for one frame (by index), or all of them.
+    fn refresh_looks_of(&mut self, only: Option<usize>) -> bool {
+        let (_, hard) = self.mem_budgets();
+        let (within, changed) = crate::document::refresh_looks_within(&mut self.doc.frames, only, hard);
+        if !within {
+            self.look_overflow = true;
         }
+        changed
     }
 
     fn mem_refuse(&mut self, what: &str) {
@@ -1780,7 +1801,9 @@ impl Session {
     /// `mem_slack`).
     fn mem_over_hard_after_structural(&mut self) -> bool {
         let (_, hard) = self.mem_budgets();
-        self.mem_recalibrate() > hard
+        // A look refresh that had to stop is over the budget by definition.
+        let stopped = std::mem::take(&mut self.look_overflow);
+        self.mem_recalibrate() > hard || stopped
     }
 
     // ---- undo-recording helpers ----
@@ -1853,7 +1876,7 @@ impl Session {
             return;
         }
         // Memory budget, as `edit_frame`: a fractional erase can de-share tiles on many layers.
-        self.doc.frames[fi].refresh_looks(); // the looks are billed too (ADR 0064)
+        self.refresh_looks_of(Some(fi)); // the looks are billed too (ADR 0064)
         if self.mem_over_hard_after_structural() {
             self.doc.frames[fi] = before;
             self.doc.selection = sel_before;
@@ -2010,8 +2033,8 @@ impl Session {
         }
         // The looks are part of what the frame holds, so they are current before the budget
         // is read (ADR 0064). `fi` may be stale if `f` removed frames; then nothing to refresh.
-        if let Some(fr) = self.doc.frames.get_mut(fi) {
-            fr.refresh_looks();
+        if fi < self.doc.frames.len() {
+            self.refresh_looks_of(Some(fi));
         }
         // Memory budget: roll the whole frame mutation back if it crossed the hard cap (e.g. a
         // merge/duplicate that materialized tiles). Clones are Arc-cheap since M1.
@@ -2268,9 +2291,12 @@ impl Session {
         // so pointer_move can re-blit them at the live offset and pointer_up records one grouped undo.
         if self.tool == ToolKind::Move && !has_sel {
             let fi = self.doc.active_frame;
+            // A Live layer is moved by its settings, which this pixel drag does not know: the
+            // Move Draft and the nudge do that (ADR 0064).
             let editable = |li: usize, f: &crate::document::Frame| {
-                li < f.layers.len() && f.layers[li].visible && !f.layers[li].locked
+                li < f.layers.len() && f.layers[li].visible && !f.layers[li].locked && f.layers[li].live.is_none()
             };
+            self.move_drag_offset = Point::new(0, 0);
             let mut sel: Vec<usize> = self
                 .move_group_indices()
                 .into_iter()
@@ -2643,6 +2669,7 @@ impl Session {
                 return;
             };
             let cr = self.doc.canvas_rect();
+            self.move_drag_offset = Point::new(dx, dy);
             for idx in 0..self.move_layers.len() {
                 let li = self.move_layers[idx].0;
                 if li < self.doc.frames[fi].layers.len() {
@@ -2711,6 +2738,13 @@ impl Session {
                 // changed the active frame mid-drag. [fuzz FZ-1]
                 if let Some(fi) = self.doc.frame_index_by_id(fid) {
                     if self.doc.frames[fi].content_hash() != before.content_hash() {
+                        // The layers' Effects travel with them (ADR 0064).
+                        let off = self.move_drag_offset;
+                        for &(li, _) in &self.move_layers {
+                            if let Some(l) = self.doc.frames[fi].layers.get_mut(li) {
+                                crate::fx::translate(&mut l.effects, off.x, off.y);
+                            }
+                        }
                         let after = self.doc.frames[fi].clone();
                         // A layer move leaves the selection untouched, so before == after (free record).
                         let sel_before = self.doc.selection.clone();
@@ -5616,13 +5650,9 @@ impl Session {
             return;
         }
         self.doc.palettes.remove(i);
-        // Palettize effects name a palette by index (ADR 0064): the ones above shift down, the
-        // ones on the deleted palette keep their colors and follow nothing.
-        self.remap_palettize(|p| match p.cmp(&i) {
-            std::cmp::Ordering::Less => Some(p),
-            std::cmp::Ordering::Equal => None,
-            std::cmp::Ordering::Greater => Some(p - 1),
-        });
+        // Palettize effects follow a palette by its uid (ADR 0064): `sync_palettize`, after
+        // this verb, re-reads every index, and an effect on the deleted palette keeps its
+        // colors and follows nothing.
         let a = self.doc.active_palette;
         self.doc.active_palette = if i < a { a - 1 } else { a.min(self.doc.palettes.len() - 1) };
     }
@@ -5634,8 +5664,8 @@ impl Session {
         }
         let mut p = self.doc.palettes[i].clone();
         p.name.push_str(" copy");
+        p.uid = crate::document::Palette::fresh_uid(); // a palette of its own (ADR 0064)
         self.doc.palettes.insert(i + 1, p);
-        self.remap_palettize(|p| Some(if p > i { p + 1 } else { p })); // ADR 0064
         self.doc.active_palette = i + 1;
     }
     /// Move palette `from` so it ends up at index `to`; the active palette follows the object,
@@ -5647,18 +5677,6 @@ impl Session {
         }
         let p = self.doc.palettes.remove(from);
         self.doc.palettes.insert(to, p);
-        // Palettize effects follow the object, as the active palette does (ADR 0064).
-        self.remap_palettize(|a| {
-            Some(if a == from {
-                to
-            } else if from < a && to >= a {
-                a - 1
-            } else if from > a && to <= a {
-                a + 1
-            } else {
-                a
-            })
-        });
         let a = self.doc.active_palette;
         self.doc.active_palette = if a == from {
             to
@@ -5761,6 +5779,7 @@ impl Session {
         // here — a crash-recovery load restores the user's selection. The clipboard / paste draft are
         // genuine session state and are reset.
         self.doc = doc;
+        self.sync_palettize(); // bind every Palettize effect to its palette before any history
         self.mem_recalibrate();
         self.play_cache_dirty = true; // new frames/durations [battery F15]
         self.clipboard = None;

@@ -508,6 +508,9 @@ impl Session {
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
         let fi = self.doc.active_frame;
         self.rotate_draft = Some(self.frame_rotate_draft(fi));
+        // Live layers stay as they are (ADR 0064), and the artist is told.
+        let live = self.doc.frames[fi].layers.iter().filter(|l| l.live.is_some()).count();
+        self.note_live_skipped(live);
     }
 
     /// The frame-scope rotate draft of frame `fi` at angle 0: every layer lifted, pivot at the
@@ -522,6 +525,7 @@ impl Session {
         let layers = self.doc.frames[fi]
             .layers
             .iter()
+            .filter(|l| l.live.is_none()) // nothing repaints a Live layer (ADR 0064)
             .map(|l| RotateDraftLayer { lid: l.id, src: l.pixels.clone() })
             .collect();
         RotateDraft {
@@ -808,8 +812,11 @@ impl Session {
         let layers = self.doc.frames[fi]
             .layers
             .iter()
+            .filter(|l| l.live.is_none()) // nothing repaints a Live layer (ADR 0064)
             .map(|l| ScaleDraftLayer { lid: l.id, src: l.pixels.clone() })
             .collect();
+        let live = self.doc.frames[fi].layers.iter().filter(|l| l.live.is_some()).count();
+        self.note_live_skipped(live);
         self.scale_draft = Some(ScaleDraft {
             fid,
             is_selection: false,

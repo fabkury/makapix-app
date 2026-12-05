@@ -273,6 +273,11 @@ impl Live {
         }
     }
 
+    /// The same settings as the parser would hold them (see `fx::EffectKind::canonical`).
+    pub fn canonical(self) -> Live {
+        Live::parse_spec(&self.spec()).unwrap_or(self)
+    }
+
     pub fn parse_spec(spec: &str) -> Result<Live, String> {
         let toks: Vec<&str> = spec.split(',').map(|t| t.trim()).collect();
         Live::parse(&toks)

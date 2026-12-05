@@ -1268,8 +1268,9 @@ pub fn load_from_bytes_tolerant_as(data: &[u8], hard_budget: usize, accept_live:
     // with its looks is refused like any other over-budget file. ---
     if let Some(pl) = chunks.lyrx {
         decode_lyrx(pl, &mut frames)?;
-        for f in frames.iter_mut() {
-            f.refresh_looks();
+        // Built under the budget, never past it (see `refresh_looks_within`).
+        if !crate::document::refresh_looks_within(&mut frames, None, hard_budget).0 {
+            return Err(IoError::OverBudget);
         }
         let mut looks = 0usize;
         // Tiles a look shares with the pixels (an outline leaves most of them untouched) are

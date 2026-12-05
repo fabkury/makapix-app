@@ -54,17 +54,54 @@ The **spec** is the text form the DSL uses, comma-separated, kind first:
 |---|---|---|
 | Outline | `outline,#RRGGBBAA,outside\|inside,round\|square,WIDTH` | width 1 to 64 |
 | Drop shadow | `shadow,#RRGGBBAA,DX,DY` | each offset -512 to 512 |
+| Color overlay | `color,#RRGGBBAA,BLEND` | a layer blend mode name |
+| Gradient overlay | `gradient,KIND,X0,Y0,X1,Y1,OPACITY,BLEND,linear\|smooth,DITHER,#RRGGBBAA@T,…` | canvas pixels -4096 to 4096; opacity 0 to 255; 2 to 16 stops, positions in thousandths, ascending |
+| HSV | `hsv,H,S,V` | hue in tenths of a degree, -1800 to 1800; the others in thousandths, -1000 to 1000 |
+| Levels | `levels,LOW,GAMMA,HIGH` | low 0 to 254, high above low up to 255, gamma in thousandths 100 to 10000 |
+| Brightness and contrast | `bc,BRIGHTNESS,CONTRAST` | -255 to 255; contrast in thousandths, 0 to 4000 |
+| Invert | `invert` | |
+| Palettize | `palettize,INDEX,plain\|dither,#RRGGBBAA,…` | the index of the palette followed (in `UPAL` order), or -1 for none; then the colors it holds, 0 to 256 |
+| Transform | `transform,PX,PY,DX,DY,SX,SY,ROT,KX,KY,none\|h\|v\|both,plain\|clean,WIDTH` | pivot in half pixels, -4096 to 4096; offset -2048 to 2048; scales in thousandths, 100 to 16000; rotation in milliradians, 0 to 6282; skews in thousandths, -4000 to 4000; cleanEdge width in thousandths, 0 to 2000 |
+
+A layer carries at most one Transform; a second is `Corrupt`.
 
 A spec must be **canonical**: uppercase 8-digit hex, no spaces, decimal numbers without a
 plus sign or leading zeros, values inside their ranges. The reader parses it, writes it back,
 and refuses the file (`Corrupt`) if the two differ, so a file that loads re-saves to the same
-bytes.
+bytes. The ranges above are a summary; `EffectKind::parse` in `crates/engine/src/fx.rs` is the
+authority.
+
+### Tag 2: Live settings
+
+The whole section body is one UTF-8 string, the canonical Live spec (no length prefix of its
+own; a Text layer's words can be long). Present only on a Live layer.
+
+| Kind | Spec |
+|---|---|
+| Shape, Line | `shape,KIND,AX,AY,BX,BY,ROT,TIP,#RRGGBBAA,fill\|hollow,LINE_WIDTH,aa\|crisp,SYM,AXIS_X,AXIS_Y,WRAP` |
+| Text | `text,X,Y,DATA` |
+| Emoji | `emoji,X,Y,DATA` |
+
+`KIND` is `Line`, `Rectangle`, `Ellipse` or `Triangle`; the endpoints are canvas pixels; `ROT`
+is milliradians and `TIP` the triangle's apex skew in thousandths; `SYM` and `WRAP` are `off`,
+`h`, `v` or `both`, and each mirror axis is a pixel column or row, or `c` for the center.
+
+`DATA` is lowercase hex of up to 64 KiB of bytes the engine never reads: the editor's own
+settings for the layer (as built, a small JSON object: the words, the font and its spacing for
+a Text layer; the emoji and its scale for an Emoji layer). `X`, `Y` is the top-left of the
+drawn block on the canvas, -4096 to 4096.
+
+**Every Live layer also stores its pixels**, in `FRMS`, like any layer. For a Shape or Line
+layer they are exactly what the settings draw. For a Text or Emoji layer they are the last
+drawing, a working copy: the editor draws the layer again from `DATA` when it opens the file
+(ADR 0065). A reader that knows nothing of fonts still shows the picture.
 
 ## 3. The content hash
 
 `HEAD.content_hash` follows the v10 rule of conditional inclusion: a layer's Effects join its
 hash only when the list is not empty (a `0xFE` byte, the count, then each Effect's switch byte
-and its spec with a `u32` length). A document without Effects hashes exactly as it does in v10.
+and its spec with a `u32` length), and its Live settings only when it has them (a `0xFD` byte,
+then the spec with a `u32` length). A document with neither hashes exactly as it does in v10.
 
 The cached look (the layer's pixels with its Effects applied) is derived: it is never stored
 and never hashed.
@@ -72,8 +109,10 @@ and never hashed.
 ## 4. Memory budget at load
 
 A layer with Effects holds its look as well as its pixels, and the session bills both. The
-loader builds the looks and counts the tiles they add beyond the tile dictionary; a file within
-budget on pixels alone but over it with its looks is refused as `OverBudget`.
+loader builds the looks one by one and counts the tiles each adds beyond what the file already
+holds; it stops and refuses the file as `OverBudget` the moment the total crosses the budget,
+so a small file cannot make it hold more than the budget even for a moment. Layers that show
+the same thing (same pixels, same Effects) share one look.
 
 ## Reference
 
