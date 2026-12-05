@@ -46,6 +46,68 @@ use crate::geom::Point;
 use crate::live::{Held, Live, ShapeSpec};
 use crate::tool::ToolKind;
 
+/// What a Live layer is made from, kept so Repeat and Echo can make another (ADR 0066).
+#[derive(Clone)]
+pub(super) enum LiveSeed {
+    Shape(ShapeSpec),
+    Text { mask: BitMask, pos: Point, color: Rgba8, data: Vec<u8> },
+    Emoji { sprite: Sprite, scale: u32, pos: Point, data: Vec<u8> },
+}
+
+impl LiveSeed {
+    /// The op token of the Echo swatch.
+    pub(super) fn label(&self) -> &'static str {
+        match self {
+            LiveSeed::Shape(s) if s.kind == ToolKind::Line => "live-line",
+            LiveSeed::Shape(_) => "live-shape",
+            LiveSeed::Text { .. } => "live-text",
+            LiveSeed::Emoji { .. } => "live-emoji",
+        }
+    }
+
+    pub(super) fn history_op(&self) -> crate::history::Op {
+        match self {
+            LiveSeed::Shape(s) => crate::history::Op::of_tool(s.kind),
+            LiveSeed::Text { .. } => crate::history::Op::Text,
+            LiveSeed::Emoji { .. } => crate::history::Op::Emoji,
+        }
+    }
+
+    pub(super) fn same(&self, o: &LiveSeed) -> bool {
+        match (self, o) {
+            (LiveSeed::Shape(a), LiveSeed::Shape(b)) => a == b,
+            (LiveSeed::Emoji { sprite, scale, pos, .. }, LiveSeed::Emoji { sprite: a, scale: b, pos: c, .. }) => {
+                sprite == a && scale == b && pos == c
+            }
+            _ => false, // a text is always a new swatch, as its stamp is
+        }
+    }
+
+    /// The numbers and colors the shell draws on the swatch (the shapes' as the figure commit's).
+    pub(super) fn swatch(&self) -> (Vec<f32>, Vec<Rgba8>) {
+        match self {
+            LiveSeed::Shape(s) => (
+                vec![match s.kind {
+                    ToolKind::Rectangle => 1.0,
+                    ToolKind::Ellipse => 2.0,
+                    ToolKind::Triangle => 3.0,
+                    _ => 0.0,
+                }],
+                vec![s.color],
+            ),
+            LiveSeed::Text { color, .. } => (vec![], vec![*color]),
+            LiveSeed::Emoji { scale, .. } => (vec![*scale as f32], vec![]),
+        }
+    }
+
+    pub(super) fn retained_bytes(&self) -> usize {
+        match self {
+            LiveSeed::Shape(_) => 0,
+            LiveSeed::Text { data, .. } | LiveSeed::Emoji { data, .. } => data.len(),
+        }
+    }
+}
+
 /// Where a Text or Emoji layer may sit: inside the range its settings can store, so the
 /// pixels are drawn where the settings say.
 fn held_pos(x: i32, y: i32) -> Point {
@@ -125,20 +187,44 @@ impl Session {
             return;
         }
         let Some(spec) = self.shape_draft_spec() else { return };
+        let layers = self.doc.active_frame().layers.len();
+        let seed = LiveSeed::Shape(spec);
+        self.plant_live(&seed, "ShapeKeepLive");
+        if self.doc.active_frame().layers.len() == layers {
+            return; // refused: the Draft stays
+        }
+        self.arm_repeat(super::RepeatOp::KeepLive(seed)); // ADR 0066
+        self.clear_shape_draft();
+    }
+
+    /// Make a new Live layer from `seed` just above the active layer; the active layer stays
+    /// active. One undo step. Refused at the layer cap. The body of every Keep live that makes
+    /// a layer, and of its Repeat.
+    pub(super) fn plant_live(&mut self, seed: &LiveSeed, verb: &str) {
         if self.doc.active_frame().layers.len() >= crate::document::MAX_LAYERS {
-            self.refuse_layer_cap("ShapeKeepLive");
+            self.refuse_layer_cap(verb);
             return;
         }
-        let live = Live::Shape(spec).canonical();
         let canvas = self.doc.canvas_rect();
+        let (live, pixels) = match seed {
+            LiveSeed::Shape(spec) => (Live::Shape(spec.clone()).canonical(), None),
+            LiveSeed::Text { mask, pos, color, data } => {
+                (Live::Text(Held { pos: *pos, data: data.clone() }), Some(self.mask_pixels(mask, *pos, *color)))
+            }
+            LiveSeed::Emoji { sprite, scale, pos, data } => {
+                (Live::Emoji(Held { pos: *pos, data: data.clone() }), Some(self.sprite_pixels(sprite, *scale, *pos)))
+            }
+        };
         self.edit_frame(|s| {
             let mut l = s.doc.new_layer(live.default_layer_name());
             l.live = Some(live);
-            l.render_live(canvas);
+            match pixels {
+                Some(p) => l.pixels = p,
+                None => l.render_live(canvas),
+            }
             let f = s.doc.active_frame_mut();
             f.layers.insert(f.active_layer + 1, l); // above the active layer, whose index stands
         });
-        self.clear_shape_draft();
     }
 
     // ---- Text and Emoji layers ----
@@ -173,59 +259,57 @@ impl Session {
         buf
     }
 
-    /// The shared body of `MaskKeepLive` and `SpriteKeepLive`: `pixels` and `live` become a new
-    /// layer above the active one, or replace what the active layer holds when it is of the
-    /// same kind (`target`). One undo step.
-    fn keep_held(&mut self, verb: &str, target: Option<usize>, live: Live, pixels: RgbaBuffer) {
-        match target {
-            Some(li) => {
-                let l = &self.doc.active_frame().layers[li];
-                if l.locked {
-                    self.refuse("the layer is locked, unlock it to change it");
-                    return;
-                }
-                if l.live.as_ref() == Some(&live) && l.pixels.content_hash() == pixels.content_hash() {
-                    return; // already so
-                }
-                self.live_write = true; // same settings, new pixels: not a stray paint (the guard)
-                self.edit_frame(|s| {
-                    let l = &mut s.doc.active_frame_mut().layers[li];
-                    l.live = Some(live);
-                    l.pixels = pixels;
-                });
-                self.live_write = false;
+    /// The shared body of `MaskKeepLive` and `SpriteKeepLive`: a new layer above the active
+    /// one (and Repeat is armed, ADR 0066), or, when the active layer is of the same kind
+    /// (`target`), that layer takes what `seed` holds: the in-place edit. One undo step.
+    fn keep_held(&mut self, verb: &str, target: Option<usize>, seed: LiveSeed) {
+        let Some(li) = target else {
+            let layers = self.doc.active_frame().layers.len();
+            self.plant_live(&seed, verb);
+            if self.doc.active_frame().layers.len() > layers {
+                self.arm_repeat(super::RepeatOp::KeepLive(seed));
             }
-            None => {
-                if self.doc.active_frame().layers.len() >= crate::document::MAX_LAYERS {
-                    self.refuse_layer_cap(verb);
-                    return;
-                }
-                self.edit_frame(|s| {
-                    let mut l = s.doc.new_layer(live.default_layer_name());
-                    l.live = Some(live);
-                    l.pixels = pixels;
-                    let f = s.doc.active_frame_mut();
-                    f.layers.insert(f.active_layer + 1, l);
-                });
+            return;
+        };
+        let (live, pixels) = match &seed {
+            LiveSeed::Text { mask, pos, color, data } => {
+                (Live::Text(Held { pos: *pos, data: data.clone() }), self.mask_pixels(mask, *pos, *color))
             }
+            LiveSeed::Emoji { sprite, scale, pos, data } => {
+                (Live::Emoji(Held { pos: *pos, data: data.clone() }), self.sprite_pixels(sprite, *scale, *pos))
+            }
+            LiveSeed::Shape(_) => return,
+        };
+        let l = &self.doc.active_frame().layers[li];
+        if l.locked {
+            self.refuse("the layer is locked, unlock it to change it");
+            return;
         }
+        if l.live.as_ref() == Some(&live) && l.pixels.content_hash() == pixels.content_hash() {
+            return; // already so
+        }
+        self.live_write = true; // same settings, new pixels: not a stray paint (the guard)
+        self.edit_frame(|s| {
+            let l = &mut s.doc.active_frame_mut().layers[li];
+            l.live = Some(live);
+            l.pixels = pixels;
+        });
+        self.live_write = false;
     }
 
     /// `MaskKeepLive(x, y, w, h, bits, #color, data)`: typed words kept as a Text layer (see
     /// the module doc). `data` is the shell's settings, hex. Any open mask draft is dropped.
     pub fn mask_keep_live(&mut self, x: i32, y: i32, mask: BitMask, color: Rgba8, data: Vec<u8>) {
         self.mask_draft = None;
-        let pos = held_pos(x, y);
-        let pixels = self.mask_pixels(&mask, pos, color);
-        self.keep_held("MaskKeepLive", self.held_target(true), Live::Text(Held { pos, data }), pixels);
+        let seed = LiveSeed::Text { mask, pos: held_pos(x, y), color, data };
+        self.keep_held("MaskKeepLive", self.held_target(true), seed);
     }
 
     /// `SpriteKeepLive(x, y, scale, w, h, pixels, data)`: an emoji kept as an Emoji layer.
     pub fn sprite_keep_live(&mut self, x: i32, y: i32, scale: u32, sprite: Sprite, data: Vec<u8>) {
         self.sprite_draft = None;
-        let pos = held_pos(x, y);
-        let pixels = self.sprite_pixels(&sprite, scale, pos);
-        self.keep_held("SpriteKeepLive", self.held_target(false), Live::Emoji(Held { pos, data }), pixels);
+        let seed = LiveSeed::Emoji { sprite, scale, pos: held_pos(x, y), data };
+        self.keep_held("SpriteKeepLive", self.held_target(false), seed);
     }
 
     /// Replace the working-copy pixels of a Text or Emoji layer (see the module doc). Only
@@ -404,6 +488,10 @@ mod tests {
 
     fn spec(s: &Session, li: usize) -> Option<String> {
         s.doc.active_frame().layers[li].live.as_ref().map(|l| l.spec())
+    }
+
+    fn spec_at(s: &Session, fi: usize, li: usize) -> Option<String> {
+        s.doc.frames[fi].layers[li].live.as_ref().map(|l| l.spec())
     }
 
     #[test]
@@ -679,6 +767,31 @@ mod tests {
         s.run_script("SetWrapMode(off); ResizeCanvas(20,20,center)").unwrap();
         assert_eq!(spec(&s, 1).unwrap(), "text,0,5,6869");
         assert_eq!(shown(&s, 2, 5), Rgba8::rgb(0, 255, 0));
+    }
+
+    #[test]
+    fn keep_live_arms_repeat_and_echo() {
+        // A Shape layer: Repeat makes another on the frame in view; Echo over a span, one each.
+        let mut s = Session::new(16, 16);
+        s.run_script("AddFrame(); AddFrame(); SetActiveFrame(0); SelectTool(Rectangle); ShapeSet(2,2,5,5); ShapeKeepLive()").unwrap();
+        assert!(s.can_repeat());
+        s.run_script("SetActiveFrame(1); Repeat()").unwrap();
+        assert_eq!(spec(&s, 1), spec_at(&s, 0, 1));
+        assert_eq!(s.doc.frames[1].layers.len(), 2);
+        let depth = s.doc.history.undo.len();
+        s.run_script("Echo(0,layer,after)").unwrap();
+        assert_eq!(s.doc.frames[2].layers.len(), 2, "the frame after got its own");
+        assert_eq!(s.doc.history.undo.len(), depth + 1, "one undo step for the span");
+        // In Frame scope it is still one layer per frame, not one per layer.
+        s.run_script("SetActiveFrame(2); Echo(0,frame,this)").unwrap();
+        assert_eq!(s.doc.frames[2].layers.len(), 3);
+        // Text and Emoji layers too; an in-place edit arms nothing new.
+        s.run_script(&format!("SetActiveFrame(0); SetActiveLayer(0); MaskKeepLive(2,3,{},#00ff00,6869); SetActiveFrame(1); Repeat()", MASK)).unwrap();
+        assert_eq!(spec_at(&s, 1, 1).unwrap(), "text,2,3,6869");
+        assert_eq!(s.doc.frames[1].layers[1].pixels.content_hash(), s.doc.frames[0].layers[1].pixels.content_hash());
+        s.run_script(&format!("SpriteKeepLive(1,1,2,{},f09f9880); SetActiveFrame(2); Repeat()", SPRITE)).unwrap();
+        assert_eq!(spec_at(&s, 2, 1).unwrap(), "emoji,1,1,f09f9880");
+        assert!(s.state_json().contains("\"op\":\"live-emoji\""), "the strip names it");
     }
 
     #[test]

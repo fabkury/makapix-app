@@ -260,6 +260,12 @@ enum RepeatOp {
     /// endpoints in CANVAS coordinates and every setting that shaped it. Symmetry and the
     /// selection are live, as for the mask stamp.
     Shape { kind: ToolKind, a: Point, b: Point, rot: f32, tip: f32, color: Rgba8, fill: bool, lw: u16, aa: bool },
+    /// A Draft kept live as a new Live layer (ADR 0066): everything the layer was made from.
+    /// Repeat makes another such layer above the active one, on the frame in view.
+    KeepLive(live::LiveSeed),
+    /// A Draft kept live as an Effect (ADR 0066): the Effect. Repeat gives it to the active
+    /// layer (a Transform replaces the one a layer already has).
+    Effect(crate::fx::EffectKind),
 }
 
 /// How many operations the Echo strip holds (ADR 0049).
@@ -378,6 +384,15 @@ impl RepeatOp {
             RepeatOp::Gradient { .. } => "Gradient",
             RepeatOp::Shape { kind: ToolKind::Line, .. } => "Line",
             RepeatOp::Shape { .. } => "Shape",
+            RepeatOp::KeepLive(seed) => seed.label(),
+            RepeatOp::Effect(kind) => match kind.name() {
+                "hsv" => "fx-hsv",
+                "bc" => "fx-bc",
+                "levels" => "fx-levels",
+                "gradient" => "fx-gradient",
+                "transform" => "fx-transform",
+                _ => "fx",
+            },
         }
     }
 
@@ -403,6 +418,8 @@ impl RepeatOp {
             RepeatOp::Invert { .. } => Op::Invert,
             RepeatOp::Gradient { .. } => Op::Gradient,
             RepeatOp::Shape { kind, .. } => Op::of_tool(*kind),
+            RepeatOp::KeepLive(seed) => seed.history_op(),
+            RepeatOp::Effect(_) => Op::Effects,
         }
     }
 
@@ -423,6 +440,8 @@ impl RepeatOp {
                 | RepeatOp::ReplaceColor { .. }
                 | RepeatOp::Palettize { .. }
                 | RepeatOp::Invert { .. }
+                // A Live layer is made once per frame, whatever the scope.
+                | RepeatOp::KeepLive(_)
         )
     }
 
@@ -458,6 +477,8 @@ impl RepeatOp {
                 colors[..] == a[..] && scope == b && dither == c
             }
             (Sprite { sprite, scale, pos }, Sprite { sprite: a, scale: b, pos: c }) => sprite == a && scale == b && pos == c,
+            (Effect(k), Effect(a)) => k == a,
+            (KeepLive(s), KeepLive(a)) => s.same(a),
             _ => false,
         }
     }
@@ -489,6 +510,7 @@ impl RepeatOp {
             RepeatOp::Gradient { spec, .. } => {
                 (vec![], spec.stops.first().into_iter().chain(spec.stops.last()).map(|s| s.color).collect())
             }
+            RepeatOp::KeepLive(seed) => seed.swatch(),
             _ => (vec![], vec![]),
         };
         let nums: Vec<String> = nums.iter().map(|n| format!("{}", n)).collect();
@@ -496,6 +518,9 @@ impl RepeatOp {
         // A sprite stamp also hands over its pixels, so the swatch can show the sprite itself.
         let sprite = match self {
             RepeatOp::Sprite { sprite, .. } => format!(",\"s\":[{},{},\"{}\"]", sprite.width(), sprite.height(), sprite.to_hex()),
+            RepeatOp::KeepLive(live::LiveSeed::Emoji { sprite, .. }) => {
+                format!(",\"s\":[{},{},\"{}\"]", sprite.width(), sprite.height(), sprite.to_hex())
+            }
             _ => String::new(),
         };
         format!(
@@ -514,6 +539,7 @@ impl RepeatOp {
         match self {
             RepeatOp::Erase { shape, .. } => shape.retained_bytes(),
             RepeatOp::Palettize { colors, .. } => colors.len() * 4,
+            RepeatOp::KeepLive(seed) => seed.retained_bytes(),
             _ => 0,
         }
     }
@@ -4010,6 +4036,8 @@ impl Session {
                 }
                 self.stamp_sprite_recorded(&sprite, scale, pos);
             }
+            RepeatOp::KeepLive(seed) => self.plant_live(&seed, "Repeat"),
+            RepeatOp::Effect(kind) => self.give_effect(kind),
             RepeatOp::Move { off, frame_scope, wrap } => {
                 let frame_scope = scope.unwrap_or(frame_scope);
                 self.move_draft = None; // never stack on a half-open draft (the Rotate arm's rule)
@@ -4131,7 +4159,9 @@ impl Session {
             let own_active = self.doc.frames[fi].active_layer;
             let layers: Vec<usize> = if per_layer {
                 let f = &self.doc.frames[fi];
-                (0..f.layers.len()).filter(|&i| f.layers[i].visible && !f.layers[i].locked && f.layers[i].live.is_none()).collect()
+                // An Effect goes on any layer; everything else paints, and Live layers are not painted.
+                let fx = matches!(op, RepeatOp::Effect(_));
+                (0..f.layers.len()).filter(|&i| f.layers[i].visible && !f.layers[i].locked && (fx || f.layers[i].live.is_none())).collect()
             } else if frame_scope {
                 vec![own_active]
             } else if layer_index < self.doc.frames[fi].layers.len() {

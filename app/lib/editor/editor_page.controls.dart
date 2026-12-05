@@ -1443,6 +1443,16 @@ extension _EditorControls on _EditorPageState {
     'Gradient': 'Gradient',
     'Line': 'Line',
     'Shape': 'Shape',
+    // Keep live (ADR 0066): a Live layer wears its tool; an Effect, the tool it was kept from.
+    'live-shape': 'Shape',
+    'live-line': 'Line',
+    'live-text': 'Text',
+    'live-emoji': 'Emoji',
+    'fx-hsv': 'HsvShift',
+    'fx-bc': 'BrightnessContrast',
+    'fx-levels': 'Levels',
+    'fx-gradient': 'Gradient',
+    'fx-transform': 'Rotate',
   };
   // l10n-ignore-end
 
@@ -1476,6 +1486,10 @@ extension _EditorControls on _EditorPageState {
       case 'Sprite':
         return n.isEmpty || n[0] <= 1 ? '' : '${n[0].round()}×';
     }
+    // Keep live (ADR 0066): the mark that tells a kept Live layer or Effect from the paint
+    // operation of the same tool.
+    if (op.startsWith('live-')) return '✦';
+    if (op.startsWith('fx')) return 'fx';
     return '';
   }
   // l10n-ignore-end
@@ -1544,7 +1558,7 @@ extension _EditorControls on _EditorPageState {
       final toolId = _kEchoOpTools[op];
       final def = toolId == null ? null : tools.where((t) => t.dsl == toolId).firstOrNull;
       // A figure wears its own outline: rectangle, ellipse or triangle.
-      final figure = op == 'Shape' && nums.isNotEmpty // l10n-ignore: engine op token
+      final figure = (op == 'Shape' || op == 'live-shape') && nums.isNotEmpty // l10n-ignore: engine op token
           ? switch (nums[0].round()) {
               1 => Icons.crop_square,
               2 => Icons.circle_outlined,

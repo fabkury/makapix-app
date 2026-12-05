@@ -28,7 +28,10 @@ update the app". Layered Club posts travel as `.mkpx`, so the choice decides who
   Declined for now: moving the font reader, layout, and emoji lookup into the engine so that no
   pixels are stored. It remains possible later without another format change; the stored copy
   would simply stop being written.
-- **Shape and Line layers store settings only** (engineering): the engine draws them itself.
+- **Shape and Line layers store their settings and their pixels** (engineering; corrected
+  2026-12-05, the first draft said settings only). The engine draws them itself, so the pixels
+  are always exactly what the settings draw; storing them anyway keeps every layer alike in
+  the file, and lets a save in the shipped version keep the layer as drawn.
 
 **Consequences, accepted.**
 

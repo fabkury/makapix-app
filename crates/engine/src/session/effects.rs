@@ -114,6 +114,23 @@ impl Session {
         }
     }
 
+    /// Give the active layer `kind`: what Repeat and Echo do with a Draft that was kept live as
+    /// an Effect (ADR 0066). A Transform replaces the one the layer already has.
+    pub(super) fn give_effect(&mut self, kind: EffectKind) {
+        let li = self.doc.active_frame().active_layer;
+        match (matches!(kind, EffectKind::Transform(_)), self.transform_index(li)) {
+            (true, Some(i)) => self.set_effect(li, i, kind),
+            _ => self.add_effect(li, kind),
+        }
+    }
+
+    /// Arm Repeat with the Effect a Keep live just left at `index` of layer `li`.
+    fn arm_effect(&mut self, li: usize, index: usize) {
+        if let Some(e) = self.doc.active_frame().layers.get(li).and_then(|l| l.effects.get(index)) {
+            self.arm_repeat(super::RepeatOp::Effect(e.kind.clone()));
+        }
+    }
+
     /// Where the Transform sits in a layer's list, if it has one.
     fn transform_index(&self, layer: usize) -> Option<usize> {
         self.doc.active_frame().layers[layer].effects.iter().position(|e| matches!(e.kind, EffectKind::Transform(_)))
@@ -189,13 +206,18 @@ impl Session {
         match at {
             Some(i) => {
                 self.set_effect(li, i, EffectKind::Transform(t));
+                self.arm_effect(li, i);
                 true
             }
             None if t.is_identity() => true, // a Draft that changed nothing leaves no Effect
             None => {
                 let n = self.doc.active_frame().layers[li].effects.len();
                 self.add_effect(li, EffectKind::Transform(t));
-                self.doc.active_frame().layers[li].effects.len() > n
+                let added = self.doc.active_frame().layers[li].effects.len() > n;
+                if added {
+                    self.arm_effect(li, n);
+                }
+                added
             }
         }
     }
@@ -250,7 +272,11 @@ impl Session {
         let f = self.doc.active_frame();
         let (li, n) = (f.active_layer, f.active_layer().effects.len());
         self.add_effect(li, kind);
-        self.doc.active_frame().layers[li].effects.len() > n
+        let added = self.doc.active_frame().layers[li].effects.len() > n;
+        if added {
+            self.arm_effect(li, n);
+        }
+        added
     }
 
     /// `HsvKeepLive()`: the pending HSV adjustment becomes an HSV Effect on the active layer and
@@ -319,6 +345,7 @@ impl Session {
         self.add_effect(li, kind);
         if self.doc.active_frame().layers[li].effects.len() > n {
             self.shape_draft = None;
+            self.arm_effect(li, n);
         }
     }
 
@@ -913,6 +940,28 @@ mod tests {
         // A duplicate is a palette of its own: the effect stays with the original.
         s.run_script("AddEffect(0,palettize,0,plain); DuplicatePalette(0); MovePalette(0,2)").unwrap();
         assert!(list(&s)[1].starts_with("palettize,2,"), "{:?}", list(&s));
+    }
+
+    #[test]
+    fn a_draft_kept_as_an_effect_arms_repeat_and_echo() {
+        let mut s = Session::new(16, 16);
+        s.run_script("Tap(3,3); AddLayer(); Tap(5,5); AddLayer(); Tap(7,7); SetActiveLayer(0)").unwrap();
+        s.run_script("SelectTool(HsvShift); SetHsvShift(90,0,0); HsvKeepLive()").unwrap();
+        assert!(s.can_repeat());
+        s.run_script("SetActiveLayer(1); Repeat()").unwrap();
+        assert_eq!(list(&s), vec!["hsv,900,0,0"]);
+        // Echo in Frame scope gives it to every visible, unlocked layer, Live ones included.
+        s.run_script("SelectTool(Rectangle); ShapeSet(9,9,11,11); ShapeKeepLive(); SetLayerLocked(2,true)").unwrap();
+        let slot = 1; // the Shape layer's swatch took slot 0
+        s.run_script(&format!("Echo({},frame,this)", slot)).unwrap();
+        let counts: Vec<usize> = s.doc.active_frame().layers.iter().map(|l| l.effects.len()).collect();
+        assert_eq!(counts, vec![2, 2, 0, 1], "bottom, second, the locked Shape layer, top: {:?}", counts);
+        // A Transform kept live replaces the one a layer has when repeated there.
+        s.run_script("SetCleanEdge(false); SetActiveLayer(0); RotateDraftBegin(); RotateDraftSetAngle(1571); RotateDraftKeepLive()").unwrap();
+        s.run_script("SetActiveLayer(1); Repeat(); Repeat()").unwrap();
+        let transforms = s.doc.active_frame().layers[1].effects.iter().filter(|e| e.kind.name() == "transform").count();
+        assert_eq!(transforms, 1);
+        assert!(s.state_json().contains("\"op\":\"fx-transform\""));
     }
 
     #[test]
