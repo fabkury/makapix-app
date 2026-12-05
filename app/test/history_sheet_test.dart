@@ -137,7 +137,7 @@ void main() {
     expect(_rowAt(3, child: true), findsNothing);
     // Collapsed again with the position inside it: the header carries the mark and how far in.
     expect(_isCurrent(tester, 4), isTrue);
-    expect(_text(tester, 4), 'Brush  2 / 3');
+    expect(_text(tester, 4), 'Brush  2/3');
   });
 
   testWidgets('rows never move when the position changes', (tester) async {

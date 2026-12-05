@@ -114,7 +114,9 @@ class _HistorySheetState extends State<HistorySheet> {
     String? count;
     if (run != null) {
       final applied = run.appliedAt(_h.pos);
-      count = current && applied < run.length ? '$applied / ${run.length}' : '×${run.length}';
+      // No spaces around the slash: with them the longest step names ("Luminosité et
+      // contraste") ran a few pixels past a 320 px phone.
+      count = current && applied < run.length ? '$applied/${run.length}' : '×${run.length}';
     } else if (row.child) {
       count = '${row.ordinal}';
     }

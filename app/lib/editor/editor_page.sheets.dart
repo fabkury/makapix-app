@@ -86,12 +86,25 @@ extension _EditorSheets on _EditorPageState {
             maxLines: 2),
       );
 
+  // The same button without an icon, for a label that needs the icon's room.
+  Widget _sheetTextBtn(String label, VoidCallback? onTap) => FilledButton.tonal(
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          visualDensity: VisualDensity.compact,
+        ),
+        onPressed: onTap,
+        child: Text(label,
+            style: const TextStyle(fontSize: 12), textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, maxLines: 2),
+      );
+
   // A row of equal-width action buttons, equally tall when one label takes two lines.
-  Widget _sheetBtnRow(List<Widget> buttons) => IntrinsicHeight(
+  // [flex] gives the buttons unequal shares (one number per button) when one label is longer
+  // than its neighbors in most languages.
+  Widget _sheetBtnRow(List<Widget> buttons, {List<int>? flex}) => IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (var k = 0; k < buttons.length; k++) ...[
             if (k > 0) const SizedBox(width: 8),
-            Expanded(child: buttons[k]),
+            Expanded(flex: flex == null ? 1 : flex[k], child: buttons[k]),
           ],
         ]),
       );
@@ -661,7 +674,9 @@ extension _EditorSheets on _EditorPageState {
 
             return _sheetBtnRow([
               _sheetBtn(Icons.arrow_back, ctx.l10n.layerCopyBefore, copyTo(before)),
-              _sheetBtn(Icons.grid_view, ctx.l10n.layerCopyChoose, n > 1 ? choose : null),
+              // No icon: with one, "Escolher…" and "Выбрать…" did not fit a third of a 320 px
+              // phone, and the arrows on either side already say what the row is.
+              _sheetTextBtn(ctx.l10n.layerCopyChoose, n > 1 ? choose : null),
               _sheetBtn(Icons.arrow_forward, ctx.l10n.layerCopyAfter, copyTo(after), iconAtEnd: true),
             ]);
           }(),
