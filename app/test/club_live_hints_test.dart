@@ -15,7 +15,9 @@ import 'package:makapix_club/club/models/club_notification.dart';
 import 'package:makapix_club/club/models/post.dart';
 import 'package:makapix_club/club/state/auth_controller.dart';
 import 'package:makapix_club/club/state/live_hints.dart';
+import 'package:makapix_club/club/models/pulse_card.dart';
 import 'package:makapix_club/club/state/notifications_sse.dart';
+import 'package:makapix_club/club/state/pulse_providers.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
 import 'package:makapix_club/club/ui/artwork_detail_page.dart';
 import 'package:makapix_club/club/ui/club_home_page.dart';
@@ -346,31 +348,139 @@ void main() {
     });
   });
 
-  testWidgets('Pulse shows "New activity" on a hint and reloads on tap', (tester) async {
-    SharedPreferences.setMockInitialValues({kRulesPrefKey: kRulesVersion});
-    final fetches = _Counter();
-    final backend = fixtureBackend()
-      ..on('GET', r'/pulse', (_) {
+  group('Pulse', () {
+    // One list for every answer: the fixture dates its cards from the moment it is called.
+    Future<(FakeBackend, _Counter, List<Map<String, dynamic>>)> home(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({kRulesPrefKey: kRulesVersion});
+      final fetches = _Counter();
+      final cards = fixturePulseJson();
+      final backend = fixtureBackend()
+        ..on('GET', r'/pulse', (_) {
+          fetches.n++;
+          return {'items': cards, 'next_cursor': null};
+        });
+      await tester.pumpWidget(ProviderScope(
+        overrides: _overrides(backend),
+        child: const MaterialApp(home: ClubHomePage()),
+      ));
+      await _settle(tester);
+      expect(fetches.n, 1);
+      expect(find.text('New activity'), findsNothing);
+      return (backend, fetches, cards);
+    }
+
+    /// The first card with one more event in it, as the server sends a card that grew.
+    void grow(FakeBackend backend, _Counter fetches, List<Map<String, dynamic>> cards) {
+      final grown = [
+        {...cards.first, 'count': (cards.first['count'] as int) + 1},
+        ...cards.skip(1),
+      ];
+      backend.on('GET', r'/pulse', (_) {
         fetches.n++;
-        return {'items': fixturePulseJson(), 'next_cursor': null};
+        return {'items': grown, 'next_cursor': null};
       });
-    await tester.pumpWidget(ProviderScope(
-      overrides: _overrides(backend),
-      child: const MaterialApp(home: ClubHomePage()),
-    ));
-    await _settle(tester);
-    expect(fetches.n, 1);
-    expect(find.text('New activity'), findsNothing);
+    }
 
-    _bus(tester, ClubHomePage).add(const LiveHint(LiveHint.pulse));
-    await _settle(tester);
-    expect(find.text('New activity'), findsOneWidget);
-    expect(fetches.n, 1, reason: 'the timeline reloads only when the reader asks');
+    // The timeline on screen is a minute old: a hint is looked into right away.
+    void age(WidgetTester tester) {
+      ProviderScope.containerOf(tester.element(find.byType(ClubHomePage)))
+          .read(pulseFetchedAtProvider.notifier)
+          .state = DateTime.now().subtract(const Duration(minutes: 2));
+    }
 
-    await tester.tap(find.text('New activity'));
-    await _settle(tester);
-    expect(fetches.n, 2);
-    expect(find.text('New activity'), findsNothing);
+    testWidgets('shows "New activity" when a hinted change is really there, and reloads on tap',
+        (tester) async {
+      final (backend, fetches, cards) = await home(tester);
+      age(tester);
+      grow(backend, fetches, cards);
+      _bus(tester, ClubHomePage).add(const LiveHint(LiveHint.pulse));
+      await _settle(tester);
+      expect(fetches.n, 2, reason: 'one quiet look at the first page');
+      expect(find.text('New activity'), findsOneWidget);
+
+      // More hints while the control is up ask nothing.
+      _bus(tester, ClubHomePage).add(const LiveHint(LiveHint.pulse));
+      await _settle(tester);
+      expect(fetches.n, 2);
+
+      await tester.tap(find.text('New activity'));
+      await _settle(tester);
+      expect(fetches.n, 3);
+      expect(find.text('New activity'), findsNothing);
+    });
+
+    testWidgets('stays quiet when the hinted activity is not in this timeline', (tester) async {
+      final (_, fetches, _) = await home(tester);
+      age(tester);
+      _bus(tester, ClubHomePage).add(const LiveHint(LiveHint.pulse));
+      await _settle(tester);
+      expect(fetches.n, 2);
+      expect(find.text('New activity'), findsNothing);
+    });
+
+    testWidgets('a resync with nothing new shows nothing', (tester) async {
+      final (_, fetches, _) = await home(tester);
+      final bus = _bus(tester, ClubHomePage);
+      // Right after a load, the load covers the gap: no request at all.
+      bus.add(LiveHint.resync);
+      await tester.pump(kPulseProbeFloor + const Duration(seconds: 1));
+      await _settle(tester);
+      expect(fetches.n, 1);
+      // On an older timeline it is looked into, and finds the same page.
+      age(tester);
+      bus.add(LiveHint.resync);
+      await _settle(tester);
+      expect(fetches.n, 2);
+      expect(find.text('New activity'), findsNothing);
+    });
+
+    testWidgets('looks at most once a minute, however many hints come', (tester) async {
+      final (backend, fetches, cards) = await home(tester);
+      grow(backend, fetches, cards);
+      final bus = _bus(tester, ClubHomePage);
+      // The timeline was just loaded: the hints wait for the floor and share one look.
+      bus.add(const LiveHint(LiveHint.pulse));
+      await _settle(tester);
+      bus.add(const LiveHint(LiveHint.pulse));
+      await _settle(tester);
+      expect(fetches.n, 1);
+      expect(find.text('New activity'), findsNothing);
+
+      await tester.pump(kPulseProbeFloor);
+      await _settle(tester);
+      expect(fetches.n, 2);
+      expect(find.text('New activity'), findsOneWidget);
+    });
+
+    testWidgets('a reload that comes after the hint needs no look', (tester) async {
+      final (_, fetches, _) = await home(tester);
+      _bus(tester, ClubHomePage).add(const LiveHint(LiveHint.pulse));
+      await _settle(tester);
+      // Pull to refresh while the look is still waiting for the floor.
+      await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+      expect(fetches.n, 2);
+      await tester.pump(kPulseProbeFloor + const Duration(seconds: 1));
+      await _settle(tester);
+      expect(fetches.n, 2);
+      expect(find.text('New activity'), findsNothing);
+    });
+  });
+
+  group('pulseHasNews', () {
+    final cards = [for (final j in fixturePulseJson()) ?PulseCard.fromJson(j)];
+
+    test('the same first page is no news, also under more loaded pages', () {
+      expect(pulseHasNews(cards, cards), isFalse);
+      expect(pulseHasNews(cards.take(2).toList(), cards), isFalse);
+    });
+
+    test('a new card on top, a card that left, and a card that grew are news', () {
+      expect(pulseHasNews([cards[1], cards[0], ...cards.skip(2)], cards), isTrue);
+      expect(pulseHasNews(cards, cards.skip(1).toList()), isTrue);
+      expect(pulseHasNews(const [], cards), isTrue);
+      expect(pulseHasNews(const [], const []), isFalse);
+    });
   });
 
   group('followed_post', () {

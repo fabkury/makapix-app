@@ -86,3 +86,32 @@ void refreshPulseIfStale(WidgetRef ref, {DateTime? now}) {
   if ((now ?? DateTime.now()).difference(at) < kPulseStaleAfter) return;
   ref.read(pulseProvider.notifier).refresh();
 }
+
+/// How often, at most, Pulse looks at the server to confirm a hint. The timeline is rebuilt
+/// from its tables on every request and the server is small, so a busy hour costs each open
+/// app one quiet request a minute, never one per hint.
+const Duration kPulseProbeFloor = Duration(minutes: 1);
+
+/// A resync that follows a load this closely says nothing the load did not already bring.
+const Duration kPulseResyncCovered = Duration(seconds: 10);
+
+/// When a quiet look at the first page last compared it with the timeline on screen
+/// (messages/0018-live-updates-push/); null before the first one.
+final pulseCheckedAtProvider = StateProvider<DateTime?>((_) => null);
+
+/// The [PagedState.generation] of the timeline that a quiet look found to be behind; null when
+/// none was. "New activity" shows while it is the generation on screen, so any reload clears
+/// it, also one that happens while Pulse is not shown.
+final pulseNewsGenerationProvider = StateProvider<int?>((_) => null);
+
+/// True when [fresh], a first page fetched now, shows that the loaded [shown] timeline is
+/// behind: a card is new, gone, or has grown (a card keeps its id while events join it).
+bool pulseHasNews(List<PulseCard> fresh, List<PulseCard> shown) {
+  if (fresh.length > shown.length) return true;
+  if (fresh.isEmpty) return shown.isNotEmpty;
+  for (var i = 0; i < fresh.length; i++) {
+    final a = fresh[i], b = shown[i];
+    if (a.id != b.id || a.updatedAt != b.updatedAt || a.count != b.count) return true;
+  }
+  return false;
+}

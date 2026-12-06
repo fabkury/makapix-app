@@ -36,11 +36,16 @@ class PulseView extends ConsumerStatefulWidget {
 class _PulseViewState extends ConsumerState<PulseView> {
   final _sc = ScrollController();
 
-  // Live: a `pulse` hint says there is new activity. The timeline never changes under the
-  // reader; "New activity" appears over it and reloads it when used
-  // (messages/0018-live-updates-push/).
+  // Live: a `pulse` hint says there may be new activity. It is sent for anything any member
+  // does, also what this reader cannot see (a blocked member, a kind the filter leaves out),
+  // and a resync says only that hints may have been missed. So neither shows anything by
+  // itself: it triggers one quiet look at the first page, and "New activity" appears only when
+  // that page differs from the one on screen. The timeline never changes under the reader; it
+  // reloads when the control is used (messages/0018-live-updates-push/).
+  late final LiveHintBus _bus;
   StreamSubscription<LiveHint>? _hints;
-  bool _news = false;
+  Timer? _look;
+  bool _probing = false;
 
   @override
   void initState() {
@@ -50,26 +55,88 @@ class _PulseViewState extends ConsumerState<PulseView> {
         ref.read(pulseProvider.notifier).loadMore();
       }
     });
-    final bus = ref.read(liveHintBusProvider);
-    _hints = bus.stream.listen((h) {
-      if (!(h.isResync || h.topic == LiveHint.pulse) || _news || !mounted) return;
-      setState(() => _news = true);
+    _bus = ref.read(liveHintBusProvider);
+    _hints = _bus.stream.listen((h) {
+      if (h.isResync) {
+        // The gap a resync reports ended now: a load that just arrived covers it.
+        final last = _lastLook();
+        if (last != null && DateTime.now().difference(last) < kPulseResyncCovered) return;
+        _schedule();
+      } else if (h.topic == LiveHint.pulse) {
+        _schedule();
+      }
     });
     // Back on Pulse: a hint may have come while it was not on screen.
-    final hintedAt = bus.pulseAt;
-    final fetchedAt = ref.read(pulseFetchedAtProvider);
-    _news = hintedAt != null && fetchedAt != null && hintedAt.isAfter(fetchedAt);
+    if (_uncovered()) _schedule();
   }
 
   @override
   void dispose() {
     _hints?.cancel();
+    _look?.cancel();
     _sc.dispose();
     super.dispose();
   }
 
+  /// When the timeline was last loaded or compared with the server, whichever is later.
+  DateTime? _lastLook() {
+    final fetched = ref.read(pulseFetchedAtProvider);
+    final checked = ref.read(pulseCheckedAtProvider);
+    if (fetched == null || checked == null) return fetched ?? checked;
+    return checked.isAfter(fetched) ? checked : fetched;
+  }
+
+  /// Whether a hint came after the last load or look.
+  bool _uncovered() {
+    final hinted = _bus.pulseAt;
+    final last = _lastLook();
+    return hinted != null && last != null && hinted.isAfter(last);
+  }
+
+  bool get _news {
+    final at = ref.read(pulseNewsGenerationProvider);
+    return at != null && at == ref.read(pulseProvider).generation;
+  }
+
+  /// One look per [kPulseProbeFloor] at most: hints that come sooner wait for the floor and
+  /// share the look that follows it, a random moment later like every hint refetch.
+  void _schedule() {
+    if (_look != null || _news) return;
+    final last = _lastLook();
+    var wait = last == null ? Duration.zero : kPulseProbeFloor - DateTime.now().difference(last);
+    if (wait.isNegative) wait = Duration.zero;
+    _look = Timer(wait + ref.read(liveHintJitterProvider)(), () {
+      _look = null;
+      _probe();
+    });
+  }
+
+  Future<void> _probe() async {
+    if (!mounted || _probing || _news) return;
+    final before = ref.read(pulseProvider);
+    // A load under way brings the newest page by itself, and one that ended since the hint
+    // already did.
+    if (!before.initialized || before.loading || !_uncovered()) return;
+    _probing = true;
+    try {
+      final page =
+          await ref.read(pulseApiProvider).cards(kinds: ref.read(pulseFilterProvider).kinds);
+      if (!mounted) return;
+      final now = ref.read(pulseProvider);
+      if (now.generation != before.generation) return;
+      ref.read(pulseCheckedAtProvider.notifier).state = DateTime.now();
+      if (pulseHasNews(page.items, now.items)) {
+        ref.read(pulseNewsGenerationProvider.notifier).state = now.generation;
+      }
+    } catch (_) {
+      // Best effort, like the hint itself: the next hint or a pull to refresh catches up.
+    } finally {
+      _probing = false;
+    }
+  }
+
   Future<void> _showNews() async {
-    setState(() => _news = false);
+    ref.read(pulseNewsGenerationProvider.notifier).state = null;
     await ref.read(pulseProvider.notifier).refresh();
     if (mounted && _sc.hasClients) _sc.jumpTo(0);
   }
@@ -95,10 +162,9 @@ class _PulseViewState extends ConsumerState<PulseView> {
     final s = ref.watch(pulseProvider);
     final n = ref.read(pulseProvider.notifier);
     final l10n = context.l10n;
-    // Any reload (pull to refresh, a new filter, coming back after a minute) shows the newest.
-    ref.listen(pulseProvider.select((s) => s.generation), (_, _) {
-      if (_news) setState(() => _news = false);
-    });
+    // Any reload (pull to refresh, a new filter, coming back after a minute) shows the newest:
+    // the control belongs to the generation it was found for.
+    final news = ref.watch(pulseNewsGenerationProvider) == s.generation;
 
     // A server from before Pulse: say so, with nothing to filter.
     if (ref.watch(pulseAvailableProvider) == false && s.items.isEmpty) {
@@ -119,7 +185,7 @@ class _PulseViewState extends ConsumerState<PulseView> {
     }
 
     return NewsPillOverlay(
-      show: _news,
+      show: news,
       label: l10n.pulseNewActivity,
       onTap: _showNews,
       child: _timeline(s, n),
