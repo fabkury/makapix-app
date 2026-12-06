@@ -119,7 +119,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await inLocale(tester, 'ja', () => expect(formatDurationSeconds(12345), '12.3秒'));
     await tester.pumpWidget(const SizedBox());
-    await inLocale(tester, 'zh', () => expect(formatDurationSeconds(1500), '1.5秒'));
+    // Chinese sets a number off from the word after it (the glossary's rule); Japanese does not.
+    await inLocale(tester, 'zh', () => expect(formatDurationSeconds(1500), '1.5 秒'));
   });
 
   testWidgets('Spanish, Portuguese, French, German', (tester) async {
