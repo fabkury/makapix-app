@@ -91,7 +91,14 @@ workflows:
       - name: Flutter build ipa
         working_directory: app
         script: |
+          # Apple takes only plain numbers as a version name, and the pubspec may hold a beta
+          # name (1.25.0-beta.3): build with its numeric part (1.25.0).
+          BUILD_NAME=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)
+          BUILD_NAME=${BUILD_NAME%.}
+          test -n "$BUILD_NAME" || { echo "No version name found in pubspec.yaml"; exit 1; }
+          echo "Version name: $BUILD_NAME"
           flutter build ipa --release \
+            --build-name="$BUILD_NAME" \
             --dart-define=CLUB_ENV="$CLUB_ENV" \
             --dart-define=FCM_API_KEY="${FCM_IOS_API_KEY:-}" \
             --dart-define=FCM_APP_ID="${FCM_IOS_APP_ID:-}" \
