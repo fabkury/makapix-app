@@ -72,8 +72,7 @@ shrink.
 - Community art (`art/club/`, downloaded from the public Recommended feed; `credits.json` maps
   file to title, handle and sqid): only original work may appear. No third-party game IP, no
   brand or licensed characters, no photo-import likenesses, and that extends to everything visible
-  in a screenshot. A community piece carries its `@handle` on the slide. `credits.json` still
-  lists `miski_wealth` and `beach_centurion`; neither is used, and their files are not kept.
+  in a screenshot. A community piece carries its `@handle` on the slide.
 - Licenses on the slides: VEXED fonts CC BY 4.0 (attribution required), Fusion Pixel, BoutiqueBitmap
   and others SIL OFL, SerenityOS emoji BSD 2-Clause. Slide 06 carries the credit line.
 

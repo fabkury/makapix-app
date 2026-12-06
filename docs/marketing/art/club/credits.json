@@ -44,24 +44,6 @@
   "frames": 1,
   "bytes": 8496
  },
- "miski_wealth": {
-  "sqid": "L9bL",
-  "title": "m!ski wealth",
-  "handle": "Fab",
-  "w": 64,
-  "h": 64,
-  "frames": 80,
-  "bytes": 142092
- },
- "beach_centurion": {
-  "sqid": "s3mU",
-  "title": "AB Beach Centurion",
-  "handle": "Fab",
-  "w": 32,
-  "h": 32,
-  "frames": 60,
-  "bytes": 19292
- },
  "yellow_tang": {
   "sqid": "gnG6",
   "title": "yellow tang",
