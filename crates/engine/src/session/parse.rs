@@ -323,6 +323,12 @@ pub enum Action {
     /// the history; `n = 0` is a no-op.
     UndoSteps(usize),
     RedoSteps(usize),
+    /// `StepNote(words)` (ADR 0069): what the next step says in the History list, for the two
+    /// steps whose content only the shell knows (the words of a Text, the emoji of an Emoji).
+    /// The next stamp or Keep live of a Text or an Emoji takes the note; the shell sends one
+    /// before each. Records nothing, changes nothing in the document, and the shell never
+    /// journals it.
+    StepNote(String),
     /// Drop the whole undo/redo history (frees everything it retains). Used by the memory stress
     /// lab to separate document growth from history retention; also the right tool after a bulk
     /// import when the pre-import states are meaningless.
@@ -445,8 +451,126 @@ impl Session {
             | SetActivePalette(_) | ClearPalette | DeletePalette(_) | DuplicatePalette(_)
             | MovePalette(..) | RenamePaletteAt(..) | ClearPaletteAt(_) | SortPalette
             | SortPaletteAt(_) | Undo | Redo | UndoSteps(_) | RedoSteps(_) | ClearHistory
-            | SetMemBudget(..) | Play | Pause | AdvanceClock(_) | SetSeed(_) => Op::Edit,
+            | SetMemBudget(..) | Play | Pause | AdvanceClock(_) | SetSeed(_) | StepNote(_) => Op::Edit,
         }
+    }
+
+    /// The History detail (ADR 0069) of the records `a` makes: how the operation is used, as
+    /// the parts `history::Record::detail` lists. Most verbs have none. `note` is the shell's
+    /// `StepNote`, when `a` is a verb that takes it. Four kinds of step get theirs elsewhere: a
+    /// stroke, figure or tap of the tool in hand (`detail_tool`, `Session::tool_detail`), a
+    /// Move, Rotate or Scale draft at its commit (the value is the draft's), a step that
+    /// changes the canvas size or the number of frames or layers (`Record::derived_detail`),
+    /// and a Repeat or an Echo (`RepeatOp::history_detail`).
+    fn history_detail(&self, a: &Action, note: Option<String>) -> String {
+        use crate::history::detail_of;
+        use Action::*;
+        let k = |s: &str| format!("k:{}", s);
+        let frames = |s: &FrameSet| (s.count() > 1).then(|| format!("frames:{}", s.count()));
+        let layers = |s: &LayerSet| (s.count() > 1).then(|| format!("layers:{}", s.count()));
+        let axis = |horizontal: bool| k(if horizontal { "h" } else { "v" });
+        let opacity = |o: u8| format!("n:{}", o); // the shell shows opacity as 0 to 255
+        let shown = |b: bool| k(if b { "show" } else { "hide" });
+        let locked = |b: bool| k(if b { "lock" } else { "unlock" });
+        let words = |s: &str| format!("text:{}", s);
+        let parts: Vec<Option<String>> = match a {
+            SelectAll => vec![Some(k("all"))],
+            SelectNone => vec![Some(k("none"))],
+            InvertSelection => vec![Some(k("invert"))],
+            ExpandSelection(n, _) => vec![Some(k("expand")), Some(format!("px:{}", n))],
+            ContractSelection(n, _) => vec![Some(k("contract")), Some(format!("px:{}", n))],
+            SelectByAlpha(_) => vec![Some(k("layer_px"))],
+            SelectColorCursor => vec![Some(k("by_color"))],
+            MoveSelection(..) | MoveSelectionBegin | MoveSelectionCommit => vec![Some(k("move"))],
+            NudgeLayers(dx, dy) | NudgeMove(dx, dy) => vec![Some(format!("xy:{},{}", dx, dy))],
+            MaskStamp(..) => vec![
+                Some(format!("c:{}", self.settings.primary.to_hex())),
+                note.as_deref().filter(|n| !n.is_empty()).map(words),
+            ],
+            MaskKeepLive(_, _, _, color, _) => {
+                vec![Some(format!("c:{}", color.to_hex())), note.as_deref().filter(|n| !n.is_empty()).map(words)]
+            }
+            SpriteStamp(..) | SpriteKeepLive(..) => {
+                vec![note.as_deref().filter(|n| !n.is_empty()).map(words)]
+            }
+            ClearLayers(s) => vec![layers(s)],
+            Outline(color, _, _, width, _) => {
+                vec![Some(format!("c:{}", color.to_hex())), Some(format!("px:{}", width))]
+            }
+            ReplaceColor(from, to, ..) => vec![Some(format!("c2:{},{}", from.to_hex(), to.to_hex()))],
+            ApplyHsvShift => {
+                let (h, s, v) = self.settings.hsv;
+                vec![Some(format!("hsv:{},{},{}", h, s, v))]
+            }
+            ApplyBrightnessContrast => {
+                let (b, c) = self.settings.bc;
+                vec![Some(format!("bc:{},{}", b, c))]
+            }
+            ApplyLevels => {
+                let (lo, g, hi) = self.settings.levels;
+                vec![Some(format!("levels:{},{},{}", lo, g, hi))]
+            }
+            RotateDraftKeepLive | ScaleDraftKeepLive => vec![Some("fx:transform".into())],
+            HsvKeepLive => vec![Some("fx:hsv".into())],
+            BcKeepLive => vec![Some("fx:bc".into())],
+            LevelsKeepLive => vec![Some("fx:levels".into())],
+            GradientKeepLive => vec![Some("fx:gradient".into())],
+            InvertFrame => vec![Some(k("frame"))],
+            InvertFrames(s) => vec![Some(k("frame")), frames(s)],
+            InvertLayers(s) => vec![layers(s)],
+            FlipH => vec![Some(axis(true))],
+            FlipV => vec![Some(axis(false))],
+            FlipFrameH => vec![Some(axis(true)), Some(k("frame"))],
+            FlipFrameV => vec![Some(axis(false)), Some(k("frame"))],
+            FlipCanvasH => vec![Some(axis(true)), Some(k("all_frames"))],
+            FlipCanvasV => vec![Some(axis(false)), Some(k("all_frames"))],
+            FlipFramesH(s) => vec![Some(axis(true)), Some(k("frame")), frames(s)],
+            FlipFramesV(s) => vec![Some(axis(false)), Some(k("frame")), frames(s)],
+            FlipLayersH(s) => vec![Some(axis(true)), layers(s)],
+            FlipLayersV(s) => vec![Some(axis(false)), layers(s)],
+            Rotate(q) => vec![Some(format!("deg:{}", (*q as u32 % 4) * 90)), Some(k("all_frames"))],
+            RotateLayer(q) | RotateFrame(q) => vec![Some(format!("deg:{}", (*q as u32 % 4) * 90))],
+            RotateFrames(s, q) => vec![Some(format!("deg:{}", (*q as u32 % 4) * 90)), frames(s)],
+            RotateLayers(s, q) => vec![Some(format!("deg:{}", (*q as u32 % 4) * 90)), layers(s)],
+            ScaleLayer(x, y) | ScaleFrame(x, y) => vec![Some(format!("scale:{},{}", x, y))],
+            RemoveLayers(s) | DuplicateLayers(s) => vec![layers(s)],
+            MergeDown(_) => vec![Some(k("down"))],
+            MergeLayers(s) => vec![layers(s)],
+            FlattenFrames(s) => vec![Some(k("flatten")), frames(s)],
+            MergeVisible(s) => vec![Some(k("visible")), frames(s)],
+            AddEffect(_, kind) => vec![Some(k("add")), Some(format!("fx:{}", kind.name()))],
+            SetEffect(_, _, kind) => vec![Some(format!("fx:{}", kind.name()))],
+            RemoveEffect(..) => vec![Some(k("remove"))],
+            SetEffectOn(_, _, on) => vec![Some(shown(*on))],
+            PasteEffects(s) => vec![Some(k("paste")), layers(s)],
+            ClearEffects(s) => vec![Some(k("clear")), layers(s)],
+            ReverseLayers(s) => vec![Some(k("reverse")), layers(s)],
+            ShiftLayers(s, _) => vec![layers(s)],
+            SetLayerOpacity(_, o) => vec![Some(k("opacity")), Some(opacity(*o))],
+            SetLayersOpacity(s, o) => vec![Some(k("opacity")), Some(opacity(*o)), layers(s)],
+            SetLayerVisible(_, b) => vec![Some(shown(*b))],
+            SetLayersVisible(s, b) => vec![Some(shown(*b)), layers(s)],
+            SetLayersVisibleNamed(s, b, _) => vec![Some(shown(*b)), frames(s)],
+            SetLayerLocked(_, b) => vec![Some(locked(*b))],
+            SetLayersLocked(s, b) => vec![Some(locked(*b)), layers(s)],
+            SetLayersLockedNamed(s, b, _) => vec![Some(locked(*b)), frames(s)],
+            SetLayerBlend(_, m) => vec![Some(format!("blend:{}", m.name()))],
+            SetLayersBlend(s, m) => vec![Some(format!("blend:{}", m.name())), layers(s)],
+            RenameLayer(_, name) => vec![Some(k("rename")), Some(words(name))],
+            RenameLayers(s, name) => vec![Some(k("rename")), Some(words(name)), layers(s)],
+            ResetLayers(s) => vec![Some(k("reset")), layers(s)],
+            CopyLayerToFrames(s, _) => vec![frames(s)],
+            CopyLayersToFrames(l, s, _) => vec![layers(l), frames(s)],
+            ReverseFrames(s) => vec![Some(k("reverse")), frames(s)],
+            ShiftFrames(s, _) => vec![frames(s)],
+            SetFrameDuration(_, ms) => vec![Some(format!("ms:{}", ms))],
+            SetAllDurations(ms) => vec![Some(format!("ms:{}", ms)), Some(k("all_frames"))],
+            SetFrameDurations(s, ms) => vec![Some(format!("ms:{}", ms)), frames(s)],
+            SetFrameDurationsUs(s, _) => vec![frames(s)],
+            ScaleFrameDurations(s, permille) => vec![Some(format!("pct:{}", permille.saturating_add(5) / 10)), frames(s)],
+            _ => vec![],
+        };
+        detail_of(&parts.into_iter().flatten().collect::<Vec<_>>())
     }
 
     pub fn exec(&mut self, a: Action) {
@@ -464,6 +588,27 @@ impl Session {
         }
         let storage_before = self.doc.storage();
         self.op = self.history_op(&a); // names the history records this verb makes (ADR 0063)
+        // The shell's note is for the next Text or Emoji step and for no other.
+        let note = match a {
+            MaskStamp(..) | MaskKeepLive(..) | SpriteStamp(..) | SpriteKeepLive(..) => self.note.take(),
+            _ => None,
+        };
+        self.detail = self.history_detail(&a, note); // and says how it is used (ADR 0069)
+        // A verb that acts as a tool takes its detail from the tool's settings, read when a
+        // record is made or an edit begins: nothing is formatted per pointer move.
+        self.detail_tool = match a {
+            PointerDown(..) | PointerMove(..) | PointerUp | Tap(..) | Stroke(_) | ShapeSet(..)
+            | SetShapeRotation(_) | SetTriangleTip(_) | ShapeCommit | ShapeKeepLive | SetCursor(..)
+            | MoveCursor(..) | CursorPenDown | CursorPenUp | CursorStrokeBegin | CursorStrokeEnd
+            | PlotCursor => Some(self.tool),
+            AirbrushCursor => Some(match self.tool {
+                t @ (ToolKind::AirbrushSoft | ToolKind::AirbrushMist) => t,
+                _ => ToolKind::Airbrush,
+            }),
+            FillCursor | FillSelection => Some(ToolKind::Bucket),
+            BlurLayer => Some(ToolKind::Blur),
+            _ => None,
+        };
         match a {
             NewDocument(w, h) => {
                 // A replayed Journal can contain NewDocument mid-stream; checkpoints taken
@@ -721,6 +866,7 @@ impl Session {
                 self.doc.redo();
                 self.mem_recalibrate();
             }
+            StepNote(words) => self.note = Some(words),
             UndoSteps(n) => {
                 self.settle_open_edits(); // as Undo
                 for _ in 0..n {
@@ -1436,6 +1582,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "Redo" => Redo,
         "UndoSteps" => UndoSteps(usza(0)?),
         "RedoSteps" => RedoSteps(usza(0)?),
+        // The whole argument is the (free-text) note, commas included.
+        "StepNote" => StepNote(inner.to_string()),
         "Repeat" => Repeat,
         "Echo" => Echo(
             usza(0)?,

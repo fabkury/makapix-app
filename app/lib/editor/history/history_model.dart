@@ -8,9 +8,9 @@
 // move of pos to that state.
 import 'dart:convert';
 
-/// One history step: what made it and the frame it touched.
+/// One history step: what made it, the frame it touched, and how it was used.
 class HistoryStep {
-  const HistoryStep(this.code, this.frame);
+  const HistoryStep(this.code, this.frame, [this.detail = const []]);
 
   /// The engine's operation code (`history::Op::code`), e.g. `brush`, `add_frame`.
   final String code;
@@ -18,6 +18,11 @@ class HistoryStep {
   /// The 1-based position of the frame the step touched, or 0 when it is not about one frame
   /// (or that frame is not in the document right now).
   final int frame;
+
+  /// How the operation was used (ADR 0069): the engine's detail parts, each `kind:value`
+  /// (`k:h`, `deg:90`, `text:HELLO`); history_detail.dart turns them into words. Empty for a
+  /// step with nothing to say beyond its name.
+  final List<String> detail;
 }
 
 /// The engine's whole history timeline.
@@ -30,14 +35,20 @@ class HistoryList {
   final int pos;
   final List<HistoryStep> steps;
 
-  /// Parse `mkpx_history_json`: `{"pos":N,"steps":[["brush",2],...]}`. Anything malformed
+  /// Parse `mkpx_history_json`: `{"pos":N,"steps":[["brush",2],["flip",2,["k:h"]],...]}`; a
+  /// step's third element, when it has one, is its detail. Anything malformed
   /// reads as an empty history: the list then shows only the Start, and nothing can be
   /// jumped to that the engine does not have.
   factory HistoryList.parse(String source) {
     try {
       final m = json.decode(source) as Map<String, dynamic>;
       final steps = <HistoryStep>[
-        for (final s in m['steps'] as List) HistoryStep((s as List)[0] as String, (s[1] as num).toInt()),
+        for (final s in m['steps'] as List)
+          HistoryStep(
+            (s as List)[0] as String,
+            (s[1] as num).toInt(),
+            s.length > 2 ? [for (final p in s[2] as List) p as String] : const [],
+          ),
       ];
       final pos = (m['pos'] as num).toInt().clamp(0, steps.length);
       return HistoryList(pos, steps);
@@ -89,6 +100,7 @@ class HistoryRow {
     this.run,
     this.child = false,
     this.ordinal = 0,
+    this.details = const [],
   });
 
   /// The state a tap jumps to. 0 for the Start row.
@@ -107,7 +119,24 @@ class HistoryRow {
   /// For a child: its 1-based place in the run, oldest = 1.
   final int ordinal;
 
+  /// What the row says under its name (ADR 0069): the detail of its step, or for a run's
+  /// header the distinct details of its steps, newest first (one entry when they all share
+  /// it). Empty when no step of the row has a detail; the row is then one line.
+  final List<List<String>> details;
+
   bool get isStart => state == 0;
+}
+
+/// The distinct details of the steps [first] ..= [last], newest first, steps without one
+/// left out.
+List<List<String>> historyDetails(List<HistoryStep> steps, int first, int last) {
+  final seen = <String>{};
+  final out = <List<String>>[];
+  for (var i = last; i >= first; i--) {
+    final d = steps[i].detail;
+    if (d.isNotEmpty && seen.add(d.join(''))) out.add(d);
+  }
+  return out;
 }
 
 /// The rows to show, newest on top and the Start last. A run of two or more steps is one
@@ -116,10 +145,21 @@ List<HistoryRow> historyRows(HistoryList h, Set<int> expanded) {
   final rows = <HistoryRow>[];
   for (final run in historyRuns(h.steps).reversed) {
     if (run.length == 1) {
-      rows.add(HistoryRow(state: run.state, code: run.code, frame: run.frame));
+      rows.add(HistoryRow(
+        state: run.state,
+        code: run.code,
+        frame: run.frame,
+        details: historyDetails(h.steps, run.first, run.last),
+      ));
       continue;
     }
-    rows.add(HistoryRow(state: run.state, code: run.code, frame: run.frame, run: run));
+    rows.add(HistoryRow(
+      state: run.state,
+      code: run.code,
+      frame: run.frame,
+      run: run,
+      details: historyDetails(h.steps, run.first, run.last),
+    ));
     if (expanded.contains(run.first)) {
       for (var i = run.last; i >= run.first; i--) {
         rows.add(HistoryRow(
@@ -128,6 +168,7 @@ List<HistoryRow> historyRows(HistoryList h, Set<int> expanded) {
           frame: run.frame,
           child: true,
           ordinal: i - run.first + 1,
+          details: historyDetails(h.steps, i, i),
         ));
       }
     }
@@ -161,6 +202,15 @@ HistoryRowStatus historyRowStatus(HistoryRow row, int pos, {required bool expand
   }
   if (row.state == pos) return HistoryRowStatus.current;
   return row.state < pos ? HistoryRowStatus.applied : HistoryRowStatus.undone;
+}
+
+/// The `StepNote` line that tells the engine what the next Text or Emoji step says
+/// (ADR 0069): [words] on one line, cut to 60 characters. The DSL is one statement per line
+/// and `;` separates statements, so neither can pass through as it is.
+String historyNoteDsl(String words) {
+  var w = words.replaceAll(';', ',').replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (w.runes.length > 60) w = '${String.fromCharCodes(w.runes.take(59))}…';
+  return 'StepNote($w)'; // l10n-ignore: engine verb
 }
 
 /// The DSL for a jump from [pos] to [state], or null when there is nothing to do.

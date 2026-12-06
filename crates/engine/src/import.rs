@@ -245,6 +245,8 @@ impl Session {
 
         let refusals_before = self.mem_refusal_state().0;
         self.op = crate::history::Op::Import; // not a DSL verb: name the step here (ADR 0063)
+        self.detail.clear();
+        self.detail_tool = None;
         self.edit_doc("import", |s| {
             for (i, df) in frames.iter().enumerate() {
                 let target = cfg.start_frame + i;

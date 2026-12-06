@@ -4,18 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/history/history_model.dart';
 import 'package:makapix_club/editor/history/history_sheet.dart';
+import 'package:makapix_club/editor/makapix_icon.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
 /// A stand-in for the engine: a list of steps and a position that jumps move.
 class _Fake {
-  _Fake(this.codes, this.pos, {List<int>? frames}) : frames = frames ?? List.filled(codes.length, 1);
+  _Fake(this.codes, this.pos, {List<int>? frames, this.details = const {}})
+      : frames = frames ?? List.filled(codes.length, 1);
   final List<String> codes;
   final List<int> frames;
+
+  /// The detail parts of the steps that have any, by step index.
+  final Map<int, List<String>> details;
   int pos;
   final List<int> jumps = [];
   int frameCount = 1;
 
-  HistoryList read() => HistoryList(pos, [for (var i = 0; i < codes.length; i++) HistoryStep(codes[i], frames[i])]);
+  HistoryList read() => HistoryList(pos, [for (var i = 0; i < codes.length; i++) HistoryStep(codes[i], frames[i], details[i] ?? const [])]);
 
   void jump(int state) {
     jumps.add(state);
@@ -53,8 +58,17 @@ String _text(WidgetTester tester, int state, {bool child = false}) {
   return name.textSpan!.toPlainText();
 }
 
+/// The current row is the one with a background.
 bool _isCurrent(WidgetTester tester, int state, {bool child = false}) =>
-    find.descendant(of: _rowAt(state, child: child), matching: find.byIcon(Icons.play_arrow)).evaluate().isNotEmpty;
+    tester.widget<Material>(_rowAt(state, child: child)).color != Colors.transparent;
+
+/// The detail line of the row for [state], or null when the row is one line.
+String? _detail(WidgetTester tester, int state, {bool child = false}) {
+  final line = find.descendant(of: _rowAt(state, child: child), matching: find.byKey(const ValueKey('history-detail')));
+  if (line.evaluate().isEmpty) return null;
+  // A swatch is a widget inside the line; in plain text it is the object replacement character.
+  return tester.widget<Text>(line).textSpan!.toPlainText().replaceAll('\uFFFC', '■');
+}
 
 void main() {
   testWidgets('lists the steps newest on top with the Start last', (tester) async {
@@ -180,6 +194,83 @@ void main() {
     expect(_rowAt(50), findsOneWidget, reason: 'scrolled to the current row at open');
     expect(_isCurrent(tester, 50), isTrue);
     expect(_rowAt(300), findsNothing, reason: 'the top of the list is off screen, and not built');
+  });
+
+  testWidgets('a step with a detail says it on a second line, and is taller for it', (tester) async {
+    final fake = _Fake(['pencil', 'flip', 'rotate'], 3, details: {
+      1: ['k:h', 'k:frame'],
+      2: ['deg:90'],
+    });
+    await _pump(tester, fake);
+    expect(_text(tester, 2), 'Flip', reason: 'the name line is as before');
+    expect(_detail(tester, 2), 'Horizontal · Frame');
+    expect(_detail(tester, 3), '90°');
+    expect(_detail(tester, 1), isNull, reason: 'a stroke is one line');
+    expect(tester.getSize(_rowAt(2)).height, kHistoryTallRowExtent);
+    expect(tester.getSize(_rowAt(1)).height, kHistoryRowExtent);
+  });
+
+  testWidgets('a run says what its steps share, or lists what differs, newest first', (tester) async {
+    final fake = _Fake(['flip', 'flip', 'flip', 'rotate', 'rotate'], 5, details: {
+      0: ['k:h'],
+      1: ['k:v'],
+      2: ['k:h'],
+      3: ['deg:90'],
+      4: ['deg:90'],
+    });
+    await _pump(tester, fake);
+    expect(_text(tester, 5), 'Rotate  ×2');
+    expect(_detail(tester, 5), '90°', reason: 'shared by every step');
+    expect(_detail(tester, 3), 'Horizontal, Vertical', reason: 'distinct, newest first');
+    // Opening the run shows each step's own, and the header keeps its line (no row moves).
+    final before = tester.getSize(_rowAt(3)).height;
+    await tester.tap(find.byTooltip('Show steps').last);
+    await tester.pump();
+    expect(_detail(tester, 3, child: true), 'Horizontal');
+    expect(_detail(tester, 2, child: true), 'Vertical');
+    expect(tester.getSize(_rowAt(3)).height, before);
+  });
+
+  testWidgets('a color is a swatch, and typed words are shown as typed', (tester) async {
+    final fake = _Fake(['replace_color', 'text', 'layer_settings'], 3, details: {
+      0: ['c2:#FF0000FF,#00FF00FF'],
+      1: ['text:HELLO'],
+      2: ['k:rename', 'text:Sky'],
+    });
+    await _pump(tester, fake);
+    expect(_detail(tester, 1), '■ → ■');
+    expect(_detail(tester, 2), 'HELLO');
+    expect(_detail(tester, 3), 'Rename · Sky');
+  });
+
+  testWidgets('a detail this build does not know leaves a one-line row', (tester) async {
+    final fake = _Fake(['flip'], 1, details: {
+      0: ['k:some_future_keyword', 'future_kind:1'],
+    });
+    await _pump(tester, fake);
+    expect(_detail(tester, 1), isNull);
+    expect(_text(tester, 1), 'Flip');
+  });
+
+  testWidgets('a step wears its tool icon; a command without a tile has none', (tester) async {
+    final fake = _Fake(['pencil', 'add_layer'], 2);
+    await _pump(tester, fake);
+    expect(historyIconTool('pencil')?.dsl, 'Pencil');
+    expect(historyIconTool('add_layer'), isNull);
+    expect(find.descendant(of: _rowAt(1), matching: find.byType(MakapixIcon)), findsOneWidget);
+    expect(find.descendant(of: _rowAt(2), matching: find.byType(MakapixIcon)), findsNothing);
+    expect(find.descendant(of: _rowAt(2), matching: find.byType(Icon)), findsNothing);
+  });
+
+  testWidgets('a long history of mixed rows opens with the current row in view', (tester) async {
+    // Every flip has a detail (a tall row), every pencil has none.
+    final codes = [for (var i = 0; i < 300; i++) i.isEven ? 'pencil' : 'flip'];
+    final fake = _Fake(codes, 50, details: {
+      for (var i = 1; i < 300; i += 2) i: ['k:h'],
+    });
+    await _pump(tester, fake);
+    expect(_rowAt(50), findsOneWidget);
+    expect(_isCurrent(tester, 50), isTrue);
   });
 
   testWidgets('an unknown operation code reads as a plain edit', (tester) async {

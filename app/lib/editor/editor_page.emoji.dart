@@ -74,6 +74,13 @@ extension _EditorEmoji on _EditorPageState {
     return i == null ? null : lib!.sprite(i);
   }
 
+  /// The current emoji as text, for its History step (ADR 0069); empty when there is none.
+  String get _emojiGlyph {
+    final lib = _emojiLib, id = _emojiId;
+    final i = (lib == null || id == null) ? null : lib.indexOf(id);
+    return i == null ? '' : lib!.glyph(i);
+  }
+
   // ---- the Draft's lifecycle ---------------------------------------------------------------------
 
   /// Open an Emoji Draft of the current emoji, centered on canvas ([cx], [cy]).
@@ -117,6 +124,7 @@ extension _EditorEmoji on _EditorPageState {
         _emojiDrag = 0;
       });
       _rememberEmoji();
+      _stepNote(_emojiGlyph);
       _act(keep);
       _endLiveEdit();
       _revealActiveLayerAfterLayout();
@@ -134,6 +142,7 @@ extension _EditorEmoji on _EditorPageState {
       _emojiDrag = 0;
     });
     _rememberEmoji();
+    _stepNote(_emojiGlyph);
     _act(stamp); // the stamp drops the engine's draft itself
   }
 

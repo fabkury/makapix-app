@@ -1,5 +1,8 @@
 # The History list: named steps, and many undone or redone in one tap
 
+*ADR 0069 (2026-12-06) added a detail line and a tool icon to each row, and replaced the ▶
+mark of the current row with the row's own blue icon.*
+
 **Decided and implemented 2026-12-04** (user request; two design discussions and a two-round
 interview). Engine: `history::Op` on every `Record`, `Document::history_json`, the verbs
 `UndoSteps` / `RedoSteps` (`crates/engine/src/history.rs`, `session/parse.rs`), FFI

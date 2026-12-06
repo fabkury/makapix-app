@@ -479,6 +479,11 @@ extension _EditorEngine on _EditorPageState {
     if (activity) _autosave?.markActivity();
   }
 
+  // Tell the engine what the next Text or Emoji step says in the History list (ADR 0069):
+  // the words, or the emoji. Sent right before the stamp, outside the Journal (a Replay has
+  // no History list, and the stamp alone is the whole edit) and without touching the autosave.
+  void _stepNote(String words) => _send(historyNoteDsl(words), activity: false, journal: false);
+
   // Request a canvas recomposite + overlay refresh. [battery R1: the redraw scheduler]
   //   full            — true: setState (rebuild the whole tree incl. film-roll/layer strips);
   //                      false: bump _overlayVN only (repaint canvas + overlays, leave the strips).

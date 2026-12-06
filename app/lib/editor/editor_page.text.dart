@@ -184,12 +184,14 @@ extension _EditorText on _EditorPageState {
         return;
       }
       final keep = _textKeepLiveDsl(d)!;
+      final words = _textCtrl.text;
       _textFocus.unfocus();
       setState(() {
         _text = null;
         _textDrag = 0;
       });
       _rememberTextFont();
+      _stepNote(words);
       _act(keep);
       _endLiveEdit();
       _revealActiveLayerAfterLayout();
@@ -202,12 +204,14 @@ extension _EditorText on _EditorPageState {
       return;
     }
     final stamp = 'MaskStamp(${d.x + d.layout.maskX},${d.y + d.layout.maskY},${m.dslArgs})';
+    final words = _textCtrl.text;
     _textFocus.unfocus();
     setState(() {
       _text = null;
       _textDrag = 0;
     });
     _rememberTextFont();
+    _stepNote(words);
     _act(stamp); // the stamp drops the engine's draft itself
   }
 

@@ -51,7 +51,7 @@ String _name(WidgetTester tester, int state) =>
     tester.widget<Text>(find.descendant(of: _row(state), matching: find.byType(Text)).first).textSpan!.toPlainText();
 
 bool _isCurrent(WidgetTester tester, int state) =>
-    find.descendant(of: _row(state), matching: find.byIcon(Icons.play_arrow)).evaluate().isNotEmpty;
+    tester.widget<Material>(_row(state)).color != Colors.transparent;
 
 List<String> _journalActions(Directory dir) => [
       for (final f in dir.listSync(recursive: true))

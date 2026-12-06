@@ -272,6 +272,48 @@ impl Op {
     }
 }
 
+/// A record's name and its detail, as the code that makes the record hands them over. A bare
+/// [`Op`] converts into a tag with no detail.
+#[derive(Clone, Debug, Default)]
+pub struct Tag {
+    pub op: Op,
+    pub detail: Box<str>,
+}
+
+impl Tag {
+    pub fn new(op: Op, detail: impl Into<Box<str>>) -> Tag {
+        Tag { op, detail: detail.into() }
+    }
+}
+
+impl From<Op> for Tag {
+    fn from(op: Op) -> Tag {
+        Tag { op, detail: "".into() }
+    }
+}
+
+/// Separates the parts of a record's detail (see [`Record::detail`]).
+pub const DETAIL_SEP: char = '\u{1f}';
+
+/// Join detail parts into the stored form.
+pub fn detail_of(parts: &[String]) -> String {
+    parts.join("\u{1f}")
+}
+
+/// Write `s` as a JSON string.
+fn push_json_str(out: &mut String, s: &str) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
 #[derive(Clone)]
 pub enum Edit {
     /// A pixel edit on one layer of one frame (the common case).
@@ -330,6 +372,48 @@ pub struct Record {
     pub sel_after: Option<Arc<Mask>>,
     /// What made this step, for the History list (ADR 0063).
     pub op: Op,
+    /// How the operation was used, for the History list (ADR 0069): zero or more parts joined
+    /// by [`DETAIL_SEP`], each `kind:value`. The shell turns the parts it knows into words and
+    /// skips the rest; the engine never shows them. Kinds: `k` a keyword (`k:h`), `n`, `deg`,
+    /// `pct`, `ms`, `px` a number, `xy:dx,dy`, `scale:sx,sy` (thousandths), `hsv:h,s,v`, `bc:b,c`,
+    /// `levels:lo,gamma,hi`, `c:#rrggbbaa` a color, `c2:#from,#to`, `cs:#a,#b,...` several,
+    /// `kv:key,n` a named number (`kv:intensity,120`), `blend:token`, `fx:kind`,
+    /// `frames:n`, `layers:n`, `text:words`, and `size2:WxH,WxH`, which `history_json` adds
+    /// itself. Empty for most steps. Never serialized.
+    pub detail: Box<str>,
+}
+
+impl Record {
+    /// Detail parts read off the record itself, so no verb has to hand them over: the canvas
+    /// size before and after a step that changed it, and how many frames or layers a step
+    /// added or removed when that is more than one.
+    fn derived_detail(&self) -> Vec<String> {
+        let mut parts = Vec::new();
+        let many = |kind: &str, a: usize, b: usize| {
+            let n = a.abs_diff(b);
+            (n > 1).then(|| format!("{}:{}", kind, n))
+        };
+        match &self.edit {
+            Edit::DocStructure { before, after, before_size, after_size, .. } => {
+                if before_size != after_size {
+                    parts.push(format!(
+                        "size2:{}x{},{}x{}",
+                        before_size.w, before_size.h, after_size.w, after_size.h
+                    ));
+                }
+                if matches!(self.op, Op::AddFrame | Op::DeleteFrame | Op::DuplicateFrame) {
+                    parts.extend(many("frames", before.len(), after.len()));
+                }
+            }
+            Edit::FrameContent { before, after, .. } => {
+                if matches!(self.op, Op::AddLayer | Op::DeleteLayer | Op::DuplicateLayer) {
+                    parts.extend(many("layers", before.layers.len(), after.layers.len()));
+                }
+            }
+            Edit::Pixels { .. } | Edit::Selection => {}
+        }
+        parts
+    }
 }
 
 // Clone: required by replay checkpoints (session/checkpoint.rs) — a replayed `Undo()` after
@@ -484,14 +568,15 @@ impl Document {
         layer_id: u32,
         patch: TilePatch,
         sel_before: Option<Arc<Mask>>,
-        op: Op,
+        tag: impl Into<Tag>,
     ) {
+        let Tag { op, detail } = tag.into();
         if patch.is_empty() {
             return;
         }
         let sel_after = self.sel_now();
         self.history
-            .push(Record { edit: Edit::Pixels { frame_id, layer_id, patch }, sel_before, sel_after, op });
+            .push(Record { edit: Edit::Pixels { frame_id, layer_id, patch }, sel_before, sel_after, op, detail });
     }
 
     /// Record a within-frame content change given before/after frame snapshots.
@@ -501,8 +586,9 @@ impl Document {
         before: Frame,
         after: Frame,
         sel_before: Option<Arc<Mask>>,
-        op: Op,
+        tag: impl Into<Tag>,
     ) {
+        let Tag { op, detail } = tag.into();
         // Snapshots never carry a cached look (ADR 0064): it is derived, so keeping it would
         // only pin tiles the byte budget does not see. A restored frame recomputes its own.
         let (mut before, mut after) = (before, after);
@@ -514,6 +600,7 @@ impl Document {
             sel_before,
             sel_after,
             op,
+            detail,
         });
     }
 
@@ -525,8 +612,9 @@ impl Document {
         before_active: usize,
         before_size: Size,
         sel_before: Option<Arc<Mask>>,
-        op: Op,
+        tag: impl Into<Tag>,
     ) {
+        let Tag { op, detail } = tag.into();
         let mut before = before;
         let mut after = self.frames.clone();
         for f in before.iter_mut().chain(after.iter_mut()) {
@@ -551,13 +639,15 @@ impl Document {
             sel_before,
             sel_after,
             op,
+            detail,
         });
     }
 
     /// Record a pure selection transition (`sel_before` → the current selection) as one undo step.
-    pub fn record_selection(&mut self, sel_before: Option<Arc<Mask>>, op: Op) {
+    pub fn record_selection(&mut self, sel_before: Option<Arc<Mask>>, tag: impl Into<Tag>) {
+        let Tag { op, detail } = tag.into();
         let sel_after = self.sel_now();
-        self.history.push(Record { edit: Edit::Selection, sel_before, sel_after, op });
+        self.history.push(Record { edit: Edit::Selection, sel_before, sel_after, op, detail });
     }
 
     /// The History list (ADR 0063) as JSON: `{"pos":N,"steps":[["brush",2],["add_frame",0],...]}`.
@@ -565,6 +655,8 @@ impl Document {
     /// `pos` is how many of them are applied, so `steps[pos..]` is the redo side. Each step is
     /// its [`Op::code`] and the 1-based position of the frame it touched in the document as it
     /// stands now, or 0 when the step is not about one frame or that frame is not there now.
+    /// A step with a detail (ADR 0069) has a third element, the list of its parts:
+    /// `["flip",2,["k:h"]]`.
     pub fn history_json(&self) -> String {
         let h = &self.history;
         let mut s = String::with_capacity(32 + (h.undo.len() + h.redo.len()) * 16);
@@ -576,7 +668,18 @@ impl Document {
             }
             first = false;
             let frame = rec.edit.frame_id().and_then(|id| self.frame_index_by_id(id)).map(|i| i + 1).unwrap_or(0);
-            s.push_str(&format!("[\"{}\",{}]", rec.op.code(), frame));
+            s.push_str(&format!("[\"{}\",{}", rec.op.code(), frame));
+            // The detail (ADR 0069), when there is one, is a third element: the list of parts.
+            let derived = rec.derived_detail();
+            let parts =
+                rec.detail.split(DETAIL_SEP).chain(derived.iter().map(|p| p.as_str())).filter(|p| !p.is_empty());
+            let mut any = false;
+            for part in parts {
+                s.push_str(if any { "," } else { ",[" });
+                any = true;
+                push_json_str(&mut s, part);
+            }
+            s.push_str(if any { "]]" } else { "]" });
         }
         s.push_str("]}");
         s

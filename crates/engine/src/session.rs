@@ -8,7 +8,7 @@ use crate::coat::{CoatShape, PaintCtx, StrokeCoat};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, Document, Frame, LoopMode};
 use crate::geom::{EdgeWrap, IRect, Point, PointF};
-use crate::history::Op;
+use crate::history::{Op, Tag};
 use crate::io;
 use crate::render;
 use crate::selection::{CombineMode, GrowShape, Mask};
@@ -58,6 +58,8 @@ struct EditScope {
     /// What the edit is, for its history record (ADR 0063): the operation under way when the
     /// edit BEGAN. The commit may come from another verb entirely (a settle, a tool switch).
     op: Op,
+    /// The detail that goes with `op` (ADR 0069), frozen with it.
+    detail: Box<str>,
 }
 
 /// In-progress gesture state.
@@ -268,6 +270,81 @@ enum RepeatOp {
     Effect(crate::fx::EffectKind),
 }
 
+/// The settings a paint detail reads beyond color, size, shape and intensity.
+struct PaintExtras<'a> {
+    fill: bool,
+    erase_frame: bool,
+    threshold: u8,
+    contiguous: bool,
+    all_layers: bool,
+    gradient: Option<&'a tool::GradientSpec>,
+}
+
+impl PaintExtras<'_> {
+    const NONE: PaintExtras<'static> = PaintExtras {
+        fill: false,
+        erase_frame: false,
+        threshold: 0,
+        contiguous: true,
+        all_layers: false,
+        gradient: None,
+    };
+}
+
+/// The History detail (ADR 0069) of a stroke, figure, fill or selection made with `tool`. A
+/// part is given only where the tool reads the setting. Always: the color and the size. The
+/// Intensity for the tools it is the point of (Airbrush, Dodge, Burn, Blur). Only when off
+/// its default: a square brush, the Eraser's Intensity and Frame scope, the Bucket's
+/// Threshold, All layers and Contiguous.
+fn paint_detail(tool: ToolKind, color: Rgba8, size: u16, shape: tool::BrushShape, intensity: u8, x: PaintExtras) -> String {
+    use ToolKind as T;
+    let c = || Some(format!("c:{}", color.to_hex()));
+    let px = || Some(format!("px:{}", size.max(1)));
+    let square = || (shape == tool::BrushShape::Square).then(|| "k:square".to_string());
+    let strength = || Some(format!("kv:intensity,{}", intensity));
+    let k = |s: &str| Some(format!("k:{}", s));
+    let parts: Vec<Option<String>> = match tool {
+        T::Pencil => vec![c(), px()],
+        T::Brush => vec![c(), px(), square()],
+        T::Airbrush | T::AirbrushSoft | T::AirbrushMist => vec![c(), px(), strength()],
+        T::Dodge | T::Burn | T::Blur => vec![px(), strength()],
+        T::Eraser => vec![
+            px(),
+            square(),
+            if intensity != 255 { strength() } else { None },
+            if x.erase_frame { k("frame") } else { None },
+        ],
+        T::Bucket => vec![
+            c(),
+            (x.threshold > 0).then(|| format!("kv:threshold,{}", x.threshold)),
+            if x.all_layers { k("all_layers") } else { None },
+            if !x.contiguous { k("not_contiguous") } else { None },
+        ],
+        T::Gradient => match x.gradient {
+            Some(g) => vec![
+                k(&g.kind.token().to_ascii_lowercase()),
+                Some(format!("cs:{}", g.stops.iter().take(8).map(|s| s.color.to_hex()).collect::<Vec<_>>().join(","))),
+            ],
+            None => vec![],
+        },
+        T::Line => vec![c(), px()],
+        T::Rectangle | T::Ellipse | T::Triangle => vec![c(), if x.fill { k("fill") } else { px() }],
+        // A selection made with a pointer is named after the selection tool in hand.
+        T::SelectRect => vec![k("rect")],
+        T::SelectEllipse | T::SelectCircle => vec![k("oval")],
+        T::SelectPoly | T::SelectFree => vec![k("lasso")],
+        T::SelectByColor => vec![k("by_color")],
+        T::SelectLayer => vec![k("layer_px")],
+        T::Move | T::HsvShift | T::BrightnessContrast | T::Levels | T::CopyPaste | T::Eyedropper => vec![],
+    };
+    crate::history::detail_of(&parts.into_iter().flatten().collect::<Vec<_>>())
+}
+
+/// An angle in radians as whole degrees in 0..360, for a History detail (ADR 0069).
+pub(crate) fn det_degrees(radians: f32) -> i32 {
+    ((radians.to_degrees().round() as i32) % 360 + 360) % 360
+}
+
 /// How many operations the Echo strip holds (ADR 0049).
 pub const ECHO_SLOTS: usize = 8;
 
@@ -393,6 +470,50 @@ impl RepeatOp {
                 "transform" => "fx-transform",
                 _ => "fx",
             },
+        }
+    }
+
+    /// The History detail of the operation (ADR 0069), as the verb that first made it gave.
+    fn history_detail(&self) -> String {
+        use crate::history::detail_of;
+        match self {
+            RepeatOp::Hsv { dh, ds, dv, .. } => format!("hsv:{},{},{}", dh, ds, dv),
+            RepeatOp::Bc { db, cf, .. } => format!("bc:{},{}", db, cf),
+            RepeatOp::Levels { lo, g, hi, .. } => format!("levels:{},{},{}", lo, g, hi),
+            RepeatOp::Flip { horizontal } => (if *horizontal { "k:h" } else { "k:v" }).to_string(),
+            RepeatOp::Rotate { angle, .. } => format!("deg:{}", det_degrees(*angle)),
+            RepeatOp::Scale { sx, sy, .. } => {
+                format!("scale:{},{}", (sx * 1000.0).round() as i32, (sy * 1000.0).round() as i32)
+            }
+            RepeatOp::ReplaceColor { from, to, .. } => format!("c2:{},{}", from.to_hex(), to.to_hex()),
+            RepeatOp::Outline { color, width, .. } => {
+                detail_of(&[format!("c:{}", color.to_hex()), format!("px:{}", width)])
+            }
+            RepeatOp::Move { off, .. } => format!("xy:{},{}", off.x, off.y),
+            RepeatOp::Invert { frame: true } => "k:frame".to_string(),
+            RepeatOp::Bucket { color, threshold, contiguous, all_layers, .. } => paint_detail(
+                ToolKind::Bucket,
+                *color,
+                0,
+                tool::BrushShape::Round,
+                255,
+                PaintExtras { threshold: *threshold, contiguous: *contiguous, all_layers: *all_layers, ..PaintExtras::NONE },
+            ),
+            RepeatOp::Shape { kind, color, fill, lw, .. } => {
+                paint_detail(*kind, *color, *lw, tool::BrushShape::Round, 255, PaintExtras { fill: *fill, ..PaintExtras::NONE })
+            }
+            RepeatOp::Gradient { spec, .. } => paint_detail(
+                ToolKind::Gradient,
+                Rgba8::BLACK,
+                0,
+                tool::BrushShape::Round,
+                255,
+                PaintExtras { gradient: Some(spec), ..PaintExtras::NONE },
+            ),
+            RepeatOp::Erase { intensity, .. } if *intensity != 255 => format!("kv:intensity,{}", intensity),
+            RepeatOp::Mask { color, .. } => format!("c:{}", color.to_hex()),
+            RepeatOp::Effect(kind) => format!("fx:{}", kind.name()),
+            _ => String::new(),
         }
     }
 
@@ -832,6 +953,15 @@ pub struct Session {
     /// The operation under way, for the history records it makes (ADR 0063). Set by `exec`
     /// from the verb, and by `run_op` from the operation a Repeat or an Echo re-executes.
     pub(crate) op: Op,
+    /// How the operation under way is being used (ADR 0069; `history::Record::detail`). Set
+    /// wherever `op` is.
+    pub(crate) detail: String,
+    /// Set when the verb under way acts as a tool (a stroke, a figure, a tap): the detail is
+    /// then that tool's settings (`tool_detail`), whatever `detail` holds.
+    pub(crate) detail_tool: Option<ToolKind>,
+    /// The shell's words for the next step (`StepNote`): what a Text or an Emoji step says.
+    /// Taken by the next stamp or Keep live of a Text or an Emoji.
+    pub(crate) note: Option<String>,
     /// The Echo strip (ADR 0049): the last [`ECHO_SLOTS`] recorded operations, newest first
     /// among the unpinned slots; a pinned swatch keeps its index. `Echo(i, …)` re-executes one
     /// against the live target and never reorders the strip.
@@ -901,6 +1031,9 @@ impl Session {
             checkpoints: checkpoint::CheckpointStore::default(),
             repeat_record: None,
             op: Op::Edit,
+            detail: String::new(),
+            detail_tool: None,
+            note: None,
             echo_strip: Vec::new(),
             echo_replaying: false,
             effect_preview: None,
@@ -926,8 +1059,47 @@ impl Session {
         // (e.g. Subtract covering the whole selection) clears it, so drawing is free again.
         self.doc.selection = new.and_then(Mask::nonempty).map(Arc::new);
         if !sel_eq(&before, &self.doc.selection) {
-            self.doc.record_selection(before, Op::Select);
+            // A tap of a selection tool is named after the tool; any other verb that ends up
+            // here (a settle) keeps the plain name.
+            let detail = if self.op == Op::Select { self.cur_detail() } else { String::new() };
+            self.doc.record_selection(before, Tag::new(Op::Select, detail));
         }
+    }
+
+    /// The name and detail of the operation under way, for a history record.
+    fn tag(&self) -> Tag {
+        Tag::new(self.op, self.cur_detail())
+    }
+
+    /// The detail of the operation under way (ADR 0069).
+    fn cur_detail(&self) -> String {
+        match self.detail_tool {
+            Some(tool) => self.tool_detail(tool),
+            None => self.detail.clone(),
+        }
+    }
+
+    /// How `tool` is set up right now, as History detail parts: what a stroke, figure or tap
+    /// made with it would say. The color and the size always; the rest only where it is the
+    /// tool's own parameter or is off its default.
+    fn tool_detail(&self, tool: ToolKind) -> String {
+        use ToolKind as T;
+        let s = &self.settings;
+        paint_detail(
+            tool,
+            s.primary,
+            if matches!(tool, T::Line | T::Rectangle | T::Ellipse | T::Triangle) { s.line_width } else { s.brush_size },
+            s.brush_shape,
+            if tool == T::Eraser { s.erase_intensity } else { s.intensity },
+            PaintExtras {
+                fill: s.shape_fill,
+                erase_frame: s.erase_frame,
+                threshold: s.threshold,
+                contiguous: s.contiguous,
+                all_layers: s.fill_all_layers,
+                gradient: Some(&s.gradient),
+            },
+        )
     }
 
     /// Current selection as an owned mask for read-only use (clip regions, bounds), cloning out of
@@ -1850,6 +2022,7 @@ impl Session {
             sel_before: self.doc.selection.clone(),
             frame_before: None,
             op: self.op,
+            detail: self.cur_detail().into(),
         }
     }
 
@@ -1893,7 +2066,7 @@ impl Session {
 
     /// Commit a frame-scope edit: one frame-content record over every layer it wrote. Gated on
     /// CONTENT like every commit; resolved by frame id like `commit_edit`.
-    fn commit_frame_edit(&mut self, fid: u32, before: crate::document::Frame, sel_before: Option<Arc<Mask>>, op: Op) {
+    fn commit_frame_edit(&mut self, fid: u32, before: crate::document::Frame, sel_before: Option<Arc<Mask>>, op: Tag) {
         let Some(fi) = self.doc.frame_index_by_id(fid) else { return };
         if self.doc.frames[fi].content_hash() == before.content_hash() {
             if !sel_eq(&sel_before, &self.doc.selection) {
@@ -1917,7 +2090,8 @@ impl Session {
     fn commit_edit(&mut self, scope: EditScope) {
         // Resolve the snapshot's OWN frame/layer by id — not the current active one, which the DSL
         // may have changed mid-stroke — so the recorded patch always matches `before`. [audit F-29]
-        let EditScope { fid, lid, before, sel_before, frame_before, op } = scope;
+        let EditScope { fid, lid, before, sel_before, frame_before, op, detail } = scope;
+        let op = Tag { op, detail };
         if let Some(frame) = frame_before {
             self.commit_frame_edit(fid, frame, sel_before, op);
             return;
@@ -2072,7 +2246,7 @@ impl Session {
             return r;
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(fid, before, after, sel_before, self.op);
+        self.doc.record_frame_content(fid, before, after, sel_before, self.tag());
         r
     }
 
@@ -2112,7 +2286,7 @@ impl Session {
             self.mem_refuse(&format!("'{}' exceeds the document memory budget", label));
             return r;
         }
-        self.doc.record_doc_structure(label, before, before_active, before_size, sel_before, self.op);
+        self.doc.record_doc_structure(label, before, before_active, before_size, sel_before, self.tag());
         r
     }
 
@@ -2565,6 +2739,12 @@ impl Session {
         }
         // The Draft lands as its tool's step, whichever verb committed it (ADR 0063).
         self.op = Op::of_tool(coat.ctx.tool);
+        self.detail_tool = None;
+        self.detail = {
+            let c = &coat.ctx;
+            let extras = PaintExtras { erase_frame: self.settings.erase_frame, ..PaintExtras::NONE };
+            paint_detail(c.tool, c.color, c.size, c.shape, c.intensity, extras)
+        };
         let before = self.begin_paint_edit();
         self.flatten_coat(&coat);
         self.arm_erase_repeat(&coat);
@@ -2774,7 +2954,8 @@ impl Session {
                         let after = self.doc.frames[fi].clone();
                         // A layer move leaves the selection untouched, so before == after (free record).
                         let sel_before = self.doc.selection.clone();
-                        self.doc.record_frame_content(fid, before, after, sel_before, Op::Move);
+                        let tag = Tag::new(Op::Move, format!("xy:{},{}", off.x, off.y));
+                        self.doc.record_frame_content(fid, before, after, sel_before, tag);
                     }
                 }
             }
@@ -3907,6 +4088,8 @@ impl Session {
     /// (`RepeatOp::native_frame_scope`); the others always write the active layer, and `echo`
     /// loops them over the layers.
     fn run_op(&mut self, op: RepeatOp, scope: Option<bool>) {
+        self.detail = op.history_detail();
+        self.detail_tool = None;
         self.op = op.history_op(); // the step reads as what it does (ADR 0063)
         match op {
             RepeatOp::Hsv { dh, ds, dv, frame } => self.apply_hsv_with(dh, ds, dv, scope.unwrap_or(frame)),
@@ -4188,7 +4371,7 @@ impl Session {
             || self.doc.frames.iter().zip(&frames_before).any(|(a, b)| a.content_hash() != b.content_hash());
         if !changed {
             if !sel_eq(&sel_before, &self.doc.selection) {
-                self.doc.record_selection(sel_before, self.op);
+                self.doc.record_selection(sel_before, self.tag());
             }
             return;
         }
@@ -4200,12 +4383,12 @@ impl Session {
             return;
         }
         if span != EchoSpan::CURRENT {
-            self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before, self.op);
+            self.doc.record_doc_structure("echo", frames_before, active_before, size_before, sel_before, self.tag());
         } else {
             let fid = self.doc.frames[active_before].id;
             let before = frames_before.into_iter().nth(active_before).expect("the active frame existed");
             let after = self.doc.frames[active_before].clone();
-            self.doc.record_frame_content(fid, before, after, sel_before, self.op);
+            self.doc.record_frame_content(fid, before, after, sel_before, self.tag());
         }
         self.play_cache_dirty = true;
     }
@@ -5501,7 +5684,8 @@ impl Session {
             return; // provably nothing changed → no undo step
         }
         let after = self.doc.frames[fi].clone();
-        self.doc.record_frame_content(d.fid, before, after, d.sel_before, Op::Move);
+        let tag = Tag::new(Op::Move, format!("xy:{},{}", d.offset.x, d.offset.y));
+        self.doc.record_frame_content(d.fid, before, after, d.sel_before, tag);
     }
 
     /// Discard the move draft. The document was never touched while it was open, so this just drops

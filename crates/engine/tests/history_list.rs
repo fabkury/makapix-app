@@ -23,7 +23,9 @@ fn list(s: &Session) -> (usize, Vec<(String, usize)>) {
         if item.is_empty() {
             continue;
         }
-        let (code, frame) = item.split_once(',').unwrap();
+        // A step may carry a third element, its detail (ADR 0069; tests/history_detail.rs).
+        let mut fields = item.splitn(3, ',');
+        let (code, frame) = (fields.next().unwrap(), fields.next().unwrap());
         steps.push((code.trim_matches('"').to_string(), frame.parse().unwrap()));
     }
     (pos, steps)

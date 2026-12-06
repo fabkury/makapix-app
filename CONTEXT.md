@@ -147,6 +147,8 @@ such as the Draft chip or the Slow chip)
 **History**:
 The list of the **steps** the editor can still undo or redo, newest on top, opened by holding
 the Undo or the Redo tile (ADR 0063). A step is one undo record, named after what made it. A
+step's **detail** is the line under its name that says how the operation was used: the
+direction of a Flip, the angle of a Rotate, the words of a Text (ADR 0069). A
 tap on a row moves the artwork there. A **run** is consecutive steps of one operation on one
 frame, shown as one row. The **Start** is the last row: the artwork before the oldest step
 still kept. Not the Journal, which records the whole session for Replay.
