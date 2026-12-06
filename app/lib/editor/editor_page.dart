@@ -24,7 +24,9 @@ import 'package:makapix_club/club/publish/conformance.dart';
 import 'package:makapix_club/club/publish/doc_provenance.dart';
 import 'package:makapix_club/club/publish/publish_draft.dart';
 import 'package:makapix_club/club/state/edit_bridge.dart';
+import 'package:makapix_club/club/state/notifications_providers.dart' show editorUnreadProvider;
 import 'package:makapix_club/club/ui/publish_page.dart';
+import 'package:makapix_club/club/ui/unread_badge.dart';
 import 'package:makapix_club/dev/battery_stats.dart';
 import 'package:makapix_club/engine_ffi.dart';
 import 'package:makapix_club/l10n/app_locale.dart';
@@ -145,6 +147,7 @@ const Duration _kViewGlide = Duration(milliseconds: 150);
 const double _kWheelZoomStep = 1.2, _kWheelNotchDelta = 60.0;
 const _prefsKey = 'tool_order_v1';
 const _prefs3RowKey = 'toolbar_3row_v1'; // ☰ → View → 3-row toolbar (row-3 grid in 3 rows, Play pinned)
+const _prefsClubBadgeKey = 'editor_club_badge_v1'; // ☰ → View → Notification badge (ADR 0071); absent = on
 const _prefsPinnedThirdKey = 'toolbar_pinned3_v1'; // 3-row mode: which tool is pinned in the 3rd slot (long-press to change)
 const _prefsHiddenArrivedKey = 'tool_hidden_arrived_v1'; // hide-on-arrival tools already applied (ADR 0047)
 const _prefsHiddenKey = 'tool_hidden_v1'; // ☰ → View → Show/hide tools: dsl names hidden from the row-3 grid (ADR 0018)
@@ -768,6 +771,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // order never churns). The persisted choice always wins; until the user chooses, every device
   // defaults to 2-row (the former tablet-defaults-to-3-row rule was removed by decision 2026-07-24).
   bool? _threeRowPref;
+  // ☰ → View → Notification badge (ADR 0071): the count of unread Club notifications rides the
+  // ☰ button and the two "Exit to Club" rows. On until the user turns it off; while off nothing
+  // here watches the count, so the editor never starts the Club's live stream by itself.
+  bool _clubBadge = true;
   bool get _threeRowToolbar => _threeRowPref ?? false;
   set _threeRowToolbar(bool v) => _threeRowPref = v;
   // Chrome scale: tablets get ~20% larger strips/tiles/swatches — bigger touch targets, and the

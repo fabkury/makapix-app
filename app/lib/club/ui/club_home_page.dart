@@ -32,6 +32,7 @@ import 'push_open.dart';
 import 'rules_gate_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'unread_badge.dart';
 import 'widgets/feed_filter.dart';
 import 'widgets/feed_grid.dart';
 import 'widgets/hashtag_bar.dart';
@@ -510,15 +511,7 @@ class _NotifAction extends StatelessWidget {
         Positioned(
           top: 2,
           right: 0,
-          child: IgnorePointer(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-              decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(8)),
-              constraints: const BoxConstraints(minWidth: 15),
-              child: Text(unread > 99 ? '99+' : '$unread',
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold)),
-            ),
-          ),
+          child: IgnorePointer(child: UnreadBadge(count: unread)),
         ),
     ]);
   }

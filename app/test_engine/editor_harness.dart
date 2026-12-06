@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/editor_page.dart';
 import 'package:makapix_club/editor/emoji/emoji_library.dart';
@@ -70,6 +71,7 @@ Future<Directory> pumpEditor(
   Size size = const Size(412, 915),
   Map<String, Object> prefs = const {},
   Directory? reopen,
+  List<Override> overrides = const [],
 }) async {
   if (reopen == null) SharedPreferences.setMockInitialValues(prefs);
   PixelFontLibrary.debugResetShared(); // a future from the previous test's zone would never complete
@@ -80,7 +82,7 @@ Future<Directory> pumpEditor(
     locale,
     const EditorPage(),
     size: size,
-    overrides: clubOverrides(signedIn: false),
+    overrides: [...clubOverrides(signedIn: false), ...overrides],
     textScale: kSweepTextScale,
   );
   // The editor restores (or creates) its drawing asynchronously after the first frame. Wait

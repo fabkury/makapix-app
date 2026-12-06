@@ -74,6 +74,14 @@ final unreadCountProvider = StateNotifierProvider<UnreadCountNotifier, int>((ref
   return UnreadCountNotifier(ref);
 });
 
+/// The unread count as the editor shows it on its menu button (ADR 0071). The editor reads
+/// this and never [unreadCountProvider] itself: a signed-out install (someone who only
+/// draws) gets zero without the count, its poll, or the live stream ever being created.
+final editorUnreadProvider = Provider<int>((ref) {
+  final signedIn = ref.watch(authControllerProvider.select((a) => a.isSignedIn));
+  return signedIn ? ref.watch(unreadCountProvider) : 0;
+});
+
 /// The notifications list (paged). Watches the signed-in identity: notifications are the
 /// viewer's own, so an account switch must drop and refetch the list.
 final notificationsFeedProvider =

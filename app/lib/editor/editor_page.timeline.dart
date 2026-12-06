@@ -342,7 +342,8 @@ extension _EditorTimeline on _EditorPageState {
   // Watch replay. Below the divider, five grouped submenus (Social / File /
   // Import & export / Canvas / View) open as bottom sheets — matching the frame/layer/palette menus —
   // so the list stays short; the Club actions (Exit to Club / Post to Club / Share…) live in Social.
-  PopupMenuItem<String> _menuRow(String value, IconData icon, String label, {bool submenu = false}) =>
+  PopupMenuItem<String> _menuRow(String value, IconData icon, String label,
+          {bool submenu = false, Widget? trailing}) =>
       PopupMenuItem<String>(
         value: value,
         child: Row(children: [
@@ -353,11 +354,32 @@ extension _EditorTimeline on _EditorPageState {
           // the row's ONLY flexible child: with a Spacer beside it (as 2026-10-01 had) the menu
           // sizes itself to twice the label's width and each chevron floats mid-row.
           Expanded(child: Text(label)),
+          ?trailing,
           if (submenu) const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
         ]),
       );
 
+  // The count of unread Club notifications, as a badge (ADR 0071): on the ☰ button, and on the
+  // two "Exit to Club" rows so the number points at the way to it. Null while the View setting
+  // is off. Its own Consumer, so a new notification rebuilds the badge and not the editor.
+  Widget? _clubBadgeOrNull() => !_clubBadge
+      ? null
+      : Consumer(builder: (context, ref, _) {
+          final n = ref.watch(editorUnreadProvider);
+          return UnreadBadge(count: n, semanticsLabel: context.l10n.editorUnreadBadge(n));
+        });
+
   Widget _editorMenuButton() {
+    final badge = _clubBadgeOrNull();
+    final button = _editorMenuButtonBare();
+    if (badge == null) return button;
+    return Stack(alignment: Alignment.center, children: [
+      button,
+      Positioned(top: 4, right: 4, child: IgnorePointer(child: badge)),
+    ]);
+  }
+
+  Widget _editorMenuButtonBare() {
     final l10n = context.l10n;
     return PopupMenuButton<String>(
       tooltip: l10n.editorMenu,
@@ -402,7 +424,7 @@ extension _EditorTimeline on _EditorPageState {
         // The way out, last and on its own: users reported the Social submenu's entry hard to
         // find (2026-11-23). Same action, same name, two places.
         const PopupMenuDivider(),
-        _menuRow('exit', Icons.logout, l10n.menuExitToClub),
+        _menuRow('exit', Icons.logout, l10n.menuExitToClub, trailing: _clubBadgeOrNull()),
       ],
     );
   }
@@ -467,10 +489,12 @@ extension _EditorTimeline on _EditorPageState {
     );
   }
 
-  ListTile _sheetItem(BuildContext ctx, IconData icon, String label, VoidCallback action, {Color? color}) =>
+  ListTile _sheetItem(BuildContext ctx, IconData icon, String label, VoidCallback action,
+          {Color? color, Widget? trailing}) =>
       ListTile(
         leading: Icon(icon, color: color),
         title: Text(label),
+        trailing: trailing,
         onTap: () {
           Navigator.pop(ctx);
           action();
@@ -480,7 +504,7 @@ extension _EditorTimeline on _EditorPageState {
   // The Club-facing actions: leave for the Club pillar, publish this drawing, or hand it to another
   // app. The system share sheet is a mobile concept; desktop users export to a file instead.
   void _socialMenu() => _editorSubMenu(context.l10n.menuSocial, (ctx) => [
-        _sheetItem(ctx, Icons.public, ctx.l10n.menuExitToClub, _exitToClub),
+        _sheetItem(ctx, Icons.public, ctx.l10n.menuExitToClub, _exitToClub, trailing: _clubBadgeOrNull()),
         _sheetItem(ctx, Icons.cloud_upload_outlined, ctx.l10n.publishTitle, _postToClub),
         if (Platform.isAndroid || Platform.isIOS) _sheetItem(ctx, Icons.share, ctx.l10n.menuShare, _share),
       ]);
@@ -546,6 +570,15 @@ extension _EditorTimeline on _EditorPageState {
             setState(() => _threeRowToolbar = !_threeRowToolbar);
             _persistThreeRowToolbar();
             _syncMirrorToShown(); // leaving 3 rows drops the pinned slot a hidden Mirror sat in
+          },
+        ),
+        _sheetItem(
+          ctx,
+          _clubBadge ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+          _clubBadge ? ctx.l10n.viewClubBadgeOn : ctx.l10n.viewClubBadgeOff,
+          () {
+            setState(() => _clubBadge = !_clubBadge);
+            _persistClubBadge();
           },
         ),
         // ADR 0018: the hidden count rides the label so a tidied grid never reads as "my tool vanished".
