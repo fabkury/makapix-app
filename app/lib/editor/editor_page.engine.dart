@@ -657,26 +657,34 @@ extension _EditorEngine on _EditorPageState {
       _hasMoveDraft = _state['move_draft'] != null; // [x,y,w,h] when a move draft is pending, else null
       _strokeDraftLen = (_state['stroke_draft'] as num?)?.toInt() ?? 0; // strokes in the open Stroke Draft
       _syncMemBudgetUi();
-      // {x,y,w,h,angle_mrad} while a Rotate "Angle" draft is open, else null.
+      // {x,y,w,h,px2,py2,angle_mrad,ox,oy} while a Rotate "Angle" draft is open, else null.
       final rd = _state['rotate_draft'];
       if (rd is Map) {
         _hasRotateDraft = true;
-        // A whole-layer rotate lifts the entire STORAGE (canvas + overscan gutter), so the engine's
-        // rect can extend past the canvas. The handle should relate to the visible canvas — clamp.
-        // The center is unaffected: the gutter is centered, so the storage center (the engine's
-        // pivot) and the clamped rect's center are both the canvas center.
-        _rotDraftRect = Rect.fromLTWH(
+        // The box the draft turns about (ADR 0070): the selection's bounds, the bounds of what
+        // is drawn on the layer or frame, or the whole STORAGE (canvas + overscan gutter) when
+        // nothing is drawn. It can reach past the canvas, and the handle's arm should relate to
+        // the visible canvas, so it is clamped. Only the arm reads the clamped box: the center
+        // of the handle is the engine's pivot below, which the clamp must not move.
+        final box = Rect.fromLTWH(
           (rd['x'] as num).toDouble(),
           (rd['y'] as num).toDouble(),
           (rd['w'] as num).toDouble(),
           (rd['h'] as num).toDouble(),
-        ).intersect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
+        );
+        final seen = box.intersect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
+        _rotDraftRect = seen.width > 0 && seen.height > 0 ? seen : box; // all of it off the canvas
+        // The pivot, in canvas half pixels (a box center is always a whole number of them).
+        _rotDraftPivot = Offset(
+            ((rd['px2'] as num?)?.toDouble() ?? box.center.dx * 2) / 2,
+            ((rd['py2'] as num?)?.toDouble() ?? box.center.dy * 2) / 2);
         _rotDraftAngle = ((rd['angle_mrad'] as num?)?.toDouble() ?? 0) / 1000.0;
         _rotDraftOff = Offset(
             ((rd['ox'] as num?) ?? 0).toDouble(), ((rd['oy'] as num?) ?? 0).toDouble());
       } else {
         _hasRotateDraft = false;
         _rotDraftRect = null;
+        _rotDraftPivot = null;
         _rotateDragging = false;
         _rotDraftOff = Offset.zero;
         _rotDraftMoveLast = null;

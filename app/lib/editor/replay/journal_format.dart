@@ -36,10 +36,14 @@ import 'dart:typed_data';
 /// Epoch 6 (ADR 0044): an Eraser step arms the Repeat record, so a `Repeat()` that follows an
 /// erase erases that shape again rather than re-running the earlier op. Epoch 7 (ADR 0049):
 /// Invert, the Gradient commit and the figure commits arm the Repeat record, so a `Repeat()`
-/// that follows one of them runs it again rather than re-running the earlier op.
+/// that follows one of them runs it again rather than re-running the earlier op. Epoch 8
+/// (ADR 0070): with no selection, `RotateDraftBegin` / `RotateDraftBeginFrame`, the quarter turns
+/// `RotateLayer` / `RotateFrame` and a `Repeat()` of either pivot on the center of what is drawn
+/// rather than on the canvas center, so an older journal's rotation of off-center art replays to
+/// a different place.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 7;
+const int kJournalEpoch = 8;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.

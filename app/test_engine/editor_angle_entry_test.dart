@@ -185,4 +185,25 @@ void main() {
     final angles = _calls(dir, 'RotateDraftSetAngle').map((r) => r[0]).toList();
     expect(angles, containsAllInOrder([_mrad(33.3), _mrad(-90)]));
   });
+
+  // ADR 0070: with no selection the handle sits on what is drawn, not on the canvas center.
+  testWidgets('Rotate: the Angle handle centers on the drawing', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    // A rectangle well away from the middle of the canvas.
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(90, 80), const Offset(40, 30));
+    await tester.tap(_commit);
+    await settleReal(tester, rounds: 2);
+
+    await _select(tester, 'Rotate');
+    await tester.tap(find.text('Angle'));
+    await settleReal(tester, rounds: 2);
+    final center = _painter(tester).center; // cell-index space: a cell's center is its index
+    await closeEditor(tester);
+
+    final box = _calls(dir, 'ShapeSet').last; // x0, y0, x1, y1 of the committed rectangle
+    final want = Offset((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+    expect((center - want).distance, lessThan(1.01), reason: 'handle at $center, drawing at $want');
+  });
 }

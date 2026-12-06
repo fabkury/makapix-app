@@ -106,6 +106,7 @@ void main() {
       expect(journalEpochOf('#mkpxj 4'), 4, reason: 'the pre-Move-Repeat epoch (ADR 0042)');
       expect(journalEpochOf('#mkpxj 5'), 5, reason: 'the pre-Eraser-Repeat epoch (ADR 0044)');
       expect(journalEpochOf('#mkpxj 6'), 6, reason: 'the pre-Echo epoch: Invert, Gradient and figures did not arm Repeat (ADR 0049)');
+      expect(journalEpochOf('#mkpxj 7'), 7, reason: 'the canvas-center Rotate epoch (ADR 0070)');
       expect(journalEpochOf('not a header'), isNull);
       expect(journalEpochOf('#mkpxj 0'), isNull);
     });

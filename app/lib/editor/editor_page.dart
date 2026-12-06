@@ -1023,19 +1023,22 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Commit. `_hasRotateDraft`/`_rotDraftRect`/`_rotDraftAngle` come from the engine state JSON
   // ("rotate_draft"). The whole-canvas rotation lives in the timeline ☰ menu instead.
   bool _hasRotateDraft = false;
-  Rect? _rotDraftRect; // involved-region bbox in canvas pixels (pre-rotation), clamped to the canvas
+  Rect? _rotDraftRect; // the box the draft turns about, canvas pixels (pre-rotation), clamped to the canvas
+  Offset? _rotDraftPivot; // the engine's pivot in canvas pixels: the UNclamped box's center (ADR 0070)
   double _rotDraftAngle = 0; // current draft angle (radians, clockwise)
   bool _rotateDragging = false; // a finger is currently dragging the rotate handle
   Offset _rotDraftOff = Offset.zero; // whole-pixel drag-to-move offset (JSON "rotate_draft".ox/oy)
   Offset? _rotDraftMoveLast; // canvas pos while dragging the draft body (move mode)
   bool get _isRotateHandleActive => _tool == 'Rotate' && _hasRotateDraft;
   // Handle geometry in the painter's cell-index space (sc() adds +0.5 to reach the cell center, so
-  // the geometric bbox center is bbox-center − 0.5), shifted by the drag-to-move offset so the
-  // handle follows the moved draft. The handle's arm is half the bbox width, so at angle 0 the
-  // reticle sits on the bbox's right border (see _rotDraftReticle).
-  Offset get _rotDraftCenter => Offset(
-      _rotDraftRect!.left + _rotDraftRect!.width / 2 - 0.5 + _rotDraftOff.dx,
-      _rotDraftRect!.top + _rotDraftRect!.height / 2 - 0.5 + _rotDraftOff.dy);
+  // the geometric pivot is pivot − 0.5), shifted by the drag-to-move offset so the handle follows
+  // the moved draft. The center is the engine's pivot: the middle of the selection, or of what is
+  // drawn on the layer or frame (ADR 0070). The handle's arm is half the box's width, so at angle
+  // 0 the reticle sits on the box's right border (see _rotDraftReticle).
+  Offset get _rotDraftCenter {
+    final p = _rotDraftPivot ?? _rotDraftRect!.center;
+    return Offset(p.dx - 0.5 + _rotDraftOff.dx, p.dy - 0.5 + _rotDraftOff.dy);
+  }
   Offset get _rotDraftCorner =>
       Offset(_rotDraftRect!.right - 1 + _rotDraftOff.dx, _rotDraftRect!.bottom - 1 + _rotDraftOff.dy);
 

@@ -1667,9 +1667,11 @@ extension _EditorCanvas on _EditorPageState {
 
   // The Rotate handle's arm length (screen px): half the bbox width, so at angle 0 the reticle
   // sits exactly ON the right border of the un-rotated bbox rather than out past the corner.
-  // Clamped to a small minimum so the knob (radius 11) never covers the center on very narrow
-  // regions. Shared by the painter and the drag hit-test so they can never disagree.
-  double _rotDraftArm(double s) => math.max(28.0, _rotDraftRect!.width / 2 * s);
+  // Clamped to a minimum (the Shape handle's 56) so that a small drawing, which the handle now
+  // sits on (ADR 0070), still gets an arm long enough to aim with, and the knob's grab circle
+  // (40) leaves the middle of the draft free for drag-to-move. Shared by the painter and the
+  // drag hit-test so they can never disagree.
+  double _rotDraftArm(double s) => math.max(56.0, _rotDraftRect!.width / 2 * s);
 
   // The Rotate handle's reticle (screen px): on the _rotDraftArm circle at the draft angle.
   Offset _rotDraftReticle(Size box) {
