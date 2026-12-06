@@ -1,0 +1,1 @@
+To showcase the new feature -- push notifications -- to our users, please make an animation to be shared on Makapix Club itself. The format must be a layered .mkpx file. Bonus points if the animation loops, but not a hard requirement. The animation must be about the new feature.
