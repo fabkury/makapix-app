@@ -151,7 +151,13 @@ struct RotateDraft {
     sh: i32,
     src_origin: Point, // where src(0,0) sits in canvas coords: bbox top-left, or (0,0) for a layer
     src_mask: Option<Mask>, // bbox-sized mask of the lifted pixels (selection only; None = whole layer)
-    pivot: PointF, // continuous canvas coords to rotate about: bbox center, or canvas center
+    /// Continuous storage coords to rotate about (ADR 0070): the center of the selection's
+    /// bounding box, or of the bounding box of the lifted non-transparent pixels; the storage
+    /// center (= the canvas center) when nothing is drawn, and always for the batch verbs.
+    pivot: PointF,
+    /// The box `pivot` is the center of (storage coords), for the shell's handle: the
+    /// selection's bounds, the content's bounds, or the whole storage.
+    handle: IRect,
     angle: f32,    // radians, clockwise (matches the Shape rotate handle's convention)
     /// Whole-pixel translation applied AFTER the rotation (drag-to-move on the draft body).
     /// Integer, so identity/quarter-turn exactness is preserved under a moved draft.
@@ -1744,17 +1750,21 @@ impl Session {
             Some(r) => format!("[{},{},{},{}]", r.x, r.y, r.w, r.h),
             None => "null".to_string(),
         };
-        // The rotate draft carries its pre-rotation region bbox + the live angle so the shell can
-        // place the rotate handle (center = bbox center, arm reaches a corner) and show the angle.
+        // The rotate draft carries the box it turns about (the selection's or the content's
+        // bounds, ADR 0070), its pivot in canvas half pixels, and the live angle, so the shell
+        // can place the rotate handle (center = the pivot, arm = half the box) and show the angle.
         let rotate_draft = match self.rotate_draft_rect() {
             Some(r) => {
                 let (ox, oy) = self.rotate_draft_offset().unwrap_or((0, 0));
+                let (px2, py2) = self.rotate_draft_pivot2().unwrap_or((0, 0));
                 format!(
-                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"angle_mrad\":{},\"ox\":{},\"oy\":{}}}",
+                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"px2\":{},\"py2\":{},\"angle_mrad\":{},\"ox\":{},\"oy\":{}}}",
                     r.x,
                     r.y,
                     r.w,
                     r.h,
+                    px2,
+                    py2,
                     self.rotate_draft_angle_mrad().unwrap_or(0),
                     ox,
                     oy
@@ -7360,9 +7370,9 @@ Tap(5,5)";
         s.add_layer();
         s.settings.primary = Rgba8::new(255, 0, 0, 255);
         s.tap(7, 0); // layer 1
-        s.rotate_frame(2); // 180° about the canvas center
-        assert_eq!(s.pixel(0, 0, 7, 7), Rgba8::WHITE);
-        assert_eq!(s.pixel(0, 1, 0, 7), Rgba8::new(255, 0, 0, 255));
+        s.rotate_frame(2); // 180° about the center of the frame's content, the 8×1 top row (ADR 0070)
+        assert_eq!(s.pixel(0, 0, 7, 0), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 1, 0, 0), Rgba8::new(255, 0, 0, 255));
         assert!(s.doc.undo()); // ONE step restores both layers
         assert_eq!(s.pixel(0, 0, 0, 0), Rgba8::WHITE);
         assert_eq!(s.pixel(0, 1, 7, 0), Rgba8::new(255, 0, 0, 255));
@@ -7608,6 +7618,8 @@ Tap(5,5)";
         let mut s = Session::new(12, 12);
         s.settings.primary = Rgba8::WHITE;
         s.tap(2, 5);
+        s.tap(0, 0); // art that spans the canvas turns about the canvas center (ADR 0070)
+        s.tap(11, 11);
         let h = s.doc.content_hash();
         s.rotate_layer(1); // 90° CW about the canvas center — NO resize (unlike `rotate`)
         assert_eq!(s.size(), (12, 12));
@@ -7626,12 +7638,59 @@ Tap(5,5)";
         s.settings.primary = Rgba8::WHITE;
         s.tap(1, 1); // layer 0 (the default active layer)
         s.add_layer(); // appended and made active (index 1)
-        s.tap(3, 3); // layer 1
-        s.rotate_layer(2); // 180° about the canvas center
+        s.tap(3, 3); // layer 1: an L in the box x 3..=5, y 3..=7
+        s.tap(3, 7);
+        s.tap(5, 7);
+        s.rotate_layer(2); // 180° about the center of that box, not of the canvas (ADR 0070)
         assert_eq!(s.size(), (16, 16), "a layer rotation never resizes the canvas");
         assert_eq!(s.pixel(0, 0, 1, 1), Rgba8::WHITE, "the inactive layer is untouched");
-        assert_eq!(s.pixel(0, 1, 12, 12), Rgba8::WHITE, "(3,3) → (15-3,15-3)");
-        assert_eq!(s.pixel(0, 1, 3, 3), Rgba8::TRANSPARENT);
+        assert_eq!(s.pixel(0, 1, 5, 3), Rgba8::WHITE, "(3,7) → (5,3): the L turned inside its own box");
+        assert_eq!(s.pixel(0, 1, 5, 7), Rgba8::WHITE, "(3,3) → (5,7)");
+        assert_eq!(s.pixel(0, 1, 3, 7), Rgba8::TRANSPARENT);
+    }
+
+    /// ADR 0070: with no selection the pivot is the center of what is drawn, so art in a corner
+    /// turns where it stands instead of swinging around the canvas center.
+    #[test]
+    fn rotate_pivots_on_the_content_not_the_canvas() {
+        // One pixel is its own center: no turn moves it, in either scope, button or Angle draft.
+        let mut s = Session::new(16, 16);
+        s.settings.primary = Rgba8::WHITE;
+        s.tap(2, 3);
+        let h = s.doc.content_hash();
+        s.rotate_layer(1);
+        s.rotate_frame(1);
+        s.run_script("RotateDraftBegin(); RotateDraftSetAngle(700); RotateDraftCommit()").unwrap();
+        assert_eq!(s.doc.content_hash(), h, "a lone pixel turns in place");
+
+        // A 5×3 block in a corner: a quarter turn makes it 3×5 around the same center (3.5, 2.5).
+        let mut s = Session::new(32, 32);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(1,1,5,3); ShapeCommit()").unwrap();
+        s.run_script("RotateDraftBegin()").unwrap();
+        assert_eq!(s.rotate_draft_rect(), Some(IRect::new(1, 1, 5, 3)), "the handle box is the content's");
+        assert_eq!(s.rotate_draft_pivot2(), Some((7, 5)), "its center, in half pixels");
+        s.run_script("RotateDraftCancel()").unwrap();
+        s.rotate_layer(1);
+        let b = s.doc.active_frame().active_layer().pixels.opaque_bounds().unwrap();
+        let o = s.doc.origin();
+        assert_eq!((b.x - o.x, b.y - o.y, b.w, b.h), (2, 0, 3, 5));
+        for _ in 0..3 {
+            s.rotate_layer(1);
+        }
+        let b = s.doc.active_frame().active_layer().pixels.opaque_bounds().unwrap();
+        assert_eq!((b.x - o.x, b.y - o.y, b.w, b.h), (1, 1, 5, 3), "four quarter turns bring it home");
+
+        // An alpha-1 pixel counts toward the box; an empty layer keeps the canvas center.
+        let mut s = Session::new(16, 16);
+        s.run_script("SetPrimaryColor(#ffffff); Tap(2,2); SetPrimaryColor(#ffffff01); Tap(9,2); RotateDraftBegin()").unwrap();
+        assert_eq!(s.rotate_draft_rect(), Some(IRect::new(2, 2, 8, 1)));
+        s.run_script("RotateDraftCancel(); AddLayer(); RotateDraftBegin()").unwrap();
+        assert_eq!(s.rotate_draft_rect().map(|r| (r.w, r.h)), Some((s.doc.storage().w as u32, s.doc.storage().h as u32)));
+        assert_eq!(s.rotate_draft_pivot2(), Some((16, 16)), "an empty layer: the canvas center");
+
+        // Frame scope: the box around every layer's content.
+        s.run_script("RotateDraftCancel(); SetPrimaryColor(#ff0000); Tap(4,7); RotateDraftBeginFrame()").unwrap();
+        assert_eq!(s.rotate_draft_rect(), Some(IRect::new(2, 2, 8, 6)));
     }
 
     #[test]
@@ -7654,9 +7713,27 @@ Tap(5,5)";
     }
 
     #[test]
+    fn rotate_layer_90_nonsquare_turns_small_art_in_place() {
+        let mut s = Session::new(32, 16); // non-square
+        s.settings.primary = Rgba8::WHITE;
+        s.tap(16, 8); // the two ends of a 16×1 bar, box center (24, 8.5)
+        s.tap(31, 8);
+        s.rotate_layer(1);
+        assert_eq!(s.size(), (32, 16));
+        // The bar stands up around its own center and stays on the canvas (ADR 0070). Its
+        // center is between two rows, so the turned bar sits half a pixel to one side.
+        assert_eq!(s.pixel(0, 0, 24, 0), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 0, 24, 15), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 0, 16, 8), Rgba8::TRANSPARENT);
+        assert_eq!(s.pixel(0, 0, 31, 8), Rgba8::TRANSPARENT);
+    }
+
+    #[test]
     fn rotate_layer_90_nonsquare_clips_to_canvas() {
         let mut s = Session::new(32, 16); // non-square
         s.settings.primary = Rgba8::WHITE;
+        s.tap(0, 0); // art that spans the canvas turns about the canvas center
+        s.tap(31, 15);
         s.tap(16, 8); // near the center — stays on-canvas
         s.tap(31, 8); // far edge — rotates off the (now taller-than-wide) footprint
         s.rotate_layer(1);
@@ -7670,12 +7747,14 @@ Tap(5,5)";
         let mut s = Session::new(16, 16);
         s.settings.primary = Rgba8::WHITE;
         s.tap(2, 8);
+        s.tap(13, 8); // a 12×1 bar: box center (8, 8.5)
         let h0 = s.doc.content_hash();
         s.rotate_draft_begin();
         assert_eq!(s.doc.content_hash(), h0, "the draft is non-destructive while open");
         s.rotate_draft_set_angle((std::f32::consts::FRAC_PI_2 * 1000.0) as i32); // 90° CW
         s.rotate_draft_commit();
-        assert_eq!(s.pixel(0, 0, 7, 2), Rgba8::WHITE); // (2,8) about (8,8) → (7,2)
+        assert_eq!(s.pixel(0, 0, 8, 2), Rgba8::WHITE); // (2,8) about (8, 8.5) → (8,2)
+        assert_eq!(s.pixel(0, 0, 8, 13), Rgba8::WHITE); // (13,8) → (8,13)
         assert!(s.doc.undo(), "the commit is one undo step");
         assert_eq!(s.doc.content_hash(), h0, "a single undo restores the pre-rotation document");
     }
@@ -7724,8 +7803,9 @@ Tap(5,5)";
         assert_eq!(s.doc.content_hash(), h0, "the draft is non-destructive while open");
         s.rotate_draft_set_angle((std::f32::consts::PI * 1000.0) as i32); // 180°
         s.rotate_draft_commit();
-        assert_eq!(s.pixel(0, 0, 7, 7), Rgba8::WHITE);
-        assert_eq!(s.pixel(0, 1, 0, 7), Rgba8::new(255, 0, 0, 255));
+        // About the center of the frame's content, the 8×1 top row (ADR 0070).
+        assert_eq!(s.pixel(0, 0, 7, 0), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 1, 0, 0), Rgba8::new(255, 0, 0, 255));
         assert!(s.doc.undo(), "the commit is one undo step");
         assert_eq!(s.doc.content_hash(), h0, "a single undo restores both layers");
     }
@@ -7751,8 +7831,8 @@ Tap(5,5)";
         // Commit rotates ALL layers (not just the selected pixels) and clears the selection,
         // matching the quarter-turn RotateFrame policy. (3141 mrad ≈ 180°.)
         s.run_script("RotateDraftBeginFrame()\nRotateDraftSetAngle(3141)\nRotateDraftCommit()").unwrap();
-        assert_eq!(s.pixel(0, 0, 7, 7), Rgba8::WHITE);
-        assert_eq!(s.pixel(0, 1, 0, 7), Rgba8::new(255, 0, 0, 255));
+        assert_eq!(s.pixel(0, 0, 7, 0), Rgba8::WHITE);
+        assert_eq!(s.pixel(0, 1, 0, 0), Rgba8::new(255, 0, 0, 255));
         assert!(s.doc.selection.is_none(), "frame-scope commit clears the selection");
         assert!(s.doc.undo(), "one undo step");
         assert!(s.doc.selection.is_some(), "undo restores the pre-commit selection");

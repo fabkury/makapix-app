@@ -419,9 +419,12 @@ impl Session {
     }
 
     /// Rotate every layer of every member by `quarter_turns` × 90° clockwise about the storage
-    /// center (non-square canvases park the overhang in the gutter, as `rotate_frame` does). Runs
-    /// one frame-scope rotate draft per member through the same resampler as the single verb, so
-    /// the result is byte-identical; the Repeat record is untouched (batches are not Repeatable).
+    /// center (non-square canvases park the overhang in the gutter). Every member turns about
+    /// that one shared point, so an animation stays in register; the single-frame `rotate_frame`
+    /// turns about its frame's own content instead (ADR 0070), and the two agree byte for byte
+    /// only where the content spans the canvas. Runs one frame-scope rotate draft per member
+    /// through the same resampler as the single verb; the Repeat record is untouched (batches
+    /// are not Repeatable).
     pub fn rotate_frames(&mut self, set: &FrameSet, quarter_turns: u8) {
         let q = quarter_turns % 4;
         if !self.frame_set_ok("RotateFrames", set) || q == 0 || self.members_all_empty(set) {
@@ -992,6 +995,29 @@ mod tests {
         }
     }
 
+    /// ADR 0070: a batch turns every member about the canvas center, whatever each one holds,
+    /// while the single verb turns a frame about its own content.
+    #[test]
+    fn rotate_frames_keeps_the_canvas_center() {
+        let build = || {
+            let mut s = Session::new(12, 12);
+            s.settings.primary = Rgba8::WHITE;
+            s.tap(2, 5);
+            s
+        };
+        let mut batch = build();
+        batch.run_script("RotateFrames(0, 1)").unwrap();
+        assert_eq!(batch.pixel(0, 0, 6, 2), Rgba8::WHITE, "(2,5) → (n-1-y, x) about the canvas center");
+        let mut layers = build();
+        layers.run_script("RotateLayers(0, 1)").unwrap();
+        assert_eq!(layers.pixel(0, 0, 6, 2), Rgba8::WHITE);
+        let mut single = build();
+        single.rotate_frame(1);
+        assert_eq!(single.pixel(0, 0, 2, 5), Rgba8::WHITE, "the single verb turns the pixel in place");
+    }
+
+    /// Where a frame's content spans the canvas the content's center IS the canvas center, so
+    /// the batch and the single verb agree byte for byte.
     #[test]
     fn rotate_frames_is_byte_identical_to_rotate_frame() {
         for clean_edge in [false, true] {
@@ -1007,6 +1033,8 @@ mod tests {
                     s.tap(3, 2);
                     s.add_frame();
                     s.tap(6, 6);
+                    s.tap(0, 0); // every frame's content spans the canvas
+                    s.tap(11, 7);
                     s.set_active_frame(0);
                     s
                 };

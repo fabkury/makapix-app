@@ -438,7 +438,9 @@ impl Session {
 
     /// Rotate every member by `quarter_turns` × 90° clockwise about the storage center: the
     /// frame-scope rotate draft restricted to the members, through the same resampler as
-    /// `rotate_frame`, so a member's result is byte-identical to rotating the whole frame.
+    /// `rotate_frame`. The members turn about the one point they share, so a stack stays in
+    /// register; `rotate_frame` turns about the frame's content (ADR 0070), which is the same
+    /// point only where that content spans the canvas.
     pub fn rotate_layers(&mut self, set: &LayerSet, quarter_turns: u8) {
         let q = quarter_turns % 4;
         if !self.layer_set_ok("RotateLayers", set)

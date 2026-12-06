@@ -467,6 +467,7 @@ impl Session {
                     src_origin: Point::new(bb.x, bb.y),
                     src_mask: Some(src_mask),
                     pivot: PointF::new(bb.x as f32 + bb.w as f32 / 2.0, bb.y as f32 + bb.h as f32 / 2.0),
+                    handle: bb,
                     angle: 0.0,
                     off: Point::new(0, 0),
                     clean_edge: self.settings.clean_edge,
@@ -476,8 +477,10 @@ impl Session {
             }
         }
 
-        // No selection → lift the whole active layer, pivot on the canvas center.
+        // No selection → lift the whole active layer, pivot on the center of what is drawn on
+        // it (ADR 0070); an empty layer keeps the canvas center.
         let src = self.doc.frames[fi].active_layer().pixels.clone();
+        let (pivot, handle) = content_pivot(src.opaque_bounds(), cw, ch);
         self.rotate_draft = Some(RotateDraft {
             fid,
             is_selection: false,
@@ -488,7 +491,8 @@ impl Session {
             sh: ch,
             src_origin: Point::new(0, 0),
             src_mask: None,
-            pivot: PointF::new(cw as f32 / 2.0, ch as f32 / 2.0),
+            pivot,
+            handle,
             angle: 0.0,
             off: Point::new(0, 0),
             clean_edge: self.settings.clean_edge,
@@ -497,8 +501,10 @@ impl Session {
     }
 
     /// Begin a frame-scope rotate draft: lift EVERY layer of the active frame so the whole frame
-    /// can be previewed rotating non-destructively about the canvas center — the Rotate tool's
-    /// "Angle" mode in Frame scope. Matches `rotate_frame`'s quarter-turn policy: acts on
+    /// can be previewed rotating non-destructively — the Rotate tool's "Angle" mode in Frame
+    /// scope. The pivot is the center of the box around everything the lifted layers hold
+    /// (hidden layers included: they turn too), or the canvas center for an empty frame
+    /// (ADR 0070). Matches `rotate_frame`'s quarter-turn policy: acts on
     /// everything (locks/visibility are not consulted) and ignores the selection, which commit
     /// clears. No-op if a draft is already open.
     pub fn rotate_draft_begin_frame(&mut self) {
@@ -507,7 +513,10 @@ impl Session {
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
         let fi = self.doc.active_frame;
-        self.rotate_draft = Some(self.frame_rotate_draft(fi));
+        let mut d = self.frame_rotate_draft(fi);
+        let bounds = d.layers.iter().filter_map(|l| l.src.opaque_bounds()).reduce(|a, b| a.union(&b));
+        (d.pivot, d.handle) = content_pivot(bounds, d.sw, d.sh);
+        self.rotate_draft = Some(d);
         // Live layers stay as they are (ADR 0064), and the artist is told.
         let live = self.doc.frames[fi].layers.iter().filter(|l| l.live.is_some()).count();
         self.note_live_skipped(live);
@@ -515,8 +524,10 @@ impl Session {
 
     /// The frame-scope rotate draft of frame `fi` at angle 0: every layer lifted, pivot at the
     /// storage center, cleanEdge captured from the settings. Shared by `rotate_draft_begin_frame`
-    /// and the frame-set `RotateFrames` (ADR 0031), which applies one such draft per member so a
-    /// batch rotation is byte-identical to the single verb by construction.
+    /// (which then moves the pivot onto the frame's content, ADR 0070) and the batch verbs
+    /// `RotateFrames` (ADR 0031) and `RotateLayers` (ADR 0033), which keep the storage center:
+    /// a batch turns every member about the one point they all share, so an animation or a
+    /// stack of layers stays in register.
     pub(super) fn frame_rotate_draft(&self, fi: usize) -> RotateDraft {
         let fid = self.doc.frames[fi].id;
         // Rotate over the whole storage about its center (= the canvas center for a centered gutter),
@@ -539,6 +550,7 @@ impl Session {
             src_origin: Point::new(0, 0),
             src_mask: None,
             pivot: PointF::new(cw as f32 / 2.0, ch as f32 / 2.0),
+            handle: IRect::new(0, 0, cw as u32, ch as u32),
             angle: 0.0,
             off: Point::new(0, 0),
             clean_edge: self.settings.clean_edge,
@@ -702,12 +714,21 @@ impl Session {
         Some(mask)
     }
 
-    /// The rotate draft's pre-rotation region (top-left + size), if one is open — for the shell to
-    /// place the rotate handle and know a draft is active.
+    /// The box the open rotate draft turns about, in canvas coordinates (top-left + size): the
+    /// selection's bounds, the bounds of the lifted content, or the whole storage when nothing is
+    /// drawn — for the shell to size the rotate handle and know a draft is active.
     pub(super) fn rotate_draft_rect(&self) -> Option<IRect> {
         let d = self.rotate_draft.as_ref()?;
         let o = self.doc.origin();
-        Some(IRect::new(d.src_origin.x - o.x, d.src_origin.y - o.y, d.sw as u32, d.sh as u32))
+        Some(IRect::new(d.handle.x - o.x, d.handle.y - o.y, d.handle.w, d.handle.h))
+    }
+
+    /// The open rotate draft's pivot in canvas **half pixels** (a box center is always a whole
+    /// number of them), before the drag-to-move offset — for the shell to center the handle.
+    pub(super) fn rotate_draft_pivot2(&self) -> Option<(i32, i32)> {
+        let d = self.rotate_draft.as_ref()?;
+        let o = self.doc.origin();
+        Some((((d.pivot.x - o.x as f32) * 2.0).round() as i32, ((d.pivot.y - o.y as f32) * 2.0).round() as i32))
     }
 
     /// The rotate draft's current angle in milliradians, if one is open — for the shell's readout.
@@ -1025,6 +1046,18 @@ impl Session {
     /// The scale draft's whole-pixel move offset, if one is open — for the shell's overlay.
     pub(super) fn scale_draft_offset(&self) -> Option<(i32, i32)> {
         self.scale_draft.as_ref().map(|d| (d.off.x, d.off.y))
+    }
+}
+
+/// The pivot and handle box of a whole-layer or whole-frame rotate draft (ADR 0070): the
+/// geometric center of `bounds`, the box around the lifted non-transparent pixels (alpha 1
+/// counts), in storage coordinates. The geometric center, not a "center pixel": a box of even
+/// width has none, and the geometric center is what makes art that fills the canvas turn about
+/// the canvas center exactly as it always did. With nothing drawn, the storage center.
+fn content_pivot(bounds: Option<IRect>, cw: i32, ch: i32) -> (PointF, IRect) {
+    match bounds {
+        Some(b) => (PointF::new(b.x as f32 + b.w as f32 / 2.0, b.y as f32 + b.h as f32 / 2.0), b),
+        None => (PointF::new(cw as f32 / 2.0, ch as f32 / 2.0), IRect::new(0, 0, cw as u32, ch as u32)),
     }
 }
 

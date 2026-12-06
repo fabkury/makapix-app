@@ -861,15 +861,18 @@ mod tests {
         let preview = render::composite_frame(&preview, s.doc.canvas_rect()).content_hash();
         let depth = s.doc.history.undo.len();
         s.run_script("RotateDraftKeepLive()").unwrap();
-        assert_eq!(list(&s), vec!["transform,16,16,2,0,1000,1000,1571,0,0,none,plain,1000"]);
+        // The pivot is the center of the 4×2 block (6, 5), in half pixels (ADR 0070).
+        assert_eq!(list(&s), vec!["transform,12,10,2,0,1000,1000,1571,0,0,none,plain,1000"]);
         assert_eq!(s.doc.active_frame().layers[0].pixels.content_hash(), pixels);
         assert_eq!(render::composite_frame(s.doc.active_frame(), s.doc.canvas_rect()).content_hash(), preview);
         assert_eq!(s.doc.history.undo.len(), depth + 1);
         // A scale Draft on the same layer folds into that Transform: still one, one resampling.
+        // The scale Draft still pivots on the canvas center (8, 8), so the offset takes up the
+        // difference between the two pivots: (2,0) + R90·(6−8, 5−8) = (5,−2).
         s.run_script("ScaleDraftBegin(); ScaleDraftSet(2000,2000); ScaleDraftKeepLive()").unwrap();
-        assert_eq!(list(&s), vec!["transform,16,16,2,0,2000,2000,1571,0,0,none,plain,1000"]);
+        assert_eq!(list(&s), vec!["transform,12,10,5,-2,2000,2000,1571,0,0,none,plain,1000"]);
         s.run_script("RotateDraftBegin(); RotateDraftSetAngle(1571); RotateDraftKeepLive()").unwrap();
-        assert_eq!(list(&s), vec!["transform,16,16,2,0,2000,2000,3142,0,0,none,plain,1000"]);
+        assert_eq!(list(&s), vec!["transform,12,10,5,-2,2000,2000,3142,0,0,none,plain,1000"]);
         // A second Transform cannot be added by hand either.
         s.run_script("AddEffect(0,transform,0,0,1,1,1000,1000,0,0,0,none,plain,1000)").unwrap();
         assert_eq!(list(&s).len(), 1);
