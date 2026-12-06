@@ -1,12 +1,13 @@
-# Rotate pivots on what is drawn, not on the canvas center
+# Rotate and Resize pivot on what is drawn, not on the canvas center
 
-**Decided and implemented 2026-12-06** (user request, after a pros/cons review the same day).
-Engine: `content_pivot`, `rotate_draft_begin`, `rotate_draft_begin_frame` and
-`rotate_draft_pivot2` in `crates/engine/src/session/canvas.rs`; the `handle` box on
-`RotateDraft` (`session.rs`); `px2` / `py2` in the state JSON's `rotate_draft`. Shell:
-`_rotDraftPivot` / `_rotDraftCenter` in `app/lib/editor/editor_page.dart`, the state read in
-`editor_page.engine.dart`, `_rotDraftArm` in `editor_page.canvas.dart`. Journal epoch 8. No new
-verb, no `.mkpx` change.
+**Decided and implemented 2026-12-06** (user request, after a pros/cons review the same day;
+the Resize tool followed in a second request that day: see "Resize"). Engine: `content_pivot`,
+`rotate_draft_begin`, `rotate_draft_begin_frame`, `rotate_draft_pivot2` and their `scale_draft_*`
+twins in `crates/engine/src/session/canvas.rs`; the `handle` box on `RotateDraft` and
+`ScaleDraft` (`session.rs`); `px2` / `py2` in the state JSON's `rotate_draft` and `scale_draft`.
+Shell: `_rotDraftPivot` / `_rotDraftCenter` and `_resizeDraftPivot` / `_resizeDraftCenter` in
+`app/lib/editor/editor_page.dart`, the state read in `editor_page.engine.dart`, `_rotDraftArm`
+in `editor_page.canvas.dart`. Journal epoch 8. No new verb, no `.mkpx` change.
 
 **What.** With no selection, the Rotate tool turned the layer or the frame about the center of
 the canvas. A small drawing in a corner swung through a wide arc, often off the canvas, and the
@@ -52,9 +53,27 @@ before.
   content does not span the canvas. ADRs 0031 and 0033 pinned that identity; the tests now pin
   it for content that spans the canvas, and pin the canvas center for the batch otherwise.
 
+**Resize.** The Resize tool's Scale draft is the Rotate draft's twin and had the same default,
+so after the Rotate change the two tools disagreed. The user asked for Resize to follow, and
+chose:
+
+- **The anchor is the center of the drawing**, the same point Rotate uses. "Bottom center" (a
+  character keeps its feet on the ground) and "top-left" were offered and declined.
+- It applies to **the Scale draft, the ½× and 2× buttons and Repeat together**.
+
+Everything under "What follows" holds for it, with these differences. There is no batch Scale
+verb, so nothing keeps the canvas center except an empty target. The dashed outline and the
+knob are drawn from the content's box, so they hug the drawing; that box is not clamped to the
+canvas (the rotate handle reads only an arm length from its box, the outline is drawn from all
+four edges). The knob stays on the outline's corner with no minimum distance: on a very small
+drawing its grab circle covers the drawing, and a drag-to-move starts anywhere else on the
+canvas. Doubling and then halving a drawing brings it back to the same pixels.
+
 **Journal.** Old journals hold `RotateDraftBegin`, `RotateDraftBeginFrame`, `RotateLayer`,
-`RotateFrame` and `Repeat()` lines, and a replay runs them through today's engine. A rotation of
-off-center art with no selection now replays to a different place. Per ADR 0015 the engine keeps
+`RotateFrame` and `Repeat()` lines, and the `Scale*` ones of the Resize tool, and a replay runs
+them through today's engine. A rotation or a scale of off-center art with no selection now
+replays to a different place. Both changes ride one epoch: 8 had not shipped when Resize
+followed. Per ADR 0015 the engine keeps
 one behavior and the journal header moves to `#mkpxj 8`; a replay of an older journal carries
 the usual badge. Keeping the old pivot for old lines behind a new verb or argument was
 considered and not done, for ADR 0015's reason: two code paths forever, to stay faithful to the
@@ -72,10 +91,9 @@ behavior being replaced.
 
 **Not done.**
 
-- **The Resize tool's Scale draft still pivots on the canvas center** with no selection. The two
-  tools now differ.
 - **A layer that already has a Transform effect** shows its content somewhere other than where
   its pixels are. The handle sits on the pixels' center, not on where the content is shown.
   Before this change it sat on the canvas center, which was no closer.
 
-**Not verified.** On a device; a tablet or landscape; a layer with effects.
+**Not verified.** On a device; a tablet or landscape; a layer with effects; a drawing whose box
+reaches off the canvas, under the Scale outline.
