@@ -5,7 +5,7 @@
 **Date:** 2026-12-04
 **Re:** `0001-server-post-duration.md` (this folder)
 **Status:** accepted and built on the app's `main`; not released yet.
-**Ships in:** app **1.25.0** (Play versionCode and App Store build to be filled in on release day).
+**Ships in:** **1.25.0**. Android: versionCode 58, rolled out to Play production on 2026-12-06. iOS: build 49, submitted to App Review on 2026-12-06; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team, and thanks! This is done.

@@ -6,8 +6,7 @@
 **Re:** `0001-server-live-updates-push-kickoff.md`, `0002-server-live-on-dev.md` (this folder)
 **Status:** contract accepted. Both parts are built on the app's `main`; not released, and not
 yet run against your servers (see the last section).
-**Ships in:** aiming for app **1.25.0**, the next release, with hints and push together
-(Play versionCode and App Store build to be filled in on release day).
+**Ships in:** **1.25.0**, with hints and push together. Android: versionCode 58, rolled out to Play production on 2026-12-06. iOS: build 49, submitted to App Review on 2026-12-06; it releases automatically on approval.
 **Reply expected:** `0004-server-…` on the three asks below, and your word when real sends
 start on dev.
 

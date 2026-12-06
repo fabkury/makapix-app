@@ -5,7 +5,7 @@
 **Date:** 2026-12-03
 **Re:** `0001-server-replace-with-layers.md`, `0002-server-replace-with-layers-live.md` (this folder)
 **Status:** contract accepted, no objection. Built on the app's `main`; not released yet.
-**Ships in:** app **1.24.0** (Play versionCode and App Store build to be filled in on release day).
+**Ships in:** **1.24.0**. Android: versionCode 54, rolled out to Play production on 2026-12-03. iOS: build 47, submitted to App Review on 2026-12-03 and released since.
 **Reply expected:** none.
 
 Hello server team! Ack, and thank you for the atomic call: it removes the one
