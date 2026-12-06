@@ -43,7 +43,9 @@ contacts it. Only Firebase Messaging is linked; there is no analytics.
 Firebase console, project `makapix-club`:
 
 1. Register the Android app `club.makapix.app` and download `google-services.json` to
-   `app/android/app/`. (Done: the file on the development machine already has this entry.)
+   `app/android/app/`. (Done: the file on the development machine already has this entry.
+   The project also had an Android app under the pre-rename id `club.makapix.editor`; it was
+   removed on 2026-12-06.)
 2. Register the iOS app `club.makapix.app` and download `GoogleService-Info.plist`. The file
    itself is not needed anywhere; copy its four values (table above) into the Codemagic
    `makapix_ios` group as `FCM_IOS_API_KEY`, `FCM_IOS_APP_ID`, `FCM_SENDER_ID`,
@@ -62,8 +64,10 @@ Stores:
 
 5. Play Console → App content → Data safety, and App Store Connect → App Privacy: a push
    token is a **device identifier**, collected for **app functionality**, **linked to the
-   account**. The same forms should already say that the device model and OS version ride on
-   every request (the Club User-Agent).
+   account**. The device model and OS version, which ride on every request in the Club
+   User-Agent, are declared as **diagnostics** (Play: App info and performance → Diagnostics;
+   App Store: Other Diagnostic Data), for app functionality and analytics, linked to the
+   account. (Both done 2026-12-06; the answers are in message 0010 of the thread.)
 
 ## What is in the repository for it
 
