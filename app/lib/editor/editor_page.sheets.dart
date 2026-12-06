@@ -332,6 +332,8 @@ extension _EditorSheets on _EditorPageState {
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
+      // No scrim: the canvas shows what the sheet changes (opacity, blend, visibility).
+      barrierColor: Colors.transparent,
       barrierHole: overEditor ? _filmStripRect : null,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
         sheetCtx = ctx;
@@ -725,6 +727,7 @@ extension _EditorSheets on _EditorPageState {
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
+      barrierColor: Colors.transparent, // the taps preview on the canvas: keep it readable
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => _sheetScaffold(ctx, [
           for (final (label, modes) in kBlendGroups) ...[
@@ -772,6 +775,7 @@ extension _EditorSheets on _EditorPageState {
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
+      barrierColor: Colors.transparent, // no scrim, like the layer sheet: the canvas stays readable
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
         final count = engine.frameCount;
         if (cur >= count) cur = count - 1;
