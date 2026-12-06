@@ -126,7 +126,7 @@ Workflows the page exists for:
 | | **Reset** | Opacity 255, Normal, visible, unlocked on every member |
 | Name | **Rename…** | One name for every member; `{n}` expands to the top-first rank. 64-character cap as today |
 | Content | **Flip H / Flip V** | Whole storage (canvas + gutter) of each member — the per-layer half of `FlipFrameH/V` |
-| | **Rotate 90 / 180 / 270** | Each member rotates about the storage center through the same resampler as `RotateFrame`, so the overhang parks in the gutter on a non-square canvas; pinned byte-identical to rotating the frame with the other layers untouched |
+| | **Rotate 90 / 180 / 270** | Each member rotates about the storage center through the same resampler as `RotateFrame`, so the overhang parks in the gutter on a non-square canvas; pinned byte-identical to rotating the frame with the other layers untouched (since 2026-12-06, ADR 0070, only where the frame's content spans the canvas: `RotateFrame` turns about the content, the batch keeps the storage center) |
 | | **Invert** | Per member — the per-layer half of `InvertFrame` |
 | | **Clear** | Every pixel of each member erased; the layer stays, empty. A new verb (no single-layer twin exists in the DSL) |
 | Across frames | **Copy to frames…** | The members, in stack order, pushed **on top** of each chosen frame's stack (the `CopyLayerToFrames` placement), or, since 2026-12-03, slid **under** it: the dialog ends in two buttons, On top / At the bottom, and one tap on either copies; a 1-based frame-range entry with an "All frames" chip. Strict: refused when any target would pass 128. The source frame may be in the range (it gets copies of its own layers on top; the artist chose it) |

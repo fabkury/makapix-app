@@ -276,7 +276,9 @@ identically because every refusal is a pure function of the document.
   center). The More menu notes it when the canvas is not square.
 - **Batch rotation must be byte-identical** to `RotateFrame` on the same frame (quarter turns are
   exact permutations): the frame-scoped rotation is factored into one pure function both paths
-  call, pinned by a hash test.
+  call, pinned by a hash test. *Since 2026-12-06 (ADR 0070) this holds only where the frame's
+  content spans the canvas: `RotateFrame` turns a frame about its own content, the batch keeps
+  the canvas center so the members stay in register.*
 - **Gestures.** A sideways slide means sweep and a long-press means menu (since 2026-09-14; before,
   long-press swept and the menu sat on a tile overflow). The slide's opening direction is the whole
   disambiguation: sideways sweeps, up/down scrolls, because the tile's horizontal-drag recognizer
