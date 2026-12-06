@@ -1,9 +1,9 @@
 New:
-• Emoji tool: 1,800 pixel emoji to place in full color. Search by name, scale up to 8×.
-• Wrap is now its own tool: whatever crosses an edge comes back on the other side.
-• Select: Expand and Contract buttons.
-• Echo: this frame, the frames before, the frames after, in any mix.
-• Copy to other frames: choose the direction and the place in the stack.
-• Duplicate frame: one tap on the frame strip.
-• Replace original now updates the layers file too.
-Plus fixes.
+• Notifications, even with the app closed: comments, reactions, new artworks from artists you follow.
+• Open pages update by themselves.
+• Color picker: now a page, with a color wheel and harmonies.
+• My palettes: save a palette for any drawing, or apply it to an artwork.
+• History: hold Undo to see every step and go back to any.
+• Pixel tap: a tap paints one pixel.
+• Tools remember their settings.
+Plus polishes.
