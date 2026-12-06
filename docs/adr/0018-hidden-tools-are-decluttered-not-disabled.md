@@ -58,6 +58,11 @@ install with no saved set loses the two tiles on upgrade, a saved set is left al
 and Echo are in the default too, through ADRs 0047–0049, which also hide them once on installs
 that have a saved set; Select by Color and Invert do not get that treatment.)
 
+**Amended 2026-12-06.** Onion joined the default, under the same rule as Select by Color and
+Invert: an install with no saved set loses the tile on upgrade, a saved set is left alone, and it
+is not in `kHiddenOnArrivalTools`. Onion skinning itself is untouched: showing the tile brings it
+back, and the N key toggles it while the tile is hidden.
+
 **Entry point.** ☰ → View → "Show/hide tools…" only, with the hidden count appended while
 anything is hidden ("… (3 hidden)"). No extra row-3 tile: the feature exists to remove tiles.
 Undo/Redo are the fixed slots and cannot be hidden.

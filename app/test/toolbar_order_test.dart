@@ -132,7 +132,7 @@ void main() {
       final full = tools.map((t) => t.dsl).toList();
       expect(reconcileHiddenTools(null, full), kDefaultHiddenTools);
       expect(kDefaultHiddenTools.every(full.contains), isTrue, reason: 'the default names real tools');
-      expect(kDefaultHiddenTools, containsAll(['Outline', 'SelectLayer', 'SelectByColor', 'Invert']));
+      expect(kDefaultHiddenTools, containsAll(['Outline', 'SelectLayer', 'SelectByColor', 'Invert', 'Onion']));
       expect(reconcileHiddenTools(const <String>[], full), isEmpty, reason: '"Show all" persists as []');
     });
 

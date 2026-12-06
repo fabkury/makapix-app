@@ -153,9 +153,11 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// one from "Show all") wins over it. Stored as hidden names, so the default only ever removes.
 /// Select by Color and Invert joined 2026-12-01; Mirror 2026-12-02 (ADR 0054: hidden on fresh
 /// installs only, so it is NOT in [kHiddenOnArrivalTools]); Wrap 2026-12-03 (ADR 0057, the
-/// same rule).
+/// same rule); Onion 2026-12-06 (the same rule; the N key still toggles onion skinning while
+/// the tile is hidden).
 const Set<String> kDefaultHiddenTools = {
   'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror', 'Wrap',
+  'Onion',
 };
 
 /// The Wrap tile's border color while Wrap is on, whichever mode (ADR 0057, user decision
