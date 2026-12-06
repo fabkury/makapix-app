@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-REPO = Path(__file__).resolve().parents[4]
+REPO = Path(__file__).resolve().parents[3]
 FONT_DIR = REPO / "app/assets/pixel_fonts"
 EMOJI_DIR = REPO / "app/assets/emoji"
 

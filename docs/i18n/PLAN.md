@@ -438,7 +438,9 @@ Counts are scanner findings on 2026-10-01; the live number per file is in the ba
 - [x] **Store screenshots** per language (done 2026-10-02): `docs/marketing/out/<lang>/`
   (Play, App Store iPhone and iPad, feature graphic) from `docs/marketing/src/copy/<lang>.json`;
   mechanics and decisions in `docs/marketing/README.md`, Languages. Phone shots:
-  `docs/marketing/shots/<lang>/`, six per language, all reviewed for third-party IP. Method: the
+  `docs/marketing/shots/<lang>/`, six per language, all reviewed for third-party IP. (That was
+  the dark set, retired to git history 2026-12-06; the same paths now hold the Wall, which
+  replaced it in the stores with 1.24.0 and kept only `club_profile.png` of those shots.) Method: the
   preview build on the Pixel; `cmd locale set-app-locales` per language; a script per language
   that drives the editor with `input tap/swipe` (never start a swipe at a screen edge: that is
   Android's back gesture; never start one on a slider); option-row buttons found by their labels

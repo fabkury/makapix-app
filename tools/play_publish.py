@@ -267,7 +267,7 @@ def cmd_images(args) -> None:
     print(f"Committed listing images for '{args.language}'.")
 
 
-# Play listing language → the store-slide folder under docs/marketing/wall/out. One Spanish set
+# Play listing language → the store-slide folder under docs/marketing/out. One Spanish set
 # serves both Spanish listings.
 SLIDE_DIRS = {"en-US": "en", "es-419": "es", "es-ES": "es", "pt-BR": "pt", "fr-FR": "fr",
               "de-DE": "de", "ru-RU": "ru", "ja-JP": "ja", "zh-CN": "zh"}
@@ -359,7 +359,7 @@ def main() -> None:
 
     lst = sub.add_parser("listings", help="replace every language's listing text and images")
     lst.add_argument("--dir", default="distribution/listings/play", help="<language>.json files")
-    lst.add_argument("--slides", default="docs/marketing/wall/out", help="store-slide output root")
+    lst.add_argument("--slides", default="docs/marketing/out", help="store-slide output root")
     lst.add_argument("--dry-run", action="store_true", help="check the files and print the plan")
 
     args = parser.parse_args()

@@ -15,9 +15,9 @@ import mkf
 
 SRC = Path(__file__).resolve().parent
 WALL = SRC.parent
-REPO = WALL.parents[2]
+REPO = WALL.parents[1]
 SHOTS = WALL / "shots"
-OLD = WALL.parent            # docs/marketing: the earlier set's art and phone shots
+OLD = WALL                   # the pieces kept from the earlier, dark set: art/club, art/fab, a few renders and shots
 CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
 
 INK, PAPER = "#15131A", "#F5F0E6"
@@ -30,7 +30,7 @@ OUT = WALL / "out"
 BUILD = SRC / "_build"
 PAGE = WALL / "page"
 FONTS = SRC / "fonts"
-NOTO_CACHE = OLD / "src/fonts/cache"    # the full Noto Sans JP / SC (git-ignored, see the README)
+NOTO_CACHE = FONTS / "cache"    # the full Noto Sans JP / SC (git-ignored, see the README)
 
 NUM = "vexed.extra_thick"      # the big numerals and pixel headlines
 LAB = "vexed.tomorrow_night"   # small pixel labels

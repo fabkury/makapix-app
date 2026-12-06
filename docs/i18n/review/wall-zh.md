@@ -1,7 +1,7 @@
 # Wall slides and Editor-first listing: Simplified Chinese (zh) review
 
-Reviewed: `docs/marketing/wall/src/copy/zh.json` (with the app words of `app_zh.arb` filled in,
-and the ten built slides in `docs/marketing/wall/out/zh/play/`),
+Reviewed: `docs/marketing/src/copy/zh.json` (with the app words of `app_zh.arb` filled in,
+and the ten built slides in `docs/marketing/out/zh/play/`),
 `distribution/listings/play/zh-CN.json`, `distribution/listings/appstore/zh-Hans.json`.
 
 Limits, measured: Play title 21/30, short description 29/80, full description 1,059/4,000;

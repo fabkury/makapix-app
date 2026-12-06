@@ -1,8 +1,8 @@
 # Wall store identity review: Brazilian Portuguese (pt-BR)
 
 Reviewed against `BRIEF-wall.md` and `docs/i18n/GLOSSARY.md`: the slide copy
-(`docs/marketing/wall/src/copy/pt.json`, with the ten built slides in
-`docs/marketing/wall/out/pt/play/`), the Google Play listing
+(`docs/marketing/src/copy/pt.json`, with the ten built slides in
+`docs/marketing/out/pt/play/`), the Google Play listing
 (`distribution/listings/play/pt-BR.json`) and the App Store listing
 (`distribution/listings/appstore/pt-BR.json`).
 

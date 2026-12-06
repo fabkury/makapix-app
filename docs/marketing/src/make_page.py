@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes page/index.html: the Wall store identity as it will go live, for approval.
 
-    python docs/marketing/wall/src/make_page.py
+    python docs/marketing/src/make_page.py
 
 The page shows every slide in every language (the phone shape, plus the two App Store shapes in
 English), the feature graphics, the social pieces, and the store text of each language with its
@@ -15,7 +15,7 @@ from PIL import Image
 
 from kit import *  # noqa: F401,F403
 
-REPO = WALL.parent.parent.parent
+REPO = WALL.parent.parent
 PAGE = WALL / "page"
 LISTINGS = REPO / "distribution" / "listings"
 

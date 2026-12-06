@@ -5,10 +5,10 @@ Every PNG here is a real engine render: this script writes mkpx DSL, runs the re
 CLI, and keeps the `render` probe's output. Run from the repo root:
 
     cargo build -p makapix-cli --release
-    python docs/marketing/wall/src/gen_walls.py [group ...]
+    python docs/marketing/src/gen_walls.py [group ...]
 
 Groups: patterns dithers gradients brushes sizes symmetry wrap iso blend (default: all).
-Output: docs/marketing/wall/art/<group>/*.png plus art/index.json (what each file is).
+Output: docs/marketing/art/<group>/*.png plus art/index.json (what each file is).
 """
 import json
 import math
@@ -23,7 +23,7 @@ import kit
 HERE = Path(__file__).resolve().parent
 REPO = kit.REPO
 ART = kit.ART.relative_to(REPO)          # the palette (WALL_THEME) picks the folder: see kit.py
-TMP = Path("docs/marketing/wall/src/_dsl")
+TMP = Path("docs/marketing/src/_dsl")
 MKPX = Path("target/release/mkpx.exe")
 
 INK, PAPER, YELLOW, RED, VIOLET, MINT, BLUE, PINK, ORANGE, TEAL = (

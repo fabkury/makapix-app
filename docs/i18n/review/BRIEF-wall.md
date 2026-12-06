@@ -16,12 +16,12 @@ All paths below are under `C:\Users\fab\Dropbox\PC\F\Estudo\Tecnologia\makapix-a
 own screens use. A user must meet the same words in the store and in the app. Where this brief
 and the glossary disagree, the glossary wins.
 
-**Inputs, slides.** `docs\marketing\wall\src\copy\en.json` (the English source) and
-`docs\marketing\wall\src\copy\<lang>.json` (the translation). A value like `{toolPencil}` or
+**Inputs, slides.** `docs\marketing\src\copy\en.json` (the English source) and
+`docs\marketing\src\copy\<lang>.json` (the translation). A value like `{toolPencil}` or
 `{toolPencil|l}` is filled at build time with the message of that key from
 `app\lib\l10n\app_<lang>.arb` (`|l` lowercases it), so those words are the app's own and are not
 yours to change; judge the sentence around them, with the word filled in. The built slides are
-in `docs\marketing\wall\out\<lang>\play\01_hero.png` … `10_replay.png`: look at them, since they
+in `docs\marketing\out\<lang>\play\01_hero.png` … `10_replay.png`: look at them, since they
 show each text in place (pixel type is uppercased by the build; lists such as `hero.stats` are a
 number over a label; `precision.*` entries are a card title and its one-line note). Tool names,
 brush names, dither names, gradient and blend mode names on the slides come straight from the

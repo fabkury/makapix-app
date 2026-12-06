@@ -2,8 +2,8 @@
 """The Wall: store slides for the Makapix Editor campaign "Nothing left out."
 
     cargo build -p makapix-cli --release
-    python docs/marketing/wall/src/gen_walls.py                    # engine renders -> art/
-    python docs/marketing/wall/src/build.py [options] [slide ...]  # slides -> out/
+    python docs/marketing/src/gen_walls.py                    # engine renders -> art/
+    python docs/marketing/src/build.py [options] [slide ...]  # slides -> out/
 
     --lang en,de,...   languages (default: all eight)
     --fmt play,...     formats (default: play, appstore, ipad; see kit.FORMATS)

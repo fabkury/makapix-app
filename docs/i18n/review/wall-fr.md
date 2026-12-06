@@ -1,7 +1,7 @@
 # Wall store identity review: French (fr-FR)
 
-Reviewed: `docs/marketing/wall/src/copy/fr.json` against `en.json`, with the app's words from
-`app/lib/l10n/app_fr.arb` filled in, the ten built slides in `docs/marketing/wall/out/fr/play/`,
+Reviewed: `docs/marketing/src/copy/fr.json` against `en.json`, with the app's words from
+`app/lib/l10n/app_fr.arb` filled in, the ten built slides in `docs/marketing/out/fr/play/`,
 `distribution/listings/play/fr-FR.json`, and `distribution/listings/appstore/fr-FR.json`.
 
 Checked and clean: every limit (title 28/30, short description 75/80, full description

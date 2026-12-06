@@ -1,7 +1,7 @@
 # Store identity review: Japanese (the Wall slides and the Editor-first listing)
 
 Reviewed 2026-12-03 against `BRIEF-wall.md` and `docs/i18n/GLOSSARY.md`. Files:
-`docs/marketing/wall/src/copy/ja.json` (with the built slides in `docs/marketing/wall/out/ja/play/`),
+`docs/marketing/src/copy/ja.json` (with the built slides in `docs/marketing/out/ja/play/`),
 `distribution/listings/play/ja-JP.json`, `distribution/listings/appstore/ja.json`.
 
 Checked and found clean: no hard-rule breach (no superlative, no comparison, no competitor or platform

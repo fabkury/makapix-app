@@ -1,7 +1,7 @@
 # Wall review: Russian (ru)
 
-Reviewed: `docs/marketing/wall/src/copy/ru.json` with the built slides in
-`docs/marketing/wall/out/ru/play/` (all ten looked at), `distribution/listings/play/ru-RU.json`,
+Reviewed: `docs/marketing/src/copy/ru.json` with the built slides in
+`docs/marketing/out/ru/play/` (all ten looked at), `distribution/listings/play/ru-RU.json`,
 `distribution/listings/appstore/ru.json`, against the English sources, `docs/i18n/GLOSSARY.md` and
 the app's own words in `app/lib/l10n/app_ru.arb`.
 

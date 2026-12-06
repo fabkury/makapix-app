@@ -1,7 +1,7 @@
 # Wall slides and Editor-first listing: Spanish (es) review
 
-Reviewed against `BRIEF-wall.md` and `GLOSSARY.md`: `docs/marketing/wall/src/copy/es.json` with the
-ten built slides in `docs/marketing/wall/out/es/play/`, `distribution/listings/play/es-ES.json`
+Reviewed against `BRIEF-wall.md` and `GLOSSARY.md`: `docs/marketing/src/copy/es.json` with the
+ten built slides in `docs/marketing/out/es/play/`, `distribution/listings/play/es-ES.json`
 (`es-419.json` is byte-identical), and `distribution/listings/appstore/es-ES.json` and `es-MX.json`.
 
 Limits, measured: Play title 30/30, short description 74/80, full description 2,493/4,000. App Store

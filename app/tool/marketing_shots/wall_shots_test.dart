@@ -1,11 +1,11 @@
-// Real-UI screenshots of the Makapix Editor for the marketing wall (docs/marketing/wall/).
+// Real-UI screenshots of the Makapix Editor for the marketing wall (docs/marketing/).
 //
 // Every picture is the REAL EditorPage driving the real engine, scripted like a widget test:
 //
 //     cargo build -p makapix-ffi --release                       # from the repo root, once
 //     flutter test tool/marketing_shots/wall_shots_test.dart     # from app/
 //
-// The PNGs land in docs/marketing/wall/shots/ at 3x (1236 x 2745 for the 412 x 915 phone).
+// The PNGs land in docs/marketing/shots/ at 3x (1236 x 2745 for the 412 x 915 phone).
 // WALL_LOCALE picks the app language (en when unset); another language's shots land in
 // shots/<language>/, so every store language shows its own screens.
 // Nothing here asserts on the app; a shot that cannot reach its state fails alone, and the
@@ -34,7 +34,7 @@ import '../../test_engine/editor_harness.dart';
 
 final _lang = Platform.environment['WALL_LOCALE'] ?? 'en';
 final _en = Locale(_lang); // the language of this run (the name is from the English-only days)
-final _outDir = _lang == 'en' ? '../docs/marketing/wall/shots' : '../docs/marketing/wall/shots/$_lang';
+final _outDir = _lang == 'en' ? '../docs/marketing/shots' : '../docs/marketing/shots/$_lang';
 const _artDir = '../docs/marketing/art/club';
 
 /// The cleared artwork: file stem -> (canvas side, title shown by the editor).

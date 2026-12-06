@@ -6,7 +6,7 @@ was last uploaded, and these files reach them only when someone uploads them. Us
 corrected English included.
 
 **Editor-first rewrite, 2026-12-03 (not live).** With the Wall store identity
-(`docs/marketing/wall/`) the text was rewritten to lead with the Makapix Editor and its counts,
+(`docs/marketing/`) the text was rewritten to lead with the Makapix Editor and its counts,
 with Makapix Club second; it goes live with the next release, together with the new slides, and
 still needs the user's approval before upload. Each language was reviewed independently
 (`docs/i18n/review/wall-<lang>.md`), findings applied. Rules of this text: no superlatives, no
@@ -33,8 +33,8 @@ words of the name or subtitle). The rest is shared so each text has one source:
   2026-10-02: the App Store uses Play's description; it also fixes the App Store's own stale
   "64 layers" and "256×256");
 - **What's New** = `distribution/whatsnew/whatsnew-<_play>`;
-- **screenshots** = `docs/marketing/wall/out/<lang>/appstore/` (iPhone 6.9") and `ipad/` (13"), built by
-  `docs/marketing/wall/src/build.py` (not in git).
+- **screenshots** = `docs/marketing/out/<lang>/appstore/` (iPhone 6.9") and `ipad/` (13"), built by
+  `docs/marketing/src/build.py` (not in git).
 
 Locales: en-US, es-MX, es-ES, pt-BR, fr-FR, de-DE, ru, ja, zh-Hans. es-MX and es-ES share the
 text but not the keywords: Mexico's storefront also indexes the en-US keywords, Spain's does not.

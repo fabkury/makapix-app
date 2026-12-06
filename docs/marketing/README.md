@@ -2,12 +2,14 @@
 
 Campaign line: **Nothing left out.** An Editor-first identity for both stores, in eight languages.
 
-Status (2026-12-03): chosen by the user as the new store identity (the palette once called A; the
-alternative in the app's own blues was dropped). **Not uploaded.** It goes live with the next
-release, in both stores and all languages at once, together with the Editor-first listing text in
-`distribution/listings/`. The set shows the Emoji tool and selection Expand/Contract, so it cannot
-go live before the release that carries them. Until then the stores show the dark set in
-`docs/marketing/out/`.
+Status: **live in both stores since 1.24.0** (Google Play 2026-12-03, the App Store on that
+version's approval), in all languages, together with the Editor-first listing text in
+`distribution/listings/`. Chosen by the user on 2026-12-03 as the store identity (the palette once
+called A; the alternative in the app's own blues was dropped).
+
+The earlier, dark set (near-black slides in Press Start 2P; its `out/`, `src/`, `art/`, `shots/`
+and README in this folder) was retired to git history 2026-12-06, and this set, until then in
+`docs/marketing/wall/`, moved up here. The last commit that holds the dark set is `201734c3`.
 
 ## The set
 
@@ -67,8 +69,11 @@ shrink.
   slide 10.
 - Copy: no price words (Apple 2.3.7), no other platform named (Apple 2.3.10), no superlatives
   and no comparison with another app (Play), no em dashes.
-- Community art follows `docs/marketing/README.md` (original work only, `@handle` on the slide).
-  `miski_wealth` and `beach_centurion` are not used.
+- Community art (`art/club/`, downloaded from the public Recommended feed; `credits.json` maps
+  file to title, handle and sqid): only original work may appear. No third-party game IP, no
+  brand or licensed characters, no photo-import likenesses, and that extends to everything visible
+  in a screenshot. A community piece carries its `@handle` on the slide. `credits.json` still
+  lists `miski_wealth` and `beach_centurion`; neither is used, and their files are not kept.
 - Licenses on the slides: VEXED fonts CC BY 4.0 (attribution required), Fusion Pixel, BoutiqueBitmap
   and others SIL OFL, SerenityOS emoji BSD 2-Clause. Slide 06 carries the credit line.
 
@@ -83,11 +88,11 @@ cd app
 flutter test tool/marketing_shots/wall_shots_test.dart                          # English shots -> shots/
 $env:WALL_LOCALE = 'de'; flutter test tool/marketing_shots/wall_shots_test.dart # -> shots/de/ (one run per language)
 cd ..
-python docs/marketing/wall/src/gen_walls.py     # engine renders -> art/ (+ art/index.json)
-python docs/marketing/wall/src/build.py         # every language, the three store shapes, the feature graphic
-python docs/marketing/wall/src/build.py --lang en --fmt social    # the ten 4:5 social cards
-python docs/marketing/wall/src/build.py --lang en card            # the 1200x630 link card
-python docs/marketing/wall/src/make_page.py     # the presentation page -> page/ (ignored)
+python docs/marketing/src/gen_walls.py     # engine renders -> art/ (+ art/index.json)
+python docs/marketing/src/build.py         # every language, the three store shapes, the feature graphic
+python docs/marketing/src/build.py --lang en --fmt social    # the ten 4:5 social cards
+python docs/marketing/src/build.py --lang en card            # the 1200x630 link card
+python docs/marketing/src/make_page.py     # the presentation page -> page/ (ignored)
 ```
 
 `build.py [--lang en,de] [--fmt play,appstore,ipad,social] [slide names | banner | card]` rebuilds
@@ -101,9 +106,13 @@ a subset. A full build takes a few minutes.
   the `layers_page and blend_picker` shot fails (it searches the emoji by English name); no slide
   uses it. The replay page shot is not used either: its speed control draws without its icon font
   in the harness.
-- Older assets reused from `docs/marketing/`: `art/club/`, `art/fab/`, the replay filmstrip
-  (`art/replay_s*.png`), the cleanEdge pair, and `shots/en/club_profile.png`. They must move here
-  when the dark set is retired.
+- Kept from the dark set, because the slides use them: `art/club/` (ten community pieces),
+  `art/fab/` (two of the owner's pieces), the replay filmstrip (`art/replay_s*.png`), the
+  cleanEdge pair (`art/rot_*.png`), and `shots/<lang>/club_profile.png` (taken on a phone in each
+  language, 2026-10-02, and stored cropped above a row that held a piece we could not vouch for).
+  `kit.py` calls this group `OLD`.
+- The full Noto Sans JP / SC, needed only to change Japanese or Chinese copy, go in
+  `src/fonts/cache/` (ignored).
 - `docs/media/wall-*.png` (the README pictures) are copies of `out/en/social_card.png` and three
   `out/en/play/` slides: copy them again after a rebuild.
 
@@ -114,9 +123,8 @@ a subset. A full build takes a few minutes.
 2. App Store: the subtitle, promotional text, keywords and description of
    `distribution/listings/appstore/` (see its README) and the `appstore/` and `ipad/` slides, per
    locale, with the version that carries the Emoji tool.
-3. Once both stores show the new set: retire the dark set (`docs/marketing/out`, `src`, `art`,
-   `shots`, the old README) to git history with a pointer, move this folder up to
-   `docs/marketing/`, and move the reused assets with it (user decision 2026-12-03).
+3. Done 2026-12-06: with both stores showing this set, the dark set was retired to git history
+   and this folder moved up from `docs/marketing/wall/` (user decision 2026-12-03).
 
 ## Open items
 

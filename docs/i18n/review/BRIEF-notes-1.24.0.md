@@ -14,7 +14,7 @@ English, naturalness, grammar, the punctuation conventions of the language, and 
 of the glossary. Notes are plain and factual, not advertising.
 
 **2. One phrase on a store screenshot:** `unlocked.sub` in
-`docs\marketing\wall\src\copy\<lang>.json` (English in `en.json`): "No ads. Nothing to unlock. No
+`docs\marketing\src\copy\<lang>.json` (English in `en.json`): "No ads. Nothing to unlock. No
 account needed to draw. The app and its server are open source." Its second sentence was just
 changed. It must not contain any word about price, paying, buying or "free" in any form (Apple
 rejects screenshots that mention price), and must read naturally between its neighbors.

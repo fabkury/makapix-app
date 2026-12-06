@@ -1,7 +1,7 @@
 # Wall store identity review: German (de-DE)
 
-Reviewed: `docs/marketing/wall/src/copy/de.json` (with the built slides in
-`docs/marketing/wall/out/de/play/`), `distribution/listings/play/de-DE.json`,
+Reviewed: `docs/marketing/src/copy/de.json` (with the built slides in
+`docs/marketing/out/de/play/`), `distribution/listings/play/de-DE.json`,
 `distribution/listings/appstore/de-DE.json`, against the English sources, `docs/i18n/GLOSSARY.md`
 and `app/lib/l10n/app_de.arb`.
 
