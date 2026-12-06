@@ -1348,7 +1348,7 @@
   "layerCopyAfter": "後ろ",
   "copyChooseIdleHint": "タップかスライドでコピー先のフレームを選択",
   "copyChooseSourceFrame": "レイヤーはすでにこのフレームにあります",
-  "copyChooseFrameFull": "このフレームはいっぱいです（{max} レイヤー）",
+  "copyChooseFrameFull": "このフレームはいっぱいです（{max}レイヤー）",
   "copyPlacementTitle": "{count, plural, other{{count}フレームにコピー}}",
   "copyPlacementPrompt": "各フレームの重ね順のどこに追加しますか？",
   "copyPlacementTop": "一番上",
