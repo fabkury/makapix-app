@@ -788,6 +788,7 @@ impl Session {
                     src_origin: Point::new(bb.x, bb.y),
                     src_mask: Some(src_mask),
                     pivot: PointF::new(bb.x as f32 + bb.w as f32 / 2.0, bb.y as f32 + bb.h as f32 / 2.0),
+                    handle: bb,
                     scale_x: 1.0,
                     scale_y: 1.0,
                     off: Point::new(0, 0),
@@ -798,8 +799,10 @@ impl Session {
             }
         }
 
-        // No selection → lift the whole active layer, pivot on the canvas center.
+        // No selection → lift the whole active layer, pivot on the center of what is drawn on
+        // it (ADR 0070); an empty layer keeps the canvas center.
         let src = self.doc.frames[fi].active_layer().pixels.clone();
+        let (pivot, handle) = content_pivot(src.opaque_bounds(), cw, ch);
         self.scale_draft = Some(ScaleDraft {
             fid,
             is_selection: false,
@@ -810,7 +813,8 @@ impl Session {
             sh: ch,
             src_origin: Point::new(0, 0),
             src_mask: None,
-            pivot: PointF::new(cw as f32 / 2.0, ch as f32 / 2.0),
+            pivot,
+            handle,
             scale_x: 1.0,
             scale_y: 1.0,
             off: Point::new(0, 0),
@@ -821,7 +825,8 @@ impl Session {
 
     /// Begin a frame-scope scale draft: lift EVERY layer of the active frame — the Resize tool's
     /// "Scale" mode in Frame scope. Matches the rotate draft's policy: acts on everything
-    /// (locks/visibility not consulted) and ignores the selection, which commit clears. No-op if
+    /// (locks/visibility not consulted), pivots on the center of the box around everything the
+    /// lifted layers hold (ADR 0070), and ignores the selection, which commit clears. No-op if
     /// a transform draft is already open.
     pub fn scale_draft_begin_frame(&mut self) {
         if self.scale_draft.is_some() || self.rotate_draft.is_some() {
@@ -836,7 +841,9 @@ impl Session {
             .iter()
             .filter(|l| l.live.is_none()) // nothing repaints a Live layer (ADR 0064)
             .map(|l| ScaleDraftLayer { lid: l.id, src: l.pixels.clone() })
-            .collect();
+            .collect::<Vec<_>>();
+        let bounds = layers.iter().filter_map(|l| l.src.opaque_bounds()).reduce(|a, b| a.union(&b));
+        let (pivot, handle) = content_pivot(bounds, cw, ch);
         let live = self.doc.frames[fi].layers.iter().filter(|l| l.live.is_some()).count();
         self.note_live_skipped(live);
         self.scale_draft = Some(ScaleDraft {
@@ -849,7 +856,8 @@ impl Session {
             sh: ch,
             src_origin: Point::new(0, 0),
             src_mask: None,
-            pivot: PointF::new(cw as f32 / 2.0, ch as f32 / 2.0),
+            pivot,
+            handle,
             scale_x: 1.0,
             scale_y: 1.0,
             off: Point::new(0, 0),
@@ -1033,7 +1041,15 @@ impl Session {
     pub(super) fn scale_draft_rect(&self) -> Option<IRect> {
         let d = self.scale_draft.as_ref()?;
         let o = self.doc.origin();
-        Some(IRect::new(d.src_origin.x - o.x, d.src_origin.y - o.y, d.sw as u32, d.sh as u32))
+        Some(IRect::new(d.handle.x - o.x, d.handle.y - o.y, d.handle.w, d.handle.h))
+    }
+
+    /// The open scale draft's pivot in canvas **half pixels**, before the drag-to-move offset —
+    /// for the shell to center the outline (`rotate_draft_pivot2`'s twin).
+    pub(super) fn scale_draft_pivot2(&self) -> Option<(i32, i32)> {
+        let d = self.scale_draft.as_ref()?;
+        let o = self.doc.origin();
+        Some((((d.pivot.x - o.x as f32) * 2.0).round() as i32, ((d.pivot.y - o.y as f32) * 2.0).round() as i32))
     }
 
     /// The scale draft's current X/Y factors in thousandths, if one is open — for the shell.
@@ -1049,7 +1065,7 @@ impl Session {
     }
 }
 
-/// The pivot and handle box of a whole-layer or whole-frame rotate draft (ADR 0070): the
+/// The pivot and handle box of a whole-layer or whole-frame rotate or scale draft (ADR 0070): the
 /// geometric center of `bounds`, the box around the lifted non-transparent pixels (alpha 1
 /// counts), in storage coordinates. The geometric center, not a "center pixel": a box of even
 /// width has none, and the geometric center is what makes art that fills the canvas turn about

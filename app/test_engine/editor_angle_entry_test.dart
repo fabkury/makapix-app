@@ -206,4 +206,28 @@ void main() {
     final want = Offset((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
     expect((center - want).distance, lessThan(1.01), reason: 'handle at $center, drawing at $want');
   });
+
+  // ADR 0070, the Resize tool's twin: the Scale outline hugs the drawing.
+  testWidgets('Resize: the Scale outline centers on the drawing', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(90, 80), const Offset(40, 30));
+    await tester.tap(_commit);
+    await settleReal(tester, rounds: 2);
+
+    await _select(tester, 'Resize');
+    await tester.tap(find.text('Scale'));
+    await settleReal(tester, rounds: 2);
+    final knob = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is ResizeHandlePainter);
+    expect(knob, findsOneWidget, reason: 'the Scale draft shows its outline');
+    final p = tester.widget<CustomPaint>(knob).painter! as ResizeHandlePainter;
+    await closeEditor(tester);
+
+    final box = _calls(dir, 'ShapeSet').last; // x0, y0, x1, y1 of the committed rectangle
+    final want = Offset((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+    expect((p.center - want).distance, lessThan(1.01), reason: 'outline at ${p.center}, drawing at $want');
+    expect(p.rect.width, closeTo((box[2] - box[0]).abs() + 1, 2.01), reason: 'the outline is the drawing\'s box');
+    expect(p.rect.height, closeTo((box[3] - box[1]).abs() + 1, 2.01));
+  });
 }

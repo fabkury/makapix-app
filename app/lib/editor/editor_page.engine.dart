@@ -689,18 +689,28 @@ extension _EditorEngine on _EditorPageState {
         _rotDraftOff = Offset.zero;
         _rotDraftMoveLast = null;
       }
-      // {x,y,w,h,sx_milli,sy_milli} while a Resize "Scale" draft is open, else null.
+      // {x,y,w,h,px2,py2,sx_milli,sy_milli,ox,oy} while a Resize "Scale" draft is open, else null.
       final sd = _state['scale_draft'];
       if (sd is Map) {
         _hasResizeDraft = true;
-        // Same canvas clamp as the rotate draft: a whole-layer lift spans the storage, and the
-        // centered gutter keeps the clamped rect's center == the engine's pivot.
-        _resizeDraftRect = Rect.fromLTWH(
+        // The box the draft scales about, as for the rotate draft (ADR 0070): the selection's
+        // bounds, the bounds of what is drawn, or the whole storage when nothing is. Unlike the
+        // rotate draft's it is clamped to the canvas only in that last case: the outline and the
+        // knob are drawn from this box around the pivot, so a clamp that moved one edge of a
+        // drawing's box would draw the outline off the drawing.
+        final box = Rect.fromLTWH(
           (sd['x'] as num).toDouble(),
           (sd['y'] as num).toDouble(),
           (sd['w'] as num).toDouble(),
           (sd['h'] as num).toDouble(),
-        ).intersect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
+        );
+        final canvas = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+        final spansCanvas = box.left <= 0 && box.top <= 0 && box.right >= w && box.bottom >= h;
+        _resizeDraftRect = spansCanvas && box.center == canvas.center ? canvas : box;
+        // The pivot, in canvas half pixels.
+        _resizeDraftPivot = Offset(
+            ((sd['px2'] as num?)?.toDouble() ?? box.center.dx * 2) / 2,
+            ((sd['py2'] as num?)?.toDouble() ?? box.center.dy * 2) / 2);
         _resizeSx = ((sd['sx_milli'] as num?)?.toDouble() ?? 1000) / 1000.0;
         _resizeSy = ((sd['sy_milli'] as num?)?.toDouble() ?? 1000) / 1000.0;
         _resizeDraftOff = Offset(
@@ -708,6 +718,7 @@ extension _EditorEngine on _EditorPageState {
       } else {
         _hasResizeDraft = false;
         _resizeDraftRect = null;
+        _resizeDraftPivot = null;
         _resizeDragging = false;
         _resizeDraftOff = Offset.zero;
         _resizeDraftMoveLast = null;

@@ -190,7 +190,12 @@ struct ScaleDraft {
     sh: i32,
     src_origin: Point, // where src(0,0) sits in canvas coords: bbox top-left, or (0,0) for a layer
     src_mask: Option<Mask>, // bbox-sized mask of the lifted pixels (selection only; None = whole layer)
-    pivot: PointF, // continuous canvas coords to scale about: bbox center, or canvas center
+    /// Continuous storage coords to scale about (ADR 0070), chosen as the rotate draft's is:
+    /// the center of the selection's bounding box, or of the bounding box of the lifted
+    /// non-transparent pixels; the storage center (= the canvas center) when nothing is drawn.
+    pivot: PointF,
+    /// The box `pivot` is the center of (storage coords), for the shell's outline and knob.
+    handle: IRect,
     scale_x: f32,  // 1.0 = identity; the setter clamps to 0.1..=8.0 (thousandths over the DSL)
     scale_y: f32,
     /// Whole-pixel translation applied AFTER the scale (drag-to-move on the draft body).
@@ -1772,15 +1777,17 @@ impl Session {
             }
             None => "null".to_string(),
         };
-        // The scale draft mirrors it: pre-scale region bbox + the live X/Y factors (thousandths)
-        // so the shell can place the corner handle and sync its sliders.
+        // The scale draft mirrors it: the box it scales about, its pivot in canvas half pixels,
+        // and the live X/Y factors (thousandths), so the shell can place the outline and the
+        // corner handle and sync its sliders.
         let scale_draft = match self.scale_draft_rect() {
             Some(r) => {
                 let (sx, sy) = self.scale_draft_factors_milli().unwrap_or((1000, 1000));
                 let (ox, oy) = self.scale_draft_offset().unwrap_or((0, 0));
+                let (px2, py2) = self.scale_draft_pivot2().unwrap_or((0, 0));
                 format!(
-                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"sx_milli\":{},\"sy_milli\":{},\"ox\":{},\"oy\":{}}}",
-                    r.x, r.y, r.w, r.h, sx, sy, ox, oy
+                    "{{\"x\":{},\"y\":{},\"w\":{},\"h\":{},\"px2\":{},\"py2\":{},\"sx_milli\":{},\"sy_milli\":{},\"ox\":{},\"oy\":{}}}",
+                    r.x, r.y, r.w, r.h, px2, py2, sx, sy, ox, oy
                 )
             }
             None => "null".to_string(),
@@ -8200,6 +8207,39 @@ Tap(5,5)";
         assert!(s.doc.selection.is_none(), "frame-scope commit clears the selection");
         assert!(s.doc.undo(), "one undo step");
         assert!(s.doc.selection.is_some(), "undo restores the pre-commit selection");
+    }
+
+    /// ADR 0070: with no selection the Scale draft, like the Rotate draft, pivots on the center
+    /// of what is drawn, so art in a corner grows and shrinks where it stands.
+    #[test]
+    fn scale_pivots_on_the_content_not_the_canvas() {
+        let bounds = |s: &Session| {
+            let b = s.doc.active_frame().active_layer().pixels.opaque_bounds().unwrap();
+            let o = s.doc.origin();
+            (b.x - o.x, b.y - o.y, b.w, b.h)
+        };
+        // A 4×2 block in a corner of a 32×32 canvas: box center (4, 3).
+        let mut s = Session::new(32, 32);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(2,2,5,3); ShapeCommit()").unwrap();
+        s.run_script("SetScaleCleanEdge(false); ScaleDraftBegin()").unwrap();
+        assert_eq!(s.scale_draft_rect(), Some(IRect::new(2, 2, 4, 2)), "the handle box is the content's");
+        assert_eq!(s.scale_draft_pivot2(), Some((8, 6)), "its center, in half pixels");
+        s.run_script("ScaleDraftCancel()").unwrap();
+        let h = s.doc.content_hash();
+        s.scale_layer(2000, 2000);
+        assert_eq!(bounds(&s), (0, 1, 8, 4), "doubled around its own center");
+        s.scale_layer(500, 500);
+        assert_eq!(s.doc.content_hash(), h, "and halved back home");
+        s.scale_frame(2000, 2000);
+        assert_eq!(bounds(&s), (0, 1, 8, 4), "Frame scope: the same box, the same center");
+
+        // An empty layer keeps the canvas center; art that spans the canvas has it anyway.
+        let mut s = Session::new(16, 16);
+        s.run_script("ScaleDraftBegin()").unwrap();
+        assert_eq!(s.scale_draft_pivot2(), Some((16, 16)));
+        s.run_script("ScaleDraftCancel(); SetPrimaryColor(#ffffff); Tap(0,0); Tap(15,15); ScaleDraftBegin()").unwrap();
+        assert_eq!(s.scale_draft_rect(), Some(IRect::new(0, 0, 16, 16)));
+        assert_eq!(s.scale_draft_pivot2(), Some((16, 16)));
     }
 
     #[test]

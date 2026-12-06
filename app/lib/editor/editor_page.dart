@@ -1047,7 +1047,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // `_hasResizeDraft`/`_resizeDraftRect`/`_resizeSx`/`_resizeSy` come from the engine state JSON
   // ("scale_draft"). The engine verb is Scale (ScaleDraft*/ScaleLayer/ScaleFrame).
   bool _hasResizeDraft = false;
-  Rect? _resizeDraftRect; // involved-region bbox in canvas pixels (pre-scale), clamped to the canvas
+  Rect? _resizeDraftRect; // the box the draft scales about, canvas pixels (pre-scale)
+  Offset? _resizeDraftPivot; // the engine's pivot in canvas pixels: that box's center (ADR 0070)
   double _resizeSx = 1.0, _resizeSy = 1.0; // current draft factors
   bool _resizeDragging = false; // a finger is currently dragging the corner knob
   bool _resizeLockRatio = true; // uniform scaling by default; unlock for X/Y stretch
@@ -1056,9 +1057,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool get _isResizeHandleActive => _tool == 'Resize' && _hasResizeDraft;
   // Same cell-index-space convention as _rotDraftCenter (sc() adds +0.5 to reach cell centers),
   // shifted by the drag-to-move offset so the outline + knob follow the moved draft.
-  Offset get _resizeDraftCenter => Offset(
-      _resizeDraftRect!.left + _resizeDraftRect!.width / 2 - 0.5 + _resizeDraftOff.dx,
-      _resizeDraftRect!.top + _resizeDraftRect!.height / 2 - 0.5 + _resizeDraftOff.dy);
+  // The center is the engine's pivot: the middle of the selection, or of what is drawn (ADR 0070).
+  Offset get _resizeDraftCenter {
+    final p = _resizeDraftPivot ?? _resizeDraftRect!.center;
+    return Offset(p.dx - 0.5 + _resizeDraftOff.dx, p.dy - 0.5 + _resizeDraftOff.dy);
+  }
 
   // Whether ANY draft is pending — drives the Commit pill over the canvas's bottom-left
   // corner. Mirrors the per-tool guards in _commitActiveDraft/_cancelActiveDraft; at most one draft

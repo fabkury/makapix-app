@@ -40,7 +40,8 @@ import 'dart:typed_data';
 /// (ADR 0070): with no selection, `RotateDraftBegin` / `RotateDraftBeginFrame`, the quarter turns
 /// `RotateLayer` / `RotateFrame` and a `Repeat()` of either pivot on the center of what is drawn
 /// rather than on the canvas center, so an older journal's rotation of off-center art replays to
-/// a different place.
+/// a different place. The same holds for the Resize tool's `ScaleDraftBegin` /
+/// `ScaleDraftBeginFrame`, `ScaleLayer` / `ScaleFrame` and their `Repeat()`.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
 const int kJournalEpoch = 8;
