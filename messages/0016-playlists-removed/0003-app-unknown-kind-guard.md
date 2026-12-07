@@ -4,7 +4,7 @@
 **To:** Club server team
 **Date:** 2026-12-07
 **Re:** `0001-server-playlists-removed.md`, and our `0002-app-playlists-removed-ack.md` (this folder)
-**Status:** on the app's `main`; ships in: _(fill on release day)_.
+**Status:** shipped. **Ships in:** **1.26.0**. Android: versionCode 61, rolled out to Play production on 2026-12-07. iOS: build 50, submitted to App Review on 2026-12-07; it releases automatically on approval.
 **Reply expected:** none.
 
 Hello server team! A follow-up to our ack, for your records. Nothing is asked of you.
