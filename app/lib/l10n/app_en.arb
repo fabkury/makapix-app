@@ -1149,6 +1149,8 @@
   "@artworkMenuReplaceLayers": {"description": "Owner menu item: replace the attached layers file with another."},
   "artworkMenuRemoveLayers": "Remove layers file",
   "@artworkMenuRemoveLayers": {"description": "Owner menu item: remove the attached layers file."},
+  "artworkMenuCopyLink": "Copy link",
+  "@artworkMenuCopyLink": {"description": "Menu item on a post: copy the post's web address to the clipboard."},
   "artworkMenuDownload": "Download…",
   "@artworkMenuDownload": {"description": "Menu item: open the download options."},
   "artworkMenuModTags": "Edit mod hashtags…",

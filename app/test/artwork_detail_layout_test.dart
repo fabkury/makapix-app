@@ -2,6 +2,7 @@
 // at ≥ kWideDetailBreakpoint. Pure-Dart: the post/reactions/comments come from a fake PostApi,
 // art_url is empty (no image fetch), and the post is static (no animation providers involved).
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -124,5 +125,23 @@ void main() {
     await pumpAt(tester, Size(kWideDetailBreakpoint - 1, 800));
     final title = tester.getRect(find.text('Tiny Garden'));
     expect(title.left, lessThan(100));
+  });
+
+  testWidgets('three-dot menu: Copy link puts the web address of the post on the clipboard',
+      (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await pumpAt(tester, const Size(400, 800));
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy link'));
+    await tester.pumpAndSettle();
+    expect(copied, '${ClubConfig.defaultConfig.baseUrl}/p/p1');
+    expect(find.text('Link copied'), findsOneWidget);
   });
 }

@@ -658,7 +658,6 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
   /// Single combined overflow menu: the owner's post-management entries, the
   /// author's layers-file entries, plus the moderator's mod-hashtags entry —
   /// merged so a moderator viewing their own post gets one kebab, not two.
-  /// No applicable entries → no button.
   List<Widget> _overflowMenu(BuildContext context, Post post) {
     // Owner post management (edit details / hide / delete) — the single-post
     // counterpart of the bulk PMD actions, same endpoints family.
@@ -690,15 +689,8 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     // Save-to-device downloads: public `/d/{sqid}*` endpoints, so everyone
     // (signed-out included) gets the entry on artwork posts.
     final showDownload = !post.isPlaylist;
-    if (!showOwner &&
-        !showMkpx &&
-        !showMod &&
-        !showModTools &&
-        !showReport &&
-        !showUseAvatar &&
-        !showDownload) {
-      return const [];
-    }
+    // "Copy link" is on every post for everyone, so the menu is never empty and each
+    // later group only has to ask whether it has entries of its own before its divider.
     final anyModEntry = showMod || showModTools;
     final l10n = context.l10n;
     return [
@@ -714,6 +706,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
           if (v == 'delete_post') _deletePost(context, post);
           if (v == 'attach') _attachMkpx(context, post);
           if (v == 'detach') _detachMkpx(context, post);
+          if (v == 'copy_link') _copyLink(context, post);
           if (v == 'download') showDownloadSheet(context, ref, post: post);
           if (v == 'mod_hashtags') _editModHashtags(context, post);
           if (v == 'mod_hide') _modSetHidden(context, post, true);
@@ -768,8 +761,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
               ]),
             ),
           ],
-          if (showOwner && (showMkpx || showDownload || showMod || showUseAvatar || showReport))
-            const PopupMenuDivider(),
+          if (showOwner) const PopupMenuDivider(),
           if (showMkpx)
             PopupMenuItem(
               value: 'attach',
@@ -779,7 +771,15 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
           if (showMkpx && post.hasMkpx)
             PopupMenuItem(value: 'detach', child: Text(l10n.artworkMenuRemoveLayers)),
           // (The owner group's divider above already separates when mkpx is off.)
-          if (showDownload && showMkpx) const PopupMenuDivider(),
+          if (showMkpx) const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'copy_link',
+            child: Row(children: [
+              const Icon(Icons.link, size: 16),
+              const SizedBox(width: 8),
+              Flexible(child: Text(l10n.artworkMenuCopyLink)),
+            ]),
+          ),
           if (showDownload)
             PopupMenuItem(
               value: 'download',
@@ -789,7 +789,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                 Flexible(child: Text(l10n.artworkMenuDownload)),
               ]),
             ),
-          if (anyModEntry && (showDownload || showMkpx || showOwner)) const PopupMenuDivider(),
+          if (anyModEntry) const PopupMenuDivider(),
           if (showMod)
             PopupMenuItem(
               value: 'mod_hashtags',
@@ -844,8 +844,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                 ]),
               ),
           ],
-          if (showUseAvatar && (showOwner || showMkpx || showDownload || anyModEntry))
-            const PopupMenuDivider(),
+          if (showUseAvatar) const PopupMenuDivider(),
           if (showUseAvatar)
             PopupMenuItem(
               value: 'use_avatar',
@@ -864,9 +863,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                 Flexible(child: Text(l10n.artworkMenuUseBanner)),
               ]),
             ),
-          if (showReport &&
-              (showOwner || showMkpx || showDownload || anyModEntry || showUseAvatar))
-            const PopupMenuDivider(),
+          if (showReport) const PopupMenuDivider(),
           if (showReport)
             PopupMenuItem(
               value: 'report',
@@ -879,6 +876,14 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
         ],
       ),
     ];
+  }
+
+  /// Copy the post's web address (the same link the share button's long-press copies).
+  void _copyLink(BuildContext context, Post post) {
+    final base = ref.read(clubConfigProvider).baseUrl;
+    Clipboard.setData(ClipboardData(text: '$base/p/${post.sqid}'));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(context.l10n.linkCopiedShort)));
   }
 
   /// Open the owner metadata editor; on save it invalidates the detail/feeds

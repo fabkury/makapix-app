@@ -568,6 +568,7 @@
   "artworkMenuAttachLayers": "Прикрепить файл со слоями…",
   "artworkMenuReplaceLayers": "Заменить файл со слоями…",
   "artworkMenuRemoveLayers": "Убрать файл со слоями",
+  "artworkMenuCopyLink": "Копировать ссылку",
   "artworkMenuDownload": "Скачать…",
   "artworkMenuModTags": "Изменить хештеги модераторов…",
   "artworkMenuModHide": "Скрыть публикацию (мод)…",

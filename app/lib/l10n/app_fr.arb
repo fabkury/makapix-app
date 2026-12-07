@@ -568,6 +568,7 @@
   "artworkMenuAttachLayers": "Joindre le fichier avec calques…",
   "artworkMenuReplaceLayers": "Remplacer le fichier avec calques…",
   "artworkMenuRemoveLayers": "Retirer le fichier avec calques",
+  "artworkMenuCopyLink": "Copier le lien",
   "artworkMenuDownload": "Télécharger…",
   "artworkMenuModTags": "Modifier les hashtags de modération…",
   "artworkMenuModHide": "Masquer la publication (modo)…",

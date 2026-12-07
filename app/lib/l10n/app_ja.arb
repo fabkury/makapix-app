@@ -568,6 +568,7 @@
   "artworkMenuAttachLayers": "レイヤーファイルを添付…",
   "artworkMenuReplaceLayers": "レイヤーファイルを置き換え…",
   "artworkMenuRemoveLayers": "レイヤーファイルを削除",
+  "artworkMenuCopyLink": "リンクをコピー",
   "artworkMenuDownload": "ダウンロード…",
   "artworkMenuModTags": "モデレーター用ハッシュタグを編集…",
   "artworkMenuModHide": "投稿を非表示（モデレーター）…",
