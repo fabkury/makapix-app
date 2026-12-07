@@ -31,7 +31,9 @@ half: a Draft is a live object that dies on commit. This decision lets some Draf
   becomes a Gradient overlay). Plain commit is unchanged, so ADR 0039's "text becomes pixels on
   commit" still holds for it; this ADR amends 0039 and 0059 only by adding the second outcome.
 - **The Active target does not move after Keep live** (ADR 0013), so the artist can keep making
-  shapes, each on its own Live layer.
+  shapes, each on its own Live layer. *Changed 2026-12-07 by ADR 0073: the new layer becomes
+  the active one, and a Draft drawn fresh over a Live layer makes a new layer instead of
+  editing it.*
 - **No Keep live while a selection exists, on the Effect-making Drafts.** Those Drafts act inside
   the selection; an Effect covers the whole layer; the button is absent so the result never
   differs from what the Draft showed.

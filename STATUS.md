@@ -219,7 +219,11 @@ plus a critical `LYRX` chunk. **2026-12-07, ADR 0072:** a Shape or Line layer is
 transformed by its settings, not its pixels: a Transform effect there draws the figure afresh at the new
 place and angle (it used to resample the pixels, which broke 1-pixel lines), and the Rotate and Resize
 tools, refused there before, change the figure itself (the Angle draft opens on the angle the figure
-already has). Skew and uneven scale are not offered on those layers. Journal epoch `#mkpxj 9`. Engine reviewed independently (six defects found and fixed), translations
+already has). Skew and uneven scale are not offered on those layers. Journal epoch `#mkpxj 9`.
+**2026-12-07, ADR 0073:** a figure, text or emoji Draft drawn fresh over a Live layer no longer replaces
+what the layer holds: Commit stamps it on a new Pixel layer above, Keep live makes a new Live layer above,
+and the new layer becomes active (after every Keep live). Only a Draft opened from the layer (its tool, or
+Edit) edits it. Engine reviewed independently (six defects found and fixed), translations
 reviewed per language. What a launch still needs is listed in the design doc.
 
 **Localization (i18n) — ✅ shipped in 1.12.0 (2026-10-02)** (ADR 0037; record `docs/i18n/PLAN.md`): the

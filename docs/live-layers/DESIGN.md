@@ -59,9 +59,10 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Situation | Result |
 |---|---|
 | Paint tool on a Live layer | Refused, with a message naming the layer's kind and Rasterize |
+| Figure, text or emoji Draft drawn fresh over a Live layer (ADR 0073) | Commit: a new Pixel layer above. Keep live: a new Live layer above. The new layer becomes active |
 | Paint tool on a locked layer | Refused, with a message (new) |
 | Move on a Live layer | Works |
-| Matching tool on an active Live layer | Reopens it as a Draft |
+| Picking the matching tool on an active Live layer, or its Edit button | Reopens it as a Draft; only that Draft edits the layer (ADR 0073) |
 | Change Effects or Live settings on a locked layer | Refused |
 | Merge down, Merge visible, Flatten | Merge to pixels, look unchanged, no message |
 | Frame-scope Eraser; Layers page flip, rotate, invert, clear | Skip Live layers, say how many |
@@ -195,9 +196,13 @@ Choices I made without asking. Any of them can be overturned.
 - **With a figure tool in hand over an active Shape layer, a new drag replaces that layer's
   figure.** The engine's rule is "a figure Draft over a Shape layer is that layer being
   edited", so there is no way to stamp a second figure onto a Shape layer. To make another,
-  activate a different layer first.
+  activate a different layer first. *Overturned 2026-12-07 by the user (ADR 0073): only a
+  Draft opened from the layer edits it; a fresh one goes on a new layer above, a Pixel layer
+  for Commit and a Live layer for Keep live, and the new layer becomes active (after every
+  Keep live too).*
 - **A Text or Emoji layer's commit over its own layer is always the edit**, also from the
-  plain Commit button; the Keep live button is not shown there.
+  plain Commit button; the Keep live button is not shown there. *Changed 2026-12-07 with
+  ADR 0073: true only for a Draft opened from that layer.*
 - **A Live layer is named by its kind in the current language** ("Forma", "Texto") while it
   carries the engine's default name; a Text layer reads as its first words. Nothing is stored:
   the name on file stays "Shape" or "Text" until the artist types one.
