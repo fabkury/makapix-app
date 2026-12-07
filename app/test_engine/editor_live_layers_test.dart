@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/emoji/emoji_library.dart';
 import 'package:makapix_club/editor/live/live_flag.dart';
 import 'package:makapix_club/editor/widgets/geared_slider.dart';
+import 'package:makapix_club/editor/widgets/painters.dart' show CanvasPainter;
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
 import 'editor_harness.dart';
@@ -351,6 +352,10 @@ void main() {
     final dir = await pumpEditor(tester, const Locale('en'));
     final l = l10nFor(const Locale('en'));
     await settleReal(tester, rounds: 10);
+    // Something to turn: an empty layer opens no rotate Draft (ADR 0079).
+    await _selectTool(tester, 'Pencil');
+    await tester.tap(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CanvasPainter));
+    await settleReal(tester, rounds: 3);
     await _selectTool(tester, 'HsvShift');
     final slider = find.byType(GearedSlider).first;
     for (var i = 0; i < 20 && _keep.evaluate().isEmpty; i++) {

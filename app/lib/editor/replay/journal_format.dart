@@ -45,9 +45,13 @@ import 'dart:typed_data';
 /// on a Shape or Line layer those same Rotate and Resize verbs change the figure's settings where
 /// they used to be refused, and a Transform effect there draws the figure afresh instead of
 /// resampling its pixels (only builds with Live layers switched on ever recorded such a journal).
+/// Epoch 10 (ADR 0079): with no selection, the Rotate, Resize and Flip verbs do nothing on an
+/// empty layer (Frame scope: a frame of empty layers) where they used to record a step and arm
+/// the Repeat record, so an older journal's `Undo()` or `Repeat()` after one of them replays to a
+/// different result.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 9;
+const int kJournalEpoch = 10;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.

@@ -34,7 +34,8 @@ before.
 
 **What follows.**
 
-- **Empty layer or frame:** the canvas center, as before.
+- **Empty layer or frame:** the canvas center, as before. (Superseded 2026-12-07 by ADR 0079:
+  no draft opens there at all.)
 - **Frame scope** takes the box around every lifted layer, hidden ones included (they turn too).
   Live layers are not lifted (ADR 0064) and do not count.
 - **Pixels parked off the canvas count.** The box is taken over the storage, since those pixels

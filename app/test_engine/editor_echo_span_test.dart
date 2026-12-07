@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:makapix_club/editor/tools.dart';
+import 'package:makapix_club/editor/widgets/painters.dart';
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
 import 'editor_harness.dart';
@@ -66,6 +67,10 @@ void main() {
       await tester.tap(find.byTooltip(l.editorAddFrame));
       await settleReal(tester, rounds: 3);
     }
+    // A Flip of an empty layer is a no-op that arms nothing (ADR 0079): draw a pixel first.
+    await select('Pencil');
+    await tester.tap(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is CanvasPainter));
+    await settleReal(tester, rounds: 3);
     await select('Flip');
     await tester.tap(find.text(l.optFlipH));
     await settleReal(tester, rounds: 3);

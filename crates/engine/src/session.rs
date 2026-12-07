@@ -7934,13 +7934,12 @@ Tap(5,5)";
         let b = s.doc.active_frame().active_layer().pixels.opaque_bounds().unwrap();
         assert_eq!((b.x - o.x, b.y - o.y, b.w, b.h), (1, 1, 5, 3), "four quarter turns bring it home");
 
-        // An alpha-1 pixel counts toward the box; an empty layer keeps the canvas center.
+        // An alpha-1 pixel counts toward the box; an empty layer opens no draft (ADR 0079).
         let mut s = Session::new(16, 16);
         s.run_script("SetPrimaryColor(#ffffff); Tap(2,2); SetPrimaryColor(#ffffff01); Tap(9,2); RotateDraftBegin()").unwrap();
         assert_eq!(s.rotate_draft_rect(), Some(IRect::new(2, 2, 8, 1)));
         s.run_script("RotateDraftCancel(); AddLayer(); RotateDraftBegin()").unwrap();
-        assert_eq!(s.rotate_draft_rect().map(|r| (r.w, r.h)), Some((s.doc.storage().w as u32, s.doc.storage().h as u32)));
-        assert_eq!(s.rotate_draft_pivot2(), Some((16, 16)), "an empty layer: the canvas center");
+        assert_eq!(s.rotate_draft_rect(), None, "an empty layer: nothing to turn");
 
         // Frame scope: the box around every layer's content.
         s.run_script("RotateDraftCancel(); SetPrimaryColor(#ff0000); Tap(4,7); RotateDraftBeginFrame()").unwrap();
@@ -8480,10 +8479,10 @@ Tap(5,5)";
         s.scale_frame(2000, 2000);
         assert_eq!(bounds(&s), (0, 1, 8, 4), "Frame scope: the same box, the same center");
 
-        // An empty layer keeps the canvas center; art that spans the canvas has it anyway.
+        // An empty layer opens no draft (ADR 0079); art that spans the canvas has its center.
         let mut s = Session::new(16, 16);
         s.run_script("ScaleDraftBegin()").unwrap();
-        assert_eq!(s.scale_draft_pivot2(), Some((16, 16)));
+        assert_eq!(s.scale_draft_rect(), None);
         s.run_script("ScaleDraftCancel(); SetPrimaryColor(#ffffff); Tap(0,0); Tap(15,15); ScaleDraftBegin()").unwrap();
         assert_eq!(s.scale_draft_rect(), Some(IRect::new(0, 0, 16, 16)));
         assert_eq!(s.scale_draft_pivot2(), Some((16, 16)));
@@ -11210,6 +11209,78 @@ SortPalette()");
         assert_eq!(s.repeat_label(), Some("Flip"), "a canceled move never committed");
         s.run_script("MoveDraftBegin(); MoveDraftMove(3,0); MoveDraftCommit()").unwrap();
         assert_eq!(s.repeat_label(), Some("Move"));
+    }
+
+    // ADR 0079: Rotate, Resize and Flip of nothing are no-ops, as the Move tool's always were.
+    #[test]
+    fn transforms_of_an_empty_layer_or_frame_do_nothing() {
+        for verb in [
+            "RotateLayer(1)", "RotateFrame(2)", "ScaleLayer(2000,2000)", "ScaleFrame(500,500)",
+            "FlipH()", "FlipV()", "FlipFrameH()", "FlipFrameV()",
+            "RotateDraftBegin(); RotateDraftSetAngle(700); RotateDraftMove(2,1); RotateDraftCommit()",
+            "RotateDraftBeginFrame(); RotateDraftSetAngle(700); RotateDraftCommit()",
+            "ScaleDraftBegin(); ScaleDraftSet(2000,3000); ScaleDraftMove(1,1); ScaleDraftCommit()",
+            "ScaleDraftBeginFrame(); ScaleDraftSet(2000,3000); ScaleDraftCommit()",
+        ] {
+            let mut s = Session::new(16, 16);
+            let before = s.state_json();
+            s.run_script(verb).unwrap();
+            assert_eq!(s.state_json(), before, "{}: no draft left open, nothing recorded", verb);
+            assert!(!s.doc.can_undo(), "{}: no undo step", verb);
+            assert!(!s.can_repeat(), "{}: Repeat is not armed", verb);
+            assert_eq!(s.echo_len(), 0, "{}: no Echo swatch", verb);
+        }
+    }
+
+    #[test]
+    fn transforms_of_an_empty_layer_leave_the_repeat_record_and_the_other_layers_alone() {
+        // Layer 0 holds two pixels and a Flip armed Repeat; the new layer on top is empty.
+        let mut s = Session::new(16, 16);
+        s.run_script("SetPrimaryColor(#ffffff); Tap(2,3); Tap(3,3); FlipH(); AddLayer()").unwrap();
+        let (hash, echo) = (s.doc.content_hash(), s.echo_len());
+        let state = s.state_json();
+        s.run_script("RotateLayer(1); ScaleLayer(2000,2000); FlipV(); Repeat()").unwrap();
+        assert_eq!(s.doc.content_hash(), hash);
+        assert_eq!(s.state_json(), state, "no step, and Repeat is still the Flip");
+        assert_eq!(s.echo_len(), echo);
+        // Frame scope still acts: the frame is not empty.
+        s.run_script("RotateFrame(1)").unwrap();
+        assert_ne!(s.doc.content_hash(), hash);
+        // A frame-scope draft on a frame of empty layers leaves the selection as it is.
+        let mut s = Session::new(16, 16);
+        let (o, st) = (s.doc.origin(), s.doc.storage());
+        let mut m = Mask::new(st.w as u32, st.h as u32);
+        m.set(o.x + 1, o.y + 1, true);
+        s.doc.selection = Some(Arc::new(m));
+        let sel = s.doc.selection.clone();
+        s.run_script("RotateFrame(1); ScaleFrame(2000,2000)").unwrap();
+        assert!(sel_eq(&sel, &s.doc.selection));
+        assert!(!s.can_repeat());
+    }
+
+    #[test]
+    fn a_selection_over_empty_pixels_still_transforms_its_marquee() {
+        // The Move tool's rule (ADR 0079): with a selection, the marquee acts even over nothing.
+        let empty_selected = || {
+            let mut s = Session::new(16, 16);
+            let (o, st) = (s.doc.origin(), s.doc.storage());
+            let mut m = Mask::new(st.w as u32, st.h as u32);
+            for x in 2..6 {
+                m.set(o.x + x, o.y + 3, true); // a 4x1 run on an empty layer
+            }
+            s.doc.selection = Some(Arc::new(m));
+            s
+        };
+        for verb in ["RotateLayer(1)", "ScaleLayer(2000,2000)", "FlipH()"] {
+            let mut s = empty_selected();
+            let sel = s.doc.selection.clone();
+            s.run_script(verb).unwrap();
+            if verb != "FlipH()" {
+                assert!(!sel_eq(&sel, &s.doc.selection), "{}: the marquee followed", verb);
+                assert!(s.doc.can_undo(), "{}: and the step is undoable", verb);
+            }
+            assert!(s.can_repeat(), "{}: a real operation arms Repeat", verb);
+        }
     }
 
     #[test]

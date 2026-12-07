@@ -11,6 +11,12 @@ use crate::selection::Mask;
 use std::sync::Arc;
 
 impl Session {
+    /// Whether a selection with at least one selected cell exists: the case in which a
+    /// transform of an empty target still acts, on the marquee alone (ADR 0079).
+    fn has_selection_bounds(&self) -> bool {
+        self.doc.selection.as_ref().and_then(|m| m.bounds()).is_some()
+    }
+
     pub fn flip_horizontal(&mut self) {
         self.flip_layer(true);
     }
@@ -22,10 +28,14 @@ impl Session {
     /// Mirror the active layer (or, when pixels are selected, just the selected pixels of the active
     /// layer) along the X axis (`horizontal`) or Y axis. With a selection the pixels mirror within
     /// the selection's bounding box and the selection mask mirrors with them (consistent with the
-    /// Rotate tool); with none, the whole layer flips across the canvas. One undo step.
+    /// Rotate tool); with none, the whole layer flips across the canvas. One undo step. With no
+    /// selection, an empty layer is a no-op that arms nothing (ADR 0079).
     pub(super) fn flip_layer(&mut self, horizontal: bool) {
         if !self.active_writable() {
             return;
+        }
+        if !self.has_selection_bounds() && self.doc.active_frame().active_layer().pixels.opaque_bounds().is_none() {
+            return; // nothing to flip (ADR 0079)
         }
         self.arm_repeat(RepeatOp::Flip { horizontal }); // ADR 0017
         let before = self.begin_edit();
@@ -176,8 +186,14 @@ impl Session {
     /// Flip every layer of the ACTIVE frame (the Flip tool's "Frame" scope) across the X axis
     /// (`horizontal`) or Y axis. Same storage-wide mirror as `flip_document`, one frame only,
     /// ignoring the selection scope (frame mode acts on everything); the selection mask mirrors
-    /// with the pixels so the marquee stays aligned. One undo step.
+    /// with the pixels so the marquee stays aligned. One undo step. With no selection, a frame
+    /// whose layers are all empty is a no-op (ADR 0079).
     pub fn flip_frame(&mut self, horizontal: bool) {
+        if !self.has_selection_bounds()
+            && self.doc.active_frame().layers.iter().all(|l| l.pixels.opaque_bounds().is_none())
+        {
+            return; // nothing to flip (ADR 0079)
+        }
         let storage = self.doc.storage();
         let (w, h) = (storage.w as i32, storage.h as i32);
         self.edit_doc("flip_frame", |s| {
@@ -426,8 +442,8 @@ impl Session {
     }
 
     /// Begin the Rotate tool's "Angle" draft: lift the active layer (or the selected pixels) so they
-    /// can be previewed rotating non-destructively about the pivot. No-op if a draft is already open
-    /// or the active layer isn't editable. The shell then drives `rotate_draft_set_angle` from the
+    /// can be previewed rotating non-destructively about the pivot. No-op if a draft is already open,
+    /// the active layer isn't editable, or (no selection) the layer is empty (ADR 0079). The shell then drives `rotate_draft_set_angle` from the
     /// handle and finishes with `rotate_draft_commit`/`rotate_draft_cancel`.
     pub fn rotate_draft_begin(&mut self) {
         // Cross-guard: never open on top of ANY transform draft (the scale draft included) —
@@ -508,9 +524,13 @@ impl Session {
         }
 
         // No selection → lift the whole active layer, pivot on the center of what is drawn on
-        // it (ADR 0070); an empty layer keeps the canvas center.
+        // it (ADR 0070). An empty layer opens no draft: there is nothing to turn (ADR 0079).
         let src = self.doc.frames[fi].active_layer().pixels.clone();
-        let (pivot, handle) = content_pivot(src.opaque_bounds(), cw, ch);
+        let bounds = src.opaque_bounds();
+        if bounds.is_none() {
+            return;
+        }
+        let (pivot, handle) = content_pivot(bounds, cw, ch);
         self.rotate_draft = Some(RotateDraft {
             fid,
             is_selection: false,
@@ -534,10 +554,9 @@ impl Session {
     /// Begin a frame-scope rotate draft: lift EVERY layer of the active frame so the whole frame
     /// can be previewed rotating non-destructively — the Rotate tool's "Angle" mode in Frame
     /// scope. The pivot is the center of the box around everything the lifted layers hold
-    /// (hidden layers included: they turn too), or the canvas center for an empty frame
-    /// (ADR 0070). Matches `rotate_frame`'s quarter-turn policy: acts on
+    /// (hidden layers included: they turn too; ADR 0070). Matches `rotate_frame`'s quarter-turn policy: acts on
     /// everything (locks/visibility are not consulted) and ignores the selection, which commit
-    /// clears. No-op if a draft is already open.
+    /// clears. No-op if a draft is already open, or the lifted layers hold no pixels (ADR 0079).
     pub fn rotate_draft_begin_frame(&mut self) {
         if self.rotate_draft.is_some() || self.scale_draft.is_some() {
             return;
@@ -546,11 +565,14 @@ impl Session {
         let fi = self.doc.active_frame;
         let mut d = self.frame_rotate_draft(fi);
         let bounds = d.layers.iter().filter_map(|l| l.src.opaque_bounds()).reduce(|a, b| a.union(&b));
-        (d.pivot, d.handle) = content_pivot(bounds, d.sw, d.sh);
-        self.rotate_draft = Some(d);
         // Live layers stay as they are (ADR 0064), and the artist is told.
         let live = self.doc.frames[fi].layers.iter().filter(|l| l.live.is_some()).count();
         self.note_live_skipped(live);
+        if bounds.is_none() {
+            return; // nothing to turn: no draft, as the Move tool's Frame mode (ADR 0079)
+        }
+        (d.pivot, d.handle) = content_pivot(bounds, d.sw, d.sh);
+        self.rotate_draft = Some(d);
     }
 
     /// The frame-scope rotate draft of frame `fi` at angle 0: every layer lifted, pivot at the
@@ -784,7 +806,8 @@ impl Session {
 
     /// Begin the Resize tool's "Scale" draft: lift the active layer (or the selected pixels) so
     /// they can be previewed scaling non-destructively about the pivot. No-op if a transform
-    /// draft is already open or the active layer isn't editable. The shell drives
+    /// draft is already open, the active layer isn't editable, or (no selection) the layer is
+    /// empty (ADR 0079). The shell drives
     /// `scale_draft_set` from the corner handle / sliders and finishes with
     /// `scale_draft_commit`/`scale_draft_cancel`.
     pub fn scale_draft_begin(&mut self) {
@@ -866,9 +889,13 @@ impl Session {
         }
 
         // No selection → lift the whole active layer, pivot on the center of what is drawn on
-        // it (ADR 0070); an empty layer keeps the canvas center.
+        // it (ADR 0070). An empty layer opens no draft: there is nothing to scale (ADR 0079).
         let src = self.doc.frames[fi].active_layer().pixels.clone();
-        let (pivot, handle) = content_pivot(src.opaque_bounds(), cw, ch);
+        let bounds = src.opaque_bounds();
+        if bounds.is_none() {
+            return;
+        }
+        let (pivot, handle) = content_pivot(bounds, cw, ch);
         self.scale_draft = Some(ScaleDraft {
             fid,
             is_selection: false,
@@ -894,7 +921,7 @@ impl Session {
     /// "Scale" mode in Frame scope. Matches the rotate draft's policy: acts on everything
     /// (locks/visibility not consulted), pivots on the center of the box around everything the
     /// lifted layers hold (ADR 0070), and ignores the selection, which commit clears. No-op if
-    /// a transform draft is already open.
+    /// a transform draft is already open, or the lifted layers hold no pixels (ADR 0079).
     pub fn scale_draft_begin_frame(&mut self) {
         if self.scale_draft.is_some() || self.rotate_draft.is_some() {
             return;
@@ -910,9 +937,12 @@ impl Session {
             .map(|l| ScaleDraftLayer { lid: l.id, src: l.pixels.clone() })
             .collect::<Vec<_>>();
         let bounds = layers.iter().filter_map(|l| l.src.opaque_bounds()).reduce(|a, b| a.union(&b));
-        let (pivot, handle) = content_pivot(bounds, cw, ch);
         let live = self.doc.frames[fi].layers.iter().filter(|l| l.live.is_some()).count();
         self.note_live_skipped(live);
+        if bounds.is_none() {
+            return; // nothing to scale: no draft, as the Move tool's Frame mode (ADR 0079)
+        }
+        let (pivot, handle) = content_pivot(bounds, cw, ch);
         self.scale_draft = Some(ScaleDraft {
             fid,
             is_selection: false,
@@ -1202,7 +1232,8 @@ impl Session {
 /// geometric center of `bounds`, the box around the lifted non-transparent pixels (alpha 1
 /// counts), in storage coordinates. The geometric center, not a "center pixel": a box of even
 /// width has none, and the geometric center is what makes art that fills the canvas turn about
-/// the canvas center exactly as it always did. With nothing drawn, the storage center.
+/// the canvas center exactly as it always did. With nothing drawn, the storage center (no caller
+/// passes that since ADR 0079: an empty target opens no draft).
 fn content_pivot(bounds: Option<IRect>, cw: i32, ch: i32) -> (PointF, IRect) {
     match bounds {
         Some(b) => (PointF::new(b.x as f32 + b.w as f32 / 2.0, b.y as f32 + b.h as f32 / 2.0), b),

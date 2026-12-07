@@ -671,8 +671,9 @@ extension _EditorEngine on _EditorPageState {
       if (rd is Map) {
         _hasRotateDraft = true;
         // The box the draft turns about (ADR 0070): the selection's bounds, the bounds of what
-        // is drawn on the layer or frame, or the whole STORAGE (canvas + overscan gutter) when
-        // nothing is drawn. It can reach past the canvas, and the handle's arm should relate to
+        // is drawn on the layer or frame, or the whole STORAGE (canvas + overscan gutter) for
+        // a selection-less box with nothing in it (the engine opens no such draft since
+        // ADR 0079). It can reach past the canvas, and the handle's arm should relate to
         // the visible canvas, so it is clamped. Only the arm reads the clamped box: the center
         // of the handle is the engine's pivot below, which the clamp must not move.
         final box = Rect.fromLTWH(
