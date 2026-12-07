@@ -9,7 +9,8 @@ part of 'editor_page.dart';
 // file is the four places the artist meets them:
 //   * the Commit pill's third button, Keep live;
 //   * reopening a Live layer as a Draft of its tool (the layer sheet's Edit button, or picking
-//     the tool while the layer is active);
+//     the tool while the layer is active). Only a Draft opened this way edits the layer; one
+//     drawn fresh over a Live layer goes on a new layer above it (ADR 0073);
 //   * the redraw of Text and Emoji layers after a file opens (the shell draws those kinds);
 //   * the Effects sheet.
 // Everything here is behind `liveLayersOn`.
@@ -35,8 +36,13 @@ extension _EditorLive on _EditorPageState {
 
   // ---- Keep live --------------------------------------------------------------------------------
 
-  /// Whether the pending Draft can be kept live. A Draft over a Live layer of its own kind is
-  /// that layer being edited, and Commit already writes it back: no third button then. A Draft
+  /// Whether a Live layer is open for editing: the Draft in hand was opened from the active
+  /// layer's settings (`_reopenActiveLive`), and its commit writes back to that layer. Any
+  /// other Draft over a Live layer is something new (ADR 0073).
+  bool get _liveEditOpen => _liveRestore != null;
+
+  /// Whether the pending Draft can be kept live. A Draft opened from a Live layer is that
+  /// layer being edited, and Commit already writes it back: no third button then. A Draft
   /// that would become an Effect has none while a selection exists or in Frame scope (an Effect
   /// covers its whole layer).
   bool get _canKeepLive {
@@ -44,10 +50,10 @@ extension _EditorLive on _EditorPageState {
     final live = _activeLive;
     if (_isDraftTool && _hasShapeDraft) {
       if (_tool == 'Gradient') return !_hasSelection;
-      return live == null || !live.isFigure;
+      return !_liveEditOpen;
     }
-    if (_isTextTool && _text != null) return live?.kind != 'text' && _text!.layout.mask != null;
-    if (_isEmojiTool && _emoji != null) return live?.kind != 'emoji';
+    if (_isTextTool && _text != null) return !_liveEditOpen && _text!.layout.mask != null;
+    if (_isEmojiTool && _emoji != null) return !_liveEditOpen;
     // On a Shape or Line layer these two Drafts change the figure's own settings (ADR 0072):
     // Commit already keeps it live.
     final figure = live?.isFigure ?? false;
@@ -130,11 +136,13 @@ extension _EditorLive on _EditorPageState {
 
   // ---- reopening a Live layer -------------------------------------------------------------------
 
-  /// End an in-place edit: put the tools back as they were before the layer was opened.
+  /// End an in-place edit: put the tools back as they were before the layer was opened, and
+  /// tell the engine the layer is no longer under edit (a commit has told it already).
   void _endLiveEdit() {
     final r = _liveRestore;
     if (r == null) return;
     _liveRestore = null;
+    _send('LiveEditEnd()');
     r();
   }
 
@@ -210,6 +218,7 @@ extension _EditorLive on _EditorPageState {
         _shapeDrag = 0;
       });
       _pushShape();
+      _send('LiveEdit()'); // this Draft is the layer under edit, not a new figure (ADR 0073)
       _redraw();
     } finally {
       _liveReopening = false;
@@ -263,6 +272,7 @@ extension _EditorLive on _EditorPageState {
       });
       if (argb != null) _send('SetPrimaryColor(${t.color})');
       _textWordsMemory = t.words;
+      _send('LiveEdit()'); // as `_openFigure`
       _openTextDraft(h.x - t.dx, h.y - t.dy, t.wrap);
     } finally {
       _liveReopening = false;
@@ -298,6 +308,7 @@ extension _EditorLive on _EditorPageState {
         _emojiScale = e.scale;
         _emoji = _EmojiDraft(h.x, h.y, lib.sprite(i), e.scale);
       });
+      _send('LiveEdit()'); // as `_openFigure`
       _syncEmojiDraft();
     } finally {
       _liveReopening = false;

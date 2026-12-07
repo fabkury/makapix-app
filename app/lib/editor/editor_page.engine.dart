@@ -1290,7 +1290,10 @@ extension _EditorEngine on _EditorPageState {
   }
 
   // Rasterize the pending figure draft into the active layer, then clear the handles/buttons.
+  // Over a Live layer the engine writes an open edit back to it, or stamps a fresh figure on a
+  // new layer above (ADR 0073).
   void _commitShape() {
+    final above = liveLayersOn && _activeLive != null && !_liveEditOpen;
     _send('ShapeCommit()');
     setState(() {
       _shapeA = null;
@@ -1302,6 +1305,7 @@ extension _EditorEngine on _EditorPageState {
     _endLiveEdit();
     _refreshState();
     _redraw();
+    if (above) _revealActiveLayerAfterLayout();
   }
 
   // Discard the pending figure draft without drawing anything.

@@ -167,8 +167,9 @@ extension _EditorText on _EditorPageState {
   /// markers are dropped — the mask never held them. An empty text has nothing to stamp and
   /// simply closes. On a hidden or locked layer the Draft stays open and the editor says why.
   ///
-  /// [live] keeps the words as a Text layer instead (ADR 0064). On an active Text layer every
-  /// commit does: the Draft is that layer being edited.
+  /// [live] keeps the words as a Text layer instead (ADR 0064). So does every commit of a
+  /// Draft opened from a Text layer: it is that layer being edited. A Draft typed fresh over
+  /// any Live layer is stamped on a new layer above it, by the engine (ADR 0073).
   void _commitText({bool live = false}) {
     final d = _text;
     if (d == null) return;
@@ -177,7 +178,7 @@ extension _EditorText on _EditorPageState {
       _cancelText();
       return;
     }
-    final inPlace = _activeLive?.kind == 'text';
+    final inPlace = _liveEditOpen && _activeLive?.kind == 'text';
     if (live || inPlace) {
       if (inPlace && _activeLayerMap?['locked'] == true) {
         _toast(context.l10n.refuseLayerLocked);
@@ -197,7 +198,9 @@ extension _EditorText on _EditorPageState {
       _revealActiveLayerAfterLayout();
       return;
     }
-    if (!_activeLayerEditable) {
+    final above = _activeLive != null; // the stamp goes on a new layer; a lock is no obstacle
+    final hidden = (_activeLayerMap ?? const {})['visible'] == false;
+    if (above ? hidden : !_activeLayerEditable) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(context.l10n.textLayerLocked)));
@@ -213,6 +216,7 @@ extension _EditorText on _EditorPageState {
     _rememberTextFont();
     _stepNote(words);
     _act(stamp); // the stamp drops the engine's draft itself
+    if (above) _revealActiveLayerAfterLayout();
   }
 
   /// Discard the Text Draft. The words stay in the tool's memory (see [_textWordsMemory]).

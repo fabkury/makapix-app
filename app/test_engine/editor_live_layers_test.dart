@@ -98,7 +98,18 @@ void main() {
     expect(_badge(0), findsNothing);
     expect(find.byIcon(Icons.visibility), findsNWidgets(2), reason: 'a layer was added');
 
-    // The Shape layer sits above the active layer. Its sheet has Effects, Edit and Rasterize.
+    // The new Shape layer is the active one. A figure drawn fresh over it is a new figure,
+    // not an edit (ADR 0073): Keep live is offered, and Commit stamps it on a Pixel layer above.
+    await _until(tester, _commit, () => _dragFigure(tester));
+    expect(_keep, findsOneWidget, reason: 'a fresh Draft over a Shape layer can be kept live');
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing);
+    expect(find.byIcon(Icons.visibility), findsNWidgets(3), reason: 'the figure went on a new layer');
+    expect(_badge(1), findsOneWidget, reason: 'the Shape layer is as it was');
+    expect(_badge(2), findsNothing, reason: 'Commit makes a Pixel layer');
+
+    // The Shape layer's sheet has Effects, Edit and Rasterize.
     final shapeTile = find.ancestor(of: _badge(1), matching: find.byType(GestureDetector)).first;
     await tester.longPressAt(tester.getCenter(shapeTile));
     await settleReal(tester, rounds: 9);
@@ -106,14 +117,14 @@ void main() {
     await _tapIn(tester, find.byKey(const ValueKey('layer-live-edit')));
     expect(_sheet, findsNothing);
     expect(_commit, findsOneWidget, reason: 'Edit opens the layer as a Draft of its tool');
-    expect(_keep, findsNothing, reason: 'over its own layer, Commit is the edit');
+    expect(_keep, findsNothing, reason: 'opened from its layer, Commit is the edit');
 
     // Commit writes the layer back: no new layer, nothing stamped.
     await tester.tap(_commit.last);
     await settleReal(tester, rounds: 4);
     expect(_commit, findsNothing);
     expect(_badge(1), findsOneWidget);
-    expect(find.byIcon(Icons.visibility), findsNWidgets(2), reason: 'still two layers');
+    expect(find.byIcon(Icons.visibility), findsNWidgets(3), reason: 'no layer was added');
 
     // Painting on it is refused with its kind.
     await _selectTool(tester, 'Pencil');
@@ -135,7 +146,8 @@ void main() {
 
     await closeEditor(tester);
     expect(_calls(dir, 'ShapeKeepLive'), hasLength(1));
-    expect(_calls(dir, 'ShapeCommit'), hasLength(1), reason: 'the in-place edit');
+    expect(_calls(dir, 'ShapeCommit'), hasLength(2), reason: 'the fresh figure and the in-place edit');
+    expect(_calls(dir, 'LiveEdit'), hasLength(1), reason: 'only the Edit button opened the layer');
     expect(_calls(dir, 'RasterizeLayer'), hasLength(1));
   });
 
@@ -163,7 +175,7 @@ void main() {
     await tester.tap(_textKeep);
     await settleReal(tester, rounds: 4);
     expect(_field, findsNothing);
-    expect(_badge(1), findsWidgets, reason: 'the Text layer, just above the active layer');
+    expect(_badge(1), findsWidgets, reason: 'the Emoji layer, which was the active one');
     if (_badge(2).evaluate().isEmpty) {
       await closeEditor(tester);
       fail('no text layer; journal tail: ${_journal(dir).skip(25).map((l) => l.length > 150 ? l.substring(0, 150) : l).join(" | ")}');
@@ -185,7 +197,8 @@ void main() {
     expect(_badge(2), findsWidgets);
     expect(_badge(1), findsWidgets);
 
-    final textTile = find.ancestor(of: _badge(1), matching: find.byType(GestureDetector)).first;
+    // The Text layer went above the Emoji layer, which Keep live had made active (ADR 0073).
+    final textTile = find.ancestor(of: _badge(2), matching: find.byType(GestureDetector)).first;
     await tester.longPressAt(tester.getCenter(textTile));
     await settleReal(tester, rounds: 9);
     expect(find.descendant(of: _sheet, matching: find.text('Hi there')), findsWidgets, reason: 'titled by its words');

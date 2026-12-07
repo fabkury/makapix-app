@@ -107,12 +107,13 @@ extension _EditorEmoji on _EditorPageState {
   /// Commit the Emoji Draft: one `SpriteStamp` (one undo step, one journal line). On a hidden
   /// or locked layer the Draft stays open and the editor says why.
   ///
-  /// [live] keeps the emoji as an Emoji layer instead (ADR 0064). On an active Emoji layer
-  /// every commit does: the Draft is that layer being edited.
+  /// [live] keeps the emoji as an Emoji layer instead (ADR 0064). So does every commit of a
+  /// Draft opened from an Emoji layer: it is that layer being edited. A fresh Draft over any
+  /// Live layer is stamped on a new layer above it, by the engine (ADR 0073).
   void _commitEmoji({bool live = false}) {
     final d = _emoji;
     if (d == null) return;
-    final inPlace = _activeLive?.kind == 'emoji';
+    final inPlace = _liveEditOpen && _activeLive?.kind == 'emoji';
     if (live || inPlace) {
       if (inPlace && _activeLayerMap?['locked'] == true) {
         _toast(context.l10n.refuseLayerLocked);
@@ -130,7 +131,9 @@ extension _EditorEmoji on _EditorPageState {
       _revealActiveLayerAfterLayout();
       return;
     }
-    if (!_activeLayerEditable) {
+    final above = _activeLive != null; // the stamp goes on a new layer; a lock is no obstacle
+    final hidden = (_activeLayerMap ?? const {})['visible'] == false;
+    if (above ? hidden : !_activeLayerEditable) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(context.l10n.textLayerLocked)));
@@ -144,6 +147,7 @@ extension _EditorEmoji on _EditorPageState {
     _rememberEmoji();
     _stepNote(_emojiGlyph);
     _act(stamp); // the stamp drops the engine's draft itself
+    if (above) _revealActiveLayerAfterLayout();
   }
 
   /// Discard the Emoji Draft.
