@@ -19,7 +19,7 @@ void main() {
     expect(normalizeAngleDeg(22.5), 22.5);
   });
 
-  test('parseAngleEntry accepts -360..360 with at most one decimal', () {
+  test('parseAngleEntry accepts any number, folded to the same angle, with at most one decimal', () {
     expect(parseAngleEntry('45'), 45);
     expect(parseAngleEntry(' 22.5 '), 22.5);
     expect(parseAngleEntry('22,5'), 22.5, reason: 'a decimal comma counts too');
@@ -29,8 +29,12 @@ void main() {
     expect(parseAngleEntry('12.34'), 12.3, reason: 'rounded to one decimal');
     expect(parseAngleEntry('-0.04'), 0);
     expect(parseAngleEntry('-0.04')!.isNegative, isFalse, reason: 'never a negative zero');
-    expect(parseAngleEntry('361'), isNull);
-    expect(parseAngleEntry('-360.1'), isNull);
+    expect(parseAngleEntry('361'), 1);
+    expect(parseAngleEntry('450'), 90);
+    expect(parseAngleEntry('-630'), 90);
+    expect(parseAngleEntry('1440'), 0);
+    expect(parseAngleEntry('100000'), -80);
+    expect(parseAngleEntry('-360.5'), -0.5);
     expect(parseAngleEntry(''), isNull);
     expect(parseAngleEntry('-'), isNull);
     expect(parseAngleEntry('abc'), isNull);

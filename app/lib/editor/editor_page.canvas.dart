@@ -1838,10 +1838,11 @@ extension _EditorCanvas on _EditorPageState {
           controller: ctrl,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-          // Up to three digits and one decimal (a decimal comma too: the decimal keyboard of
-          // many languages has no point).
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,3}([.,]\d?)?'))],
-          decoration: InputDecoration(labelText: ctx.l10n.sliderValueRange(fmtFixed(-360, 0), fmtFixed(360, 0)), suffixText: '°'),
+          // Any number, with one decimal (a decimal comma too: the decimal keyboard of many
+          // languages has no point). There is no range to state: the entry is folded to the
+          // same angle (`parseAngleEntry`). Nine digits is more turns than anyone types.
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,9}([.,]\d?)?'))],
+          decoration: const InputDecoration(suffixText: '°'),
           onSubmitted: (s) => Navigator.pop(ctx, parseAngleEntry(s)),
         ),
         actions: [

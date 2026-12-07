@@ -426,12 +426,12 @@ double normalizeAngleDeg(double deg) {
   return d;
 }
 
-/// What typed angle entry applies for the text [s]: a number in -360..360 (a decimal comma
-/// counts too), rounded to one decimal and folded by [normalizeAngleDeg]. Null when [s] is
-/// not a number or lies outside that range.
+/// What typed angle entry applies for the text [s]: any number (a decimal comma counts too),
+/// rounded to one decimal and folded by [normalizeAngleDeg], so 450 is 90 and -630 is 90: the
+/// same angle under another number (user decision 2026-12-07). Null when [s] is not a number.
 double? parseAngleEntry(String s) {
   final v = double.tryParse(s.trim().replaceAll(',', '.'));
-  if (v == null || !v.isFinite || v < -360 || v > 360) return null;
+  if (v == null || !v.isFinite) return null;
   return normalizeAngleDeg((v * 10).roundToDouble() / 10);
 }
 

@@ -116,10 +116,10 @@ void main() {
     await settleReal(tester);
     expect(_readout(tester), '-90', reason: 'Cancel changes nothing');
 
-    // Out of range: nothing is applied.
+    // More than a full turn is the same angle under another number.
     await _tapChip(tester);
     await _enter(tester, '400');
-    expect(_readout(tester), '-90');
+    expect(_readout(tester), '40');
 
     // Dragging the reticle takes over again: a whole degree, no decimal.
     await _tapChip(tester);
