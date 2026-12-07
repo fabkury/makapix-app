@@ -276,9 +276,9 @@ extension _EditorLive on _EditorPageState {
         if (_EditorPageState._gradKinds.contains(g.kind)) _gradKind = g.kind;
         _gradSmooth = g.smooth;
         if (argb.first != null) _primary = Color(argb.first!);
-        // The tool has a fixed roster of colors; a layer made elsewhere with more keeps the
-        // first ones while it is under edit.
-        _gradCount = argb.length.clamp(2, _gradExtra.length + 1);
+        // The tool offers as many colors as a Gradient layer or overlay holds; were one to
+        // carry more, it would keep the first ones while it is under edit.
+        _gradCount = argb.length.clamp(2, _gradMax);
         for (var i = 1; i < _gradCount; i++) {
           if (argb[i] != null) _gradExtra[i - 1] = Color(argb[i]!);
         }

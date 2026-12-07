@@ -151,6 +151,30 @@ void main() {
     expect(_calls(dir, 'RasterizeLayer'), hasLength(1));
   });
 
+  // The Gradient tool's color count: 32 with the switch on (what a Gradient layer holds), 8
+  // without it, as shipped. A hold on + repeats the step.
+  for (final on in [true, false]) {
+    testWidgets('the Gradient tool offers ${on ? 32 : 8} colors with the switch ${on ? 'on' : 'off'}', (tester) async {
+      liveLayersOn = on;
+      final dir = await pumpEditor(tester, const Locale('en'));
+      await _selectTool(tester, 'Gradient');
+      final plus = find.widgetWithText(ElevatedButton, '+');
+      await tester.ensureVisible(plus);
+      await tester.pump();
+      expect(tester.widget<ElevatedButton>(plus).onPressed, isNotNull);
+      final g = await tester.startGesture(tester.getCenter(plus));
+      await tester.pump(const Duration(milliseconds: 700)); // the hold begins
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 90));
+      }
+      await g.up();
+      await settleReal(tester, rounds: 4);
+      expect(tester.widget<ElevatedButton>(plus).onPressed, isNull, reason: 'the count is at its cap');
+      await closeEditor(tester);
+      expect('@'.allMatches(_calls(dir, 'SetGradientStops').last), hasLength(on ? 32 : 8));
+    });
+  }
+
   testWidgets('a gradient Draft kept live becomes a Gradient layer, which its tool reopens and edits in place (ADR 0074)',
       (tester) async {
     final dir = await pumpEditor(tester, const Locale('en'));

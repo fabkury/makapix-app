@@ -38,7 +38,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Line | two ends, width, color, AA, Mirror and Wrap as above |
 | Text | words, Font, pixel height, alignment, wrap width, color |
 | Emoji | which emoji, whole-number scale |
-| Gradient | the Gradient tool's kind, two endpoints, colors, smoothing, dither; fills the canvas (ADR 0074) |
+| Gradient | the Gradient tool's kind, two endpoints, colors (2 to 32), smoothing, dither; fills the canvas (ADR 0074) |
 
 **Effects.** Every Effect has an on/off switch. *Proposed* ranges follow existing tools.
 
@@ -140,6 +140,8 @@ other build has none of it and reads and writes `.mkpx` v10 as before.
 - Control tips (ADR 0056) for Keep live and the Effects sheet, if wanted.
 - Removing the switch (`live_flag.dart`, `-Live`, `MKPX_LIVE`, `mkpx_set_live_format`), which
   makes every build write v11: the one-way step ADR 0065 describes.
+  With it the Gradient tool offers 32 colors in every build (`_gradMax`; 8 without the
+  switch), and STATUS.md's "Gradient (2–8 colors…)" row needs the new range.
 - The version bump, the what's-new texts in nine files, STATUS.md's shipped line, and a server
   message if the Club should accept v11 layer files.
 - `SPEC.md` (git-ignored) still describes the editor without Live layers.

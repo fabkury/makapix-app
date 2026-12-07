@@ -83,7 +83,7 @@ extension _EditorEngine on _EditorPageState {
             }
           }
           if (gradCount != null) {
-            final n = gradCount.clamp(2, _gradExtra.length + 1);
+            final n = gradCount.clamp(2, _gradMax);
             if (n != _gradCount) {
               _gradCount = n;
               gradChanged = true;

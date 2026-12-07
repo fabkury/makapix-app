@@ -735,6 +735,14 @@ mod tests {
         }
         assert!(Live::parse_spec("gradient,Linear,0,0,1,1,linear,0,#000@0").is_err(), "one stop is not a gradient");
         assert!(Live::parse_spec("gradient,Spiral,0,0,1,1,linear,0,#000@0,#fff@1000000").is_err());
+        // The stop cap: 32 round-trip, the 33rd is refused.
+        let many = |n: usize| {
+            let stops: Vec<String> = (0..n).map(|i| format!("#{:02X}0000FF@{}", i, i * 1_000_000 / (n - 1))).collect();
+            format!("gradient,Linear,0,0,31,0,linear,0,{}", stops.join(","))
+        };
+        assert_eq!(MAX_LIVE_GRADIENT_STOPS, 32);
+        assert_eq!(Live::parse_spec(&many(32)).unwrap().spec(), many(32));
+        assert!(Live::parse_spec(&many(33)).is_err());
         assert!(Live::parse_spec("gradient,Linear,0,0,1,1,wavy,0,#000@0,#fff@1000000").is_err());
         let l = Live::parse_spec(GRAD).unwrap();
         assert_eq!((l.name(), l.default_layer_name(), l.engine_drawn()), ("gradient", "Gradient", true));

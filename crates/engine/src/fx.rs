@@ -27,8 +27,9 @@ pub const MAX_EFFECTS: usize = 16;
 pub const MAX_OUTLINE_WIDTH: u8 = 64;
 /// Drop shadow offset cap per axis (a full canvas).
 pub const MAX_SHADOW_OFFSET: i32 = 512;
-/// Gradient overlay: stops per gradient, and how far (canvas pixels) an endpoint may lie.
-pub const MAX_GRADIENT_STOPS: usize = 16;
+/// Gradient overlay: stops per gradient (16 until 2026-12-07; a build from before then refuses
+/// a file that holds more), and how far (canvas pixels) an endpoint may lie.
+pub const MAX_GRADIENT_STOPS: usize = 32;
 pub const MAX_GRADIENT_COORD: i32 = 2048;
 /// Transform: how far (canvas pixels) the pivot and the offset may lie, the scale range in
 /// thousandths (the Resize tool's 0.1 to 8, widened to 16), and the skew range in thousandths.
@@ -1143,6 +1144,14 @@ mod tests {
         assert!(EffectKind::parse_spec("color,#000,Shiny").is_err());
         assert!(EffectKind::parse_spec("gradient,Linear,0,0,1,1,255,Normal,linear,0,#000@0").is_err(), "one stop is not a gradient");
         assert!(EffectKind::parse_spec("gradient,Spiral,0,0,1,1,255,Normal,linear,0,#000@0,#fff@1000").is_err());
+        // The stop cap: 32 round-trip, the 33rd is refused.
+        let many = |n: usize| {
+            let stops: Vec<String> = (0..n).map(|i| format!("#{:02X}0000FF@{}", i, i * 1000 / (n - 1))).collect();
+            format!("gradient,Linear,0,0,31,0,255,Normal,linear,0,{}", stops.join(","))
+        };
+        assert_eq!(MAX_GRADIENT_STOPS, 32);
+        assert_eq!(EffectKind::parse_spec(&many(32)).unwrap().spec(), many(32));
+        assert!(EffectKind::parse_spec(&many(33)).is_err());
         assert!(EffectKind::parse_spec("invert,1").is_err());
         assert!(EffectKind::parse_spec("palettize,0,sometimes").is_err());
         for spec in ["outline,#11223344,inside,square,7", "shadow,#000000C8,-3,12"] {

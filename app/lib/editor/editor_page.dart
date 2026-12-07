@@ -483,10 +483,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
   int _alphaCutoff = 0; // Sel Lyr: alpha cutoff (0..254); pixels with alpha > this (opaque) are "selected"
   // Gradient: the first color is ALWAYS the primary color; the remaining (count-1) colors are
   // independent (_gradExtra). _gradCount is the total number of evenly-spaced colors, 2 up to
-  // _gradExtra.length + 1 (the engine's SetGradientStops has no cap of its own — the swatch
-  // roster is the limit). These are the defaults; _loadToolOrder restores the persisted roster
-  // and count over them (_kGradExtraPref / _kGradCountPref), _persistGradient stores them.
+  // _gradMax (the engine's SetGradientStops has no cap of its own). These are the defaults;
+  // _loadToolOrder restores the persisted roster and count over them (_kGradExtraPref /
+  // _kGradCountPref), _persistGradient stores them.
   int _gradCount = 2;
+  // The roster always holds 31 extras: the seven a store build offers, then 24 hues a
+  // twenty-fourth of the wheel apart, every other one darker, so a raised count always adds a
+  // color unlike its neighbor.
   final List<Color> _gradExtra = [
     const Color(0xFFFFFFFF),
     const Color(0xFFFF8000),
@@ -495,7 +498,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
     const Color(0xFF00C040),
     const Color(0xFFFFD000),
     const Color(0xFFE02020),
+    for (var i = 0; i < 24; i++) HSVColor.fromAHSV(1, i * 15.0, 1, i.isEven ? 1 : 0.6).toColor(),
   ];
+  // How many colors the Gradient tool offers: 32 with Live layers and Effects, the most a
+  // Gradient layer or a Gradient overlay holds (the engine's MAX_GRADIENT_STOPS); 8 in a build
+  // without them, as shipped. The launch makes it 32 for everyone.
+  int get _gradMax => liveLayersOn ? 32 : 8;
   // Patterns (ADR 0025): ONE global tile, remembered until replaced (null until the first pick),
   // with an On/Off flag per gated tool — pick Bayer 4×4 once, have the Pencil On and the Bucket
   // Off. The engine holds only what is in force for the current tool: _pushToolSettings resolves

@@ -55,7 +55,7 @@ The **spec** is the text form the DSL uses, comma-separated, kind first:
 | Outline | `outline,#RRGGBBAA,outside\|inside,round\|square,WIDTH` | width 1 to 64 |
 | Drop shadow | `shadow,#RRGGBBAA,DX,DY` | each offset -512 to 512 |
 | Color overlay | `color,#RRGGBBAA,BLEND` | a layer blend mode name |
-| Gradient overlay | `gradient,KIND,X0,Y0,X1,Y1,OPACITY,BLEND,linear\|smooth,DITHER,#RRGGBBAA@T,…` | canvas pixels -4096 to 4096; opacity 0 to 255; 2 to 16 stops, positions in thousandths, ascending |
+| Gradient overlay | `gradient,KIND,X0,Y0,X1,Y1,OPACITY,BLEND,linear\|smooth,DITHER,#RRGGBBAA@T,…` | canvas pixels -4096 to 4096; opacity 0 to 255; 2 to 32 stops (16 until 2026-12-07), positions in thousandths, ascending |
 | HSV | `hsv,H,S,V` | hue in tenths of a degree, -1800 to 1800; the others in thousandths, -1000 to 1000 |
 | Levels | `levels,LOW,GAMMA,HIGH` | low 0 to 254, high above low up to 255, gamma in thousandths 100 to 10000 |
 | Brightness and contrast | `bc,BRIGHTNESS,CONTRAST` | -255 to 255; contrast in thousandths, 0 to 4000 |
@@ -89,7 +89,8 @@ is milliradians and `TIP` the triangle's apex skew in thousandths; `SYM` and `WR
 
 For a Gradient layer `KIND` is `Linear`, `Reflected`, `Radial`, `Diamond` or `Conical`; the two
 endpoints are canvas pixels, -4096 to 4096; `DITHER` is the `SetGradientDither` token (`0` for
-none); there are 2 to 16 stops, each a color and a position in millionths. A reader that does
+none); there are 2 to 32 stops (16 until 2026-12-07; an earlier build refuses a file whose gradient
+holds more), each a color and a position in millionths. A reader that does
 not know a kind refuses the file, so a build from before 2026-12-07 cannot open a file that holds
 a Gradient layer.
 

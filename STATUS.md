@@ -232,7 +232,7 @@ instead of being refused. No new verb and no journal epoch; a new spec kind insi
 **2026-12-07, ADR 0075:** the Gradient overlay's Start X/Y and End X/Y sliders are gone from the Effects
 sheet. Edit there opens the overlay on the canvas as a Draft of the Gradient tool (two handles; the tool's
 row edits its kind, colors, smoothing and dither), Commit writes it back, and Commit or cancel returns to
-the sheet. A new Gradient overlay opens that way as soon as it is added. New verb `EffectEdit(layer, index)`. What a launch still needs is listed in the design doc.
+the sheet. A new Gradient overlay opens that way as soon as it is added. New verb `EffectEdit(layer, index)`. **2026-12-07:** a Gradient layer and a Gradient overlay hold up to **32 stops** (16 before; a beta build from before this refuses a file that holds more), and in a build with the switch the Gradient tool offers 2 to 32 colors (8 without it, as shipped), with a hold on − / + repeating the step. What a launch still needs is listed in the design doc.
 
 **Localization (i18n) — ✅ shipped in 1.12.0 (2026-10-02)** (ADR 0037; record `docs/i18n/PLAN.md`): the
 whole app in eight languages (en, es, pt-BR, fr, de, ru, ja, zh-Hans), following the device language with

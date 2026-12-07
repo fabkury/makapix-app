@@ -70,8 +70,8 @@ one thing the artist asked for.
   Gradient tool in hand, and no shell ever sent it, so no recorded journal changes. The old
   verb still adds a Gradient overlay, because journals from the first betas hold it and must
   replay as recorded. No journal epoch.
-- **Spec:** `gradient,KIND,X0,Y0,X1,Y1,linear|smooth,DITHER,#RRGGBBAA@POS,…` with 2 to 16
-  stops. A position is in millionths, not the overlay's thousandths: the tool spaces colors by
+- **Spec:** `gradient,KIND,X0,Y0,X1,Y1,linear|smooth,DITHER,#RRGGBBAA@POS,…` with 2 to 32
+  stops (16 when this was written; raised the same day, before any release beyond the beta). A position is in millionths, not the overlay's thousandths: the tool spaces colors by
   a fraction, and a thousandth of a 512-pixel gradient is half a pixel, enough to move a
   dithered edge away from what Commit paints.
 - **`.mkpx`:** no new version. v11 stores a Live layer's settings as its spec string, so the

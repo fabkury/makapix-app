@@ -628,28 +628,18 @@ extension _EditorControls on _EditorPageState {
           },
         ),
       ));
-      // Number of evenly-spaced colors in the gradient (2 up to the swatch roster); the swatch
-      // count follows. A compact − N + stepper, not a segmented toggle — seven segments would
-      // crowd the row (user decision, 2026-08-30). The buttons gray out at the bounds.
-      Widget step(String s, VoidCallback? onTap) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(0, 30),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                backgroundColor: const Color(0xFF2E3237),
-              ),
-              onPressed: onTap,
-              child: Text(s, style: const TextStyle(fontSize: 11)),
-            ),
-          );
+      // Number of evenly-spaced colors in the gradient (2 up to _gradMax); the swatch count
+      // follows. A compact − N + stepper, not a segmented toggle — seven segments would crowd
+      // the row (user decision, 2026-08-30). The buttons gray out at the bounds, and a hold
+      // repeats the step (user decision, 2026-12-07: 32 colors are 30 taps away otherwise).
+      Widget step(String s, VoidCallback? onTap) => _GradStepButton(label: s, onStep: onTap);
       void setGradCount(int n) {
         setState(() => _gradCount = n);
         _sendGradientStops();
         _persistGradient();
       }
 
-      final maxGrad = _gradExtra.length + 1;
+      final maxGrad = _gradMax;
       children.add(step('−', _gradCount > 2 ? () => setGradCount(_gradCount - 1) : null));
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -2434,6 +2424,65 @@ class _DraftSymbol extends StatelessWidget {
         const SizedBox(width: 1.5),
         glyph(Icons.check),
       ]),
+    );
+  }
+}
+
+/// A button of the Gradient tool's color-count stepper: a tap is one step, a hold repeats it.
+class _GradStepButton extends StatefulWidget {
+  const _GradStepButton({required this.label, required this.onStep});
+
+  final String label;
+  final VoidCallback? onStep;
+
+  @override
+  State<_GradStepButton> createState() => _GradStepButtonState();
+}
+
+class _GradStepButtonState extends State<_GradStepButton> {
+  Timer? _repeat;
+
+  void _stop() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant _GradStepButton old) {
+    super.didUpdateWidget(old);
+    if (widget.onStep == null) _stop(); // reached the end of the range mid-hold
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: GestureDetector(
+        onLongPressStart: widget.onStep == null
+            ? null
+            : (_) {
+                _stop();
+                widget.onStep?.call();
+                _repeat = Timer.periodic(const Duration(milliseconds: 90), (_) => widget.onStep?.call());
+              },
+        onLongPressEnd: (_) => _stop(),
+        onLongPressCancel: _stop,
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(0, 30),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            backgroundColor: const Color(0xFF2E3237),
+          ),
+          onPressed: widget.onStep,
+          child: Text(widget.label, style: const TextStyle(fontSize: 11)),
+        ),
+      ),
     );
   }
 }
