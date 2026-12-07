@@ -1,10 +1,12 @@
 //! Live layers in the session (ADR 0064): making one, editing it in place, rasterizing it, and
 //! keeping every other verb from painting on it.
 //!
-//! **Making one.** `ShapeKeepLive()` is the Commit pill's third choice on a shape or line
-//! Draft: instead of stamping the figure onto the active layer it puts it on a new Live layer
-//! just above, with every setting that shaped it. The new layer becomes the active one
-//! (ADR 0073), so figures kept one after another stack in the order they were drawn.
+//! **Making one.** `ShapeKeepLive()` is the Commit pill's third choice on a shape, line, or
+//! gradient Draft: instead of painting the active layer it puts the figure or the gradient on
+//! a new Live layer just above, with every setting that shaped it. The new layer becomes the
+//! active one (ADR 0073), so what is kept one after another stacks in the order it was made.
+//! A Gradient layer (ADR 0074) fills the canvas; nothing is selected when one is made, because
+//! a Live layer holds no selection.
 //!
 //! **Editing one.** The shell opens a Draft from a Live layer's settings when the artist picks
 //! its tool or presses Edit, and says so with `LiveEdit()`. While that layer is under edit the
@@ -15,8 +17,8 @@
 //!
 //! **Drawing over one (ADR 0073).** A Draft that was NOT opened from the layer is something
 //! new, whatever its kind. Nothing paints on a Live layer, so its commit goes on a new layer
-//! just above, which becomes the active one: a Pixel layer for the plain commit (a figure,
-//! typed words, an emoji: `Session::paint_above_live`), a Live layer for Keep live. A lock on
+//! just above, which becomes the active one: a Pixel layer for the plain commit (a figure, a
+//! gradient, typed words, an emoji: `Session::paint_above_live`), a Live layer for Keep live. A lock on
 //! the layer below is no obstacle; a hidden active layer refuses as it does everywhere.
 //!
 //! **Protecting one.** A Live layer's pixels are derived from its settings, so nothing may
@@ -53,13 +55,14 @@ use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::Frame;
 use crate::geom::Point;
-use crate::live::{Held, Live, ShapeSpec};
+use crate::live::{GradientLive, Held, Live, ShapeSpec};
 use crate::tool::ToolKind;
 
 /// What a Live layer is made from, kept so Repeat and Echo can make another (ADR 0066).
 #[derive(Clone)]
 pub(super) enum LiveSeed {
     Shape(ShapeSpec),
+    Gradient(GradientLive),
     Text { mask: BitMask, pos: Point, color: Rgba8, data: Vec<u8> },
     Emoji { sprite: Sprite, scale: u32, pos: Point, data: Vec<u8> },
 }
@@ -70,6 +73,7 @@ impl LiveSeed {
         match self {
             LiveSeed::Shape(s) if s.kind == ToolKind::Line => "live-line",
             LiveSeed::Shape(_) => "live-shape",
+            LiveSeed::Gradient(_) => "live-gradient",
             LiveSeed::Text { .. } => "live-text",
             LiveSeed::Emoji { .. } => "live-emoji",
         }
@@ -78,6 +82,7 @@ impl LiveSeed {
     pub(super) fn history_op(&self) -> crate::history::Op {
         match self {
             LiveSeed::Shape(s) => crate::history::Op::of_tool(s.kind),
+            LiveSeed::Gradient(_) => crate::history::Op::Gradient,
             LiveSeed::Text { .. } => crate::history::Op::Text,
             LiveSeed::Emoji { .. } => crate::history::Op::Emoji,
         }
@@ -86,6 +91,7 @@ impl LiveSeed {
     pub(super) fn same(&self, o: &LiveSeed) -> bool {
         match (self, o) {
             (LiveSeed::Shape(a), LiveSeed::Shape(b)) => a == b,
+            (LiveSeed::Gradient(a), LiveSeed::Gradient(b)) => a == b,
             (LiveSeed::Emoji { sprite, scale, pos, .. }, LiveSeed::Emoji { sprite: a, scale: b, pos: c, .. }) => {
                 sprite == a && scale == b && pos == c
             }
@@ -105,6 +111,8 @@ impl LiveSeed {
                 }],
                 vec![s.color],
             ),
+            // Its first and last colors, as the Gradient commit's swatch.
+            LiveSeed::Gradient(g) => (vec![], g.stops.first().into_iter().chain(g.stops.last()).map(|s| s.0).collect()),
             LiveSeed::Text { color, .. } => (vec![], vec![*color]),
             LiveSeed::Emoji { scale, .. } => (vec![*scale as f32], vec![]),
         }
@@ -112,7 +120,7 @@ impl LiveSeed {
 
     pub(super) fn retained_bytes(&self) -> usize {
         match self {
-            LiveSeed::Shape(_) => 0,
+            LiveSeed::Shape(_) | LiveSeed::Gradient(_) => 0,
             LiveSeed::Text { data, .. } | LiveSeed::Emoji { data, .. } => data.len(),
         }
     }
@@ -151,13 +159,52 @@ impl Session {
         })
     }
 
-    /// The active layer's index when the open figure Draft edits it in place: it is a Shape
-    /// layer, a figure tool is in hand, and the Draft was opened from this very layer
-    /// (`LiveEdit()`, ADR 0073). A Draft drawn fresh is a new figure, never an edit.
+    /// The gradient Draft as a Gradient layer's settings (ADR 0074): the Draft's endpoints in
+    /// canvas coordinates and the Gradient tool's settings. `None` without a Draft, with
+    /// another tool in hand, or with fewer than two stops (nothing to draw between).
+    fn gradient_draft_spec(&self) -> Option<GradientLive> {
+        let (a, b) = self.shape_draft?;
+        let g = &self.settings.gradient;
+        if self.tool != ToolKind::Gradient || g.stops.len() < 2 {
+            return None;
+        }
+        let o = self.doc.origin();
+        Some(GradientLive {
+            kind: g.kind,
+            a: Point::new(a.x - o.x, a.y - o.y),
+            b: Point::new(b.x - o.x, b.y - o.y),
+            smooth: g.smoothstep,
+            dither: g.dither,
+            stops: g
+                .stops
+                .iter()
+                .take(crate::live::MAX_LIVE_GRADIENT_STOPS)
+                .map(|s| (s.color, (s.t as f64 * 1_000_000.0).round().clamp(0.0, 1_000_000.0) as u32))
+                .collect(),
+        })
+    }
+
+    /// The open figure or gradient Draft as the settings of the Live layer it would make.
+    fn draft_live(&self) -> Option<Live> {
+        if self.tool == ToolKind::Gradient {
+            self.gradient_draft_spec().map(Live::Gradient)
+        } else {
+            self.shape_draft_spec().map(Live::Shape)
+        }
+    }
+
+    /// The active layer's index when the open Draft edits it in place: it is a Shape layer
+    /// with a figure tool in hand, or a Gradient layer with the Gradient tool, and the Draft
+    /// was opened from this very layer (`LiveEdit()`, ADR 0073). A Draft drawn fresh is
+    /// something new, never an edit.
     fn live_shape_target(&self) -> Option<usize> {
         let f = self.doc.active_frame();
-        let l = f.active_layer();
-        (matches!(l.live, Some(Live::Shape(_))) && ShapeSpec::holds(self.tool) && self.live_edit_here()).then_some(f.active_layer)
+        let fits = match &f.active_layer().live {
+            Some(Live::Shape(_)) => ShapeSpec::holds(self.tool),
+            Some(Live::Gradient(_)) => self.tool == ToolKind::Gradient,
+            _ => false,
+        };
+        (fits && self.live_edit_here()).then_some(f.active_layer)
     }
 
     fn clear_shape_draft(&mut self) {
@@ -167,17 +214,17 @@ impl Session {
         self.triangle_tip = 0.0;
     }
 
-    /// Write the open figure Draft back to the active Shape layer (see the module doc).
-    /// Returns false when this is not an in-place edit, so the caller goes on to its own work.
-    /// A lock freezes a Live layer's settings: refused, the Draft kept.
+    /// Write the open figure or gradient Draft back to the active Shape or Gradient layer
+    /// (see the module doc). Returns false when this is not an in-place edit, so the caller
+    /// goes on to its own work. A lock freezes a Live layer's settings: refused, the Draft kept.
     pub(super) fn shape_commit_in_place(&mut self) -> bool {
         let Some(li) = self.live_shape_target() else { return false };
-        let Some(spec) = self.shape_draft_spec() else { return true }; // nothing drafted: nothing to do
+        let Some(live) = self.draft_live() else { return true }; // nothing drafted: nothing to do
         if self.doc.active_frame().layers[li].locked {
             self.refuse("the layer is locked, unlock it to change it");
             return true;
         }
-        let live = Live::Shape(spec).canonical();
+        let live = live.canonical();
         if self.doc.active_frame().layers[li].live.as_ref() != Some(&live) {
             let canvas = self.doc.canvas_rect();
             self.edit_frame(|s| {
@@ -190,17 +237,22 @@ impl Session {
         true
     }
 
-    /// `ShapeKeepLive()`: the open shape or line Draft becomes a new Live layer just above the
-    /// active layer, and that layer becomes the active one. With a Shape layer under edit it
-    /// is the same as `ShapeCommit()`: the layer being edited takes the Draft. One undo step.
-    /// Refused at the layer cap; a no-op without a figure Draft.
+    /// `ShapeKeepLive()`: the open shape, line, or gradient Draft becomes a new Live layer just
+    /// above the active layer, and that layer becomes the active one. With a Shape or Gradient
+    /// layer under edit it is the same as `ShapeCommit()`: the layer being edited takes the
+    /// Draft. One undo step. Refused at the layer cap; a no-op without such a Draft, and for a
+    /// gradient while something is selected (a Gradient layer fills the canvas, which is not
+    /// what the Draft shows then).
     pub fn shape_keep_live(&mut self) {
         if self.shape_commit_in_place() {
             return;
         }
-        let Some(spec) = self.shape_draft_spec() else { return };
+        let seed = match self.draft_live() {
+            Some(Live::Shape(spec)) => LiveSeed::Shape(spec),
+            Some(Live::Gradient(g)) if !self.has_selection() => LiveSeed::Gradient(g),
+            _ => return,
+        };
         let layers = self.doc.active_frame().layers.len();
-        let seed = LiveSeed::Shape(spec);
         self.plant_live(&seed, "ShapeKeepLive");
         if self.doc.active_frame().layers.len() == layers {
             return; // refused: the Draft stays
@@ -221,6 +273,7 @@ impl Session {
         let canvas = self.doc.canvas_rect();
         let (live, pixels) = match seed {
             LiveSeed::Shape(spec) => (Live::Shape(spec.clone()).canonical(), None),
+            LiveSeed::Gradient(g) => (Live::Gradient(g.clone()).canonical(), None),
             LiveSeed::Text { mask, pos, color, data } => {
                 (Live::Text(Held { pos: *pos, data: data.clone() }), Some(self.mask_pixels(mask, *pos, *color)))
             }
@@ -297,7 +350,7 @@ impl Session {
             LiveSeed::Emoji { sprite, scale, pos, data } => {
                 (Live::Emoji(Held { pos: *pos, data: data.clone() }), self.sprite_pixels(sprite, *scale, *pos))
             }
-            LiveSeed::Shape(_) => return,
+            LiveSeed::Shape(_) | LiveSeed::Gradient(_) => return,
         };
         let l = &self.doc.active_frame().layers[li];
         if l.locked {
@@ -391,13 +444,13 @@ impl Session {
         self.edit_frame(|s| s.doc.active_frame_mut().layers[layer].rasterize());
     }
 
-    /// The active frame with the Shape layer under edit drawn from the open Draft, for the
-    /// display (see the module doc). `None` when no in-place edit is under way.
+    /// The active frame with the Shape or Gradient layer under edit drawn from the open Draft,
+    /// for the display (see the module doc). `None` when no in-place edit is under way.
     pub(super) fn live_edit_preview_frame(&self) -> Option<Frame> {
         let li = self.live_shape_target()?;
-        let spec = self.shape_draft_spec()?;
+        let live = self.draft_live()?;
         let mut frame = self.doc.active_frame().clone(); // copy-on-write
-        frame.layers[li].live = Some(Live::Shape(spec));
+        frame.layers[li].live = Some(live);
         frame.layers[li].render_live(self.doc.canvas_rect());
         Some(frame)
     }
@@ -480,12 +533,6 @@ impl Session {
     }
 }
 
-/// Whether `tool` paints the active layer when its Draft commits: every figure tool, for the
-/// in-place check in `shape_commit`.
-pub(super) fn is_figure_tool(tool: ToolKind) -> bool {
-    ShapeSpec::holds(tool)
-}
-
 #[cfg(test)]
 mod tests {
     use crate::color::Rgba8;
@@ -539,6 +586,133 @@ mod tests {
         let mut l = Session::new(16, 16);
         l.run_script("SelectTool(Line); ShapeSet(0,0,9,9); ShapeKeepLive()").unwrap();
         assert_eq!(l.doc.active_frame().layers[1].name, "Line");
+    }
+
+    /// A 16×16 drawing with a red-to-blue gradient Draft across row 0, Gradient tool in hand.
+    fn gradient_drafted() -> Session {
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Gradient); SetGradientStops([#ff0000@0,#0000ff@1]); ShapeSet(0,0,15,0)").unwrap();
+        s
+    }
+
+    const BLUE: Rgba8 = Rgba8::rgb(0, 0, 255);
+
+    #[test]
+    fn a_gradient_kept_live_is_a_layer_that_fills_the_canvas() {
+        // ADR 0074. On an empty layer the gradient shows, which an overlay never could.
+        let mut s = gradient_drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (2, 1));
+        assert!(f.layers[0].pixels.is_empty(), "nothing was painted on the layer below");
+        assert!(f.layers[1].effects.is_empty(), "a layer, not an overlay");
+        assert_eq!(f.layers[1].name, "Gradient");
+        assert_eq!(spec(&s, 1).unwrap(), "gradient,Linear,0,0,15,0,linear,0,#FF0000FF@0,#0000FFFF@1000000");
+        assert_eq!((shown(&s, 0, 0), shown(&s, 15, 15)), (RED, BLUE));
+        assert!(s.shape_draft().is_none(), "the Draft is consumed");
+        assert!(s.can_repeat());
+        // It is exactly what the plain commit paints.
+        let mut p = gradient_drafted();
+        p.run_script("ShapeCommit()").unwrap();
+        assert_eq!(p.doc.active_frame().layers.len(), 1);
+        assert_eq!(frame_hash(&p), frame_hash(&s));
+        // Repeat makes another; Undo takes each away.
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        s.run_script("Undo(); Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 1);
+        assert_eq!(shown(&s, 0, 0), Rgba8::TRANSPARENT);
+        // With something selected the Draft shows a gradient inside the selection, which a
+        // Gradient layer cannot hold: nothing happens, and the Draft stays.
+        let mut sel = gradient_drafted();
+        sel.run_script("SelectAll(); ShapeKeepLive()").unwrap();
+        assert_eq!(sel.doc.active_frame().layers.len(), 1);
+        assert!(sel.shape_draft().is_some());
+    }
+
+    #[test]
+    fn a_draft_opened_from_a_gradient_layer_edits_it_in_place() {
+        let mut s = gradient_drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let depth = s.doc.history.undo.len();
+        // Reopened upside down, with another kind: the preview is the layer drawn from the Draft.
+        s.run_script("SetGradientType(Radial); ShapeSet(15,0,0,0); LiveEdit()").unwrap();
+        let preview = s.live_edit_preview_frame().expect("an in-place edit is open");
+        assert_eq!(render::composite_frame(&preview, s.doc.canvas_rect()).get(15, 0), RED);
+        assert_eq!(shown(&s, 0, 0), RED, "the document waits for the commit");
+        s.run_script("ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 2, "no new layer, nothing painted");
+        assert!(spec(&s, 1).unwrap().starts_with("gradient,Radial,15,0,0,0,"));
+        assert_eq!((shown(&s, 15, 0), shown(&s, 0, 0)), (RED, BLUE));
+        assert_eq!(s.doc.history.undo.len(), depth + 1);
+        // Keep live on the layer under edit is the same edit, and the same settings record nothing.
+        s.run_script("ShapeSet(15,0,0,0); LiveEdit(); ShapeKeepLive()").unwrap();
+        assert_eq!((s.doc.active_frame().layers.len(), s.doc.history.undo.len()), (2, depth + 1));
+        // A figure tool does not edit a Gradient layer: its Draft is something new.
+        s.run_script("SelectTool(Rectangle); ShapeSet(1,1,2,2); LiveEdit(); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        assert!(spec(&s, 1).unwrap().starts_with("gradient,Radial,"));
+    }
+
+    #[test]
+    fn a_gradient_drawn_fresh_over_a_live_layer_goes_on_a_new_layer() {
+        // ADR 0074 amends 0073: the plain commit is no longer refused there.
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let shape = spec(&s, 1).unwrap();
+        s.run_script("SelectTool(Gradient); SetGradientStops([#00ff00@0,#00ff00@1]); ShapeSet(0,0,15,0)").unwrap();
+        let (seq0, _) = s.refusal_state();
+        s.run_script("ShapeCommit()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (3, 2));
+        assert!(f.layers[2].live.is_none(), "Commit makes pixels");
+        assert_eq!(spec(&s, 1).unwrap(), shape);
+        assert_eq!(shown(&s, 3, 3), Rgba8::rgb(0, 255, 0));
+        assert_eq!(s.refusal_state().0, seq0, "not refused");
+        assert!(s.shape_draft().is_none());
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 2);
+        // Keep live there makes a Gradient layer above, as over any layer.
+        s.run_script("ShapeSet(0,0,15,0); ShapeKeepLive()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        assert!(spec(&s, 2).unwrap().starts_with("gradient,Linear,"));
+        // Painting on a Gradient layer is refused, naming its kind.
+        s.run_script("SelectTool(Pencil); Tap(8,8)").unwrap();
+        assert_eq!(s.refusal_state().1, Some("this is a gradient layer, rasterize it to paint on it"));
+    }
+
+    #[test]
+    fn a_gradient_layer_moves_turns_and_resizes_by_its_endpoints() {
+        let mut s = gradient_drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        // Move shifts the endpoints; the canvas stays covered.
+        s.run_script("NudgeLayers(4,0)").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("gradient,Linear,4,0,19,0,"));
+        assert_eq!((shown(&s, 0, 0), shown(&s, 4, 9)), (RED, RED));
+        assert_ne!(shown(&s, 15, 0), BLUE, "the far end is past the edge now");
+        s.run_script("Undo()").unwrap();
+        // A quarter turn stands it up, about the middle of its endpoints.
+        s.run_script("RotateLayer(1)").unwrap();
+        let live = s.doc.active_frame().layers[1].live.clone().unwrap();
+        let (a, b) = live.ends().unwrap();
+        assert_eq!((a.x, (b.y - a.y).abs()), (b.x, 15));
+        assert_eq!(shown(&s, 0, 5), shown(&s, 15, 5), "one color along a row");
+        assert_ne!(shown(&s, 0, 0), shown(&s, 0, 7), "and it runs down the canvas");
+        s.run_script("Undo()").unwrap();
+        // Resize moves the endpoints apart; the draft previews it and the commit keeps it live.
+        s.run_script("ScaleDraftBegin(); ScaleDraftSet(2000,1000)").unwrap();
+        assert!(s.scale_draft_preview_frame().is_some());
+        s.run_script("ScaleDraftCommit()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("gradient,Linear,-7,0,23,0,"));
+        // A Transform effect goes into the endpoints too, and Rasterize spends it.
+        s.run_script("Undo(); AddEffect(1,transform,16,16,0,0,1000,1000,0,0,0,h,plain,1000)").unwrap();
+        assert_eq!((shown(&s, 0, 0), shown(&s, 15, 0)), (BLUE, RED), "flipped left to right");
+        assert!(spec(&s, 1).unwrap().starts_with("gradient,Linear,0,0,15,0,"), "the settings are the artist's own");
+        let look = frame_hash(&s);
+        s.run_script("RasterizeLayer(1)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        assert!(l.live.is_none() && l.effects.is_empty());
+        assert_eq!(frame_hash(&s), look);
     }
 
     #[test]

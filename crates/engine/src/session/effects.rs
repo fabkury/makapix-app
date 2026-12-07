@@ -137,7 +137,7 @@ impl Session {
     }
 
     /// Whether a selection exists (an Effect cannot be limited to one).
-    fn has_selection(&self) -> bool {
+    pub(super) fn has_selection(&self) -> bool {
         self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some()
     }
 
@@ -328,6 +328,10 @@ impl Session {
     /// `GradientKeepLive()`: the open gradient Draft becomes a Gradient overlay on the active
     /// layer (full opacity, Normal), with the Gradient tool's current settings and the Draft's
     /// endpoints. The Draft closes when the Effect was added.
+    ///
+    /// The shell no longer sends this: since ADR 0074 Keep live on a gradient Draft is
+    /// `ShapeKeepLive()`, which makes a Gradient layer. The verb stays, with this meaning, for
+    /// the journals that hold it.
     pub fn gradient_keep_live(&mut self) {
         let Some((a, b)) = self.shape_draft else { return };
         if self.tool != ToolKind::Gradient || self.has_selection() {

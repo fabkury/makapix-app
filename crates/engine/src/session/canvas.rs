@@ -1163,39 +1163,35 @@ impl Session {
         self.scale_draft.as_ref().map(|d| (d.off.x, d.off.y))
     }
 
-    // ---- Rotate and Resize on a Shape or Line layer (ADR 0072): the draft changes the
-    //      figure's settings, and the figure is drawn afresh; no pixel is resampled. ----
+    // ---- Rotate and Resize on a Shape, Line, or Gradient layer (ADR 0072, 0074): the draft
+    //      changes the layer's settings, and it is drawn afresh; no pixel is resampled. ----
 
-    /// The active layer as the target of such a draft: its figure, the pivot (the figure's
-    /// center, storage coordinates), and the box around its two corners for the shell's
-    /// handle. `None` unless the layer is a Shape or Line layer that may change (visible, not
-    /// locked) and nothing is selected: a selection on a Live layer is pixels, and those stay
-    /// refused.
+    /// The active layer as the target of such a draft: its settings, the pivot (the middle of
+    /// its two corners or endpoints, storage coordinates), and the box around those two points
+    /// for the shell's handle. `None` unless the layer is a Shape, Line, or Gradient layer that
+    /// may change (visible, not locked) and nothing is selected: a selection on a Live layer is
+    /// pixels, and those stay refused.
     fn live_draft_target(&self) -> Option<(super::LiveDraft, PointF, IRect)> {
         let l = self.doc.active_frame().active_layer();
         let has_sel = self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some();
         if !l.visible || l.locked || has_sel {
             return None;
         }
-        let Some(crate::live::Live::Shape(spec)) = &l.live else { return None };
+        let spec = l.live.as_ref()?;
+        let (a, b) = spec.ends()?;
         let o = self.doc.origin();
-        let (c2x, c2y) = spec.center2();
+        let (c2x, c2y) = (a.x + b.x + 1, a.y + b.y + 1);
         let pivot = PointF::new(o.x as f32 + c2x as f32 / 2.0, o.y as f32 + c2y as f32 / 2.0);
-        let handle = IRect::new(
-            o.x + spec.a.x.min(spec.b.x),
-            o.y + spec.a.y.min(spec.b.y),
-            (spec.a.x - spec.b.x).unsigned_abs() + 1,
-            (spec.a.y - spec.b.y).unsigned_abs() + 1,
-        );
-        // A Line has no angle of its own: its draft opens at zero.
-        let base = if spec.kind == crate::tool::ToolKind::Line { 0.0 } else { spec.rot_mrad as f32 / 1000.0 };
+        let handle = IRect::new(o.x + a.x.min(b.x), o.y + a.y.min(b.y), (a.x - b.x).unsigned_abs() + 1, (a.y - b.y).unsigned_abs() + 1);
+        // A Line or a gradient has no angle of its own: its draft opens at zero.
+        let base = spec.own_angle();
         Some((super::LiveDraft { lid: l.id, spec: spec.clone(), base }, pivot, handle))
     }
 
     /// Draw layer `lid` of the preview `frame` from `spec`.
-    fn live_draft_show(&self, frame: &mut Frame, lid: u32, spec: crate::live::ShapeSpec) {
+    fn live_draft_show(&self, frame: &mut Frame, lid: u32, spec: crate::live::Live) {
         if let Some(li) = frame.layer_index_by_id(lid) {
-            frame.layers[li].live = Some(crate::live::Live::Shape(spec));
+            frame.layers[li].live = Some(spec);
             frame.layers[li].render_live(self.doc.canvas_rect());
         }
     }
@@ -1203,7 +1199,7 @@ impl Session {
     /// Write a rotate or scale draft's result to its Shape or Line layer: one undo step, and
     /// `op` armed for Repeat. Nothing when the layer is gone, was locked meanwhile, or already
     /// holds exactly that figure.
-    fn live_draft_commit(&mut self, fid: u32, lid: u32, spec: crate::live::ShapeSpec, op: RepeatOp) {
+    fn live_draft_commit(&mut self, fid: u32, lid: u32, spec: crate::live::Live, op: RepeatOp) {
         let f = self.doc.active_frame();
         if f.id != fid {
             return;
@@ -1213,7 +1209,7 @@ impl Session {
             self.refuse("the layer is locked, unlock it to change it");
             return;
         }
-        let live = crate::live::Live::Shape(spec).canonical();
+        let live = spec.canonical();
         if f.layers[li].live.as_ref() == Some(&live) {
             return;
         }

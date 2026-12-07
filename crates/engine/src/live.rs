@@ -14,7 +14,7 @@ use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::fx::Transform;
 use crate::geom::{EdgeWrap, IRect, Point, Size};
-use crate::tool::{self, Clip, PaintMode, SymMode, Symmetry, ToolKind};
+use crate::tool::{self, Clip, DitherKind, GradientKind, GradientSpec, PaintMode, Stop, SymMode, Symmetry, ToolKind};
 
 /// How far (canvas pixels) a shape endpoint may lie from the canvas origin: a Draft's endpoints
 /// may leave the canvas, and a Move may carry them further.
@@ -36,6 +36,171 @@ pub enum Live {
     Text(Held),
     /// One emoji at a whole-number scale; held the same way (ADR 0059).
     Emoji(Held),
+    /// A gradient across the whole canvas, with the Gradient tool's settings (ADR 0074).
+    Gradient(GradientLive),
+}
+
+/// Stops a Gradient layer may hold, as a Gradient overlay's.
+pub const MAX_LIVE_GRADIENT_STOPS: usize = crate::fx::MAX_GRADIENT_STOPS;
+
+/// A gradient of the Gradient tool with every setting that shaped it (ADR 0074). It fills the
+/// canvas, as the tool's commit does with nothing selected; a stop keeps its own alpha, so a
+/// gradient that fades to nothing shows the layers below.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GradientLive {
+    pub kind: GradientKind,
+    /// The Draft's two endpoints, canvas coordinates.
+    pub a: Point,
+    pub b: Point,
+    pub smooth: bool,
+    pub dither: DitherKind,
+    /// A stop is a color and its position in millionths (the tool keeps a fraction; a
+    /// thousandth would move a dithered edge on a large canvas).
+    pub stops: Vec<(Rgba8, u32)>,
+}
+
+/// Where a Transform sends the pixel `p`: its center is mapped, and the pixel that center lands
+/// in is the answer.
+fn sent(p: Point, t: &Transform) -> Point {
+    let m = t.matrix();
+    let (px, py) = (t.pivot2.0 as f64 / 2.0, t.pivot2.1 as f64 / 2.0);
+    let (ox, oy) = (t.offset.0 as f64, t.offset.1 as f64);
+    let half_up = |v: f64| (v + 0.5).floor();
+    let lim = MAX_LIVE_COORD as f64;
+    let (dx, dy) = (p.x as f64 + 0.5 - px, p.y as f64 + 0.5 - py);
+    Point::new(
+        half_up(px + ox + m[0] * dx + m[1] * dy - 0.5).clamp(-lim, lim) as i32,
+        half_up(py + oy + m[2] * dx + m[3] * dy - 0.5).clamp(-lim, lim) as i32,
+    )
+}
+
+impl GradientLive {
+    /// The gradient as the Gradient tool's own settings.
+    pub fn tool_spec(&self) -> GradientSpec {
+        GradientSpec {
+            kind: self.kind,
+            stops: self.stops.iter().map(|&(c, t)| Stop::new(c, t as f32 / 1_000_000.0)).collect(),
+            smoothstep: self.smooth,
+            dither: self.dither,
+        }
+    }
+
+    /// Draw the gradient into a fresh layer buffer of `storage` size: the whole canvas, exactly
+    /// as the tool's commit paints an empty layer.
+    pub fn render(&self, storage: Size, canvas: IRect) -> RgbaBuffer {
+        let mut buf = RgbaBuffer::from_size(storage);
+        let o = Point::new(canvas.x, canvas.y);
+        let (a, b) = (Point::new(self.a.x + o.x, self.a.y + o.y), Point::new(self.b.x + o.x, self.b.y + o.y));
+        tool::apply_gradient(&mut buf, None, canvas, &self.tool_spec(), a, b, o);
+        buf
+    }
+
+    /// The gradient with a Transform done to its endpoints (ADR 0074): each goes where the
+    /// Transform sends it, and the gradient is drawn afresh between them. Endpoints cannot say
+    /// everything a Transform can: a Conical gradient that is flipped keeps sweeping the same
+    /// way round, and a stretch along one axis leaves a Radial gradient round (user decision:
+    /// the closest endpoints, and the layer stays live).
+    pub fn transformed(&self, t: &Transform) -> GradientLive {
+        GradientLive { a: sent(self.a, t), b: sent(self.b, t), ..self.clone() }
+    }
+
+    /// Twice the midpoint of the two endpoints, in the unit a Transform's pivot is kept in.
+    pub fn center2(&self) -> (i32, i32) {
+        (self.a.x + self.b.x + 1, self.a.y + self.b.y + 1)
+    }
+
+    /// The endpoints turned by `mrad` (clockwise) about their midpoint, then moved by `off`.
+    ///
+    /// A quarter turn about the exact midpoint lands between pixels whenever the endpoints are
+    /// an odd number of pixels apart on one axis and an even number on the other, and rounding
+    /// that would creep: four turns would not bring the gradient back. So the pivot then sits
+    /// half a pixel off the midpoint, toward `b` along the odd axis. That half pixel turns with
+    /// the gradient, so the pivot is the same point before and after every quarter turn: two
+    /// turns reverse the gradient exactly and four are no change.
+    pub fn turned(&self, mrad: i32, off: Point) -> GradientLive {
+        if mrad.rem_euclid(6283) == 0 && off == Point::new(0, 0) {
+            return self.clone();
+        }
+        let (vx, vy) = (self.b.x - self.a.x, self.b.y - self.a.y);
+        let (mut cx, mut cy) = self.center2();
+        if (vx & 1) != (vy & 1) {
+            if vx & 1 != 0 {
+                cx += vx.signum();
+            } else {
+                cy += vy.signum();
+            }
+        }
+        self.transformed(&Transform { rot: mrad.rem_euclid(6283), offset: (off.x, off.y), ..Transform::identity((cx, cy)) })
+    }
+
+    /// The endpoints moved apart about their midpoint by the factors (thousandths) along the
+    /// canvas axes, then moved by `off`: as a Line's are.
+    pub fn resized(&self, sx_milli: i32, sy_milli: i32, off: Point) -> GradientLive {
+        if (sx_milli, sy_milli) == (1000, 1000) && off == Point::new(0, 0) {
+            return self.clone();
+        }
+        let (sx, sy) = (sx_milli as f64 / 1000.0, sy_milli as f64 / 1000.0);
+        let half_up = |v: f64| (v + 0.5).floor();
+        let lim = MAX_LIVE_COORD as f64;
+        let pt = |x: f64, y: f64| Point::new((x + off.x as f64).clamp(-lim, lim) as i32, (y + off.y as f64).clamp(-lim, lim) as i32);
+        let (c2x, c2y) = ((self.a.x + self.b.x) as f64, (self.a.y + self.b.y) as f64);
+        let (vx, vy) = ((self.b.x - self.a.x) as f64, (self.b.y - self.a.y) as f64);
+        GradientLive {
+            a: pt(half_up((c2x - sx * vx) / 2.0), half_up((c2y - sy * vy) / 2.0)),
+            b: pt(half_up((c2x + sx * vx) / 2.0), half_up((c2y + sy * vy) / 2.0)),
+            ..self.clone()
+        }
+    }
+
+    fn spec(&self) -> String {
+        let mut s = format!(
+            "gradient,{},{},{},{},{},{},{}",
+            self.kind.token(),
+            self.a.x,
+            self.a.y,
+            self.b.x,
+            self.b.y,
+            if self.smooth { "smooth" } else { "linear" },
+            self.dither.to_dsl()
+        );
+        for (c, t) in &self.stops {
+            s.push_str(&format!(",{}@{}", c.to_hex(), t));
+        }
+        s
+    }
+
+    fn parse(t: &[&str]) -> Result<GradientLive, String> {
+        if t.len() < 10 {
+            return Err("gradient: kind, x0, y0, x1, y1, linear|smooth, dither, then 2 or more stops".into());
+        }
+        let lim = MAX_LIVE_COORD;
+        let coord = |i: usize| -> Result<i32, String> {
+            t[i].parse::<i32>().map(|v| v.clamp(-lim, lim)).map_err(|_| format!("gradient: bad number '{}'", t[i]))
+        };
+        let smooth = match t[6] {
+            "smooth" => true,
+            "linear" => false,
+            o => return Err(format!("gradient: 'linear' or 'smooth', got '{}'", o)),
+        };
+        let mut stops = Vec::new();
+        for tok in &t[8..] {
+            let (c, at) = tok.split_once('@').ok_or_else(|| format!("gradient: stop '{}' needs @position", tok))?;
+            let c = Rgba8::from_hex(c).ok_or_else(|| format!("gradient: bad stop color '{}'", c))?;
+            let at = at.parse::<i64>().map_err(|_| format!("gradient: bad stop position '{}'", at))?;
+            stops.push((c, at.clamp(0, 1_000_000) as u32));
+        }
+        if stops.len() > MAX_LIVE_GRADIENT_STOPS {
+            return Err(format!("gradient: at most {} stops", MAX_LIVE_GRADIENT_STOPS));
+        }
+        Ok(GradientLive {
+            kind: GradientKind::parse(t[1]).ok_or_else(|| format!("gradient: bad kind '{}'", t[1]))?,
+            a: Point::new(coord(2)?, coord(3)?),
+            b: Point::new(coord(4)?, coord(5)?),
+            smooth,
+            dither: DitherKind::parse(t[7]).ok_or_else(|| format!("gradient: bad dither '{}'", t[7]))?,
+            stops,
+        })
+    }
 }
 
 /// What the engine keeps of a Live layer whose pixels the SHELL draws: the top-left of the
@@ -372,6 +537,7 @@ impl Live {
             Live::Shape(_) => "shape",
             Live::Text(_) => "text",
             Live::Emoji(_) => "emoji",
+            Live::Gradient(_) => "gradient",
         }
     }
 
@@ -383,6 +549,7 @@ impl Live {
             Live::Shape(_) => "Shape",
             Live::Text(_) => "Text",
             Live::Emoji(_) => "Emoji",
+            Live::Gradient(_) => "Gradient",
         }
     }
 
@@ -392,6 +559,7 @@ impl Live {
             Live::Shape(s) => s.spec(),
             Live::Text(h) => h.spec("text"),
             Live::Emoji(h) => h.spec("emoji"),
+            Live::Gradient(g) => g.spec(),
         }
     }
 
@@ -402,6 +570,7 @@ impl Live {
             Some("shape") => Ok(Live::Shape(ShapeSpec::parse(tokens)?)),
             Some("text") => Ok(Live::Text(Held::parse(tokens)?)),
             Some("emoji") => Ok(Live::Emoji(Held::parse(tokens)?)),
+            Some("gradient") => Ok(Live::Gradient(GradientLive::parse(tokens)?)),
             Some(other) => Err(format!("unknown live layer kind '{}'", other)),
             None => Err("a live layer needs a kind".into()),
         }
@@ -420,8 +589,55 @@ impl Live {
     /// Whether the engine draws this kind itself ([`render`](Self::render) returns pixels).
     pub fn engine_drawn(&self) -> bool {
         match self {
-            Live::Shape(_) => true,
+            Live::Shape(_) | Live::Gradient(_) => true,
             Live::Text(_) | Live::Emoji(_) => false,
+        }
+    }
+
+    /// The two points a Rotate or Resize of the layer works on (ADR 0072, 0074): a figure's
+    /// corners or a line's ends, a gradient's endpoints. `None` for a kind the shell draws.
+    pub fn ends(&self) -> Option<(Point, Point)> {
+        match self {
+            Live::Shape(s) => Some((s.a, s.b)),
+            Live::Gradient(g) => Some((g.a, g.b)),
+            Live::Text(_) | Live::Emoji(_) => None,
+        }
+    }
+
+    /// The angle (radians) a rotate draft of the layer opens at: a figure's own. A Line and a
+    /// gradient have none; their ends say it all.
+    pub fn own_angle(&self) -> f32 {
+        match self {
+            Live::Shape(s) if s.kind != ToolKind::Line => s.rot_mrad as f32 / 1000.0,
+            _ => 0.0,
+        }
+    }
+
+    /// The layer turned about the middle of its [`ends`](Self::ends), then moved: the Rotate tool.
+    pub fn turned(&self, mrad: i32, off: Point) -> Live {
+        match self {
+            Live::Shape(s) => Live::Shape(s.turned(mrad, off)),
+            Live::Gradient(g) => Live::Gradient(g.turned(mrad, off)),
+            other => other.clone(),
+        }
+    }
+
+    /// The layer resized about the middle of its [`ends`](Self::ends), then moved: the Resize tool.
+    pub fn resized(&self, sx_milli: i32, sy_milli: i32, off: Point) -> Live {
+        match self {
+            Live::Shape(s) => Live::Shape(s.resized(sx_milli, sy_milli, off)),
+            Live::Gradient(g) => Live::Gradient(g.resized(sx_milli, sy_milli, off)),
+            other => other.clone(),
+        }
+    }
+
+    /// The settings with a Transform done to them instead of to the pixels (ADR 0072, 0074).
+    /// `None` when the kind, or this Transform on it, has to be resampled as pixels.
+    pub fn transformed(&self, t: &Transform) -> Option<Live> {
+        match self {
+            Live::Shape(s) => s.transformed(t).map(Live::Shape),
+            Live::Gradient(g) => Some(Live::Gradient(g.transformed(t))),
+            Live::Text(_) | Live::Emoji(_) => None,
         }
     }
 
@@ -429,6 +645,7 @@ impl Live {
     pub fn render(&self, storage: Size, canvas: IRect) -> Option<RgbaBuffer> {
         match self {
             Live::Shape(s) => Some(s.render(storage, canvas)),
+            Live::Gradient(g) => Some(g.render(storage, canvas)),
             Live::Text(_) | Live::Emoji(_) => None,
         }
     }
@@ -444,6 +661,10 @@ impl Live {
                 shift(&mut s.b);
             }
             Live::Text(h) | Live::Emoji(h) => shift(&mut h.pos),
+            Live::Gradient(g) => {
+                shift(&mut g.a);
+                shift(&mut g.b);
+            }
         }
     }
 
@@ -503,6 +724,57 @@ mod tests {
         moved.translate(-10, 0);
         assert_eq!(moved, l);
         assert_eq!(moved.render(storage, canvas).unwrap().content_hash(), px.content_hash());
+    }
+
+    const GRAD: &str = "gradient,Linear,0,0,15,0,linear,0,#FF0000FF@0,#0000FF00@1000000";
+
+    #[test]
+    fn a_gradient_spec_round_trips_and_draws_the_canvas() {
+        for spec in [GRAD, "gradient,Conical,-3,4,20,21,smooth,blue,#FF0000FF@0,#00FF0080@333333,#0000FFFF@1000000"] {
+            assert_eq!(Live::parse_spec(spec).unwrap().spec(), spec);
+        }
+        assert!(Live::parse_spec("gradient,Linear,0,0,1,1,linear,0,#000@0").is_err(), "one stop is not a gradient");
+        assert!(Live::parse_spec("gradient,Spiral,0,0,1,1,linear,0,#000@0,#fff@1000000").is_err());
+        assert!(Live::parse_spec("gradient,Linear,0,0,1,1,wavy,0,#000@0,#fff@1000000").is_err());
+        let l = Live::parse_spec(GRAD).unwrap();
+        assert_eq!((l.name(), l.default_layer_name(), l.engine_drawn()), ("gradient", "Gradient", true));
+        let (storage, canvas) = (Size::new(48, 48), IRect::new(16, 16, 16, 16));
+        let px = l.render(storage, canvas).unwrap();
+        assert_eq!(px.get(16, 16), Rgba8::rgb(255, 0, 0));
+        assert_eq!(px.get(16, 31), Rgba8::rgb(255, 0, 0), "every row of the canvas");
+        assert_eq!(px.get(31, 20).a, 0, "a stop keeps its own alpha");
+        assert_eq!(px.get(15, 16).a, 0, "nothing is drawn in the gutter");
+        // It is what the tool's commit paints on an empty layer.
+        let Live::Gradient(g) = &l else { unreachable!() };
+        let mut want = RgbaBuffer::from_size(storage);
+        tool::apply_gradient(&mut want, None, canvas, &g.tool_spec(), Point::new(16, 16), Point::new(31, 16), Point::new(16, 16));
+        assert_eq!(px.content_hash(), want.content_hash());
+    }
+
+    #[test]
+    fn a_gradient_turns_and_stretches_by_its_endpoints() {
+        let Live::Gradient(g) = Live::parse_spec(GRAD).unwrap() else { unreachable!() };
+        let mut moved = Live::Gradient(g.clone());
+        moved.translate(3, -2);
+        assert_eq!(moved.ends(), Some((Point::new(3, -2), Point::new(18, -2))));
+        // A quarter turn about the midpoint stands the gradient up; four bring it back.
+        let up = g.turned(1571, Point::new(0, 0));
+        assert_eq!((up.a, up.b), (Point::new(8, -8), Point::new(8, 7)), "both ends on one column, as far apart");
+        let over = up.turned(1571, Point::new(0, 0));
+        assert_eq!((over.a, over.b), (Point::new(16, 0), Point::new(1, 0)), "two turns reverse it, about the same point");
+        let mut round = g.clone();
+        for _ in 0..4 {
+            round = round.turned(1571, Point::new(0, 0));
+        }
+        assert_eq!(round, g);
+        // Doubled, the ends are twice as far apart about the same midpoint; halved, back.
+        let wide = g.resized(2000, 1000, Point::new(0, 0));
+        assert_eq!((wide.a, wide.b), (Point::new(-7, 0), Point::new(23, 0)));
+        assert_eq!(g.resized(1000, 1000, Point::new(2, 1)).a, Point::new(2, 1));
+        // A flip mirrors the ends; any Transform is taken, a skew too.
+        let flipped = g.transformed(&tf("transform,16,1,0,0,1000,1000,0,0,0,h,plain,1000"));
+        assert_eq!((flipped.a, flipped.b), (Point::new(15, 0), Point::new(0, 0)));
+        assert!(Live::Gradient(g).transformed(&tf("transform,16,1,0,0,2000,1000,0,250,0,none,plain,1000")).is_some());
     }
 
     fn tf(spec: &str) -> Transform {

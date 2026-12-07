@@ -200,8 +200,8 @@ impl Layer {
     /// become the figure as it was shown, and the Transform leaves the list, since resampling
     /// those pixels by it would show something else.
     pub fn rasterize(&mut self) {
-        if let Some((i, spec)) = self.folded() {
-            self.pixels = spec.render(self.pixels.size(), canvas_of(&self.pixels));
+        if let Some((i, px)) = self.folded_pixels() {
+            self.pixels = px;
             self.effects.remove(i);
         }
         self.live = None;
@@ -211,8 +211,8 @@ impl Layer {
     /// pixels (ADR 0072): the figure to draw, and where that Transform sits in the list. `None`
     /// for every other layer, and when the Transform is off, changes nothing, or is one a
     /// figure cannot take (see [`ShapeSpec::transformed`](crate::live::ShapeSpec::transformed)).
-    fn folded(&self) -> Option<(usize, crate::live::ShapeSpec)> {
-        let Some(Live::Shape(spec)) = &self.live else { return None };
+    fn folded(&self) -> Option<(usize, Live)> {
+        let live = self.live.as_ref().filter(|l| l.engine_drawn())?;
         let (i, t) = self.effects.iter().enumerate().find_map(|(i, e)| match &e.kind {
             fx::EffectKind::Transform(t) if e.on => Some((i, t)),
             _ => None,
@@ -220,15 +220,21 @@ impl Layer {
         if t.is_identity() {
             return None;
         }
-        Some((i, spec.transformed(t)?))
+        Some((i, live.transformed(t)?))
+    }
+
+    /// The pixels [`folded`](Self::folded) draws, with the place of the Transform that went into them.
+    fn folded_pixels(&self) -> Option<(usize, RgbaBuffer)> {
+        let (i, live) = self.folded()?;
+        Some((i, live.render(self.pixels.size(), canvas_of(&self.pixels))?))
     }
 
     /// The look, computed: the pixels with every Effect that is on. For a Shape layer with a
     /// Transform the figure is drawn afresh where the Transform puts it, and the other Effects
     /// are laid on that, each in its place in the list.
     fn build_look(&self) -> RgbaBuffer {
-        match self.folded() {
-            Some((i, spec)) => fx::apply_but(&spec.render(self.pixels.size(), canvas_of(&self.pixels)), &self.effects, i),
+        match self.folded_pixels() {
+            Some((i, px)) => fx::apply_but(&px, &self.effects, i),
             None => fx::apply(&self.pixels, &self.effects),
         }
     }
@@ -245,8 +251,8 @@ impl Layer {
         fx::hash_into(&self.effects, &mut h);
         // A Shape's Transform works on its settings, and two shapes can share pixels while
         // differing in what lies past the canvas edge.
-        if let Some(Live::Shape(s)) = &self.live {
-            let spec = Live::Shape(s.clone()).spec();
+        if let Some(live) = self.live.as_ref().filter(|l| l.engine_drawn()) {
+            let spec = live.spec();
             h.write(&[0xFD]);
             h.write(spec.as_bytes());
         }

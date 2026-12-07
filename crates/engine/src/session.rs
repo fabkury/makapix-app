@@ -172,11 +172,12 @@ struct RotateDraft {
     live: Option<LiveDraft>,
 }
 
-/// The Shape or Line layer a rotate or scale draft works on through its settings (ADR 0072).
+/// The Shape, Line, or Gradient layer a rotate or scale draft works on through its settings
+/// (ADR 0072, 0074).
 #[derive(Clone)]
 struct LiveDraft {
     lid: u32,
-    spec: crate::live::ShapeSpec,
+    spec: crate::live::Live,
     /// The angle the figure had when the draft opened (radians): a rotate draft shows the
     /// figure's own angle, so the turn it makes is `angle - base`.
     base: f32,
@@ -1484,11 +1485,19 @@ impl Session {
         let (a, b) = self
             .shape_draft
             .or_else(|| self.stroke.as_ref().map(|st| (st.start, st.last)))?;
-        if !self.active_editable() {
-            return None;
+        if self.live_edit_open() {
+            return None; // the Gradient layer under edit is drawn from this Draft instead
         }
         let mut frame = self.doc.active_frame().clone();
-        let li = frame.active_layer;
+        let mut li = frame.active_layer;
+        if frame.layers[li].live.is_some() && frame.layers[li].visible {
+            // Drawn fresh over a Live layer, the commit goes on a new layer above (ADR 0074):
+            // show it there. The stand-in layer never reaches the document.
+            li += 1;
+            frame.layers.insert(li, crate::document::Layer::new(u32::MAX, self.doc.storage(), ""));
+        } else if !self.active_editable() {
+            return None;
+        }
         let sel = self.selection_clone();
         tool::apply_gradient(
             &mut frame.layers[li].pixels,
@@ -2348,6 +2357,7 @@ impl Session {
                 Some("line") => Some("this is a line layer, rasterize it to paint on it"),
                 Some("text") => Some("this is a text layer, rasterize it to paint on it"),
                 Some("emoji") => Some("this is an emoji layer, rasterize it to paint on it"),
+                Some("gradient") => Some("this is a gradient layer, rasterize it to paint on it"),
                 Some(_) => Some("this is a shape layer, rasterize it to paint on it"),
                 None => None,
             }
@@ -3282,11 +3292,13 @@ impl Session {
         }
         // A figure Draft opened from the active Shape layer is that layer being edited: the
         // commit writes its settings back and stamps nothing (ADR 0064, `session/live.rs`).
-        if live::is_figure_tool(self.tool) && self.shape_commit_in_place() {
+        // Likewise a gradient Draft opened from the active Gradient layer (ADR 0074).
+        if self.shape_commit_in_place() {
             return;
         }
-        // A figure drawn fresh over a Live layer goes on a new Pixel layer above it (ADR 0073).
-        if live::is_figure_tool(self.tool) && self.over_live() {
+        // A figure or a gradient drawn fresh over a Live layer goes on a new Pixel layer above
+        // it (ADR 0073, 0074).
+        if self.over_live() {
             self.shape_commit_above();
             return;
         }
@@ -3349,6 +3361,27 @@ impl Session {
     /// Refused (the Draft kept) when the layer cannot be made.
     fn shape_commit_above(&mut self) {
         let Some((a, b)) = self.shape_draft else { return };
+        if self.tool == ToolKind::Gradient {
+            let spec = self.settings.gradient.clone();
+            let (clip, origin, sel) = (self.paint_clip(), self.doc.origin(), self.selection_clone());
+            let made = self.paint_above_live("ShapeCommit", |s| {
+                let buf = &mut s.doc.active_frame_mut().active_layer_mut().pixels;
+                tool::apply_gradient(buf, sel.as_ref(), clip, &spec, a, b, origin);
+            });
+            if !made {
+                return;
+            }
+            let f = self.doc.active_frame();
+            self.last_gradient = Some((spec.kind, spec.stops.clone(), a, b, spec.smoothstep, spec.dither, f.id, f.active_layer().id));
+            self.arm_repeat(RepeatOp::Gradient {
+                spec,
+                a: Point::new(a.x - origin.x, a.y - origin.y),
+                b: Point::new(b.x - origin.x, b.y - origin.y),
+            });
+            self.shape_draft = None;
+            self.live_edit = None;
+            return;
+        }
         let color = self.settings.primary;
         let (fill, lw, kind) = (self.settings.shape_fill, self.settings.line_width, self.tool);
         let (rot, tip) = (self.shape_rotation, self.triangle_tip);
