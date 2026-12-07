@@ -253,7 +253,7 @@ int _classify(String verb, String tool, bool penHeld) {
     'ExpandSelection', 'ContractSelection',
     'MoveSelection', 'MoveSelectionBegin', 'MoveSelectionCommit',
     'ShapeSet', 'ShapeCancel',
-    'LiveEdit', 'LiveEditEnd', // which layer a Draft edits (ADR 0073): no pixel changes
+    'LiveEdit', 'LiveEditEnd', 'EffectEdit', // what a Draft edits (ADR 0073, 0075): no pixel changes
     'PasteDraft', 'PasteMove', 'PasteCancel', 'Copy',
     'MaskDraft', 'MaskDraftMove', 'MaskDraftCancel',
     'SpriteDraft', 'SpriteDraftMove', 'SpriteDraftCancel',

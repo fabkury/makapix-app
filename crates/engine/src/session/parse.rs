@@ -86,6 +86,8 @@ pub enum Action {
     /// The active Live layer is under edit, and the edit is over (ADR 0073).
     LiveEdit,
     LiveEditEnd,
+    /// `EffectEdit(layer, index)`: the gradient Draft edits that Gradient overlay (ADR 0075).
+    EffectEdit(usize, usize),
     RasterizeLayer(usize),
     /// Keep live on a Draft that makes an Effect (`session/effects.rs`).
     RotateDraftKeepLive,
@@ -369,6 +371,8 @@ impl Session {
         use crate::history::Op;
         use Action::*;
         match a {
+            // A gradient Draft opened from a Gradient overlay changes that Effect (ADR 0075).
+            ShapeCommit | ShapeKeepLive if self.fx_edit_target().is_some() => Op::Effects,
             // Pointer, cursor, and figure verbs act as the tool in hand.
             PointerDown(..) | PointerMove(..) | PointerUp | CancelStroke | Tap(..) | Stroke(_)
             | ShapeSet(..) | SetShapeRotation(_) | SetTriangleTip(_) | ShapeCommit | ShapeCancel
@@ -433,7 +437,7 @@ impl Session {
             // Everything below records nothing of its own (settings, previews, the palette,
             // navigation, playback), or is named by `run_op` (Repeat, Echo).
             NewDocument(..) | SetActiveFrame(_) | SetLoopMode(_) | SetActiveLayer(_)
-            | SetActiveLayers(_) | SetMoveGroup(_) | SelectTool(_) | LiveEdit | LiveEditEnd | SetPrimaryColor(_)
+            | SetActiveLayers(_) | SetMoveGroup(_) | SelectTool(_) | LiveEdit | LiveEditEnd | EffectEdit(..) | SetPrimaryColor(_)
             | SetSecondaryColor(_) | SetBrushSize(_) | SetBrushShape(_) | SetIntensity(_)
             | SetSpacing(_) | SetThreshold(_) | SetAlphaCutoff(_) | SetContiguous(_)
             | SetDiagonal(_) | SetFillAllLayers(_) | SetGradientType(_) | SetGradientStops(_)
@@ -518,6 +522,7 @@ impl Session {
             BcKeepLive => vec![Some("fx:bc".into())],
             LevelsKeepLive => vec![Some("fx:levels".into())],
             GradientKeepLive => vec![Some("fx:gradient".into())],
+            ShapeCommit | ShapeKeepLive if self.fx_edit_target().is_some() => vec![Some("fx:gradient".into())],
             InvertFrame => vec![Some(k("frame"))],
             InvertFrames(s) => vec![Some(k("frame")), frames(s)],
             InvertLayers(s) => vec![layers(s)],
@@ -905,6 +910,7 @@ impl Session {
             ShapeKeepLive => self.shape_keep_live(),
             LiveEdit => self.live_edit_begin(),
             LiveEditEnd => self.live_edit_end(),
+            EffectEdit(l, i) => self.effect_edit_begin(l, i),
             RasterizeLayer(l) => self.rasterize_layer(l),
             RotateDraftKeepLive => self.rotate_draft_keep_live(),
             ScaleDraftKeepLive => self.scale_draft_keep_live(),
@@ -1230,6 +1236,7 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "ShapeKeepLive" => ShapeKeepLive,
         "LiveEdit" => LiveEdit,
         "LiveEditEnd" => LiveEditEnd,
+        "EffectEdit" => EffectEdit(usza(0)?, usza(1)?),
         "RasterizeLayer" => RasterizeLayer(usza(0)?),
         "RotateDraftKeepLive" => RotateDraftKeepLive,
         "ScaleDraftKeepLive" => ScaleDraftKeepLive,

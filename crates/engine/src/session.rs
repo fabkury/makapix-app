@@ -922,6 +922,10 @@ pub struct Session {
     /// the Draft of its tool writes back to it. `None`, or another layer active: a Draft is
     /// something new.
     live_edit: Option<(u32, u32)>,
+    /// The place in that layer's Effect list of the Gradient overlay under edit, set by
+    /// `EffectEdit(layer, index)` (ADR 0075): the gradient Draft writes back to that Effect.
+    /// Means something only while `live_edit` names the active layer; `LiveEdit()` clears it.
+    fx_edit: Option<usize>,
     /// Rotation of the pending shape draft (radians, around the box center). Only the figure shapes
     /// (Rectangle/Ellipse/Triangle) honor it; Line/Gradient ignore it. Reset on commit/cancel.
     shape_rotation: f32,
@@ -1045,6 +1049,7 @@ impl Session {
             coat_draft_steps: Vec::new(),
             shape_draft: None,
             live_edit: None,
+            fx_edit: None,
             shape_rotation: 0.0,
             triangle_tip: 0.0,
             last_gradient: None,
@@ -1344,7 +1349,8 @@ impl Session {
         // gradient draft/drag renders as a display-only preview: composite a clone of the active
         // frame with it applied (the document is untouched until Commit).
         let preview = self
-            .live_edit_preview_frame() // a Shape layer under edit is drawn from its Draft
+            .fx_edit_preview_frame() // a Gradient overlay under edit is drawn from its Draft
+            .or_else(|| self.live_edit_preview_frame()) // likewise a Shape or Gradient layer
             .or_else(|| self.held_edit_preview_frame()) // likewise a Text or Emoji layer
             .or_else(|| self.mask_draft_preview_frame())
             .or_else(|| self.sprite_draft_preview_frame())
@@ -1485,8 +1491,8 @@ impl Session {
         let (a, b) = self
             .shape_draft
             .or_else(|| self.stroke.as_ref().map(|st| (st.start, st.last)))?;
-        if self.live_edit_open() {
-            return None; // the Gradient layer under edit is drawn from this Draft instead
+        if self.live_edit_open() || self.fx_edit_target().is_some() {
+            return None; // the Gradient layer or overlay under edit is drawn from this Draft instead
         }
         let mut frame = self.doc.active_frame().clone();
         let mut li = frame.active_layer;
@@ -3292,6 +3298,10 @@ impl Session {
         }
         // A figure Draft opened from the active Shape layer is that layer being edited: the
         // commit writes its settings back and stamps nothing (ADR 0064, `session/live.rs`).
+        // A gradient Draft opened from a Gradient overlay is that Effect being edited (ADR 0075).
+        if self.fx_commit_in_place() {
+            return;
+        }
         // Likewise a gradient Draft opened from the active Gradient layer (ADR 0074).
         if self.shape_commit_in_place() {
             return;
@@ -3459,6 +3469,22 @@ impl Session {
         let f = self.doc.active_frame();
         let l = f.active_layer();
         self.live_edit = l.live.is_some().then_some((f.id, l.id));
+        self.fx_edit = None;
+    }
+
+    /// `EffectEdit(layer, index)`: the Gradient overlay at `index` of `layer`'s Effects is
+    /// under edit (ADR 0075). The shell sends it when it opens a gradient Draft from that
+    /// overlay; until the edit ends, the Draft previews as the overlay and its commit writes
+    /// back to it. `layer` must be the active layer and the Effect a Gradient overlay, or
+    /// nothing is under edit. Ends as `LiveEdit()` does: on any commit, a cancel, a fresh Draft,
+    /// or `LiveEditEnd()`.
+    pub fn effect_edit_begin(&mut self, layer: usize, index: usize) {
+        let f = self.doc.active_frame();
+        let l = f.active_layer();
+        let fits = layer == f.active_layer
+            && matches!(l.effects.get(index).map(|e| &e.kind), Some(crate::fx::EffectKind::GradientOverlay { .. }));
+        self.live_edit = fits.then_some((f.id, l.id));
+        self.fx_edit = fits.then_some(index);
     }
 
     /// `LiveEditEnd()`: the edit `LiveEdit()` opened is over. Every commit ends it by itself;

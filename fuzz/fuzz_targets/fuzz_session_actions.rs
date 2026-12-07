@@ -346,6 +346,7 @@ enum LayerAct {
     CopyLayersToFrames(Set, Set, bool),
     /// The active Live layer goes under edit, or the edit ends (ADR 0073).
     LiveEdit(bool),
+    EffectEdit(u8, u8),
 }
 
 #[derive(Arbitrary, Debug)]
@@ -937,6 +938,7 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 if *bottom { "bottom" } else { "top" }
             )),
             LayerAct::LiveEdit(on) => l(if *on { "LiveEdit()" } else { "LiveEditEnd()" }.into()),
+            LayerAct::EffectEdit(i, e) => l(format!("EffectEdit({},{})", idx(*i, layers), e % 4)),
         },
         Act::Setting(a) => match a {
             SettingAct::SetPrimaryColor(c) => l(format!("SetPrimaryColor(#{:08X})", c)),

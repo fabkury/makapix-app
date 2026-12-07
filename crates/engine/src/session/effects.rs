@@ -359,6 +359,79 @@ impl Session {
         }
     }
 
+    // ---- a Gradient overlay edited through a gradient Draft (ADR 0075) ----
+
+    /// The active layer's index and the place of the Gradient overlay under edit: the Gradient
+    /// tool is in hand and `EffectEdit` named this layer and an overlay that is still there.
+    pub(super) fn fx_edit_target(&self) -> Option<(usize, usize)> {
+        let index = self.fx_edit?;
+        if self.tool != ToolKind::Gradient || !self.live_edit_here() {
+            return None;
+        }
+        let f = self.doc.active_frame();
+        matches!(f.active_layer().effects.get(index).map(|e| &e.kind), Some(EffectKind::GradientOverlay { .. }))
+            .then_some((f.active_layer, index))
+    }
+
+    /// The overlay the open Draft would make of the one under edit: the Draft's endpoints and
+    /// the Gradient tool's settings, with the opacity and blend mode the overlay already has
+    /// (those belong to the Effects sheet). `None` without a Draft, or with fewer than two stops.
+    fn fx_edit_kind(&self) -> Option<(usize, usize, EffectKind)> {
+        let (li, index) = self.fx_edit_target()?;
+        let (a, b) = self.shape_draft?;
+        let g = &self.settings.gradient;
+        if g.stops.len() < 2 {
+            return None;
+        }
+        let EffectKind::GradientOverlay { opacity, blend, .. } = self.doc.active_frame().layers[li].effects[index].kind else {
+            return None;
+        };
+        let o = self.doc.origin();
+        let lim = crate::fx::MAX_GRADIENT_COORD;
+        let pt = |p: crate::geom::Point| ((p.x - o.x).clamp(-lim, lim), (p.y - o.y).clamp(-lim, lim));
+        let kind = EffectKind::GradientOverlay {
+            kind: g.kind,
+            p0: pt(a),
+            p1: pt(b),
+            opacity,
+            blend,
+            smooth: g.smoothstep,
+            dither: g.dither,
+            stops: g.stops.iter().take(crate::fx::MAX_GRADIENT_STOPS).map(|s| (s.color, (s.t * 1000.0).round() as u16)).collect(),
+        };
+        Some((li, index, kind.canonical()))
+    }
+
+    /// The active frame with the Gradient overlay under edit drawn from the open Draft, for
+    /// the display. `None` when no such edit is under way.
+    pub(super) fn fx_edit_preview_frame(&self) -> Option<Frame> {
+        let (li, index, kind) = self.fx_edit_kind()?;
+        let mut frame = self.doc.active_frame().clone(); // copy-on-write: no pixel is copied
+        frame.layers[li].effects[index].kind = kind;
+        Some(frame)
+    }
+
+    /// Write the open gradient Draft back to the Gradient overlay under edit: one undo step,
+    /// nothing when the overlay already is exactly that. Returns false when no overlay is under
+    /// edit, so the caller goes on to its own work. A lock freezes a layer's Effects: refused,
+    /// the Draft kept.
+    pub(super) fn fx_commit_in_place(&mut self) -> bool {
+        if self.fx_edit_target().is_none() {
+            return false;
+        }
+        if let Some((li, index, kind)) = self.fx_edit_kind() {
+            if self.doc.active_frame().layers[li].locked {
+                self.refuse("effects: the layer is locked, unlock it first");
+                return true;
+            }
+            self.set_effect(li, index, kind);
+        }
+        self.shape_draft = None;
+        self.live_edit = None;
+        self.fx_edit = None;
+        true
+    }
+
     /// `SetEffect(layer, index, spec…)`: replace an Effect's settings (its switch is kept).
     pub fn set_effect(&mut self, layer: usize, index: usize, kind: EffectKind) {
         self.effect_preview = None;
@@ -831,6 +904,62 @@ mod tests {
         assert_eq!(shown(&s, 8, 8), Rgba8::rgb(255, 0, 0));
         s.run_script("EditPaletteColor(0,#00ff00)").unwrap();
         assert_eq!(shown(&s, 8, 8), Rgba8::rgb(255, 0, 0), "detached: later palette edits do not reach it");
+    }
+
+    #[test]
+    fn a_gradient_draft_opened_from_an_overlay_edits_it_in_place() {
+        // ADR 0075. A white block with a red-to-blue overlay across it, half opacity, Multiply.
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(2,2,9,9); ShapeCommit()")
+            .unwrap();
+        s.run_script("AddEffect(0,gradient,Linear,2,2,9,2,128,Multiply,linear,0,#FF0000FF@0,#0000FFFF@1000)").unwrap();
+        let pixels = s.doc.active_frame().layers[0].pixels.content_hash();
+        let depth = s.doc.history.undo.len();
+        // The shell opens the overlay as a Draft of the Gradient tool, here turned upside down
+        // and made green to black.
+        s.run_script("SelectTool(Gradient); SetGradientStops([#00ff00@0,#000000@1]); ShapeSet(9,2,2,2); EffectEdit(0,0)").unwrap();
+        let preview = s.fx_edit_preview_frame().expect("an overlay is under edit");
+        assert_eq!(
+            preview.layers[0].effects[0].kind.spec(),
+            "gradient,Linear,9,2,2,2,128,Multiply,linear,0,#00FF00FF@0,#000000FF@1000",
+            "the Draft's ends and the tool's colors, the overlay's own opacity and blend"
+        );
+        assert!(s.gradient_preview_frame().is_none(), "the Draft is not also painted on the layer");
+        assert_eq!(list(&s)[0], "gradient,Linear,2,2,9,2,128,Multiply,linear,0,#FF0000FF@0,#0000FFFF@1000", "the document waits");
+        s.run_script("ShapeCommit()").unwrap();
+        assert_eq!(list(&s), ["gradient,Linear,9,2,2,2,128,Multiply,linear,0,#00FF00FF@0,#000000FF@1000"]);
+        assert_eq!(s.doc.active_frame().layers[0].pixels.content_hash(), pixels, "nothing was painted");
+        assert_eq!(s.doc.active_frame().layers.len(), 1);
+        assert_eq!(s.doc.history.undo.len(), depth + 1, "one undo step");
+        assert!(s.shape_draft().is_none());
+        // The edit is over: the next Draft is an ordinary gradient, painted on the layer.
+        s.run_script("ShapeSet(0,0,15,0); ShapeCommit()").unwrap();
+        assert_ne!(s.doc.active_frame().layers[0].pixels.content_hash(), pixels);
+        s.run_script("Undo(); Undo()").unwrap();
+        assert_eq!(list(&s)[0], "gradient,Linear,2,2,9,2,128,Multiply,linear,0,#FF0000FF@0,#0000FFFF@1000");
+        // The same settings record nothing; a cancel leaves the overlay; so does a Draft drawn
+        // fresh afterwards, which is not an edit.
+        let depth = s.doc.history.undo.len();
+        s.run_script("SetGradientStops([#ff0000@0,#0000ff@1]); ShapeSet(2,2,9,2); EffectEdit(0,0); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth);
+        s.run_script("ShapeSet(0,0,5,5); EffectEdit(0,0); ShapeCancel(); ShapeSet(0,0,5,5)").unwrap();
+        assert!(s.fx_edit_preview_frame().is_none());
+        s.run_script("ShapeCancel()").unwrap();
+        // Only a Gradient overlay of the active layer can be under edit, and a lock keeps it.
+        s.run_script("ShapeSet(0,0,5,5); EffectEdit(0,3)").unwrap();
+        assert!(s.fx_edit_preview_frame().is_none());
+        s.run_script("ShapeCancel(); ShapeSet(0,0,5,5); EffectEdit(0,0); SetLayerLocked(0,true); ShapeCommit()").unwrap();
+        assert_eq!(list(&s)[0], "gradient,Linear,2,2,9,2,128,Multiply,linear,0,#FF0000FF@0,#0000FFFF@1000");
+        assert!(s.shape_draft().is_some(), "refused, the Draft is kept");
+        // On a Gradient layer the overlay is edited, not the layer.
+        let mut g = Session::new(16, 16);
+        g.run_script("SelectTool(Gradient); SetGradientStops([#ffffff@0,#ffffff@1]); ShapeSet(0,0,15,0); ShapeKeepLive()").unwrap();
+        g.run_script("AddEffect(1,gradient,Linear,0,0,15,0,255,Normal,linear,0,#FF0000FF@0,#0000FFFF@1000)").unwrap();
+        let layer = g.doc.active_frame().layers[1].live.clone();
+        g.run_script("ShapeSet(0,0,0,15); EffectEdit(1,0); ShapeCommit()").unwrap();
+        assert_eq!(g.doc.active_frame().layers[1].live, layer);
+        assert!(list(&g)[0].starts_with("gradient,Linear,0,0,0,15,255,Normal,"));
+        assert_eq!(g.doc.active_frame().layers.len(), 2);
     }
 
     #[test]

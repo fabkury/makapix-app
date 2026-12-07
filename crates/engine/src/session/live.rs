@@ -198,6 +198,9 @@ impl Session {
     /// was opened from this very layer (`LiveEdit()`, ADR 0073). A Draft drawn fresh is
     /// something new, never an edit.
     fn live_shape_target(&self) -> Option<usize> {
+        if self.fx_edit.is_some() {
+            return None; // the Draft was opened from one of the layer's Effects, not from the layer
+        }
         let f = self.doc.active_frame();
         let fits = match &f.active_layer().live {
             Some(Live::Shape(_)) => ShapeSpec::holds(self.tool),
