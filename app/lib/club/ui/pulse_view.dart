@@ -157,6 +157,12 @@ class _PulseViewState extends ConsumerState<PulseView> {
             : null,
       ));
 
+  /// The artwork a comment is on, landing on that comment like its notification does.
+  void _openComment(PulseComment comment) => _push(ArtworkDetailPage(
+        sqid: comment.post.sqid,
+        focusCommentId: comment.id.isEmpty ? null : comment.id,
+      ));
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(pulseProvider);
@@ -221,7 +227,11 @@ class _PulseViewState extends ConsumerState<PulseView> {
           final card = s.items[ix];
           return CenteredContent(
             key: ValueKey<String>(card.id),
-            child: PulseCardTile(card: card, onProfile: _openProfile, onPost: _openPost),
+            child: PulseCardTile(
+                card: card,
+                onProfile: _openProfile,
+                onPost: _openPost,
+                onComment: _openComment),
           );
         },
       ),
@@ -340,7 +350,13 @@ class PulseCardTile extends StatelessWidget {
   final PulseCard card;
   final void Function(String sqid) onProfile;
   final void Function(Post post, List<Post> among) onPost;
-  const PulseCardTile({super.key, required this.card, required this.onProfile, required this.onPost});
+  final void Function(PulseComment comment) onComment;
+  const PulseCardTile(
+      {super.key,
+      required this.card,
+      required this.onProfile,
+      required this.onPost,
+      required this.onComment});
 
   String _sentence(AppLocalizations l10n) {
     // notifActor adds the honorific where the language wants one (Japanese さん).
@@ -500,6 +516,7 @@ class PulseCardTile extends StatelessWidget {
   }
 
   // Up to three comments: the artwork each is on, and what was said, in a speech bubble.
+  // A row opens the artwork on its comment.
   // A comment with likes wears their count as a badge on the bubble's lower border.
   Widget _commentList(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -507,7 +524,7 @@ class PulseCardTile extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final c in card.comments)
         InkWell(
-          onTap: () => onPost(c.post, const []),
+          onTap: () => onComment(c),
           child: Padding(
             // The badge hangs below the bubble: room for it, clear of the next comment.
             padding: EdgeInsets.fromLTRB(12, 4, 12, c.likeCount > 0 ? 12 : 4),

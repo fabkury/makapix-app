@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:makapix_club/club/api/club_api_client.dart';
 import 'package:makapix_club/club/api/pulse_api.dart';
 import 'package:makapix_club/club/auth/club_session.dart';
@@ -11,6 +12,7 @@ import 'package:makapix_club/club/config/club_config.dart';
 import 'package:makapix_club/club/models/pulse_card.dart';
 import 'package:makapix_club/club/state/pulse_providers.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
+import 'package:makapix_club/club/ui/artwork_detail_page.dart';
 import 'package:makapix_club/club/ui/club_home_page.dart';
 import 'package:makapix_club/club/ui/pulse_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -201,7 +203,10 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: PulseCardTile(
-                card: PulseCard.fromJson(json)!, onProfile: (_) {}, onPost: (_, _) {}),
+                card: PulseCard.fromJson(json)!,
+                onProfile: (_) {},
+                onPost: (_, _) {},
+                onComment: (_) {}),
           ),
         ),
       ));
@@ -355,6 +360,33 @@ void main() {
       await _pumpHome(tester, backend);
       expect(find.byType(PulseCardTile), findsNothing);
       expect(find.textContaining('coming soon'), findsOneWidget);
+    });
+
+    testWidgets('a comment opens its artwork on that comment, like its notification does',
+        (tester) async {
+      await initializeDateFormatting(); // the artwork page prints the post's date
+      final backend = fixtureBackend()
+        ..on(
+            'GET',
+            r'/pulse',
+            (_) => {
+                  'items': [
+                    _card('comments', extra: {
+                      'comments': [
+                        {'id': 'c7', 'preview': 'so cozy', 'post': fixturePostJson(3)},
+                      ],
+                    }),
+                  ],
+                  'next_cursor': null,
+                });
+      await _pumpHome(tester, backend);
+      await tester.tap(find.text('so cozy'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final page = tester.widget<ArtworkDetailPage>(find.byType(ArtworkDetailPage));
+      expect(page.focusCommentId, 'c7');
+      expect(page.sqid, fixturePostJson(3)['public_sqid']);
     });
 
     testWidgets('coming back to Pulse refetches only once it is a minute old', (tester) async {

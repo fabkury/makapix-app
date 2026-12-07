@@ -25,7 +25,7 @@ import 'mention_text.dart';
 class CommentsSection extends ConsumerStatefulWidget {
   final int postId;
 
-  /// The comment a notification is about. Once the thread has loaded, the section scrolls
+  /// The comment a notification or a Pulse card is about. Once the thread has loaded, the section scrolls
   /// it into view and tints it for a moment, one time. A comment that is not in the thread
   /// (removed since, or past the loaded page) leaves the view at the top of the section.
   final String? focusCommentId;
