@@ -362,11 +362,32 @@ extension _EditorTimeline on _EditorPageState {
   // The count of unread Club notifications, as a badge (ADR 0071): on the ☰ button, and on the
   // two "Exit to Club" rows so the number points at the way to it. Null while the View setting
   // is off. Its own Consumer, so a new notification rebuilds the badge and not the editor.
-  Widget? _clubBadgeOrNull() => !_clubBadge
+  //
+  // On the two rows the badge is `tappable`: the row leaves for the Club home as always, and
+  // the badge leaves for the Notifications page. Its tap area is a finger-sized square at the
+  // row's right end (the pill alone is about 15 px wide), and it closes the menu or sheet it
+  // sits in, which is the route of the Consumer's own context.
+  Widget? _clubBadgeOrNull({bool tappable = false}) => !_clubBadge
       ? null
       : Consumer(builder: (context, ref, _) {
           final n = ref.watch(editorUnreadProvider);
-          return UnreadBadge(count: n, semanticsLabel: context.l10n.editorUnreadBadge(n));
+          final badge = UnreadBadge(count: n, semanticsLabel: context.l10n.editorUnreadBadge(n));
+          if (!tappable || n <= 0) return badge;
+          return Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                Navigator.pop(context);
+                _exitToNotifications();
+              },
+              child: SizedBox(
+                width: kMinInteractiveDimension,
+                height: kMinInteractiveDimension,
+                child: Align(alignment: Alignment.centerRight, child: badge),
+              ),
+            ),
+          );
         });
 
   Widget _editorMenuButton() {
@@ -424,13 +445,21 @@ extension _EditorTimeline on _EditorPageState {
         // The way out, last and on its own: users reported the Social submenu's entry hard to
         // find (2026-11-23). Same action, same name, two places.
         const PopupMenuDivider(),
-        _menuRow('exit', Icons.logout, l10n.menuExitToClub, trailing: _clubBadgeOrNull()),
+        _menuRow('exit', Icons.logout, l10n.menuExitToClub, trailing: _clubBadgeOrNull(tappable: true)),
       ],
     );
   }
 
   // Leave the editor for the Club pillar (the shell switches; the drawing is autosaved).
   void _exitToClub() => ref.read(openClubProvider.notifier).state++;
+
+  // Leave for the Club's Notifications page (a tap on an Exit to Club row's badge). It goes the
+  // way a tapped OS push does: a push that names no artwork or profile opens that page, over
+  // the Club home, so Back shows the Club.
+  void _exitToNotifications() {
+    ref.read(pendingPushOpenProvider.notifier).state = const PushOpen();
+    _exitToClub();
+  }
 
   void _onEditorMenu(String v) {
     switch (v) {
@@ -504,7 +533,8 @@ extension _EditorTimeline on _EditorPageState {
   // The Club-facing actions: leave for the Club pillar, publish this drawing, or hand it to another
   // app. The system share sheet is a mobile concept; desktop users export to a file instead.
   void _socialMenu() => _editorSubMenu(context.l10n.menuSocial, (ctx) => [
-        _sheetItem(ctx, Icons.public, ctx.l10n.menuExitToClub, _exitToClub, trailing: _clubBadgeOrNull()),
+        _sheetItem(ctx, Icons.public, ctx.l10n.menuExitToClub, _exitToClub,
+            trailing: _clubBadgeOrNull(tappable: true)),
         _sheetItem(ctx, Icons.cloud_upload_outlined, ctx.l10n.publishTitle, _postToClub),
         if (Platform.isAndroid || Platform.isIOS) _sheetItem(ctx, Icons.share, ctx.l10n.menuShare, _share),
       ]);

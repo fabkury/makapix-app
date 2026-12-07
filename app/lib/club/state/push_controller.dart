@@ -19,8 +19,10 @@ final pushApiProvider = Provider<PushApi>((ref) => PushApi(ref.watch(clubApiClie
 /// The push service of this device and build. Tests override it with a fake.
 final pushMessagingProvider = Provider<PushMessaging>((ref) => createPushMessaging());
 
-/// A push the member tapped, waiting for the Club home to open it. Set by the app shell (which
-/// also switches to the Club), cleared by the home when it navigates.
+/// A push the member tapped, waiting for the Club home to open it. Set by [PushTapRouter]
+/// (which also asks the shell for the Club), cleared by the home when it navigates. The editor
+/// sets an empty [PushOpen] here when the badge of an "Exit to Club" row is tapped: with
+/// nothing to link to, the home opens the Notifications page.
 final pendingPushOpenProvider = StateProvider<PushOpen?>((_) => null);
 
 /// The member's push switches; refetched per account.

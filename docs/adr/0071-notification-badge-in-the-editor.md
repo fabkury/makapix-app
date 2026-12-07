@@ -29,8 +29,26 @@ only on going back to the Club.
   itself (the server gives one total) and which would disagree with the bell.
 - **"Exit to Club" goes where it always went**, the Club home, where the bell shows the same
   number. Declined: opening the Notifications page directly when the row has a badge.
+  (Amended 2026-12-07, below: the row still does, and the badge on it is now its own button.)
 - **The setting lives in the editor's View menu**, not in the Club's Settings: the editor is
   reachable without ever opening those.
+
+**Amendment, 2026-12-07: the badge on an "Exit to Club" row opens Notifications** (user
+request; one question round).
+
+- Tapping either "Exit to Club" row still leaves for the Club home. Tapping the badge on the
+  row leaves for the Club's Notifications page instead.
+- The badge's tap area is a 48 px square at the right end of the row; the pill alone is about
+  15 px wide. Declined: only the pill reacting.
+- The badge on the ☰ button is not a button: a tap there opens the menu, as before. Declined:
+  that badge skipping the menu, because it overlaps the button's corner.
+- The Notifications page opens over the Club home, so Back shows the Club. Declined: Back
+  returning to the drawing.
+- How: the editor puts an empty `PushOpen` in `pendingPushOpenProvider` and asks the shell for
+  the Club. This is the path of a tapped OS push (ADR 0062), and a push that names no artwork
+  or profile opens the Notifications page. Nothing is marked read by the tap; the page does
+  that, as it always has. No new string: a screen reader reads the badge as a button with the
+  label it already had.
 
 **How it reads the count.** The editor watches `editorUnreadProvider` and never
 `unreadCountProvider` itself. That provider is zero for a signed-out install without creating
