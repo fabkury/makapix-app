@@ -43,7 +43,13 @@ layer, because their Drafts repaint pixels.
   had been changed in the Shape tool with Mirror on. Declined: falling back to resampled
   pixels for those figures, so that the whole picture turns as one.
 - **Skew and uneven scale are not offered on a Shape or Line layer.** The Effects sheet shows
-  offset, one Scale, angle and the flips there.
+  one Scale, the angle and the flips there.
+- **The Transform has no Offset X and Offset Y sliders, on any layer** (a second request the
+  same day). Moving the layer shows the same thing and carries the pivot along, so where a
+  layer sits has one answer: the Move tool. The offset stays in the Effect: a rotate or
+  resize Draft that was dragged and then kept live puts its move there, and so does a second
+  Keep live whose pivot differs. Accepted: such an offset can no longer be typed or set to 0
+  in the sheet; moving the layer back does it.
 - **The Resize tool is included**, not only Rotate.
 
 **What follows.**

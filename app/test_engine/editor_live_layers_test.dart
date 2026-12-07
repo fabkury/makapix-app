@@ -248,6 +248,7 @@ void main() {
     expect(find.byKey(const ValueKey('fx-slider-rot')), findsOneWidget);
     expect(find.byKey(const ValueKey('fx-slider-sx')), findsNothing);
     expect(find.byKey(const ValueKey('fx-slider-kx')), findsNothing);
+    expect(find.byKey(const ValueKey('fx-slider-ox')), findsNothing, reason: 'the Move tool moves a layer');
 
     await closeEditor(tester);
     expect(_calls(dir, 'RotateLayer'), hasLength(1));

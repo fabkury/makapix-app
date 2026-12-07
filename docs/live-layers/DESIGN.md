@@ -47,7 +47,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Drop shadow | offset x and y, color, opacity; hard-edged | Effects sheet |
 | Color overlay | color, opacity, blend mode | Effects sheet |
 | Gradient overlay | the Gradient tool's settings and endpoints, opacity, blend mode | Effects sheet, or Keep live on a gradient Draft |
-| Transform | offset, scale, rotation, flip, skew, cleanEdge on or off; one per layer | Effects sheet, or Keep live on a rotate or scale Draft |
+| Transform | offset (no sliders since 2026-12-07, ADR 0072: the Move tool moves a layer), scale, rotation, flip, skew, cleanEdge on or off; one per layer | Effects sheet, or Keep live on a rotate or scale Draft |
 | HSV | as the HSV Draft | Effects sheet, or Keep live |
 | Levels | as the Levels Draft | Effects sheet, or Keep live |
 | Brightness/Contrast | as its Draft | Effects sheet, or Keep live |

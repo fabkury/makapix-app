@@ -598,9 +598,10 @@ extension _EditorLive on _EditorPageState {
         // there, and one Scale drives both axes. A Transform that arrived with them (a paste,
         // an older drawing) shows every setting, so they can be taken out.
         final plain = figure && fxTransformFitsFigure(spec);
+        // No offset sliders (user decision, 2026-12-07): moving the layer shows the same
+        // thing, so where a layer sits has one answer, the Move tool. The offset is still in
+        // the spec: a Draft that was dragged and then kept live puts its move there.
         return [
-          num('ox', l.fxOffsetX, 3, -w, w, typedMin: -2048, typedMax: 2048),
-          num('oy', l.fxOffsetY, 4, -h, h, typedMin: -2048, typedMax: 2048),
           if (plain)
             _fxSlider(ctx, setS, drag, 's', l.optScale, fxInt(spec, 5) / 1000, 0.1, 8, typedMax: 16, integer: false,
                 apply: (v, {required commit}) {
