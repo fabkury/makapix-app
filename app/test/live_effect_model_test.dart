@@ -45,6 +45,14 @@ void main() {
         'gradient,Radial,0,0,31,0,255,Normal,smooth,0,#FF0000FF@0,#00FF00FF@500,#0000FFFF@1000');
     expect(fxDefault('transform', color: '#11223344', w: 32, h: 16, gradient: _seed),
         'transform,32,16,0,0,1000,1000,0,0,0,none,plain,1000');
+    // A Transform made on a Shape or Line layer turns about the figure's own center.
+    expect(fxDefault('transform', color: '#11223344', w: 32, h: 16, gradient: _seed, pivot2: (11, 7)),
+        'transform,11,7,0,0,1000,1000,0,0,0,none,plain,1000');
+    // What a figure can take into its settings: no skew, one scale for both axes.
+    expect(fxTransformFitsFigure('transform,11,7,3,-2,2000,2000,524,0,0,h,plain,1000'), isTrue);
+    expect(fxTransformFitsFigure('transform,11,7,0,0,2000,1000,0,0,0,none,plain,1000'), isFalse);
+    expect(fxTransformFitsFigure('transform,11,7,0,0,1000,1000,0,250,0,none,plain,1000'), isFalse);
+    expect(fxTransformFitsFigure('transform,11,7,0,0,1000,1000,0,0,-250,none,plain,1000'), isFalse);
     expect(fxDefault('palettize', color: '#11223344', w: 32, h: 16, gradient: _seed, palette: 2), 'palettize,2,plain');
   });
 

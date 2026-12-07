@@ -41,10 +41,13 @@ import 'dart:typed_data';
 /// `RotateLayer` / `RotateFrame` and a `Repeat()` of either pivot on the center of what is drawn
 /// rather than on the canvas center, so an older journal's rotation of off-center art replays to
 /// a different place. The same holds for the Resize tool's `ScaleDraftBegin` /
-/// `ScaleDraftBeginFrame`, `ScaleLayer` / `ScaleFrame` and their `Repeat()`.
+/// `ScaleDraftBeginFrame`, `ScaleLayer` / `ScaleFrame` and their `Repeat()`. Epoch 9 (ADR 0072):
+/// on a Shape or Line layer those same Rotate and Resize verbs change the figure's settings where
+/// they used to be refused, and a Transform effect there draws the figure afresh instead of
+/// resampling its pixels (only builds with Live layers switched on ever recorded such a journal).
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 8;
+const int kJournalEpoch = 9;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.

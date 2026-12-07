@@ -99,8 +99,10 @@ class GradientSeed {
 }
 
 /// The spec a new Effect of [kind] starts with. [color] is `#RRGGBBAA`; [w] × [h] is the
-/// canvas; [palette] the active palette's index.
-String fxDefault(String kind, {required String color, required int w, required int h, required GradientSeed gradient, int palette = 0}) {
+/// canvas; [palette] the active palette's index; [pivot2] where a Transform turns about, in
+/// half pixels (the canvas center when null).
+String fxDefault(String kind,
+    {required String color, required int w, required int h, required GradientSeed gradient, int palette = 0, (int, int)? pivot2}) {
   switch (kind) {
     case 'outline':
       return 'outline,$color,outside,square,1';
@@ -111,8 +113,8 @@ String fxDefault(String kind, {required String color, required int w, required i
     case 'gradient':
       return 'gradient,${gradient.kind},0,0,${w - 1},0,255,Normal,${gradient.smooth ? 'smooth' : 'linear'},${gradient.dither},${gradient.stopTokens}';
     case 'transform':
-      // The pivot is in half pixels: the canvas center.
-      return 'transform,$w,$h,0,0,1000,1000,0,0,0,none,plain,1000';
+      // The pivot is in half pixels: the canvas center, unless the caller knows better.
+      return 'transform,${pivot2?.$1 ?? w},${pivot2?.$2 ?? h},0,0,1000,1000,0,0,0,none,plain,1000';
     case 'hsv':
       return 'hsv,0,0,0';
     case 'bc':
@@ -126,6 +128,11 @@ String fxDefault(String kind, {required String color, required int w, required i
   }
   return kind;
 }
+
+/// Whether a Shape or Line layer can take the Transform [spec] into its own settings and be
+/// drawn afresh (ADR 0072): no skew, and one scale for both axes. The engine resamples the
+/// figure's pixels for any other.
+bool fxTransformFitsFigure(String spec) => fxInt(spec, 5) == fxInt(spec, 6) && fxInt(spec, 8) == 0 && fxInt(spec, 9) == 0;
 
 /// A Gradient overlay [spec] with its kind, curve, dither and stops replaced from [g].
 String fxGradientRestyle(String spec, GradientSeed g) {

@@ -48,8 +48,11 @@ extension _EditorLive on _EditorPageState {
     }
     if (_isTextTool && _text != null) return live?.kind != 'text' && _text!.layout.mask != null;
     if (_isEmojiTool && _emoji != null) return live?.kind != 'emoji';
-    if (_tool == 'Rotate' && _hasRotateDraft) return !_rotateFrame && !_hasSelection;
-    if (_tool == 'Resize' && _hasResizeDraft) return !_resizeFrame && !_hasSelection;
+    // On a Shape or Line layer these two Drafts change the figure's own settings (ADR 0072):
+    // Commit already keeps it live.
+    final figure = live?.isFigure ?? false;
+    if (_tool == 'Rotate' && _hasRotateDraft) return !_rotateFrame && !_hasSelection && !figure;
+    if (_tool == 'Resize' && _hasResizeDraft) return !_resizeFrame && !_hasSelection && !figure;
     if (_tool == 'HsvShift' && _hasHsvDraft) return !_hsvFrame && !_hasSelection;
     if (_tool == 'BrightnessContrast' && _hasBcDraft) return !_bcFrame && !_hasSelection;
     if (_tool == 'Levels' && _hasLevelsDraft) return !_lvFrame && !_hasSelection;
@@ -531,7 +534,8 @@ extension _EditorLive on _EditorPageState {
   /// The settings of one Effect. [put] sends a new spec: a preview while a slider moves, one
   /// undo step when it lands.
   List<Widget> _fxEditor(BuildContext ctx, StateSetter setS, Map<String, double> drag, FxItem fx,
-      void Function(String spec, {required bool commit}) put) {
+      void Function(String spec, {required bool commit}) put,
+      {bool figure = false}) {
     final l = ctx.l10n;
     final spec = fx.spec;
     Widget num(String id, String label, int tok, double min, double max,
@@ -589,16 +593,31 @@ extension _EditorLive on _EditorPageState {
         final flip = fxTok(spec, 10);
         final fh = flip == 'h' || flip == 'both', fv = flip == 'v' || flip == 'both';
         String flipOf(bool a, bool b) => a && b ? 'both' : (a ? 'h' : (b ? 'v' : 'none'));
+        // A Shape or Line layer takes the Transform into its own settings and is drawn afresh
+        // (ADR 0072), which a skew or an uneven scale would prevent: those are not offered
+        // there, and one Scale drives both axes. A Transform that arrived with them (a paste,
+        // an older drawing) shows every setting, so they can be taken out.
+        final plain = figure && fxTransformFitsFigure(spec);
         return [
           num('ox', l.fxOffsetX, 3, -w, w, typedMin: -2048, typedMax: 2048),
           num('oy', l.fxOffsetY, 4, -h, h, typedMin: -2048, typedMax: 2048),
-          num('sx', l.helpNameScaleX, 5, 0.1, 8, scale: 1000, integer: false, typedMax: 16),
-          num('sy', l.helpNameScaleY, 6, 0.1, 8, scale: 1000, integer: false, typedMax: 16),
+          if (plain)
+            _fxSlider(ctx, setS, drag, 's', l.optScale, fxInt(spec, 5) / 1000, 0.1, 8, typedMax: 16, integer: false,
+                apply: (v, {required commit}) {
+              final s = (v * 1000).round();
+              put(fxSet(fxSet(spec, 5, s), 6, s), commit: commit);
+            })
+          else ...[
+            num('sx', l.helpNameScaleX, 5, 0.1, 8, scale: 1000, integer: false, typedMax: 16),
+            num('sy', l.helpNameScaleY, 6, 0.1, 8, scale: 1000, integer: false, typedMax: 16),
+          ],
           // Degrees on screen, milliradians in the spec.
           _fxSlider(ctx, setS, drag, 'rot', l.optAngle, (fxInt(spec, 7) * 180 / (math.pi * 1000)).roundToDouble().clamp(0, 359), 0, 359,
               apply: (v, {required commit}) => put(fxSet(spec, 7, (v * math.pi * 1000 / 180).round()), commit: commit)),
-          num('kx', l.fxSkewX, 8, -2, 2, scale: 1000, integer: false, typedMin: -4, typedMax: 4),
-          num('ky', l.fxSkewY, 9, -2, 2, scale: 1000, integer: false, typedMin: -4, typedMax: 4),
+          if (!plain) ...[
+            num('kx', l.fxSkewX, 8, -2, 2, scale: 1000, integer: false, typedMin: -4, typedMax: 4),
+            num('ky', l.fxSkewY, 9, -2, 2, scale: 1000, integer: false, typedMin: -4, typedMax: 4),
+          ],
           Wrap(spacing: 6, children: [
             _fxToggle(l.canvasFlipH, fh, (v) => set(10, flipOf(v, fv))),
             _fxToggle(l.canvasFlipV, fv, (v) => set(10, flipOf(fh, v))),
@@ -660,6 +679,8 @@ extension _EditorLive on _EditorPageState {
         final map = layers[layer];
         final list = layerFx(map);
         final locked = map is Map && map['locked'] == true;
+        final figureLive = layerLive(map);
+        final figure = figureLive != null && figureLive.isFigure ? LiveShape.parse(figureLive.spec) : null;
         if (open != null && open! >= list.length) open = null;
 
         void run(String dsl) {
@@ -687,7 +708,9 @@ extension _EditorLive on _EditorPageState {
               w: _canvasW,
               h: _canvasH,
               gradient: _gradientSeed,
-              palette: (_state['active_palette'] as int?) ?? 0);
+              palette: (_state['active_palette'] as int?) ?? 0,
+              // A figure turns and scales about its own center, as under its own tools.
+              pivot2: figure == null ? null : (figure.ax + figure.bx + 1, figure.ay + figure.by + 1));
           run('AddEffect($layer,$spec)');
           if (ctx.mounted) setS(() => open = layerFx(_layerList()[layer]).length - 1);
         }
@@ -745,7 +768,8 @@ extension _EditorLive on _EditorPageState {
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 12, bottom: 6),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  ..._fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit)),
+                  ..._fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit),
+                      figure: figure != null),
                   // Where it sits in the list, and its removal.
                   Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                     IconButton(

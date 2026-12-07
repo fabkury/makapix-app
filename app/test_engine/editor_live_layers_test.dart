@@ -205,6 +205,59 @@ void main() {
     expect(_calls(dir, 'LiveRedrawMask'), isEmpty, reason: 'the redraw after a load is not journaled');
   });
 
+  testWidgets('Rotate, Resize and a Transform work on a Shape layer by its settings (ADR 0072)', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await _selectTool(tester, 'Shape');
+    await _until(tester, _keep, () => _dragFigure(tester));
+    await tester.tap(_keep);
+    await settleReal(tester, rounds: 4);
+    // Edit makes the Shape layer the active one; leave the Draft as it is.
+    final shapeTile = find.ancestor(of: _badge(1), matching: find.byType(GestureDetector)).first;
+    await tester.longPressAt(tester.getCenter(shapeTile));
+    await settleReal(tester, rounds: 9);
+    await _tapIn(tester, find.byKey(const ValueKey('layer-live-edit')));
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+
+    // The Rotate tool is no longer refused there: a quarter turn, then the Angle Draft, whose
+    // Commit keeps the layer live, so there is no third button.
+    await _selectTool(tester, 'Rotate');
+    await _tapIn(tester, find.byTooltip(l.optRotateCw));
+    expect(find.text(l.refuseLiveShape), findsNothing);
+    await _tapIn(tester, find.text(l.optAngle).first);
+    expect(_commit, findsOneWidget, reason: 'a rotate Draft is open on the Shape layer');
+    expect(_keep, findsNothing);
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+    expect(_badge(1), findsOneWidget, reason: 'still a Shape layer');
+
+    // Resize likewise.
+    await _selectTool(tester, 'Resize');
+    await _tapIn(tester, find.text('2×').first);
+    expect(find.text(l.refuseLiveShape), findsNothing);
+    expect(_badge(1), findsOneWidget);
+
+    // Its Transform offers what a figure can take: one Scale, no skew.
+    await tester.longPressAt(tester.getCenter(shapeTile));
+    await settleReal(tester, rounds: 9);
+    await _tapIn(tester, find.byKey(const ValueKey('layer-effects')));
+    await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
+    await _tapIn(tester, find.text(l.fxNameTransform).last);
+    expect(find.byKey(const ValueKey('fx-slider-s')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fx-slider-rot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fx-slider-sx')), findsNothing);
+    expect(find.byKey(const ValueKey('fx-slider-kx')), findsNothing);
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'RotateLayer'), hasLength(1));
+    expect(_calls(dir, 'RotateDraftBegin'), hasLength(1));
+    expect(_calls(dir, 'RotateDraftKeepLive'), isEmpty);
+    expect(_calls(dir, 'ScaleLayer'), hasLength(1));
+    expect(_calls(dir, 'AddEffect'), hasLength(1));
+    expect(_calls(dir, 'RasterizeLayer'), isEmpty);
+  });
+
   testWidgets('an adjustment Draft and a rotate Draft kept live become Effects on the layer', (tester) async {
     final dir = await pumpEditor(tester, const Locale('en'));
     final l = l10nFor(const Locale('en'));
