@@ -301,12 +301,18 @@ _Avoid_: text box, area text, point text (there is one kind of Text Draft)
 **Font**:
 One bundled bitmap typeface at its one Native size, as one row of the font picker. Each language
 form of a CJK face is its own Font.
-_Avoid_: typeface, family, font size (there is no such setting)
+_Avoid_: typeface, family, font size (the setting is Size, a multiple, not a pixel height)
 
 **Native size**:
-The single pixel height a Font is drawn at. Text is never scaled while it is a Draft; the artist
-resizes the committed pixels instead.
-_Avoid_: font size, point size, scale
+The single pixel height a Font is designed at. Text is drawn at this height or at a whole
+multiple of it (Size).
+_Avoid_: font size, point size
+
+**Size** (Text tool):
+The whole multiple of the Native size a text is drawn at, 1 to 8 (ADR 0080). Every Font pixel
+becomes a Size x Size block; letter spacing, line spacing and kerning grow with it. The same word
+as the Emoji tool's Size.
+_Avoid_: zoom (the canvas view), scale, font size
 
 **Missing-glyph marker**:
 The hollow box a Text Draft shows in place of a character its Font cannot draw. A warning only:

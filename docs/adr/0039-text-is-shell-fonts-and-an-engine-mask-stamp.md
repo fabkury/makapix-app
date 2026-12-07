@@ -8,6 +8,7 @@ filter is `JournalRecorder._isPlaybackVerb`. Fonts: `tools/fonts/build_fonts.py`
 Vocabulary (Text Draft, Wrap width, Font, Native size, Missing-glyph marker) is in `CONTEXT.md`;
 every product decision is in `docs/text-tool/DESIGN.md`. This is inventory item B13
 (`docs/editor-gaps/INVENTORY.md`), and it retires the "no text tool" non-goal.
+Since 2026-12-07 the mask verbs take an optional whole-number scale, the Text tool's Size (ADR 0080).
 
 **What.** The Text tool is split across the FFI seam so that the engine never learns what text is:
 

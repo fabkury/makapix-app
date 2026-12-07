@@ -52,8 +52,10 @@ to the user as a question; each is flagged so it can be reversed.
 
 ## Fonts
 
-- **Native size only.** Every Font is drawn at its one pixel height, 1-bit, never anti-aliased.
-  There is no size control; the artist resizes the committed pixels with the Resize tool.
+- **Native size, in whole multiples.** Every Font is drawn at its one pixel height, 1-bit, never
+  anti-aliased. Since 2026-12-07 (ADR 0080) a **Size** stepper, 1 to 8, enlarges the text by a
+  whole number, nearest neighbor; Letter, Line and kerning grow with it. Before that there was no
+  size control and the artist resized the committed pixels with the Resize tool.
 - **Western: the VEXED pack, regular fonts only.** 59 Fonts, 4 to 28 px tall. Extras (Cutout,
   Monospaced, Bold, More Letter Gap and so on) are not shipped. `Party_Pack_Normal` stands for
   Party Pack; Enter Input (keycap pictures) is left out.
@@ -193,7 +195,7 @@ Shown by default for new and existing users. It can be hidden like any tool (ADR
 Each was offered and declined for v1:
 
 - Re-editing text after commit (by design: there are no text layers).
-- Font scaling, bold and italic variants.
+- Font scaling (added later as the whole-number Size, ADR 0080), bold and italic variants.
 - Stamping one text onto a frame set (Repeat, or a fresh layer plus the Layers page's "copy to
   frames", covers it).
 - Loading the artist's own font files.
