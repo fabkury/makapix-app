@@ -577,6 +577,153 @@ mod tests {
         }
     }
 
+    /// A 32×32 drawing with a hollow 1-pixel triangle kept live on layer 1, which is active.
+    fn triangle() -> Session {
+        let mut s = Session::new(32, 32);
+        s.run_script("SelectTool(Triangle); SetShapeFill(false); SetLineWidth(1); SetPrimaryColor(#ff0000)").unwrap();
+        s.run_script("ShapeSet(6,6,21,17); ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        s
+    }
+
+    fn figure(s: &Session, li: usize) -> crate::live::ShapeSpec {
+        match &s.doc.active_frame().layers[li].live {
+            Some(crate::live::Live::Shape(f)) => f.clone(),
+            _ => panic!("layer {} is not a Shape layer", li),
+        }
+    }
+
+    fn frame_hash(s: &Session) -> crate::util::Hash {
+        render::composite_frame(s.doc.active_frame(), s.doc.storage_rect()).content_hash()
+    }
+
+    #[test]
+    fn a_transform_on_a_shape_layer_redraws_the_figure() {
+        let mut s = triangle();
+        let base = figure(&s, 1);
+        let (storage, canvas) = (s.doc.storage(), s.doc.canvas_rect());
+        // A turn of 30 degrees about the figure's center: what shows is the figure DRAWN at that
+        // angle, not its pixels resampled.
+        s.run_script("AddEffect(1,transform,28,24,0,0,1000,1000,524,0,0,none,plain,1000)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        let drawn = base.turned(524, crate::geom::Point::new(0, 0)).render(storage, canvas);
+        assert_eq!(l.shown().content_hash(), drawn.content_hash());
+        assert_ne!(l.shown().content_hash(), crate::fx::apply(&l.pixels, &l.effects).content_hash(), "not the resampled pixels");
+        assert_eq!(figure(&s, 1), base, "the settings are the artist's own: the Effect can be removed");
+        // Another Effect is laid on the figure as drawn, in its place in the list.
+        s.run_script("AddEffect(1,outline,#0000FF,outside,round,1)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        let outlined = crate::fx::apply(&drawn, &l.effects[1..]);
+        assert_eq!(l.shown().content_hash(), outlined.content_hash());
+        // Switched off, the figure is back as made.
+        s.run_script("RemoveEffect(1,1); SetEffectOn(1,0,false)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        assert_eq!(l.shown().content_hash(), base.render(storage, canvas).content_hash());
+        // A preview is drawn the same way.
+        s.run_script("SetEffectOn(1,0,true); PreviewEffect(1,0,transform,28,24,0,0,1000,1000,785,0,0,none,plain,1000)").unwrap();
+        let p = s.effect_preview_frame().expect("a preview is pending");
+        assert_eq!(p.layers[1].shown().content_hash(), base.turned(785, crate::geom::Point::new(0, 0)).render(storage, canvas).content_hash());
+        // A skew is not a figure's to take: resampled, as on any layer.
+        s.run_script("SetEffect(1,0,transform,28,24,0,0,1000,1000,0,500,0,none,plain,1000)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        assert_eq!(l.shown().content_hash(), crate::fx::apply(&l.pixels, &l.effects).content_hash());
+    }
+
+    #[test]
+    fn rasterize_spends_a_transform_that_went_into_the_figure() {
+        let mut s = triangle();
+        s.run_script("AddEffect(1,transform,28,24,2,1,1000,1000,524,0,0,none,plain,1000); AddEffect(1,outline,#0000FF,outside,round,1)").unwrap();
+        let look = frame_hash(&s);
+        s.run_script("RasterizeLayer(1)").unwrap();
+        let l = &s.doc.active_frame().layers[1];
+        assert!(l.live.is_none());
+        assert_eq!(l.effects.len(), 1, "the Transform is in the pixels now; the Outline stays");
+        assert_eq!(frame_hash(&s), look, "and the frame looks the same");
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().layers[1].effects.len(), 2);
+        assert_eq!(frame_hash(&s), look);
+        // Apply effects and a merge show the same thing too.
+        s.run_script("ApplyEffects(1)").unwrap();
+        assert_eq!(frame_hash(&s), look);
+        s.run_script("Undo(); MergeDown(1)").unwrap();
+        assert_eq!(frame_hash(&s), look);
+    }
+
+    #[test]
+    fn the_rotate_tool_turns_a_shape_layer_by_its_angle() {
+        let mut s = Session::new(32, 32);
+        s.run_script("SelectTool(Triangle); SetShapeFill(false); SetPrimaryColor(#ff0000)").unwrap();
+        s.run_script("ShapeSet(6,6,21,17); SetShapeRotation(349); ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        let base = figure(&s, 1);
+        assert_eq!(base.rot_mrad, 349);
+        let (seq0, _) = s.refusal_state();
+        let depth = s.doc.history.undo.len();
+        // The Draft opens on the angle the figure already has, about the figure's center.
+        s.run_script("RotateDraftBegin()").unwrap();
+        assert_eq!(s.refusal_state().0, seq0, "not refused");
+        assert_eq!(s.rotate_draft_angle_mrad(), Some(349));
+        let (c2x, c2y) = base.center2();
+        assert_eq!(s.rotate_draft_pivot2(), Some((c2x, c2y)));
+        // Setting the angle previews the figure drawn at it; the document waits for the commit.
+        s.run_script("RotateDraftSetAngle(785)").unwrap();
+        let p = s.rotate_draft_preview_frame().expect("the draft is open");
+        let want = base.turned(785 - 349, crate::geom::Point::new(0, 0));
+        assert_eq!(want.rot_mrad, 785);
+        assert_eq!(p.layers[1].pixels.content_hash(), want.render(s.doc.storage(), s.doc.canvas_rect()).content_hash());
+        assert_eq!(figure(&s, 1), base);
+        s.run_script("RotateDraftMove(2,1); RotateDraftCommit()").unwrap();
+        assert_eq!(figure(&s, 1), base.turned(785 - 349, crate::geom::Point::new(2, 1)));
+        assert_eq!(figure(&s, 1).rot_mrad, 785);
+        assert_eq!(s.doc.history.undo.len(), depth + 1, "one undo step");
+        assert!(s.rotate_draft_rect().is_none());
+        s.run_script("Undo()").unwrap();
+        assert_eq!(figure(&s, 1), base);
+        // The quarter-turn buttons add to the angle, Repeat turns again, and Keep live on
+        // such a Draft is its commit: the turn lives in the figure, no Effect is added.
+        s.run_script("RotateLayer(1)").unwrap();
+        assert_eq!(figure(&s, 1).rot_mrad, 349 + 1571);
+        s.run_script("Repeat()").unwrap();
+        assert_eq!(figure(&s, 1).rot_mrad, 349 + 3142);
+        s.run_script("RotateDraftBegin(); RotateDraftSetAngle(0); RotateDraftKeepLive()").unwrap();
+        assert_eq!(figure(&s, 1).rot_mrad, 0);
+        assert!(s.doc.active_frame().layers[1].effects.is_empty());
+        // An opened and untouched Draft commits nothing.
+        let depth = s.doc.history.undo.len();
+        s.run_script("RotateDraftBegin(); RotateDraftCommit()").unwrap();
+        assert_eq!(s.doc.history.undo.len(), depth);
+        // A selection is pixels, and a lock freezes the figure: both still refused.
+        s.run_script("SelectAll(); RotateDraftBegin()").unwrap();
+        assert!(s.rotate_draft_rect().is_none());
+        assert_eq!(s.refusal_state().1, Some("this is a shape layer, rasterize it to paint on it"));
+        s.run_script("SelectNone(); SetLayerLocked(1,true); RotateLayer(1)").unwrap();
+        assert_eq!(figure(&s, 1).rot_mrad, 0);
+        assert_eq!(s.refusal_state().1, Some("the layer is locked, unlock it to change it"));
+    }
+
+    #[test]
+    fn the_resize_tool_resizes_a_shape_layer_by_its_corners() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        let base = figure(&s, 1);
+        let depth = s.doc.history.undo.len();
+        s.run_script("ScaleLayer(2000,2000)").unwrap();
+        let big = figure(&s, 1);
+        assert_eq!((big.a.x, big.a.y, big.b.x, big.b.y), (0, 0, 7, 7), "4×4 doubled about its center");
+        assert_eq!(shown(&s, 0, 0), RED);
+        assert_eq!(shown(&s, 8, 8), Rgba8::TRANSPARENT);
+        assert_eq!(s.doc.history.undo.len(), depth + 1);
+        s.run_script("ScaleLayer(500,500)").unwrap();
+        assert_eq!(figure(&s, 1), base, "and halved back, pixel for pixel");
+        // The Draft: previewed from the settings, moved, committed.
+        s.run_script("ScaleDraftBegin(); ScaleDraftSet(2000,1000); ScaleDraftMove(4,0)").unwrap();
+        assert_eq!(s.scale_draft_rect(), Some(crate::geom::IRect::new(2, 2, 4, 4)));
+        let p = s.scale_draft_preview_frame().expect("the draft is open");
+        let want = base.resized(2000, 1000, crate::geom::Point::new(4, 0));
+        assert_eq!(p.layers[1].pixels.content_hash(), want.render(s.doc.storage(), s.doc.canvas_rect()).content_hash());
+        s.run_script("ScaleDraftCommit()").unwrap();
+        assert_eq!(figure(&s, 1), want);
+        assert!(s.doc.active_frame().layers[1].live.is_some(), "still a Shape layer");
+    }
+
     #[test]
     fn move_shifts_the_settings_and_redraws() {
         let mut s = drafted();

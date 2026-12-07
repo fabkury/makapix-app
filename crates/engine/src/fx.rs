@@ -561,6 +561,16 @@ pub fn apply(src: &RgbaBuffer, effects: &[Effect]) -> RgbaBuffer {
     cur
 }
 
+/// [`apply`] without the effect at `skip`: for a Shape layer whose Transform went into the
+/// shape's own settings before `src` was drawn (ADR 0072), so it must not be done again.
+pub fn apply_but(src: &RgbaBuffer, effects: &[Effect], skip: usize) -> RgbaBuffer {
+    let mut cur = src.clone();
+    for (_, e) in effects.iter().enumerate().filter(|(i, e)| e.on && *i != skip) {
+        cur = e.kind.apply(&cur);
+    }
+    cur
+}
+
 /// The list as a JSON array for the state probe: `[{"on":true,"spec":"outline,…"}, …]`.
 pub fn json(effects: &[Effect]) -> String {
     let mut s = String::from("[");

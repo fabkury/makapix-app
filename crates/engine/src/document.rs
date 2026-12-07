@@ -131,6 +131,13 @@ pub struct Look {
     pub buf: RgbaBuffer,
 }
 
+/// The canvas window of a layer buffer, in its own (storage) coordinates: the gutter is a full
+/// canvas on every side, so the canvas is the middle third.
+fn canvas_of(buf: &RgbaBuffer) -> IRect {
+    let (w, h) = (buf.width() / 3, buf.height() / 3);
+    IRect::new(w as i32, h as i32, w, h)
+}
+
 #[derive(Clone)]
 pub struct Layer {
     pub id: u32,
@@ -189,8 +196,41 @@ impl Layer {
     }
 
     /// Make this a Pixel layer that looks the same (ADR 0064): the settings go, the pixels stay.
+    /// A Transform that was going into a Shape's settings (ADR 0072) is spent here: the pixels
+    /// become the figure as it was shown, and the Transform leaves the list, since resampling
+    /// those pixels by it would show something else.
     pub fn rasterize(&mut self) {
+        if let Some((i, spec)) = self.folded() {
+            self.pixels = spec.render(self.pixels.size(), canvas_of(&self.pixels));
+            self.effects.remove(i);
+        }
         self.live = None;
+    }
+
+    /// A Shape layer whose Transform goes into the shape's settings instead of resampling its
+    /// pixels (ADR 0072): the figure to draw, and where that Transform sits in the list. `None`
+    /// for every other layer, and when the Transform is off, changes nothing, or is one a
+    /// figure cannot take (see [`ShapeSpec::transformed`](crate::live::ShapeSpec::transformed)).
+    fn folded(&self) -> Option<(usize, crate::live::ShapeSpec)> {
+        let Some(Live::Shape(spec)) = &self.live else { return None };
+        let (i, t) = self.effects.iter().enumerate().find_map(|(i, e)| match &e.kind {
+            fx::EffectKind::Transform(t) if e.on => Some((i, t)),
+            _ => None,
+        })?;
+        if t.is_identity() {
+            return None;
+        }
+        Some((i, spec.transformed(t)?))
+    }
+
+    /// The look, computed: the pixels with every Effect that is on. For a Shape layer with a
+    /// Transform the figure is drawn afresh where the Transform puts it, and the other Effects
+    /// are laid on that, each in its place in the list.
+    fn build_look(&self) -> RgbaBuffer {
+        match self.folded() {
+            Some((i, spec)) => fx::apply_but(&spec.render(self.pixels.size(), canvas_of(&self.pixels)), &self.effects, i),
+            None => fx::apply(&self.pixels, &self.effects),
+        }
     }
 
     /// Whether the frame shows something other than this layer's own pixels: any Effect on.
@@ -203,6 +243,13 @@ impl Layer {
         let mut h = Hasher::new();
         h.write(&self.pixels.content_hash().to_le_bytes());
         fx::hash_into(&self.effects, &mut h);
+        // A Shape's Transform works on its settings, and two shapes can share pixels while
+        // differing in what lies past the canvas edge.
+        if let Some(Live::Shape(s)) = &self.live {
+            let spec = Live::Shape(s.clone()).spec();
+            h.write(&[0xFD]);
+            h.write(spec.as_bytes());
+        }
         h.finish()
     }
 
@@ -215,7 +262,7 @@ impl Layer {
         }
         match &self.look {
             Some(l) if l.key == self.look_key() => Cow::Borrowed(&l.buf),
-            _ => Cow::Owned(fx::apply(&self.pixels, &self.effects)),
+            _ => Cow::Owned(self.build_look()),
         }
     }
 
@@ -234,7 +281,7 @@ impl Layer {
         if self.look.as_ref().is_some_and(|l| l.key == key) {
             return false;
         }
-        self.look = Some(Look { key, buf: fx::apply(&self.pixels, &self.effects) });
+        self.look = Some(Look { key, buf: self.build_look() });
         true
     }
 
@@ -415,7 +462,7 @@ pub fn refresh_looks_within(frames: &mut [Frame], only: Option<usize>, hard: usi
             let buf = match by_key.get(&key) {
                 Some(b) => b.clone(),
                 None => {
-                    let b = fx::apply(&l.pixels, &l.effects);
+                    let b = l.build_look();
                     by_key.insert(key, b.clone());
                     b
                 }

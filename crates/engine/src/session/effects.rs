@@ -239,6 +239,9 @@ impl Session {
     /// Transform, and the Draft closes. Nothing for a selection or Frame-scope Draft.
     pub fn rotate_draft_keep_live(&mut self) {
         let Some(d) = self.rotate_draft.as_ref() else { return };
+        if d.live.is_some() {
+            return self.rotate_draft_commit(); // a Shape layer keeps the turn in its own settings (ADR 0072)
+        }
         if d.is_selection || d.frame_scope || d.layers.len() != 1 {
             return;
         }
@@ -252,6 +255,9 @@ impl Session {
     /// `ScaleDraftKeepLive()`: likewise for the scale Draft (the Resize tool).
     pub fn scale_draft_keep_live(&mut self) {
         let Some(d) = self.scale_draft.as_ref() else { return };
+        if d.live.is_some() {
+            return self.scale_draft_commit(); // as the rotate Draft
+        }
         if d.is_selection || d.frame_scope || d.layers.len() != 1 {
             return;
         }

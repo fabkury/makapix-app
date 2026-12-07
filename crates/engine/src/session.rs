@@ -166,6 +166,20 @@ struct RotateDraft {
     /// `SetCleanEdge`/`SetCleanEdgeWidth` while the draft is open so the preview responds.
     clean_edge: bool,
     clean_edge_width: f32,
+    /// The draft is turning a Shape or Line layer by its settings (ADR 0072): nothing is
+    /// lifted (`layers` is empty), and `angle` is the figure's own angle, which opened at
+    /// `LiveDraft::base`.
+    live: Option<LiveDraft>,
+}
+
+/// The Shape or Line layer a rotate or scale draft works on through its settings (ADR 0072).
+#[derive(Clone)]
+struct LiveDraft {
+    lid: u32,
+    spec: crate::live::ShapeSpec,
+    /// The angle the figure had when the draft opened (radians): a rotate draft shows the
+    /// figure's own angle, so the turn it makes is `angle - base`.
+    base: f32,
 }
 
 /// One lifted layer of a [`RotateDraft`].
@@ -205,6 +219,9 @@ struct ScaleDraft {
     /// upscaling (any shrinking axis → nearest-neighbor regardless).
     clean_edge: bool,
     clean_edge_width: f32,
+    /// The draft is resizing a Shape or Line layer by its settings (ADR 0072); see
+    /// [`RotateDraft::live`].
+    live: Option<LiveDraft>,
 }
 
 /// One lifted layer of a [`ScaleDraft`].
@@ -4162,7 +4179,8 @@ impl Session {
                     self.rotate_draft_begin();
                 }
                 if let Some(d) = &mut self.rotate_draft {
-                    d.angle = angle;
+                    // On a Shape layer the draft holds the figure's own angle (ADR 0072).
+                    d.angle = angle + d.live.as_ref().map_or(0.0, |l| l.base);
                     d.off = off;
                     d.clean_edge = clean_edge;
                     d.clean_edge_width = clean_edge_width;

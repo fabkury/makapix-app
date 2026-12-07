@@ -214,8 +214,9 @@ impl Session {
         }
         self.rotate_draft = None; // never stack on a half-open Angle draft
         self.rotate_draft_begin_frame();
-        if self.rotate_draft.is_some() {
-            self.rotate_draft_set_angle(quarter_turn_mrad(q));
+        if let Some(d) = self.rotate_draft.as_mut() {
+            // On a Shape layer the draft holds the figure's own angle: the turn adds to it.
+            d.angle = quarter_turn_mrad(q) as f32 / 1000.0 + d.live.as_ref().map_or(0.0, |l| l.base);
             self.rotate_draft_commit();
         }
     }
@@ -417,8 +418,9 @@ impl Session {
         }
         self.rotate_draft = None; // never stack on a half-open Angle draft
         self.rotate_draft_begin();
-        if self.rotate_draft.is_some() {
-            self.rotate_draft_set_angle(quarter_turn_mrad(q));
+        if let Some(d) = self.rotate_draft.as_mut() {
+            // On a Shape layer the draft holds the figure's own angle: the turn adds to it.
+            d.angle = quarter_turn_mrad(q) as f32 / 1000.0 + d.live.as_ref().map_or(0.0, |l| l.base);
             self.rotate_draft_commit();
         }
     }
@@ -430,7 +432,34 @@ impl Session {
     pub fn rotate_draft_begin(&mut self) {
         // Cross-guard: never open on top of ANY transform draft (the scale draft included) —
         // the shell cancels on tool switch, this keeps raw DSL streams safe too.
-        if self.rotate_draft.is_some() || self.scale_draft.is_some() || !self.active_writable() {
+        if self.rotate_draft.is_some() || self.scale_draft.is_some() {
+            return;
+        }
+        // A Shape or Line layer turns by its settings, not its pixels (ADR 0072).
+        if let Some((live, pivot, handle)) = self.live_draft_target() {
+            self.settle_open_edits();
+            let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
+            self.rotate_draft = Some(RotateDraft {
+                fid: self.doc.active_frame().id,
+                is_selection: false,
+                frame_scope: false,
+                sel_before: self.doc.selection.clone(),
+                layers: Vec::new(),
+                sw: cw,
+                sh: ch,
+                src_origin: Point::new(0, 0),
+                src_mask: None,
+                pivot,
+                handle,
+                angle: live.base,
+                off: Point::new(0, 0),
+                clean_edge: self.settings.clean_edge,
+                clean_edge_width: self.settings.clean_edge_width,
+                live: Some(live),
+            });
+            return;
+        }
+        if !self.active_writable() {
             return;
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
@@ -472,6 +501,7 @@ impl Session {
                     off: Point::new(0, 0),
                     clean_edge: self.settings.clean_edge,
                     clean_edge_width: self.settings.clean_edge_width,
+                    live: None,
                 });
                 return;
             }
@@ -497,6 +527,7 @@ impl Session {
             off: Point::new(0, 0),
             clean_edge: self.settings.clean_edge,
             clean_edge_width: self.settings.clean_edge_width,
+            live: None,
         });
     }
 
@@ -555,6 +586,7 @@ impl Session {
             off: Point::new(0, 0),
             clean_edge: self.settings.clean_edge,
             clean_edge_width: self.settings.clean_edge_width,
+            live: None,
         }
     }
 
@@ -609,6 +641,19 @@ impl Session {
             Some(d) => d,
             None => return,
         };
+        if let Some(live) = &d.live {
+            let mrad = ((d.angle - live.base) as f64 * 1000.0).round() as i64;
+            let spec = live.spec.turned(mrad.rem_euclid(6283) as i32, d.off);
+            let op = RepeatOp::Rotate {
+                angle: d.angle - live.base,
+                off: d.off,
+                frame_scope: false,
+                clean_edge: d.clean_edge,
+                clean_edge_width: d.clean_edge_width,
+            };
+            self.live_draft_commit(d.fid, live.lid, spec, op);
+            return;
+        }
         let snapped = d.angle.rem_euclid(std::f32::consts::TAU);
         let no_turn = snapped < 1e-4 || (std::f32::consts::TAU - snapped) < 1e-4;
         if no_turn && d.off.x == 0 && d.off.y == 0 {
@@ -661,6 +706,11 @@ impl Session {
             return None;
         }
         let mut frame = self.doc.frames[fi].clone();
+        if let Some(live) = &d.live {
+            let mrad = ((d.angle - live.base) as f64 * 1000.0).round() as i64;
+            self.live_draft_show(&mut frame, live.lid, live.spec.turned(mrad.rem_euclid(6283) as i32, d.off));
+            return Some(frame);
+        }
         // Rotate over the whole storage about its center (= the canvas center for a centered gutter),
         // so the canvas rotates in place and the gutter rotates with it. [SPEC §8]
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
@@ -751,7 +801,35 @@ impl Session {
     /// `scale_draft_set` from the corner handle / sliders and finishes with
     /// `scale_draft_commit`/`scale_draft_cancel`.
     pub fn scale_draft_begin(&mut self) {
-        if self.scale_draft.is_some() || self.rotate_draft.is_some() || !self.active_writable() {
+        if self.scale_draft.is_some() || self.rotate_draft.is_some() {
+            return;
+        }
+        // A Shape or Line layer is resized by its settings, not its pixels (ADR 0072).
+        if let Some((live, pivot, handle)) = self.live_draft_target() {
+            self.settle_open_edits();
+            let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
+            self.scale_draft = Some(ScaleDraft {
+                fid: self.doc.active_frame().id,
+                is_selection: false,
+                frame_scope: false,
+                sel_before: self.doc.selection.clone(),
+                layers: Vec::new(),
+                sw: cw,
+                sh: ch,
+                src_origin: Point::new(0, 0),
+                src_mask: None,
+                pivot,
+                handle,
+                scale_x: 1.0,
+                scale_y: 1.0,
+                off: Point::new(0, 0),
+                clean_edge: self.settings.scale_clean_edge,
+                clean_edge_width: self.settings.scale_clean_edge_width,
+                live: Some(live),
+            });
+            return;
+        }
+        if !self.active_writable() {
             return;
         }
         self.settle_open_edits(); // the lift must not absorb untracked stroke pixels [fuzz FZ-1]
@@ -794,6 +872,7 @@ impl Session {
                     off: Point::new(0, 0),
                     clean_edge: self.settings.scale_clean_edge,
                     clean_edge_width: self.settings.scale_clean_edge_width,
+                    live: None,
                 });
                 return;
             }
@@ -820,6 +899,7 @@ impl Session {
             off: Point::new(0, 0),
             clean_edge: self.settings.scale_clean_edge,
             clean_edge_width: self.settings.scale_clean_edge_width,
+            live: None,
         });
     }
 
@@ -863,6 +943,7 @@ impl Session {
             off: Point::new(0, 0),
             clean_edge: self.settings.scale_clean_edge,
             clean_edge_width: self.settings.scale_clean_edge_width,
+            live: None,
         });
     }
 
@@ -914,6 +995,19 @@ impl Session {
         };
         if d.scale_x == 1.0 && d.scale_y == 1.0 && d.off.x == 0 && d.off.y == 0 {
             return; // identity (no scale, no move) → no document change, no undo step
+        }
+        if let Some(live) = &d.live {
+            let (sx, sy) = ((d.scale_x * 1000.0).round() as i32, (d.scale_y * 1000.0).round() as i32);
+            let op = RepeatOp::Scale {
+                sx: d.scale_x,
+                sy: d.scale_y,
+                off: d.off,
+                frame_scope: false,
+                clean_edge: d.clean_edge,
+                clean_edge_width: d.clean_edge_width,
+            };
+            self.live_draft_commit(d.fid, live.lid, live.spec.resized(sx, sy, d.off), op);
+            return;
         }
         let fi = match self.doc.frame_index_by_id(d.fid) {
             Some(fi) => fi,
@@ -989,6 +1083,11 @@ impl Session {
             return None;
         }
         let mut frame = self.doc.frames[fi].clone();
+        if let Some(live) = &d.live {
+            let (sx, sy) = ((d.scale_x * 1000.0).round() as i32, (d.scale_y * 1000.0).round() as i32);
+            self.live_draft_show(&mut frame, live.lid, live.spec.resized(sx, sy, d.off));
+            return Some(frame);
+        }
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         apply_scale_to_frame(d, &mut frame, cw, ch, self.transform_fold());
         Some(frame)
@@ -1062,6 +1161,69 @@ impl Session {
     /// The scale draft's whole-pixel move offset, if one is open — for the shell's overlay.
     pub(super) fn scale_draft_offset(&self) -> Option<(i32, i32)> {
         self.scale_draft.as_ref().map(|d| (d.off.x, d.off.y))
+    }
+
+    // ---- Rotate and Resize on a Shape or Line layer (ADR 0072): the draft changes the
+    //      figure's settings, and the figure is drawn afresh; no pixel is resampled. ----
+
+    /// The active layer as the target of such a draft: its figure, the pivot (the figure's
+    /// center, storage coordinates), and the box around its two corners for the shell's
+    /// handle. `None` unless the layer is a Shape or Line layer that may change (visible, not
+    /// locked) and nothing is selected: a selection on a Live layer is pixels, and those stay
+    /// refused.
+    fn live_draft_target(&self) -> Option<(super::LiveDraft, PointF, IRect)> {
+        let l = self.doc.active_frame().active_layer();
+        let has_sel = self.doc.selection.as_ref().and_then(|s| s.bounds()).is_some();
+        if !l.visible || l.locked || has_sel {
+            return None;
+        }
+        let Some(crate::live::Live::Shape(spec)) = &l.live else { return None };
+        let o = self.doc.origin();
+        let (c2x, c2y) = spec.center2();
+        let pivot = PointF::new(o.x as f32 + c2x as f32 / 2.0, o.y as f32 + c2y as f32 / 2.0);
+        let handle = IRect::new(
+            o.x + spec.a.x.min(spec.b.x),
+            o.y + spec.a.y.min(spec.b.y),
+            (spec.a.x - spec.b.x).unsigned_abs() + 1,
+            (spec.a.y - spec.b.y).unsigned_abs() + 1,
+        );
+        // A Line has no angle of its own: its draft opens at zero.
+        let base = if spec.kind == crate::tool::ToolKind::Line { 0.0 } else { spec.rot_mrad as f32 / 1000.0 };
+        Some((super::LiveDraft { lid: l.id, spec: spec.clone(), base }, pivot, handle))
+    }
+
+    /// Draw layer `lid` of the preview `frame` from `spec`.
+    fn live_draft_show(&self, frame: &mut Frame, lid: u32, spec: crate::live::ShapeSpec) {
+        if let Some(li) = frame.layer_index_by_id(lid) {
+            frame.layers[li].live = Some(crate::live::Live::Shape(spec));
+            frame.layers[li].render_live(self.doc.canvas_rect());
+        }
+    }
+
+    /// Write a rotate or scale draft's result to its Shape or Line layer: one undo step, and
+    /// `op` armed for Repeat. Nothing when the layer is gone, was locked meanwhile, or already
+    /// holds exactly that figure.
+    fn live_draft_commit(&mut self, fid: u32, lid: u32, spec: crate::live::ShapeSpec, op: RepeatOp) {
+        let f = self.doc.active_frame();
+        if f.id != fid {
+            return;
+        }
+        let Some(li) = f.layer_index_by_id(lid) else { return };
+        if f.layers[li].locked {
+            self.refuse("the layer is locked, unlock it to change it");
+            return;
+        }
+        let live = crate::live::Live::Shape(spec).canonical();
+        if f.layers[li].live.as_ref() == Some(&live) {
+            return;
+        }
+        self.arm_repeat(op);
+        let canvas = self.doc.canvas_rect();
+        self.edit_frame(|s| {
+            let l = &mut s.doc.active_frame_mut().layers[li];
+            l.live = Some(live);
+            l.render_live(canvas);
+        });
     }
 }
 

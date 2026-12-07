@@ -12,6 +12,7 @@
 
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
+use crate::fx::Transform;
 use crate::geom::{EdgeWrap, IRect, Point, Size};
 use crate::tool::{self, Clip, PaintMode, SymMode, Symmetry, ToolKind};
 
@@ -158,8 +159,141 @@ impl ShapeSpec {
         buf
     }
 
+    /// The figure with a Transform done to its SETTINGS instead of to its pixels (ADR 0072): the
+    /// center moves, the corners turn and scale about it, the angle is added. Drawn from the
+    /// result, the figure is as crisp as one made at that place and angle, where resampling its
+    /// pixels would break its lines.
+    ///
+    /// `None` for a Transform a figure cannot take: a skew, or different scales on X and Y (a
+    /// skewed rectangle is not a rectangle). The caller resamples then, as for any layer.
+    ///
+    /// What does not change: the line width (user decision), the color, and the Mirror and Wrap
+    /// the figure was made with, which are applied to the turned figure (user decision: the
+    /// copies are mirrored again, they do not turn with it as one picture).
+    ///
+    /// Corners are whole pixels, as the Shape tool's are, so the result can sit up to half a
+    /// pixel from where the resampled pixels would. A Rectangle or Ellipse that ends on a
+    /// quarter turn is given angle 0: its corners already say everything, and the axis-aligned
+    /// rasterizers are exact where the rotated one, fed a rounded angle, drops edge pixels.
+    pub fn transformed(&self, t: &Transform) -> Option<ShapeSpec> {
+        if t.skew != (0, 0) || t.scale.0 != t.scale.1 {
+            return None;
+        }
+        let m = t.matrix();
+        let (px, py) = (t.pivot2.0 as f64 / 2.0, t.pivot2.1 as f64 / 2.0);
+        let (ox, oy) = (t.offset.0 as f64, t.offset.1 as f64);
+        // A pixel index is the pixel's top-left; its center is half a pixel on. `half_up` so a
+        // tie rounds the same way on both sides of zero.
+        let half_up = |v: f64| (v + 0.5).floor();
+        let lim = MAX_LIVE_COORD as f64;
+        let pt = |x: f64, y: f64| Point::new(x.clamp(-lim, lim) as i32, y.clamp(-lim, lim) as i32);
+        let mut out = self.clone();
+        if self.kind == ToolKind::Line {
+            // A line is its two ends: each goes where the Transform sends its pixel's center.
+            let map = |p: Point| {
+                let (dx, dy) = (p.x as f64 + 0.5 - px, p.y as f64 + 0.5 - py);
+                pt(half_up(px + ox + m[0] * dx + m[1] * dy - 0.5), half_up(py + oy + m[2] * dx + m[3] * dy - 0.5))
+            };
+            out.a = map(self.a);
+            out.b = map(self.b);
+            return Some(out);
+        }
+        // Twice the center, in pixel indices, so a center between two pixels stays exact.
+        let (dx, dy) = ((self.a.x + self.b.x + 1) as f64 / 2.0 - px, (self.a.y + self.b.y + 1) as f64 / 2.0 - py);
+        let c2x = half_up(2.0 * (px + ox + m[0] * dx + m[1] * dy) - 1.0);
+        let c2y = half_up(2.0 * (py + oy + m[2] * dx + m[3] * dy) - 1.0);
+        // The corner-to-corner vector turns and scales; `b` is rounded and `a` mirrors it about
+        // the center, so the center is exactly the one computed.
+        let (mut vx, mut vy) = ((self.b.x - self.a.x) as f64, (self.b.y - self.a.y) as f64);
+        if t.scale.0 != 1000 {
+            // Scale what the figure covers, not the distance between its corner pixels: in
+            // the figure's own frame, turned back afterwards. `m` scales once more below.
+            let s = t.scale.0 as f64 / 1000.0;
+            let (lx, ly) = self.grown(vx, vy, s, s);
+            (vx, vy) = (lx / s, ly / s);
+        }
+        let bx = half_up((c2x + m[0] * vx + m[1] * vy) / 2.0);
+        let by = half_up((c2y + m[2] * vx + m[3] * vy) / 2.0);
+        out.b = pt(bx, by);
+        out.a = pt(c2x - bx, c2y - by);
+        // The angle: a flip mirrors the figure's own turn. Flipped top to bottom, a figure is
+        // the left-to-right flip of itself turned half way round, which matters to a Triangle
+        // (its apex) and to nothing else.
+        let turn = if t.flip_h == t.flip_v { self.rot_mrad as f64 } else { -(self.rot_mrad as f64) };
+        let half = if t.flip_v { std::f64::consts::PI } else { 0.0 };
+        let rot = ((t.rot as f64 + turn) / 1000.0 + half).rem_euclid(std::f64::consts::TAU);
+        out.rot_mrad = (rot * 1000.0).round() as i32 % 6283;
+        if t.flip_h != t.flip_v {
+            out.tip_milli = -self.tip_milli;
+        }
+        if matches!(self.kind, ToolKind::Rectangle | ToolKind::Ellipse) {
+            let q = rot / std::f64::consts::FRAC_PI_2;
+            if (q - q.round()).abs() * std::f64::consts::FRAC_PI_2 < 2e-3 {
+                out.rot_mrad = 0;
+            }
+        }
+        Some(out)
+    }
+
+    /// The pivot a figure turns and scales about by its own tools: its center, in canvas half
+    /// pixels (the unit a Transform's pivot is kept in).
+    pub fn center2(&self) -> (i32, i32) {
+        (self.a.x + self.b.x + 1, self.a.y + self.b.y + 1)
+    }
+
+    /// The figure turned by `mrad` (clockwise) about its own center and then moved by `off`:
+    /// what the Rotate tool does to a Shape or Line layer.
+    pub fn turned(&self, mrad: i32, off: Point) -> ShapeSpec {
+        if mrad.rem_euclid(6283) == 0 && off == Point::new(0, 0) {
+            return self.clone();
+        }
+        let t = Transform { rot: mrad.rem_euclid(6283), offset: (off.x, off.y), ..Transform::identity(self.center2()) };
+        self.transformed(&t).unwrap_or_else(|| self.clone())
+    }
+
+    /// The figure scaled about its own center and then moved by `off`: what the Resize tool
+    /// does to a Shape or Line layer. The factors (thousandths) stretch the figure's OWN width
+    /// and height, so a turned rectangle stays a rectangle; a Line's ends move apart along the
+    /// canvas axes. The line width stays.
+    pub fn resized(&self, sx_milli: i32, sy_milli: i32, off: Point) -> ShapeSpec {
+        if (sx_milli, sy_milli) == (1000, 1000) && off == Point::new(0, 0) {
+            return self.clone();
+        }
+        let (sx, sy) = (sx_milli as f64 / 1000.0, sy_milli as f64 / 1000.0);
+        let half_up = |v: f64| (v + 0.5).floor();
+        let lim = MAX_LIVE_COORD as f64;
+        let pt = |x: f64, y: f64| Point::new((x + off.x as f64).clamp(-lim, lim) as i32, (y + off.y as f64).clamp(-lim, lim) as i32);
+        let (c2x, c2y) = ((self.a.x + self.b.x) as f64, (self.a.y + self.b.y) as f64);
+        let (vx, vy) = ((self.b.x - self.a.x) as f64, (self.b.y - self.a.y) as f64);
+        let mut out = self.clone();
+        if self.kind == ToolKind::Line {
+            out.a = pt(half_up((c2x - sx * vx) / 2.0), half_up((c2y - sy * vy) / 2.0));
+            out.b = pt(half_up((c2x + sx * vx) / 2.0), half_up((c2y + sy * vy) / 2.0));
+            return out;
+        }
+        let (wx, wy) = self.grown(vx, vy, sx, sy);
+        let (bx, by) = (half_up((c2x + wx) / 2.0), half_up((c2y + wy) / 2.0));
+        out.b = pt(bx, by);
+        out.a = pt(c2x - bx, c2y - by);
+        out
+    }
+
+    /// The corner-to-corner vector `(vx, vy)` of this figure after its own width and height
+    /// are scaled by `sx` and `sy`. A figure whose corners are `n` pixels apart covers `n + 1`
+    /// pixels, and it is the cover that scales: a box 4 wide doubled is 8 wide, not 7. Worked
+    /// in the figure's own frame (the vector turned back by its angle), then turned forward.
+    fn grown(&self, vx: f64, vy: f64, sx: f64, sy: f64) -> (f64, f64) {
+        let grow = |l: f64, s: f64| (s * (l.abs() + 1.0) - 1.0).max(0.0).copysign(l);
+        if self.rot_mrad == 0 {
+            return (grow(vx, sx), grow(vy, sy));
+        }
+        let (sin, cos) = crate::util::det_sincos(self.rot_mrad as f64 / 1000.0);
+        let (lx, ly) = (grow(cos * vx + sin * vy, sx), grow(-sin * vx + cos * vy, sy));
+        (cos * lx - sin * ly, sin * lx + cos * ly)
+    }
+
     fn spec(&self) -> String {
-        let axis = |a: Option<i32>| a.map(|v| v.to_string()).unwrap_or_else(|| "c".to_string());
+        let axis =|a: Option<i32>| a.map(|v| v.to_string()).unwrap_or_else(|| "c".to_string());
         format!(
             "shape,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             shape_kind_token(self.kind).unwrap_or("Rectangle"),
@@ -369,6 +503,89 @@ mod tests {
         moved.translate(-10, 0);
         assert_eq!(moved, l);
         assert_eq!(moved.render(storage, canvas).unwrap().content_hash(), px.content_hash());
+    }
+
+    fn tf(spec: &str) -> Transform {
+        match crate::fx::EffectKind::parse_spec(spec).unwrap() {
+            crate::fx::EffectKind::Transform(t) => t,
+            _ => unreachable!(),
+        }
+    }
+
+    fn shape(spec: &str) -> ShapeSpec {
+        match Live::parse_spec(spec).unwrap() {
+            Live::Shape(s) => s,
+            _ => unreachable!(),
+        }
+    }
+
+    fn spec_of(s: &ShapeSpec) -> String {
+        Live::Shape(s.clone()).spec()
+    }
+
+    #[test]
+    fn a_transform_goes_into_the_settings() {
+        let r = shape("shape,Rectangle,2,2,9,5,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+        // A move is a move.
+        let moved = r.transformed(&tf("transform,0,0,3,-2,1000,1000,0,0,0,none,plain,1000")).unwrap();
+        assert_eq!(spec_of(&moved), "shape,Rectangle,5,0,12,3,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+        // A quarter turn about its own center (12, 8 in half pixels): 8×4 becomes 4×8 in the
+        // same place, and a rectangle on a quarter turn needs no angle.
+        let turned = r.transformed(&tf("transform,12,8,0,0,1000,1000,1571,0,0,none,plain,1000")).unwrap();
+        assert_eq!((turned.a.x.min(turned.b.x), turned.a.x.max(turned.b.x)), (4, 7));
+        assert_eq!((turned.a.y.min(turned.b.y), turned.a.y.max(turned.b.y)), (0, 7));
+        assert_eq!(turned.rot_mrad, 0);
+        // A free angle is added to the figure's own, and the center stays.
+        let free = r.transformed(&tf("transform,12,8,0,0,1000,1000,349,0,0,none,plain,1000")).unwrap();
+        assert_eq!(free.rot_mrad, 349);
+        assert_eq!((free.a.x + free.b.x, free.a.y + free.b.y), (11, 7));
+        assert_eq!(free.transformed(&tf("transform,12,8,0,0,1000,1000,436,0,0,none,plain,1000")).unwrap().rot_mrad, 785);
+        // Doubled, it covers twice the pixels; the line width is not touched.
+        let big = r.transformed(&tf("transform,12,8,0,0,2000,2000,0,0,0,none,plain,1000")).unwrap();
+        assert_eq!(spec_of(&big), "shape,Rectangle,-2,0,13,7,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+        // A skew or an uneven scale is not something a figure can take.
+        assert!(r.transformed(&tf("transform,12,8,0,0,1000,1000,0,250,0,none,plain,1000")).is_none());
+        assert!(r.transformed(&tf("transform,12,8,0,0,2000,1000,0,0,0,none,plain,1000")).is_none());
+        // A line is its two ends.
+        let l = shape("shape,Line,0,0,10,0,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+        let up = l.transformed(&tf("transform,11,1,0,0,1000,1000,1571,0,0,none,plain,1000")).unwrap();
+        assert_eq!(spec_of(&up), "shape,Line,5,-5,5,5,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+    }
+
+    #[test]
+    fn a_flipped_triangle_keeps_its_apex_on_the_right_side() {
+        let (storage, canvas) = (Size::new(96, 96), IRect::new(32, 32, 32, 32));
+        let t = shape("shape,Triangle,4,4,14,12,0,400,#FF0000FF,hollow,1,crisp,off,c,c,off");
+        let at = |s: &ShapeSpec, x: i32, y: i32| s.render(storage, canvas).get(32 + x, 32 + y).a != 0;
+        assert!(at(&t, 11, 4) && !at(&t, 7, 4), "the apex leans right");
+        let h = t.transformed(&tf("transform,19,17,0,0,1000,1000,0,0,0,h,plain,1000")).unwrap();
+        assert!(at(&h, 7, 4) && !at(&h, 11, 4), "flipped left to right, it leans left");
+        assert!(at(&h, 4, 12) && at(&h, 14, 12), "the base stays below");
+        let v = t.transformed(&tf("transform,19,17,0,0,1000,1000,0,0,0,v,plain,1000")).unwrap();
+        assert!(at(&v, 11, 12) && !at(&v, 7, 12), "flipped top to bottom, the apex is below, still leaning right");
+        assert!(at(&v, 4, 4) && at(&v, 14, 4), "and the base above");
+        let both = t.transformed(&tf("transform,19,17,0,0,1000,1000,0,0,0,both,plain,1000")).unwrap();
+        assert!(at(&both, 7, 12) && !at(&both, 11, 12), "both flips are a half turn");
+    }
+
+    #[test]
+    fn rotate_and_resize_by_the_settings() {
+        let r = shape("shape,Rectangle,2,2,5,5,0,0,#FF0000FF,fill,1,crisp,off,c,c,off");
+        assert_eq!(r.turned(0, Point::new(0, 0)), r);
+        assert_eq!(r.resized(1000, 1000, Point::new(0, 0)), r);
+        let big = r.resized(2000, 2000, Point::new(0, 0));
+        assert_eq!((big.a, big.b), (Point::new(0, 0), Point::new(7, 7)), "4×4 doubled is 8×8 about the same center");
+        assert_eq!(big.resized(500, 500, Point::new(0, 0)), r, "and halves back");
+        let wide = r.resized(2000, 1000, Point::new(1, 0));
+        assert_eq!((wide.a, wide.b), (Point::new(1, 2), Point::new(8, 5)), "the Resize tool may stretch one side");
+        // Four quarter turns bring a figure back, an odd-by-even one too.
+        let odd = shape("shape,Ellipse,2,2,8,5,0,0,#FF0000FF,fill,1,crisp,off,c,c,off");
+        let mut s = odd.clone();
+        for _ in 0..4 {
+            s = s.turned(1571, Point::new(0, 0));
+        }
+        let (storage, canvas) = (Size::new(96, 96), IRect::new(32, 32, 32, 32));
+        assert_eq!(s.render(storage, canvas).content_hash(), odd.render(storage, canvas).content_hash());
     }
 
     #[test]
