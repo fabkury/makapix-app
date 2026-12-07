@@ -56,10 +56,13 @@ void main() {
     expect(fxDefault('palettize', color: '#11223344', w: 32, h: 16, gradient: _seed, palette: 2), 'palettize,2,plain');
   });
 
-  test('a Gradient overlay takes the tool colors and keeps its place, opacity and blend', () {
-    const spec = 'gradient,Linear,1,2,3,4,128,Multiply,linear,0,#000000FF@0,#FFFFFFFF@1000';
-    expect(fxGradientRestyle(spec, _seed),
-        'gradient,Radial,1,2,3,4,128,Multiply,smooth,0,#FF0000FF@0,#00FF00FF@500,#0000FFFF@1000');
+  test('a Gradient overlay is taken apart for the Gradient tool, and a Palettize is aimed', () {
+    const spec = 'gradient,Radial,1,2,3,4,128,Multiply,smooth,blue,#000000FF@0,#FFFFFF80@1000';
+    final g = LiveGradient.ofOverlay(spec)!;
+    expect((g.kind, g.ax, g.ay, g.bx, g.by, g.smooth, g.dither), ('Radial', 1, 2, 3, 4, true, 'blue'));
+    expect(g.colors, ['#000000FF', '#FFFFFF80']);
+    expect(LiveGradient.parse(spec), isNull, reason: 'a layer spec has no opacity and blend');
+    expect(LiveGradient.ofOverlay('gradient,Linear,0,0,1,1,linear,0,#FF0000FF@0,#0000FFFF@1000000'), isNull);
     expect(fxPalettizeAim('palettize,0,dither,#000000FF', 3), 'palettize,3,dither');
   });
 

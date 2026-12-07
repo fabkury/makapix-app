@@ -140,13 +140,6 @@ String fxDefault(String kind,
 /// figure's pixels for any other.
 bool fxTransformFitsFigure(String spec) => fxInt(spec, 5) == fxInt(spec, 6) && fxInt(spec, 8) == 0 && fxInt(spec, 9) == 0;
 
-/// A Gradient overlay [spec] with its kind, curve, dither and stops replaced from [g].
-String fxGradientRestyle(String spec, GradientSeed g) {
-  final t = spec.split(',');
-  if (t.length < 10 || t.first != 'gradient') return spec;
-  return [t[0], g.kind, t[2], t[3], t[4], t[5], t[6], t[7], g.smooth ? 'smooth' : 'linear', g.dither, g.stopTokens].join(',');
-}
-
 /// A Palettize [spec] aimed at palette [index] (the engine fills the colors in).
 String fxPalettizeAim(String spec, int index) => 'palettize,$index,${fxTok(spec, 2) == 'dither' ? 'dither' : 'plain'}';
 
@@ -360,13 +353,21 @@ class LiveGradient {
   /// `#RRGGBBAA`, first stop to last.
   final List<String> colors;
 
-  static LiveGradient? parse(String spec) {
+  static LiveGradient? parse(String spec) => _read(spec, 6);
+
+  /// The same settings of a Gradient overlay Effect, whose spec carries an opacity and a blend
+  /// mode before the curve (`gradient,Kind,x0,y0,x1,y1,opacity,blend,linear|smooth,dither,#C@T,…`):
+  /// what the Gradient tool edits of it (ADR 0075).
+  static LiveGradient? ofOverlay(String spec) => _read(spec, 8);
+
+  /// [curve] is the token that holds `linear` or `smooth`; the dither and the stops follow it.
+  static LiveGradient? _read(String spec, int curve) {
     final t = spec.split(',');
-    if (t.length < 10 || t[0] != 'gradient') return null;
+    if (t.length < curve + 4 || t[0] != 'gradient') return null;
     final v = [for (var i = 2; i <= 5; i++) int.tryParse(t[i])];
     if (v.contains(null)) return null;
     final colors = <String>[];
-    for (final stop in t.skip(8)) {
+    for (final stop in t.skip(curve + 2)) {
       final at = stop.indexOf('@');
       if (at <= 0 || argbOfHex(stop.substring(0, at)) == null) return null;
       colors.add(stop.substring(0, at));
@@ -377,8 +378,8 @@ class LiveGradient {
       ay: v[1]!,
       bx: v[2]!,
       by: v[3]!,
-      smooth: t[6] == 'smooth',
-      dither: t[7],
+      smooth: t[curve] == 'smooth',
+      dither: t[curve + 1],
       colors: colors,
     );
   }

@@ -999,6 +999,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // in-place edit of a Live layer ends, and the guard while one is being opened.
   _LiveRestore? _liveRestore;
   bool _liveReopening = false;
+  // The Gradient overlay the open gradient Draft was opened from (ADR 0075): its layer, its
+  // place in that layer's Effects, and the tool to give back. Null for every other Draft.
+  ({int layer, int index, String tool})? _fxEdit;
   String _textLaidOut = ''; // the words the Draft's layout was last built from
   int? _textLastWrap; // the Wrap width the Wrap chip restores
   // Active canvas gesture: 0 none · 1 starting a Draft (a tap, or a drag sweeping its box) ·

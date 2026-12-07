@@ -1294,6 +1294,7 @@ extension _EditorEngine on _EditorPageState {
   // fresh figure or gradient on a new layer above (ADR 0073, 0074).
   void _commitShape() {
     final above = liveLayersOn && _activeLive != null && !_liveEditOpen;
+    final back = _fxEdit; // a Gradient overlay under edit: Commit writes it back (ADR 0075)
     _send('ShapeCommit()');
     setState(() {
       _shapeA = null;
@@ -1306,6 +1307,7 @@ extension _EditorEngine on _EditorPageState {
     _refreshState();
     _redraw();
     if (above) _revealActiveLayerAfterLayout();
+    _returnToEffects(back);
   }
 
   // Discard the pending figure draft without drawing anything.

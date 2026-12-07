@@ -268,7 +268,9 @@ extension _EditorCanvas on _EditorPageState {
 
   void _cancelActiveDraft() {
     if (_isDraftTool && _hasShapeDraft) {
+      final back = _fxEdit; // a Gradient overlay under edit: cancel leaves it as it was
       _cancelShapeDraft();
+      _returnToEffects(back);
     } else if (_isSelDraftTool && _hasSelDraft) {
       _cancelSelDraft();
     } else if (_isTextTool && _text != null) {

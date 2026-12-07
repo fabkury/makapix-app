@@ -420,4 +420,61 @@ void main() {
     expect(_calls(dir, 'CopyEffects'), hasLength(1));
     expect(_calls(dir, 'ApplyEffects'), hasLength(1));
   });
+
+  testWidgets('a Gradient overlay is placed and edited on the canvas as a Draft of the Gradient tool (ADR 0075)', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await settleReal(tester, rounds: 10);
+    final edit = find.byKey(const ValueKey('fx-gradient-edit'));
+    final cancel = find.byIcon(Icons.close);
+
+    // Adding one closes the sheet and opens it on the canvas to be placed.
+    await _openLayerSheet(tester, 0);
+    await _tapIn(tester, find.byKey(const ValueKey('layer-effects')));
+    await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
+    await _tapIn(tester, find.text(l.fxNameGradient).last);
+    expect(_sheet, findsNothing, reason: 'the sheet gave way to the canvas');
+    expect(_commit, findsOneWidget, reason: 'the overlay is open as a Draft');
+    expect(_keep, findsNothing, reason: 'opened from an Effect, Commit is the edit');
+    expect(find.byIcon(Icons.visibility), findsOneWidget);
+
+    // Its ends are dragged like any gradient Draft; Commit writes the Effect and goes back to
+    // the sheet, with the overlay's settings showing.
+    await _dragFigure(tester);
+    await settleReal(tester, rounds: 3);
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 9);
+    expect(_commit, findsNothing);
+    expect(_sheet, findsOneWidget, reason: 'back in the Effects sheet');
+    expect(edit, findsOneWidget, reason: 'on the overlay that was edited');
+    expect(find.byKey(const ValueKey('fx-slider-x0')), findsNothing, reason: 'no sliders for where it runs');
+    expect(find.byKey(const ValueKey('fx-slider-op')), findsOneWidget, reason: 'opacity stays in the sheet');
+    expect(find.byIcon(Icons.visibility), findsOneWidget, reason: 'no layer was added, nothing painted');
+
+    // Edit opens it again; cancel leaves it and goes back to the sheet too.
+    await _tapIn(tester, edit);
+    expect(_sheet, findsNothing);
+    expect(_commit, findsOneWidget);
+    await tester.tap(cancel.last);
+    await settleReal(tester, rounds: 9);
+    expect(_commit, findsNothing);
+    expect(_sheet, findsOneWidget);
+    expect(edit, findsOneWidget);
+
+    // Picking another tool during the edit ends it without bringing the sheet back.
+    await _tapIn(tester, edit);
+    expect(_commit, findsOneWidget);
+    await _selectTool(tester, 'Pencil');
+    await settleReal(tester, rounds: 9);
+    expect(_commit, findsNothing);
+    expect(_sheet, findsNothing);
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'AddEffect').single, contains('gradient,'));
+    expect(_calls(dir, 'EffectEdit'), hasLength(3));
+    expect(_calls(dir, 'EffectEdit').first, contains('(0,0)'));
+    expect(_calls(dir, 'ShapeCommit'), hasLength(1));
+    expect(_calls(dir, 'LiveEdit'), isEmpty, reason: 'an Effect was edited, not a Live layer');
+    expect(_calls(dir, 'ShapeKeepLive'), isEmpty);
+  });
 }

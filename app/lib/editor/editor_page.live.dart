@@ -12,7 +12,8 @@ part of 'editor_page.dart';
 //     the tool while the layer is active). Only a Draft opened this way edits the layer; one
 //     drawn fresh over a Live layer goes on a new layer above it (ADR 0073);
 //   * the redraw of Text and Emoji layers after a file opens (the shell draws those kinds);
-//   * the Effects sheet.
+//   * the Effects sheet, and the Gradient overlay it opens as a Draft of the Gradient tool
+//     (ADR 0075).
 // Everything here is behind `liveLayersOn`.
 
 // l10n-ignore-start: engine verbs and spec tokens
@@ -142,6 +143,7 @@ extension _EditorLive on _EditorPageState {
   /// tell the engine the layer is no longer under edit (a commit has told it already).
   void _endLiveEdit() {
     final r = _liveRestore;
+    _fxEdit = null; // whoever takes the artist back to the Effects sheet read it first
     if (r == null) return;
     _liveRestore = null;
     _send('LiveEditEnd()');
@@ -251,8 +253,11 @@ extension _EditorLive on _EditorPageState {
 
   /// Open a Gradient layer as a Draft of the Gradient tool (ADR 0074): the tool takes the
   /// layer's kind, colors, smoothing and dither, and gives them back when the edit ends.
-  void _openGradient(LiveGradient g) {
+  /// With [fx], what is opened is that Gradient overlay Effect of the active layer instead
+  /// (ADR 0075): the same Draft, and Commit writes it back to the Effect.
+  void _openGradient(LiveGradient g, {({int layer, int index})? fx}) {
     _endLiveEdit(); // as `_openFigure`
+    final tool = _tool;
     final prev = (
       primary: _primary,
       previous: _previousPrimary,
@@ -290,11 +295,12 @@ extension _EditorLive on _EditorPageState {
         _shapeDrag = 0;
       });
       _pushShape();
-      _send('LiveEdit()'); // as `_openFigure`
+      _send(fx == null ? 'LiveEdit()' : 'EffectEdit(${fx.layer},${fx.index})'); // as `_openFigure`
       _redraw();
     } finally {
       _liveReopening = false;
     }
+    if (fx != null) _fxEdit = (layer: fx.layer, index: fx.index, tool: tool);
     _liveRestore = () {
       setState(() {
         _gradKind = prev.kind;
@@ -318,6 +324,39 @@ extension _EditorLive on _EditorPageState {
       _persistGradient();
       _persistPattern();
     };
+  }
+
+  /// The Edit button of a Gradient overlay in the Effects sheet (ADR 0075): open the Effect at
+  /// [index] of [layer] as a Draft of the Gradient tool. The sheet is closed by the caller;
+  /// the pill's Commit or cancel brings the artist back to it ([_returnToEffects]).
+  void _editFxGradient(int layer, int index) {
+    if (_activeLayerIndex() != layer) _act('SetActiveLayer($layer)');
+    final layers = _layerList();
+    if (layer >= layers.length) return;
+    final list = layerFx(layers[layer]);
+    if (index >= list.length || list[index].kind != 'gradient') return;
+    final g = LiveGradient.ofOverlay(list[index].spec);
+    if (g == null || g.colors.length < 2) return;
+    _openGradient(g, fx: (layer: layer, index: index));
+  }
+
+  /// After the pill committed or canceled the edit of a Gradient overlay: give back the tool
+  /// that was in hand, and reopen the Effects sheet on that Effect (user decision, ADR 0075).
+  /// Nothing after any other Draft ([back] is null), and nothing when the edit ended because
+  /// the artist picked another tool: they are already somewhere else.
+  void _returnToEffects(({int layer, int index, String tool})? back) {
+    if (back == null || !mounted) return;
+    if (back.tool != _tool) {
+      _liveReopening = true; // going back to a tool is not picking it: open no Live layer
+      try {
+        _selectTool(back.tool);
+      } finally {
+        _liveReopening = false;
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openEffectsSheet(back.layer, expand: back.index);
+    });
   }
 
   Future<bool> _openHeldText(HeldSpec h, HeldText t) async {
@@ -625,7 +664,7 @@ extension _EditorLive on _EditorPageState {
   /// undo step when it lands.
   List<Widget> _fxEditor(BuildContext ctx, StateSetter setS, Map<String, double> drag, FxItem fx,
       void Function(String spec, {required bool commit}) put,
-      {bool figure = false}) {
+      {bool figure = false, VoidCallback? onEditOnCanvas}) {
     final l = ctx.l10n;
     final spec = fx.spec;
     Widget num(String id, String label, int tok, double min, double max,
@@ -641,7 +680,6 @@ extension _EditorLive on _EditorPageState {
           final i = await _fxPickFromList(l.layerBlend, [for (final m in kBlendModes) blendName(l, m)], at);
           if (i != null) set(tok, kBlendModes[i]);
         }, key: const ValueKey('fx-blend'));
-    final w = _canvasW.toDouble(), h = _canvasH.toDouble();
     switch (fx.kind) {
       case 'outline':
         return [
@@ -662,22 +700,22 @@ extension _EditorLive on _EditorPageState {
           blendRow(2),
         ];
       case 'gradient':
+        // No sliders for where it runs (user decision, 2026-12-07, ADR 0075): Edit opens the
+        // overlay on the canvas as a Draft of the Gradient tool, which places its two ends by
+        // their handles and edits its kind, colors, smoothing and dither. What is left here is
+        // what the tool does not have.
         return [
-          num('x0', l.fxStartX, 2, -w, 2 * w),
-          num('y0', l.fxStartY, 3, -h, 2 * h),
-          num('x1', l.fxEndX, 4, -w, 2 * w),
-          num('y1', l.fxEndY, 5, -h, 2 * h),
-          num('op', l.layerOpacity, 6, 0, 255),
-          blendRow(7),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
-              key: const ValueKey('fx-gradient-restyle'),
-              onPressed: () => put(fxGradientRestyle(spec, _gradientSeed), commit: true),
-              icon: const Icon(Icons.gradient, size: 16),
-              label: Text(l.fxFromGradientTool, style: const TextStyle(fontSize: 12)),
+              key: const ValueKey('fx-gradient-edit'),
+              onPressed: onEditOnCanvas,
+              icon: const Icon(Icons.edit, size: 16),
+              label: Text(l.liveEdit, style: const TextStyle(fontSize: 12)),
             ),
           ),
+          num('op', l.layerOpacity, 6, 0, 255),
+          blendRow(7),
         ];
       case 'transform':
         final flip = fxTok(spec, 10);
@@ -752,11 +790,12 @@ extension _EditorLive on _EditorPageState {
     return const [];
   }
 
-  /// The Effects of [layer] of the active frame, over the live canvas.
-  Future<void> _openEffectsSheet(int layer) async {
+  /// The Effects of [layer] of the active frame, over the live canvas. [expand] is the Effect
+  /// whose settings show at once.
+  Future<void> _openEffectsSheet(int layer, {int? expand}) async {
     if (!liveLayersOn) return;
     if (_playing) _pause();
-    int? open; // the Effect whose settings are showing
+    int? open = expand; // the Effect whose settings are showing
     final drag = <String, double>{};
     await showAppSheet<void>(
       context: context,
@@ -803,7 +842,15 @@ extension _EditorLive on _EditorPageState {
               // A figure turns and scales about its own center, as under its own tools.
               pivot2: figure == null ? null : (figure.ax + figure.bx + 1, figure.ay + figure.by + 1));
           run('AddEffect($layer,$spec)');
-          if (ctx.mounted) setS(() => open = layerFx(_layerList()[layer]).length - 1);
+          final now = layerFx(_layerList()[layer]);
+          if (kinds[i] == 'gradient' && now.length > list.length) {
+            // A new Gradient overlay opens on the canvas to be placed (user decision, ADR
+            // 0075). Canceling that Draft leaves the overlay as it was added.
+            if (ctx.mounted) Navigator.pop(ctx);
+            _editFxGradient(layer, now.length - 1);
+            return;
+          }
+          if (ctx.mounted) setS(() => open = now.length - 1);
         }
 
         return _sheetScaffold(ctx, [
@@ -860,7 +907,13 @@ extension _EditorLive on _EditorPageState {
                 padding: const EdgeInsetsDirectional.only(start: 12, bottom: 6),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   ..._fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit),
-                      figure: figure != null),
+                      figure: figure != null,
+                      onEditOnCanvas: list[i].kind != 'gradient'
+                          ? null
+                          : () {
+                              Navigator.pop(ctx);
+                              _editFxGradient(layer, i);
+                            }),
                   // Where it sits in the list, and its removal.
                   Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                     IconButton(
