@@ -70,7 +70,10 @@ shrink.
 - Copy: no price words (Apple 2.3.7), no other platform named (Apple 2.3.10), no superlatives
   and no comparison with another app (Play), no em dashes.
 - Community art (`art/club/`, downloaded from the public Recommended feed; `credits.json` maps
-  file to title, handle and sqid): only original work may appear. No third-party game IP, no
+  file to title, handle and sqid): only original work may appear. The wall of slide 08 shows no
+  piece twice, in any shape: `src/fetch_club.py` lists its 32 pieces in wall order and downloads
+  them (picked 2026-12-07 from the 373 posts then in the feed), and the build fails if a shape
+  needs more tiles than the list has. No third-party game IP, no
   brand or licensed characters, no photo-import likenesses, and that extends to everything visible
   in a screenshot. A community piece carries its `@handle` on the slide.
 - Licenses on the slides: VEXED fonts CC BY 4.0 (attribution required), Fusion Pixel, BoutiqueBitmap
@@ -88,6 +91,7 @@ flutter test tool/marketing_shots/wall_shots_test.dart                          
 $env:WALL_LOCALE = 'de'; flutter test tool/marketing_shots/wall_shots_test.dart # -> shots/de/ (one run per language)
 cd ..
 python docs/marketing/src/gen_walls.py     # engine renders -> art/ (+ art/index.json)
+python docs/marketing/src/fetch_club.py    # only to change the wall of slide 08: its pieces -> art/club/
 python docs/marketing/src/build.py         # every language, the three store shapes, the feature graphic
 python docs/marketing/src/build.py --lang en --fmt social    # the ten 4:5 social cards
 python docs/marketing/src/build.py --lang en card            # the 1200x630 link card
@@ -105,10 +109,12 @@ a subset. A full build takes a few minutes.
   the `layers_page and blend_picker` shot fails (it searches the emoji by English name); no slide
   uses it. The replay page shot is not used either: its speed control draws without its icon font
   in the harness.
-- Kept from the dark set, because the slides use them: `art/club/` (ten community pieces),
+- Kept from the dark set, because the slides use them: five animated community pieces in `art/club/` (slide 05),
   `art/fab/` (two of the owner's pieces), the replay filmstrip (`art/replay_s*.png`), the
-  cleanEdge pair (`art/rot_*.png`), and `shots/<lang>/club_profile.png` (taken on a phone in each
-  language, 2026-10-02, and stored cropped above a row that held a piece we could not vouch for).
+  cleanEdge pair (`art/rot_*.png`), and `shots/<lang>/club_profile.png` (the @Badguy profile at full screen height, 1080×2404, taken
+  on a phone in each language on 2026-12-07 with `adb shell cmd locale set-app-locales
+  club.makapix.app --locales <lang>`; the earlier shots were cropped at two thirds, which made
+  the phone on slide 08 look cut in half).
   `kit.py` calls this group `OLD`.
 - The full Noto Sans JP / SC, needed only to change Japanese or Chinese copy, go in
   `src/fonts/cache/` (ignored).

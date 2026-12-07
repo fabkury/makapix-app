@@ -1,13 +1,4 @@
 {
- "mr_tritium": {
-  "sqid": "4vaj",
-  "title": "Mr. Tritium",
-  "handle": "Badguy",
-  "w": 256,
-  "h": 256,
-  "frames": 7,
-  "bytes": 102850
- },
  "cozy_blizzard": {
   "sqid": "juSi",
   "title": "cozy blizzard",
@@ -35,24 +26,6 @@
   "frames": 21,
   "bytes": 19998
  },
- "senna_fixed": {
-  "sqid": "HqL9",
-  "title": "senna fixed",
-  "handle": "birds",
-  "w": 154,
-  "h": 154,
-  "frames": 1,
-  "bytes": 8496
- },
- "yellow_tang": {
-  "sqid": "gnG6",
-  "title": "yellow tang",
-  "handle": "Marina",
-  "w": 64,
-  "h": 64,
-  "frames": 1,
-  "bytes": 1401
- },
  "daydream": {
   "sqid": "juV6",
   "title": "d a y d r e a m",
@@ -71,22 +44,292 @@
   "frames": 85,
   "bytes": 225328
  },
- "seaside_city": {
-  "sqid": "vF8K",
-  "title": "Seaside City",
-  "handle": "lucidwaevs",
-  "w": 64,
-  "h": 64,
-  "frames": 6,
-  "bytes": 1534
+ "i_clops": {
+  "sqid": "MUiL",
+  "title": "ｉ－ｃｌｏｐｓ",
+  "handle": "m o n s t e r",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 0
  },
- "night_island": {
-  "sqid": "HqGL",
-  "title": "Night Island",
-  "handle": "lucidwaevs",
+ "sunken_ruins": {
+  "sqid": "s3TH",
+  "title": "sea2026+Guardians of the sunken ruins",
+  "handle": "ShatnersBassoon",
   "w": 64,
   "h": 64,
-  "frames": 8,
-  "bytes": 3302
+  "frames": 1,
+  "frame": 0
+ },
+ "baby_dragon": {
+  "sqid": "RBYk",
+  "title": "Fantasy2025+Baby Dragon",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "skysnek": {
+  "sqid": "D78r",
+  "title": "_SKYSNEK_",
+  "handle": "KLAM_ANIMATIONS",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 6
+ },
+ "carousel": {
+  "sqid": "K6Hf",
+  "title": "cherry chocolate carousel",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "werewolf": {
+  "sqid": "FQsJ",
+  "title": "haunted2026+ Werewolf on the prowl",
+  "handle": "ShatnersBassoon",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "inkbrushed_grove": {
+  "sqid": "L9Af",
+  "title": "Ink-brushed Grove",
+  "handle": "ThePixelXb",
+  "w": 32,
+  "h": 32,
+  "frames": 1,
+  "frame": 0
+ },
+ "sea_pony": {
+  "sqid": "RBEj",
+  "title": "ｓｅａ　ｐｏｎｙ",
+  "handle": "m o n s t e r",
+  "w": 32,
+  "h": 32,
+  "frames": 1,
+  "frame": 0
+ },
+ "makapix_rocket": {
+  "sqid": "UsWs",
+  "title": "Makapix Rocket 🚀",
+  "handle": "GoldenGoose",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 0
+ },
+ "pearl": {
+  "sqid": "9cp4",
+  "title": "Pearl, the milktea cat 🐱🧋",
+  "handle": "ThePixelXb",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "whale_baby": {
+  "sqid": "PzCx",
+  "title": "ｗｈａｌｅ   ｂａｂｙ",
+  "handle": "m o n s t e r",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 24
+ },
+ "hourglass": {
+  "sqid": "5Pjh",
+  "title": "Not so long hourglass",
+  "handle": "Orangefrost",
+  "w": 16,
+  "h": 16,
+  "frames": 1,
+  "frame": 12
+ },
+ "monstre": {
+  "sqid": "K6sD",
+  "title": "m o n § t r e",
+  "handle": "m o n s t e r",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 0
+ },
+ "cat_bread": {
+  "sqid": "MUZ9",
+  "title": "cat bread in a microwave",
+  "handle": "Orangefrost",
+  "w": 16,
+  "h": 16,
+  "frames": 1,
+  "frame": 0
+ },
+ "m_px": {
+  "sqid": "CXEx",
+  "title": "ｍ ｐｘ",
+  "handle": "m o n s t e r",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 72
+ },
+ "grampy_bara": {
+  "sqid": "8phf",
+  "title": "Grampy Bara",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "house": {
+  "sqid": "AaUa",
+  "title": "house",
+  "handle": "Marina",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 0
+ },
+ "knitting_cloud": {
+  "sqid": "MUSY",
+  "title": "Knitting Cloud",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "ticket_booth": {
+  "sqid": "7fQw",
+  "title": "Old Ticket Booth",
+  "handle": "Marina",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 0
+ },
+ "ocean_floor": {
+  "sqid": "eDPF",
+  "title": "ocean floor",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "jollie_doe": {
+  "sqid": "qiwQ",
+  "title": "Jasmine the Jollie Doe :3",
+  "handle": "ThePixelXb",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "urban_leviathans": {
+  "sqid": "UsmM",
+  "title": "Urban Leviathans",
+  "handle": "Badguy",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 0
+ },
+ "line_ricochet": {
+  "sqid": "AZH",
+  "title": "Line Ricochet | 256px",
+  "handle": "Fab",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 46
+ },
+ "bird_dog": {
+  "sqid": "vF6U",
+  "title": "b i r d - d o g",
+  "handle": "m o n s t e r",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 0
+ },
+ "moon_music": {
+  "sqid": "gnDU",
+  "title": "Dream2025+Moon Music",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "moon_monsters": {
+  "sqid": "4vrC",
+  "title": "m o o n - m o n s t e r s",
+  "handle": "m o n s t e r",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 0
+ },
+ "velvet_cake": {
+  "sqid": "x4K3",
+  "title": "Velvet cake with strawberry",
+  "handle": "ThePixelXb",
+  "w": 64,
+  "h": 64,
+  "frames": 1,
+  "frame": 0
+ },
+ "vibes": {
+  "sqid": "3HTS",
+  "title": "ｖｉｂｅｓ _",
+  "handle": "m o n s t e r",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 8
+ },
+ "jellyfish_glow": {
+  "sqid": "aKB7",
+  "title": "Jellyfish glow",
+  "handle": "Badguy",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 17
+ },
+ "square_power": {
+  "sqid": "hbc",
+  "title": "Square Power | 128px",
+  "handle": "Fab",
+  "w": 128,
+  "h": 128,
+  "frames": 1,
+  "frame": 0
+ },
+ "angreh": {
+  "sqid": "juGe",
+  "title": "_angreh_",
+  "handle": "KLAM_ANIMATIONS",
+  "w": 256,
+  "h": 256,
+  "frames": 1,
+  "frame": 0
+ },
+ "yuh": {
+  "sqid": "pCqB",
+  "title": "yuh",
+  "handle": "birds",
+  "w": 160,
+  "h": 160,
+  "frames": 1,
+  "frame": 0
  }
 }

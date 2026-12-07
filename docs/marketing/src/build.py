@@ -34,6 +34,7 @@ import sys
 from PIL import Image
 
 import mkf
+from fetch_club import WALL as CLUB_WALL
 from kit import *  # noqa: F401,F403  (the layout kit is this file's vocabulary)
 
 W = 1080
@@ -752,16 +753,12 @@ def slide_club(H):
     p, ph_ = para_fit(t("club.sub"), M, y + 30, 950, 35, fg, 600, 4)
     b.append(p)
     y0 = y + 30 + ph_ + 48
-    order = [("daydream", 0), ("seaside_city", 0), ("fairy_flower", 30), ("chess3d", 0),
-             ("cozy_blizzard", 0), ("night_island", 0), ("mr_tritium", 0), ("yellow_tang", 0),
-             ("brave_bear", 0), ("senna_fixed", 0), ("chess3d", 40), ("seaside_city", 0),
-             ("yellow_tang", 0), ("fairy_flower", 44), ("cozy_blizzard", 8), ("night_island", 0),
-             ("mr_tritium", 3), ("daydream", 40), ("brave_bear", 10), ("senna_fixed", 0)]
     size, pitch = 256, 286
-    for i in range(4 * ((H - y0) // pitch + 1)):
+    n = 4 * ((H - y0) // pitch + 1)
+    assert n <= len(CLUB_WALL), f"the wall needs {n} pieces, fetch_club.WALL has {len(CLUB_WALL)}"
+    for i, (k, _, _) in enumerate(CLUB_WALL[:n]):     # no piece twice
         r, c = divmod(i, 4)
-        k, fr = order[(i + (r // 5) * 2) % len(order)]
-        b.append(art_tile(k, -30 + c * pitch, y0 + r * pitch, size, shadow=0, ink=PAPER, frame=fr))
+        b.append(art_tile(k, -30 + c * pitch, y0 + r * pitch, size, shadow=0, ink=PAPER))
     compact = H - y0 < 900
     prof = OLD / "shots" / LANG / "club_profile.png"
     pw = 400 if compact else 470
