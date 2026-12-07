@@ -261,7 +261,6 @@ class _FilterChips extends ConsumerWidget {
           PulseFilter.recommended => l10n.feedRecommended,
           PulseFilter.players => l10n.pulseFilterPlayers,
           PulseFilter.badges => l10n.badgesTitle,
-          PulseFilter.reputation => l10n.pulseFilterReputation,
         };
     return SizedBox(
       height: 48,
@@ -301,7 +300,6 @@ extension PulseKindLook on PulseKind {
         PulseKind.likes => const Color(0xFFFF6EB4),
         PulseKind.comments => const Color(0xFF00D4FF),
         PulseKind.badge => const Color(0xFF57C690),
-        PulseKind.reputation => const Color(0xFF7FDBDA),
         PulseKind.player => const Color(0xFFA0A0B8),
       };
 
@@ -312,7 +310,6 @@ extension PulseKindLook on PulseKind {
         PulseKind.likes => Icons.bolt,
         PulseKind.comments => Icons.chat_bubble,
         PulseKind.badge => Icons.military_tech,
-        PulseKind.reputation => Icons.trending_up,
         PulseKind.player => Icons.cast,
       };
 }
@@ -362,8 +359,6 @@ class PulseCardTile extends StatelessWidget {
     // notifActor adds the honorific where the language wants one (Japanese さん).
     final who = l10n.notifActor(card.actor.handle);
     final model = card.playerModel ?? '';
-    final total = card.reputationTotal;
-    final delta = compactCount(card.reputationDelta);
     return switch (card.kind) {
       PulseKind.likes => l10n.pulseLikes(card.count, who),
       PulseKind.posts => l10n.pulsePosts(card.count, who),
@@ -372,9 +367,6 @@ class PulseCardTile extends StatelessWidget {
       // The device's model, when it reports one (the name its owner typed is not public).
       PulseKind.player => model.isEmpty ? l10n.pulsePlayer(who) : l10n.pulsePlayerModel(who, model),
       PulseKind.badge => l10n.pulseBadges(card.count, who),
-      PulseKind.reputation => total == null
-          ? l10n.pulseReputationGainOnly(who, delta)
-          : l10n.pulseReputationGain(who, delta, compactCount(total)),
       PulseKind.promoted => l10n.pulsePromoted(card.count, who),
     };
   }
@@ -423,7 +415,7 @@ class PulseCardTile extends StatelessWidget {
     );
   }
 
-  // Reputation and player cards are one line: their sentence says it all.
+  // A player card is one line: its sentence says it all.
   Widget? _body(BuildContext context) {
     final big = isTabletish(context);
     const plain = BorderRadius.all(Radius.circular(4));
@@ -453,7 +445,7 @@ class PulseCardTile extends StatelessWidget {
       PulseKind.likes => _tileRow(context, size: 72, radius: plain),
       PulseKind.comments => _commentList(context),
       PulseKind.badge => _badgeWrap(context),
-      PulseKind.player || PulseKind.reputation => null,
+      PulseKind.player => null,
     };
   }
 

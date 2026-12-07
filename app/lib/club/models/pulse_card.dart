@@ -9,7 +9,6 @@ enum PulseKind {
   comments('comments'),
   player('player'),
   badge('badge'),
-  reputation('reputation'),
   promoted('promoted');
 
   /// The value on the wire, in `kind` and in the `kinds` query parameter.
@@ -113,8 +112,6 @@ class PulseCard {
   final List<PulseComment> comments; // comments
   final String? playerModel; // player (nullable: the device may not report one)
   final List<PulseBadge> badges; // badge
-  final int reputationDelta; // reputation: the sum over the card, always > 0
-  final int? reputationTotal; // reputation: the member's total right after the card
 
   const PulseCard({
     required this.id,
@@ -127,8 +124,6 @@ class PulseCard {
     this.comments = const [],
     this.playerModel,
     this.badges = const [],
-    this.reputationDelta = 0,
-    this.reputationTotal,
   });
 
   /// Events the card counts beyond the ones it carries.
@@ -142,7 +137,8 @@ class PulseCard {
   }
 
   /// Null for a card this build cannot show: a `kind` it does not know (the server may add
-  /// kinds later), no actor, or a card whose own payload is missing.
+  /// kinds later; `reputation` was one until 2026-12-07, messages/0008-pulse/0011), no actor,
+  /// or a card whose own payload is missing.
   static PulseCard? fromJson(Map<String, dynamic> j) {
     final kind = PulseKind.fromWire(j['kind']?.toString());
     final actorJson = j['actor'];
@@ -170,16 +166,11 @@ class PulseCard {
     };
     final comments = maps(j['comments']).map(PulseComment.fromJson).nonNulls.toList();
     final badges = maps(j['badges']).map(PulseBadge.fromJson).toList();
-    final reputation = j['reputation'] is Map
-        ? (j['reputation'] as Map).cast<String, dynamic>()
-        : const <String, dynamic>{};
-    final delta = (reputation['delta'] as num?)?.toInt() ?? 0;
 
     final hasPayload = switch (kind) {
       PulseKind.likes || PulseKind.posts || PulseKind.remixes || PulseKind.promoted => posts.isNotEmpty,
       PulseKind.comments => comments.isNotEmpty,
       PulseKind.badge => badges.isNotEmpty,
-      PulseKind.reputation => delta > 0,
       PulseKind.player => true,
     };
     if (!hasPayload) return null;
@@ -198,8 +189,6 @@ class PulseCard {
       comments: comments,
       playerModel: j['player'] is Map ? (j['player'] as Map)['device_model'] as String? : null,
       badges: badges,
-      reputationDelta: delta,
-      reputationTotal: (reputation['total'] as num?)?.toInt(),
     );
   }
 }

@@ -123,7 +123,7 @@ void main() {
       expect([for (final c in card.comments) c.likeCount], [2, 0]);
     });
 
-    test('player, badge and reputation cards', () {
+    test('player and badge cards', () {
       final player = PulseCard.fromJson(_card('player', extra: {
         'player': {'device_model': null},
       }))!;
@@ -136,20 +136,16 @@ void main() {
         ],
       }))!;
       expect(badge.badges.single.badge, 'roots');
-
-      final rep = PulseCard.fromJson(_card('reputation', extra: {
-        'reputation': {'delta': 15, 'total': 240},
-      }))!;
-      expect(rep.reputationDelta, 15);
-      expect(rep.reputationTotal, 240);
     });
 
     test('a card this build cannot show is skipped, not an error', () {
       expect(PulseCard.fromJson(_card('joined')), isNull, reason: 'a kind added later');
       expect(PulseCard.fromJson({..._card('likes'), 'actor': null}), isNull);
       expect(PulseCard.fromJson(_card('likes')), isNull, reason: 'no posts to show');
+      // Retired by the server on 2026-12-07 (messages/0008-pulse/0011): now a kind like any other
+      // this build does not know.
       expect(PulseCard.fromJson(_card('reputation', extra: {
-        'reputation': {'delta': 0, 'total': 9},
+        'reputation': {'delta': 15, 'total': 240},
       })), isNull);
     });
   });
@@ -281,30 +277,18 @@ void main() {
       expect(find.byType(PulseEmojiStack), findsNothing);
     });
 
-    testWidgets('reputation and player cards are one line that says it all', (tester) async {
-      await pumpCard(tester, _card('reputation', extra: {
-        'reputation': {'delta': 15, 'total': 240},
-      }));
-      expect(find.textContaining('gained +15 reputation (now 240)', findRichText: true),
-          findsOneWidget);
-      final slim = tester.getSize(find.byType(Card)).height;
-
-      await pumpCard(tester, _card('reputation', extra: {
-        'reputation': {'delta': 15, 'total': null},
-      }));
-      expect(find.textContaining('gained +15 reputation', findRichText: true), findsOneWidget);
-      expect(find.textContaining('now', findRichText: true), findsNothing);
-
+    testWidgets('a player card is one line that says it all', (tester) async {
       await pumpCard(tester, _card('player', extra: {
         'player': {'device_model': 'p3a'},
       }));
       expect(find.textContaining('registered a p3a player', findRichText: true), findsOneWidget);
-      expect(tester.getSize(find.byType(Card)).height, slim);
+      final slim = tester.getSize(find.byType(Card)).height;
 
       await pumpCard(tester, _card('player', extra: {
         'player': {'device_model': null},
       }));
       expect(find.textContaining('registered a new player', findRichText: true), findsOneWidget);
+      expect(tester.getSize(find.byType(Card)).height, slim);
     });
 
     testWidgets('new artworks get larger tiles than reactions, and Recommended sits between',

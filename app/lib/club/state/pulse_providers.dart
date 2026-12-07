@@ -21,8 +21,7 @@ enum PulseFilter {
   comments({PulseKind.comments}),
   recommended({PulseKind.promoted}),
   players({PulseKind.player}),
-  badges({PulseKind.badge}),
-  reputation({PulseKind.reputation});
+  badges({PulseKind.badge});
 
   final Set<PulseKind> kinds;
   const PulseFilter(this.kinds);

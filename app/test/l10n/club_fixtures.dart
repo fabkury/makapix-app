@@ -541,9 +541,6 @@ List<Map<String, dynamic>> fixturePulseJson() {
         {'badge': 'top-contributor', 'label': 'Top Contributor', 'icon_url_64': ''},
       ],
     }),
-    card('reputation', const Duration(days: 2), extra: {
-      'reputation': {'delta': 15, 'total': 12345},
-    }),
     card('player', const Duration(days: 3), mine: true, extra: {
       'player': {'device_model': 'p3a'},
     }),
