@@ -224,7 +224,11 @@ already has). Skew and uneven scale are not offered on those layers. Journal epo
 what the layer holds: Commit stamps it on a new Pixel layer above, Keep live makes a new Live layer above,
 and the new layer becomes active (after every Keep live). Only a Draft opened from the layer (its tool, or
 Edit) edits it. Engine reviewed independently (six defects found and fixed), translations
-reviewed per language. What a launch still needs is listed in the design doc.
+reviewed per language. **2026-12-07, ADR 0074:** a gradient Draft kept live is now a **Gradient layer**, a
+fifth kind of Live layer that fills the canvas, instead of a Gradient overlay Effect (which showed nothing
+on an empty layer and remains in the Effects sheet). It reopens with the Gradient tool, moves, rotates and
+resizes by its two endpoints, and a plain gradient Commit over a Live layer paints a new Pixel layer above
+instead of being refused. No new verb and no journal epoch; a new spec kind inside `.mkpx` v11. What a launch still needs is listed in the design doc.
 
 **Localization (i18n) — ✅ shipped in 1.12.0 (2026-10-02)** (ADR 0037; record `docs/i18n/PLAN.md`): the
 whole app in eight languages (en, es, pt-BR, fr, de, ru, ja, zh-Hans), following the device language with

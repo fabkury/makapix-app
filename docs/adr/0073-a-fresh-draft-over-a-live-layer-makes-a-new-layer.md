@@ -45,7 +45,9 @@ over a Text layer and stamping over an Emoji layer.
   layer only when it was opened from it, and otherwise Commit and Keep live make new layers as
   above.
 - **A Gradient Draft over a Live layer is unchanged**: Commit is refused with the layer's kind
-  and Keep live adds a Gradient overlay. So are the paint tools (refused).
+  and Keep live adds a Gradient overlay. So are the paint tools (refused). (Superseded for the
+  gradient the same day by ADR 0074: Commit paints a new Pixel layer above, Keep live makes a
+  Gradient layer above.)
 - **The new Pixel layer is named like any added layer** ("Layer N").
 - **Echo over a span of frames, with a kept Live layer**: the kept layer is now the active one,
   so its index can be past the top of a frame with fewer layers; there the new layer goes on

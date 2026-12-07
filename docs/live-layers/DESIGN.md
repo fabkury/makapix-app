@@ -10,7 +10,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 
 | | In | Out |
 |---|---|---|
-| Live layer kinds | Shape, Line, Text, Emoji | Solid fill, Gradient, adjustment layers, Clone, Placed image |
+| Live layer kinds | Shape, Line, Text, Emoji, Gradient (added 2026-12-07, ADR 0074) | Solid fill, adjustment layers, Clone, Placed image |
 | Effects | Outline, Drop shadow, Color overlay, Gradient overlay, Transform, HSV, Levels, Brightness/Contrast, Invert, Palettize | Blur-based effects, perspective, pattern overlay, posterize, gradient map |
 | Other | Keep live, Rasterize, Apply effects, copy/paste effects, badges | Masking, clipping, alpha lock, a Live layer spanning frames |
 
@@ -38,6 +38,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Line | two ends, width, color, AA, Mirror and Wrap as above |
 | Text | words, Font, pixel height, alignment, wrap width, color |
 | Emoji | which emoji, whole-number scale |
+| Gradient | the Gradient tool's kind, two endpoints, colors, smoothing, dither; fills the canvas (ADR 0074) |
 
 **Effects.** Every Effect has an on/off switch. *Proposed* ranges follow existing tools.
 
@@ -46,7 +47,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Outline | outside or inside, 4 or 8 neighbors, width, color | Effects sheet |
 | Drop shadow | offset x and y, color, opacity; hard-edged | Effects sheet |
 | Color overlay | color, opacity, blend mode | Effects sheet |
-| Gradient overlay | the Gradient tool's settings and endpoints, opacity, blend mode | Effects sheet, or Keep live on a gradient Draft |
+| Gradient overlay | the Gradient tool's settings and endpoints, opacity, blend mode | Effects sheet (Keep live on a gradient Draft made one until 2026-12-07; it makes a Gradient layer now, ADR 0074) |
 | Transform | offset (no sliders since 2026-12-07, ADR 0072: the Move tool moves a layer), scale, rotation, flip, skew, cleanEdge on or off; one per layer | Effects sheet, or Keep live on a rotate or scale Draft |
 | HSV | as the HSV Draft | Effects sheet, or Keep live |
 | Levels | as the Levels Draft | Effects sheet, or Keep live |

@@ -14,7 +14,8 @@ and adds a swatch to the Echo strip (ADR 0049: one list feeds both).
   one frame, keep it live, step to the next frame, press Repeat: each frame gets its own
   editable copy.
 - **A Draft kept as an Effect** (rotate, scale, HSV, Brightness and contrast, Levels,
-  gradient). Repeat gives the active layer the same Effect.
+  gradient). Repeat gives the active layer the same Effect. (Since ADR 0074, 2026-12-07, a
+  gradient Draft kept live is a Gradient layer and falls under the rule above.)
 
 **The rules.**
 

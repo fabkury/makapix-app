@@ -81,10 +81,17 @@ own; a Text layer's words can be long). Present only on a Live layer.
 | Shape, Line | `shape,KIND,AX,AY,BX,BY,ROT,TIP,#RRGGBBAA,fill\|hollow,LINE_WIDTH,aa\|crisp,SYM,AXIS_X,AXIS_Y,WRAP` |
 | Text | `text,X,Y,DATA` |
 | Emoji | `emoji,X,Y,DATA` |
+| Gradient (ADR 0074) | `gradient,KIND,X0,Y0,X1,Y1,linear\|smooth,DITHER,#RRGGBBAA@POS,…` |
 
 `KIND` is `Line`, `Rectangle`, `Ellipse` or `Triangle`; the endpoints are canvas pixels; `ROT`
 is milliradians and `TIP` the triangle's apex skew in thousandths; `SYM` and `WRAP` are `off`,
 `h`, `v` or `both`, and each mirror axis is a pixel column or row, or `c` for the center.
+
+For a Gradient layer `KIND` is `Linear`, `Reflected`, `Radial`, `Diamond` or `Conical`; the two
+endpoints are canvas pixels, -4096 to 4096; `DITHER` is the `SetGradientDither` token (`0` for
+none); there are 2 to 16 stops, each a color and a position in millionths. A reader that does
+not know a kind refuses the file, so a build from before 2026-12-07 cannot open a file that holds
+a Gradient layer.
 
 `DATA` is lowercase hex of up to 64 KiB of bytes the engine never reads: the editor's own
 settings for the layer (as built, a small JSON object: the words, the font and its spacing for
@@ -92,7 +99,7 @@ a Text layer; the emoji and its scale for an Emoji layer). `X`, `Y` is the top-l
 drawn block on the canvas, -4096 to 4096.
 
 **Every Live layer also stores its pixels**, in `FRMS`, like any layer. For a Shape or Line
-layer they are exactly what the settings draw. For a Text or Emoji layer they are the last
+layer they are exactly what the settings draw, and so they are for a Gradient layer. For a Text or Emoji layer they are the last
 drawing, a working copy: the editor draws the layer again from `DATA` when it opens the file
 (ADR 0065). A reader that knows nothing of fonts still shows the picture.
 

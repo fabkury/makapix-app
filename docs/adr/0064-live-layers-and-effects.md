@@ -84,7 +84,8 @@ new verb is named in `history_op`, visible in replay, and added to the fuzz alph
 and skew go through `util::det_*`.
 
 **Declined, or left out of this job.** Solid fill and Gradient layers (a Gradient overlay Effect
-covers the second). Adjustment layers that change everything beneath them. Clone and Placed
+covers the second; reversed for the Gradient layer on 2026-12-07, ADR 0074: an overlay shows
+nothing on an empty layer, and a gradient Draft kept live is now a Gradient layer). Adjustment layers that change everything beneath them. Clone and Placed
 image layers. Masking, clipping, and alpha lock (ADR 0033 stands). Perspective. A Live layer that
 spans frames. Blur-based effects (soft shadow, glow, bevel): not pixel art. Styles on Live layers
 only. Same-name-across-frames paste. Effects frozen at stroke end. Editable Effects on a locked
