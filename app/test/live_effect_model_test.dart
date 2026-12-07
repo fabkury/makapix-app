@@ -1,4 +1,6 @@
 // The shell's read model of Live layers and Effects (ADR 0064): pure Dart, no engine.
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/layers/layer_model.dart';
 import 'package:makapix_club/editor/layers/layer_names.dart';
@@ -141,5 +143,65 @@ void main() {
     ], 0);
     expect((rows[0].fxCount, rows[0].liveKind), (0, null));
     expect((rows[1].fxCount, rows[1].liveKind, rows[1].liveTitle), (1, 'text', 'Hey'));
+  });
+
+  // ADR 0076: the handles of a Draft sit where a layer's Transform shows the figure.
+  group('a Transform as geometry', () {
+    FxTransform tf(String spec) => FxTransform.parse(spec)!;
+
+    test('a point goes there and comes back', () {
+      for (final spec in [
+        'transform,12,8,3,-2,1000,1000,1571,0,0,none,plain,1000',
+        'transform,19,17,0,0,2000,2000,349,0,0,h,plain,1000',
+        'transform,0,0,5,5,500,1500,2000,250,-100,v,plain,1000',
+      ]) {
+        final t = tf(spec);
+        final (x, y) = t.apply(7.25, -3.5);
+        final (bx, by) = t.unapply(x, y);
+        expect(bx, closeTo(7.25, 1e-9), reason: spec);
+        expect(by, closeTo(-3.5, 1e-9), reason: spec);
+      }
+      // A quarter turn clockwise about (6, 4): a step right is shown as a step down.
+      final q = tf('transform,12,8,0,0,1000,1000,1571,0,0,none,plain,1000');
+      expect(q.applyVec(1, 0), (0.0, 1.0));
+      expect(q.unapplyVec(1, 0), (0.0, -1.0), reason: 'a drag right is the figure moving up, in its own terms');
+      expect(tf('transform,12,8,0,0,1000,1000,0,0,0,none,plain,1000').isIdentity, isTrue);
+    });
+
+    test('the corners are the ones the engine draws', () {
+      // The same cases as `a_transform_goes_into_the_settings` in crates/engine/src/live.rs.
+      List<double> fold(String spec, {bool points = false}) {
+        final f = tf(spec).foldEnds(points ? 0 : 2, points ? 0 : 2, points ? 10 : 9, points ? 0 : 5, points: points);
+        return [f.ax, f.ay, f.bx, f.by];
+      }
+
+      expect(fold('transform,0,0,3,-2,1000,1000,0,0,0,none,plain,1000'), [5, 0, 12, 3]);
+      final turned = fold('transform,12,8,0,0,1000,1000,1571,0,0,none,plain,1000');
+      expect([turned[0], turned[2]]..sort(), [4, 7]);
+      expect([turned[1], turned[3]]..sort(), [0, 7]);
+      final free = fold('transform,12,8,0,0,1000,1000,349,0,0,none,plain,1000');
+      expect((free[0] + free[2], free[1] + free[3]), (11, 7), reason: 'the center stays');
+      expect(fold('transform,12,8,0,0,2000,2000,0,0,0,none,plain,1000'), [-2, 0, 13, 7], reason: 'the cover doubles');
+      expect(fold('transform,11,1,0,0,1000,1000,1571,0,0,none,plain,1000', points: true), [5, -5, 5, 5]);
+    });
+
+    test('the angle shown, and the own angle for a shown one', () {
+      final q = tf('transform,12,8,0,0,1000,1000,1571,0,0,none,plain,1000');
+      expect(q.shownRot(0), closeTo(1.571, 1e-9));
+      expect(q.madeRot(1.571), closeTo(0, 1e-9));
+      // A flip mirrors the figure's own turn; top to bottom is that, half way round.
+      final h = tf('transform,12,8,0,0,1000,1000,500,0,0,h,plain,1000');
+      expect(h.shownRot(0.2), closeTo(0.3, 1e-9));
+      final v = tf('transform,12,8,0,0,1000,1000,0,0,0,v,plain,1000');
+      expect(v.shownRot(0.2).abs(), closeTo(math.pi - 0.2, 1e-9));
+      for (final t in [q, h, v, tf('transform,0,0,0,0,1000,2000,300,250,0,none,plain,1000')]) {
+        final back = t.madeRot(t.shownRot(0.7));
+        expect(math.sin(back - 0.7).abs(), lessThan(1e-9));
+        expect(math.cos(back - 0.7), closeTo(1, 1e-9));
+      }
+      expect(h.mirrors, isTrue);
+      expect(h.shownTurn(0.4), -0.4);
+      expect(tf('transform,12,8,0,0,2000,2000,0,0,0,none,plain,1000').zoom, closeTo(2, 1e-9));
+    });
   });
 }

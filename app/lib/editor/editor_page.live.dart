@@ -35,6 +35,106 @@ extension _EditorLive on _EditorPageState {
 
   bool get _hasSelection => _selectionEdges.isNotEmpty;
 
+  // ---- handles on a layer that is shown through a Transform (ADR 0076) --------------------------
+  //
+  // A Draft is kept in the layer's own coordinates, and a Transform effect shows the layer
+  // somewhere else. So the handles are drawn where the Transform puts them, and a touch is read
+  // back through it: what the artist drags is what moves.
+
+  /// The Transform the active layer is shown through: the first one that is on, as the engine
+  /// picks it. Null without one, and for one that changes nothing.
+  FxTransform? get _layerTransform {
+    if (!liveLayersOn) return null;
+    String? spec;
+    for (final e in layerFx(_activeLayerMap)) {
+      if (e.on && e.kind == 'transform') {
+        spec = e.spec;
+        break;
+      }
+    }
+    if (spec != _layerTfSpec) {
+      _layerTfSpec = spec;
+      final t = spec == null ? null : FxTransform.parse(spec);
+      _layerTf = (t == null || t.isIdentity || t.det.abs() < 1e-9) ? null : t;
+    }
+    return _layerTf;
+  }
+
+  /// The Transform the open figure or gradient Draft is shown through: the layer's, while the
+  /// Draft is that layer under edit. A Draft drawn fresh is not on the layer yet, and a
+  /// Gradient overlay under edit is one of its Effects.
+  FxTransform? get _shapeVia => (_liveEditOpen && _fxEdit == null && _isDraftTool && _hasShapeDraft) ? _layerTransform : null;
+
+  /// The Transform an open Angle or Scale Draft is shown through. Not in Frame scope (every
+  /// layer has its own) and not with a selection (the marquee is not transformed).
+  FxTransform? _draftVia({required bool rotate}) =>
+      ((rotate ? _rotateFrame : _resizeFrame) || _hasSelection) ? null : _layerTransform;
+
+  /// Whether the open Angle Draft turns a figure's own angle (ADR 0072), which a Transform
+  /// adds to; any other layer's Draft is a turn of its pixels.
+  bool get _rotDraftOwnAngle => _activeLive?.engineDrawn ?? false;
+
+  /// The canvas position (sub-pixel) of the layer's own content under the screen point [pos].
+  Offset _madeRaw(Offset pos, Size box, FxTransform? via) {
+    final r = _toCanvasRaw(pos, box);
+    if (via == null) return r;
+    final (x, y) = via.unapply(r.dx, r.dy);
+    return Offset(x, y);
+  }
+
+  /// As [_madeRaw], the pixel.
+  Offset _madeCell(Offset pos, Size box, FxTransform? via) {
+    if (via == null) return _toCanvas(pos, box);
+    final r = _madeRaw(pos, box, via);
+    return Offset(r.dx.floorToDouble(), r.dy.floorToDouble());
+  }
+
+  /// Where the pixel-index position [c] of the layer's own content is shown.
+  Offset _shownCell(Offset c, FxTransform? via) {
+    if (via == null) return c;
+    final (x, y) = via.apply(c.dx + 0.5, c.dy + 0.5);
+    return Offset(x - 0.5, y - 0.5);
+  }
+
+  /// The pixel-index position of the layer's own content that is shown at [c].
+  Offset _madeOfShownCell(Offset c, FxTransform? via) {
+    if (via == null) return c;
+    final (x, y) = via.unapply(c.dx + 0.5, c.dy + 0.5);
+    return Offset(x - 0.5, y - 0.5);
+  }
+
+  /// The open figure Draft as it is shown: its two handles, its angle, and its apex skew.
+  /// [exact] says whether these are the figure the engine draws (it took the Transform into
+  /// the figure's settings); otherwise the pixels are resampled and the handles sit where the
+  /// Transform sends them.
+  ({Offset a, Offset b, double rot, double tip, bool exact}) get _shownShape {
+    final via = _shapeVia;
+    if (via == null) return (a: _shapeA!, b: _shapeB!, rot: _shapeRot, tip: _triTip, exact: true);
+    final f = via.foldEnds(_shapeA!.dx.toInt(), _shapeA!.dy.toInt(), _shapeB!.dx.toInt(), _shapeB!.dy.toInt(),
+        points: _tool != 'Shape', rotMrad: (_shapeRot * 1000).round());
+    return (
+      a: Offset(f.ax, f.ay),
+      b: Offset(f.bx, f.by),
+      rot: via.shownRot(_shapeRot),
+      tip: via.flipH != via.flipV ? -_triTip : _triTip,
+      exact: via.fitsFigure,
+    );
+  }
+
+  /// The angle the Rotate tool's handle and readout show for the open Angle Draft.
+  double get _rotShownAngle {
+    final via = _draftVia(rotate: true);
+    if (via == null) return _rotDraftAngle;
+    return _rotDraftOwnAngle ? via.shownRot(_rotDraftAngle) : via.shownTurn(_rotDraftAngle);
+  }
+
+  /// The Angle Draft's own angle for the shown angle [theta]: the inverse of [_rotShownAngle].
+  double _rotMadeAngle(double theta) {
+    final via = _draftVia(rotate: true);
+    if (via == null) return theta;
+    return _rotDraftOwnAngle ? via.madeRot(theta) : via.shownTurn(theta);
+  }
+
   // ---- Keep live --------------------------------------------------------------------------------
 
   /// Whether a Live layer is open for editing: the Draft in hand was opened from the active

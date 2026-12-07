@@ -1007,6 +1007,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // in-place edit of a Live layer ends, and the guard while one is being opened.
   _LiveRestore? _liveRestore;
   bool _liveReopening = false;
+  // The active layer's Transform as geometry (ADR 0076), kept by the spec it was read from:
+  // the handle painters compare it by identity.
+  String? _layerTfSpec;
+  FxTransform? _layerTf;
   // The Gradient overlay the open gradient Draft was opened from (ADR 0075): its layer, its
   // place in that layer's Effects, and the tool to give back. Null for every other Draft.
   ({int layer, int index, String tool})? _fxEdit;

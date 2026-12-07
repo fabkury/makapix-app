@@ -8,6 +8,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import '../keyboard/constrain.dart' show ConstrainMode;
 import '../levels_math.dart';
+import '../live/effect_model.dart' show FxTransform;
 
 class CanvasPainter extends CustomPainter {
   final ui.Image? image;
@@ -464,17 +465,27 @@ class ResizeHandlePainter extends CustomPainter {
   final Rect rect; // pre-scale bbox, canvas pixels
   final double scale;
   final Offset off;
-  const ResizeHandlePainter(this.center, this.sx, this.sy, this.rect, this.scale, this.off);
+
+  /// The Transform the layer is shown through (ADR 0076): the outline and the knob are drawn
+  /// where it puts them, so the box can be turned, mirrored, or a parallelogram.
+  final FxTransform? via;
+  const ResizeHandlePainter(this.center, this.sx, this.sy, this.rect, this.scale, this.off, {this.via});
 
   @override
   void paint(Canvas canvas, Size size) {
     if (scale <= 0) return;
-    final cs = Offset(off.dx + (center.dx + 0.5) * scale, off.dy + (center.dy + 0.5) * scale);
-    final scaled = Rect.fromCenter(
-        center: cs, width: rect.width * sx * scale, height: rect.height * sy * scale);
-    _dashedRect(canvas, scaled, Paint()..color = Colors.black..style = PaintingStyle.stroke..strokeWidth = 4..isAntiAlias = true);
-    _dashedRect(canvas, scaled, Paint()..color = const Color(0xFF4DA3FF)..style = PaintingStyle.stroke..strokeWidth = 2..isAntiAlias = true);
-    final knob = scaled.bottomRight;
+    // The scaled box's corners in continuous canvas pixels, then where they are shown.
+    final cx = center.dx + 0.5, cy = center.dy + 0.5;
+    final hw = rect.width * sx / 2, hh = rect.height * sy / 2;
+    Offset at(double x, double y) {
+      final (qx, qy) = via?.apply(x, y) ?? (x, y);
+      return Offset(off.dx + qx * scale, off.dy + qy * scale);
+    }
+
+    final quad = [at(cx - hw, cy - hh), at(cx + hw, cy - hh), at(cx + hw, cy + hh), at(cx - hw, cy + hh)];
+    _dashedQuad(canvas, quad, Paint()..color = Colors.black..style = PaintingStyle.stroke..strokeWidth = 4..isAntiAlias = true);
+    _dashedQuad(canvas, quad, Paint()..color = const Color(0xFF4DA3FF)..style = PaintingStyle.stroke..strokeWidth = 2..isAntiAlias = true);
+    final knob = quad[2];
     canvas.drawCircle(knob, 11, Paint()..color = Colors.black..style = PaintingStyle.stroke..strokeWidth = 4..isAntiAlias = true);
     canvas.drawCircle(knob, 11, Paint()..color = const Color(0xFF4DA3FF)..style = PaintingStyle.stroke..strokeWidth = 2.5..isAntiAlias = true);
     canvas.drawCircle(knob, 2.5, Paint()..color = Colors.white);
@@ -491,8 +502,8 @@ class ResizeHandlePainter extends CustomPainter {
     tp.paint(canvas, knob + Offset(-tp.width / 2, -11 - 6 - tp.height));
   }
 
-  // Dash each rect edge with a fixed 6/4 px pattern (screen space, so density is zoom-stable).
-  void _dashedRect(Canvas canvas, Rect r, Paint p) {
+  // Dash each edge with a fixed 6/4 px pattern (screen space, so density is zoom-stable).
+  void _dashedQuad(Canvas canvas, List<Offset> q, Paint p) {
     void dashLine(Offset a, Offset b) {
       final v = b - a;
       final len = v.distance;
@@ -506,15 +517,15 @@ class ResizeHandlePainter extends CustomPainter {
       }
     }
 
-    dashLine(r.topLeft, r.topRight);
-    dashLine(r.topRight, r.bottomRight);
-    dashLine(r.bottomRight, r.bottomLeft);
-    dashLine(r.bottomLeft, r.topLeft);
+    for (var i = 0; i < 4; i++) {
+      dashLine(q[i], q[(i + 1) % 4]);
+    }
   }
 
   @override
   bool shouldRepaint(ResizeHandlePainter o) =>
-      o.center != center || o.sx != sx || o.sy != sy || o.rect != rect || o.scale != scale || o.off != off;
+      o.center != center || o.sx != sx || o.sy != sy || o.rect != rect || o.scale != scale || o.off != off ||
+      !identical(o.via, via);
 }
 
 /// The Triangle's apex-skew handle: a faint rail along the (rotated) top edge with a diamond reticle

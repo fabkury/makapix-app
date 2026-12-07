@@ -480,18 +480,21 @@ extension _EditorCanvas on _EditorPageState {
                   }),
                 if (_isDraftTool && _hasShapeDraft)
                   // draggable endpoint handles for the uncommitted figure
+                  // (on the figure as shown: a layer's Transform moves it, ADR 0076)
                   CustomPaint(
-                    painter: HandlePainter([_shapeA!, _shapeB!], vScale, vOff),
+                    painter: HandlePainter([_shownShape.a, _shownShape.b], vScale, vOff),
                     size: Size.infinite,
                   ),
                 if (_tool == 'Shape' && _hasShapeDraft)
                   // rotate handle: drag the reticle to rotate the shape about its center
-                  CustomPaint(
-                    painter: ShapeRotateHandlePainter(
-                        (_shapeA! + _shapeB!) / 2, _shapeB!, _shapeRot, vScale, vOff,
-                        typedDeg: _shapeTypedDeg),
-                    size: Size.infinite,
-                  ),
+                  Builder(builder: (_) {
+                    final sh = _shownShape;
+                    return CustomPaint(
+                      painter: ShapeRotateHandlePainter((sh.a + sh.b) / 2, sh.b, sh.rot, vScale, vOff,
+                          typedDeg: _shapeTypedDeg),
+                      size: Size.infinite,
+                    );
+                  }),
                 if (_hasTipHandle)
                   // Triangle apex-skew handle: a diamond that slides along the top edge
                   _tipHandlePaint(vScale, vOff),
@@ -502,7 +505,8 @@ extension _EditorCanvas on _EditorPageState {
                   // the arm pinned to the bbox's right border when un-rotated (must match
                   // _rotDraftReticle, the drag hit-test).
                   CustomPaint(
-                    painter: ShapeRotateHandlePainter(_rotDraftCenter, _rotDraftCorner, _rotDraftAngle, vScale, vOff,
+                    painter: ShapeRotateHandlePainter(_shownCell(_rotDraftCenter, _draftVia(rotate: true)),
+                        _rotDraftCorner, _rotShownAngle, vScale, vOff,
                         arm: _rotDraftArm(vScale), typedDeg: _rotTypedDeg),
                     size: Size.infinite,
                   ),
@@ -512,7 +516,8 @@ extension _EditorCanvas on _EditorPageState {
                   // knob position must match _resizeReticle, the drag hit-test.
                   CustomPaint(
                     painter: ResizeHandlePainter(
-                        _resizeDraftCenter, _resizeSx, _resizeSy, _resizeDraftRect!, vScale, vOff),
+                        _resizeDraftCenter, _resizeSx, _resizeSy, _resizeDraftRect!, vScale, vOff,
+                        via: _draftVia(rotate: false)),
                     size: Size.infinite,
                   ),
                 if (_isSelDraftTool && _hasSelDraft) ...[
@@ -1163,7 +1168,11 @@ extension _EditorCanvas on _EditorPageState {
   // the handles starts a whole-draft reposition (a drag translates both ends; a tap leaves it as-is
   // and never resets it). A fresh figure only starts when there is no draft yet.
   void _beginShape(Offset pos, Size box) {
-    final p = _toCanvas(pos, box);
+    // A Draft that is a layer under edit is in the layer's own coordinates, and the layer may be
+    // shown through a Transform (ADR 0076): the handles are hit where they are shown, and the
+    // touch is read back to where the figure is.
+    final via = _shapeVia;
+    final p = _madeCell(pos, box, via);
     _newShapeStart = null;
     _shapeGrabOffset = Offset.zero; // only a handle grab (below) sets it
     if (_hasShapeDraft) {
@@ -1181,17 +1190,18 @@ extension _EditorCanvas on _EditorPageState {
       // Triangle apex-skew handle wins next (it rides the top edge; default top-center is clear of
       // the corner handles). Grabbing it lets the tip slide horizontally even when it overlaps a
       // base corner at the extremes.
-      if (_hasTipHandle && (pos - screenOf(_triApex())).distance <= 28.0) {
+      if (_hasTipHandle && (pos - screenOf(_shownTip().$1)).distance <= 28.0) {
         _shapeDrag = 6;
         // The apex is fractional (it rides the rotated top edge), so its offset is sub-pixel.
-        _shapeGrabOffset = _triApex() - _toCanvasRaw(pos, box);
+        _shapeGrabOffset = _triApex() - _madeRaw(pos, box, via);
         _redraw();
         return;
       }
       // The ring plus a little slack: what the artist sees is what they can grab.
       final tol = handleGrabRadius(s);
-      final dA = (pos - screenOf(_shapeA!)).distance;
-      final dB = (pos - screenOf(_shapeB!)).distance;
+      final shown = _shownShape;
+      final dA = (pos - screenOf(shown.a)).distance;
+      final dB = (pos - screenOf(shown.b)).distance;
       if (dA <= tol && dA <= dB) {
         _shapeDrag = 1;
         // Keep the endpoint where it is; remember the finger→endpoint offset for the drag, so the
@@ -1203,7 +1213,7 @@ extension _EditorCanvas on _EditorPageState {
       } else {
         // Off the handles → reposition the whole draft (the move happens on drag in _continueShape).
         _shapeDrag = 4;
-        _shapeMoveAnchor = p;
+        _shapeMoveAnchor = _toCanvas(pos, box); // as seen: `_moveWholeDraft` reads the drag back
         _shapeMoveOrigA = _shapeA;
         _shapeMoveOrigB = _shapeB;
       }
@@ -1226,9 +1236,12 @@ extension _EditorCanvas on _EditorPageState {
       // Rotate: the reticle's screen angle around the box center sets the rotation; both endpoints
       // rotate rigidly with it (the box keeps its size).
       final (s, off) = _view(box);
+      final via = _shapeVia;
       final c = (_rotOrigA! + _rotOrigB!) / 2;
-      final cs = Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
-      final theta = math.atan2(pos.dy - cs.dy, pos.dx - cs.dx);
+      final seen = _shownCell(c, via);
+      final cs = Offset(off.dx + (seen.dx + 0.5) * s, off.dy + (seen.dy + 0.5) * s);
+      final bearing = math.atan2(pos.dy - cs.dy, pos.dx - cs.dx);
+      final theta = via?.madeRot(bearing) ?? bearing; // the reticle shows the angle as seen
       final d = theta - _rotOrigAngle;
       _shapeA = _rotateAround(_rotOrigA!, c, d);
       _shapeB = _rotateAround(_rotOrigB!, c, d);
@@ -1240,7 +1253,7 @@ extension _EditorCanvas on _EditorPageState {
     if (_shapeDrag == 6) {
       // Apex skew: project the finger onto the triangle's (rotated) top-edge axis and map it to
       // tip ∈ [-1, 1]. The height is fixed (set by the size handles); only x along the edge moves.
-      final raw = _toCanvasRaw(pos, box) + _shapeGrabOffset; // the apex rides beside the finger
+      final raw = _madeRaw(pos, box, _shapeVia) + _shapeGrabOffset; // the apex rides beside the finger
       final c = (_shapeA! + _shapeB!) / 2;
       final cs = math.cos(_shapeRot), sn = math.sin(_shapeRot);
       final lx = cs * (raw.dx - c.dx) + sn * (raw.dy - c.dy);
@@ -1254,7 +1267,8 @@ extension _EditorCanvas on _EditorPageState {
     // the snap decision never jitters near the 22.5° boundaries at low zoom.
     // A grabbed endpoint keeps its finger offset (integer in the unconstrained path, since the
     // offset was taken from the floored press; _ratioed rounds the constrained one).
-    final p = (_snapsRaw ? _toCanvasRaw(pos, box) : _toCanvas(pos, box)) + _shapeGrabOffset;
+    final via = _shapeVia;
+    final p = (_snapsRaw ? _madeRaw(pos, box, via) : _madeCell(pos, box, via)) + _shapeGrabOffset;
     if (_shapeDrag == 4) {
       _moveWholeDraft(_toCanvas(pos, box)); // rigid move: integer input, the pill constrains it
       return;
@@ -1280,7 +1294,15 @@ extension _EditorCanvas on _EditorPageState {
   // croppable position — while staying rigid and matching the engine-stored endpoints.
   void _moveWholeDraft(Offset p) {
     final origA = _shapeMoveOrigA!, origB = _shapeMoveOrigB!, anchor = _shapeMoveAnchor!;
-    final (dx, dy) = _rigidDelta(_pillTotal(p - anchor), origA, origB);
+    // The drag and its constraint are what the artist sees; the figure moves by what shows as
+    // that under the layer's Transform (ADR 0076).
+    var total = _pillTotal(p - anchor);
+    final via = _shapeVia;
+    if (via != null) {
+      final (x, y) = via.unapplyVec(total.dx, total.dy);
+      total = Offset(x.roundToDouble(), y.roundToDouble());
+    }
+    final (dx, dy) = _rigidDelta(total, origA, origB);
     _shapeA = origA + Offset(dx, dy);
     _shapeB = origB + Offset(dx, dy);
     _pushShape();
@@ -1330,7 +1352,11 @@ extension _EditorCanvas on _EditorPageState {
     if (endpoint != ConstrainMode.free && (_tool == 'Line' || _tool == 'Gradient')) {
       // A Line's pixels include both endpoints, so Isometric snaps it to the deltas that draw
       // even two-pixel steps (ADR 0055); a Gradient is a direction and takes the plain slope.
-      final s = constrainEndpoint(anchor, moving, endpoint, pixelSpan: _tool == 'Line');
+      // The directions are the ones seen: under a layer's Transform (ADR 0076) the snap is
+      // worked out where the ends are shown and read back.
+      final via = _shapeVia;
+      final s = _madeOfShownCell(
+          constrainEndpoint(_shownCell(anchor, via), _shownCell(moving, via), endpoint, pixelSpan: _tool == 'Line'), via);
       return _clampGenerous(Offset(s.dx.roundToDouble(), s.dy.roundToDouble()));
     }
     // Shape and Select Shape each carry their own independent lock + ratio.
@@ -1638,9 +1664,26 @@ extension _EditorCanvas on _EditorPageState {
     return (corner(-hw), corner(hw)); // top-left, top-right
   }
 
-  Widget _tipHandlePaint(double s, Offset o) {
+  // The apex and its rail as they are shown. Under a Transform the figure took into its
+  // settings they are those of the figure the engine draws; under one it could not take (the
+  // pixels are resampled) they are where the Transform sends the figure's own.
+  (Offset, Offset, Offset) _shownTip() {
+    final via = _shapeVia;
     final (ta, tb) = _triTopEdge();
-    return CustomPaint(painter: TriangleTipHandlePainter(_triApex(), ta, tb, s, o), size: Size.infinite);
+    if (via == null) return (_triApex(), ta, tb);
+    if (!via.fitsFigure) return (_shownCell(_triApex(), via), _shownCell(ta, via), _shownCell(tb, via));
+    final sh = _shownShape;
+    final c = (sh.a + sh.b) / 2;
+    final cs = math.cos(sh.rot), sn = math.sin(sh.rot);
+    final vbx = sh.b.dx - c.dx, vby = sh.b.dy - c.dy;
+    final hw = (cs * vbx + sn * vby).abs(), hh = (-sn * vbx + cs * vby).abs();
+    Offset top(double lx) => Offset(c.dx + cs * lx + sn * hh, c.dy + sn * lx - cs * hh);
+    return (top(sh.tip * hw), top(-hw), top(hw));
+  }
+
+  Widget _tipHandlePaint(double s, Offset o) {
+    final (apex, ta, tb) = _shownTip();
+    return CustomPaint(painter: TriangleTipHandlePainter(apex, ta, tb, s, o), size: Size.infinite);
   }
 
   // ---- Rotate tool "Angle" draft: open/commit/cancel + the on-canvas handle drag ----
@@ -1673,21 +1716,24 @@ extension _EditorCanvas on _EditorPageState {
   // sits on (ADR 0070), still gets an arm long enough to aim with, and the knob's grab circle
   // (40) leaves the middle of the draft free for drag-to-move. Shared by the painter and the
   // drag hit-test so they can never disagree.
-  double _rotDraftArm(double s) => math.max(56.0, _rotDraftRect!.width / 2 * s);
+  // Under a layer's Transform (ADR 0076) the box is shown scaled, and the arm with it.
+  double _rotDraftArm(double s) =>
+      math.max(56.0, _rotDraftRect!.width / 2 * s * (_draftVia(rotate: true)?.zoom ?? 1.0));
 
   // The Rotate handle's reticle (screen px): on the _rotDraftArm circle at the draft angle.
   Offset _rotDraftReticle(Size box) {
     final (s, off) = _view(box);
     Offset sc(Offset cc) => Offset(off.dx + (cc.dx + 0.5) * s, off.dy + (cc.dy + 0.5) * s);
-    final cs = sc(_rotDraftCenter);
-    return cs + Offset(math.cos(_rotDraftAngle), math.sin(_rotDraftAngle)) * _rotDraftArm(s);
+    final cs = sc(_shownCell(_rotDraftCenter, _draftVia(rotate: true)));
+    final shown = _rotShownAngle;
+    return cs + Offset(math.cos(shown), math.sin(shown)) * _rotDraftArm(s);
   }
 
   // Near the reticle → the angle drag; anywhere else on the canvas → move mode (drag-to-move
   // slides the whole draft by whole pixels).
   void _beginRotateHandle(Offset pos, Size box) {
     _rotateDragging = (pos - _rotDraftReticle(box)).distance <= 40.0;
-    _rotDraftMoveLast = _rotateDragging ? null : _toCanvas(pos, box);
+    _rotDraftMoveLast = _rotateDragging ? null : _madeCell(pos, box, _draftVia(rotate: true));
   }
 
   // Drag → set the angle to the finger's bearing around the bbox center, live (the engine re-renders
@@ -1696,9 +1742,10 @@ extension _EditorCanvas on _EditorPageState {
   void _continueRotateHandle(Offset pos, Size box) {
     if (_rotateDragging) {
       final (s, off) = _view(box);
-      final c = _rotDraftCenter;
+      final c = _shownCell(_rotDraftCenter, _draftVia(rotate: true));
       final cs = Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
-      final theta = math.atan2(pos.dy - cs.dy, pos.dx - cs.dx);
+      // The finger's bearing is the angle as seen; the Draft takes its own (ADR 0076).
+      final theta = _rotMadeAngle(math.atan2(pos.dy - cs.dy, pos.dx - cs.dx));
       _rotDraftAngle = theta;
       _send('RotateDraftSetAngle(${(theta * 1000).round()})');
       _redraw(full: false, refetchSelection: true); // a selection rotation moves the marquee too
@@ -1713,7 +1760,7 @@ extension _EditorCanvas on _EditorPageState {
   void _dragDraftMove(Offset pos, Size box, {required bool isRotate}) {
     final last = isRotate ? _rotDraftMoveLast : _resizeDraftMoveLast;
     if (last == null) return;
-    final p = _toCanvas(pos, box);
+    final p = _madeCell(pos, box, _draftVia(rotate: isRotate)); // where the content is (ADR 0076)
     final dx = (p.dx - last.dx).round(), dy = (p.dy - last.dy).round();
     if (dx == 0 && dy == 0) return;
     if (isRotate) {
@@ -1756,17 +1803,18 @@ extension _EditorCanvas on _EditorPageState {
   // half-extents × factors). Shared by the painter and the drag hit-test so they can't disagree.
   Offset _resizeReticle(Size box) {
     final (s, off) = _view(box);
-    final c = _resizeDraftCenter;
-    final cs = Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
-    return cs +
-        Offset(_resizeDraftRect!.width / 2 * _resizeSx * s, _resizeDraftRect!.height / 2 * _resizeSy * s);
+    // The scaled box's bottom-right corner, where the layer's Transform shows it (ADR 0076).
+    final c = _shownCell(
+        _resizeDraftCenter + Offset(_resizeDraftRect!.width / 2 * _resizeSx, _resizeDraftRect!.height / 2 * _resizeSy),
+        _draftVia(rotate: false));
+    return Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
   }
 
   // Near the knob → the scale drag; anywhere else on the canvas → move mode (drag-to-move
   // slides the whole draft by whole pixels).
   void _beginResizeHandle(Offset pos, Size box) {
     _resizeDragging = (pos - _resizeReticle(box)).distance <= 40.0;
-    _resizeDraftMoveLast = _resizeDragging ? null : _toCanvas(pos, box);
+    _resizeDraftMoveLast = _resizeDragging ? null : _madeCell(pos, box, _draftVia(rotate: false));
   }
 
   // Drag → set the factors from the finger's offset from the bbox center, live (the engine
@@ -1774,10 +1822,10 @@ extension _EditorCanvas on _EditorPageState {
   // distance ratio; unlocked: per-axis ratios. Clamped 0.1×–8× (no mirroring — Flip exists).
   void _continueResizeHandle(Offset pos, Size box) {
     if (_resizeDragging) {
-      final (s, off) = _view(box);
+      // The finger's offset from the center, in the content's own pixels (ADR 0076).
+      final q = _madeRaw(pos, box, _draftVia(rotate: false));
       final c = _resizeDraftCenter;
-      final cs = Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
-      final vx = (pos.dx - cs.dx) / s, vy = (pos.dy - cs.dy) / s; // finger offset, canvas px
+      final vx = q.dx - (c.dx + 0.5), vy = q.dy - (c.dy + 0.5);
       final hw = math.max(0.5, _resizeDraftRect!.width / 2);
       final hh = math.max(0.5, _resizeDraftRect!.height / 2);
       if (_resizeLockRatio) {
@@ -1799,10 +1847,11 @@ extension _EditorCanvas on _EditorPageState {
   Offset _shapeRotReticle(Size box) {
     final (s, off) = _view(box);
     Offset sc(Offset c) => Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
-    final c = (_shapeA! + _shapeB!) / 2;
-    final cs = sc(c), bs = sc(_shapeB!);
+    final sh = _shownShape; // where the painter draws it (ADR 0076)
+    final c = (sh.a + sh.b) / 2;
+    final cs = sc(c), bs = sc(sh.b);
     final arm = math.max(56.0, (bs - cs).distance + 24.0);
-    return cs + Offset(math.cos(_shapeRot), math.sin(_shapeRot)) * arm;
+    return cs + Offset(math.cos(sh.rot), math.sin(sh.rot)) * arm;
   }
 
   // ---- Typed angle entry: a tap on the rotate handle's degree chip ----
@@ -1813,10 +1862,11 @@ extension _EditorCanvas on _EditorPageState {
     final (s, off) = _view(box);
     Offset sc(Offset c) => Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
     if (_isRotateHandleActive && _rotDraftRect != null) {
-      return rotateChipCenter(sc(_rotDraftCenter), _rotDraftReticle(box));
+      return rotateChipCenter(sc(_shownCell(_rotDraftCenter, _draftVia(rotate: true))), _rotDraftReticle(box));
     }
     if (_tool == 'Shape' && _hasShapeDraft) {
-      return rotateChipCenter(sc((_shapeA! + _shapeB!) / 2), _shapeRotReticle(box));
+      final sh = _shownShape;
+      return rotateChipCenter(sc((sh.a + sh.b) / 2), _shapeRotReticle(box));
     }
     return null;
   }
@@ -1828,8 +1878,8 @@ extension _EditorCanvas on _EditorPageState {
     final forRotate = _isRotateHandleActive;
     final ctrl = TextEditingController(
         text: forRotate
-            ? angleReadout(_rotDraftAngle, typedDeg: _rotTypedDeg)
-            : angleReadout(_shapeRot, typedDeg: _shapeTypedDeg));
+            ? angleReadout(_rotShownAngle, typedDeg: _rotTypedDeg)
+            : angleReadout(_shownShape.rot, typedDeg: _shapeTypedDeg));
     ctrl.selection = TextSelection(baseOffset: 0, extentOffset: ctrl.text.length);
     final deg = await showDialog<double>(
       context: context,
@@ -1854,15 +1904,18 @@ extension _EditorCanvas on _EditorPageState {
       ),
     );
     if (deg == null || !mounted) return;
-    final theta = deg * math.pi / 180;
+    // The typed angle is the one seen; under a layer's Transform the Draft's own differs (ADR 0076).
+    final seen = deg * math.pi / 180;
     if (forRotate) {
       if (!_isRotateHandleActive) return; // the draft went away under the dialog
+      final theta = _rotMadeAngle(seen);
       _rotDraftAngle = theta;
       _rotTypedDeg = deg;
       _send('RotateDraftSetAngle(${(theta * 1000).round()})');
       _redraw(full: false, refetchSelection: true); // a selection rotation moves the marquee too
     } else {
       if (_tool != 'Shape' || !_hasShapeDraft) return;
+      final theta = _shapeVia?.madeRot(seen) ?? seen;
       // As the handle drag does: both endpoints turn rigidly about the box center.
       final c = (_shapeA! + _shapeB!) / 2;
       final d = theta - _shapeRot;

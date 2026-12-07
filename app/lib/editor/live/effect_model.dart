@@ -5,6 +5,7 @@
 // l10n-ignore-file: engine spec tokens, never shown as they are
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 /// Effects a layer may carry (`fx::MAX_EFFECTS`).
 const int kMaxEffects = 16;
@@ -139,6 +140,192 @@ String fxDefault(String kind,
 /// drawn afresh (ADR 0072): no skew, and one scale for both axes. The engine resamples the
 /// figure's pixels for any other.
 bool fxTransformFitsFigure(String spec) => fxInt(spec, 5) == fxInt(spec, 6) && fxInt(spec, 8) == 0 && fxInt(spec, 9) == 0;
+
+/// A Transform Effect's spec taken apart, as geometry (ADR 0076): where the layer's content is
+/// shown, given where it is. The shell draws a Draft's handles through it and reads a drag
+/// back through it, so the handles sit on the picture and the picture follows the finger.
+///
+/// Positions are in continuous canvas pixels: pixel `i` spans `i` to `i + 1`, its center is
+/// `i + 0.5`. Mirrors `fx::Transform` in `crates/engine/src/fx.rs`:
+/// `shown = pivot + offset + R(rot) · K(skew) · S(scale, flips) · (made − pivot)`.
+class FxTransform {
+  const FxTransform({
+    required this.px2,
+    required this.py2,
+    required this.ox,
+    required this.oy,
+    required this.sx,
+    required this.sy,
+    required this.rot,
+    required this.kx,
+    required this.ky,
+    required this.flipH,
+    required this.flipV,
+  });
+
+  /// The pivot in half pixels; the offset in pixels; scale and skew in thousandths; the
+  /// rotation in milliradians, clockwise.
+  final int px2, py2, ox, oy, sx, sy, rot, kx, ky;
+  final bool flipH, flipV;
+
+  static FxTransform? parse(String spec) {
+    final t = spec.split(',');
+    if (t.length < 11 || t[0] != 'transform') return null;
+    final v = [for (var i = 1; i <= 9; i++) int.tryParse(t[i])];
+    if (v.contains(null)) return null;
+    return FxTransform(
+      px2: v[0]!,
+      py2: v[1]!,
+      ox: v[2]!,
+      oy: v[3]!,
+      sx: v[4]!,
+      sy: v[5]!,
+      rot: v[6]!,
+      kx: v[7]!,
+      ky: v[8]!,
+      flipH: t[10] == 'h' || t[10] == 'both',
+      flipV: t[10] == 'v' || t[10] == 'both',
+    );
+  }
+
+  bool get isIdentity => ox == 0 && oy == 0 && sx == 1000 && sy == 1000 && rot == 0 && kx == 0 && ky == 0 && !flipH && !flipV;
+
+  /// Whether a Shape or Line layer takes this into its own settings (ADR 0072).
+  bool get fitsFigure => kx == 0 && ky == 0 && sx == sy;
+
+  /// The linear part, row-major. Quarter turns are exact, as the engine's are.
+  List<double> get matrix {
+    final angle = rot / 1000.0;
+    const halfPi = 1.5707963267948966;
+    final quarter = (angle / halfPi).roundToDouble();
+    double sn, cs;
+    if ((angle - quarter * halfPi).abs() < 2e-3) {
+      (sn, cs) = const [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)][quarter.toInt() % 4];
+    } else {
+      (sn, cs) = (math.sin(angle), math.cos(angle));
+    }
+    final fx = sx / 1000.0 * (flipH ? -1.0 : 1.0), fy = sy / 1000.0 * (flipV ? -1.0 : 1.0);
+    final skx = kx / 1000.0, sky = ky / 1000.0;
+    final k11 = fx, k12 = skx * fy, k21 = sky * fx, k22 = fy;
+    return [cs * k11 - sn * k21, cs * k12 - sn * k22, sn * k11 + cs * k21, sn * k12 + cs * k22];
+  }
+
+  double get det {
+    final m = matrix;
+    return m[0] * m[3] - m[1] * m[2];
+  }
+
+  /// Whether what is shown is a mirror image of what is there.
+  bool get mirrors => det < 0;
+
+  /// How many shown pixels one pixel of the content spans (the mean of both axes).
+  double get zoom => math.sqrt(det.abs());
+
+  /// A vector of the content as it is shown.
+  (double, double) applyVec(double x, double y) {
+    final m = matrix;
+    return (m[0] * x + m[1] * y, m[2] * x + m[3] * y);
+  }
+
+  /// The vector of the content that is shown as ([x], [y]).
+  (double, double) unapplyVec(double x, double y) {
+    final m = matrix;
+    final d = m[0] * m[3] - m[1] * m[2];
+    if (d == 0) return (x, y);
+    return ((m[3] * x - m[1] * y) / d, (-m[2] * x + m[0] * y) / d);
+  }
+
+  /// Where the content's point ([x], [y]) is shown.
+  (double, double) apply(double x, double y) {
+    final (vx, vy) = applyVec(x - px2 / 2, y - py2 / 2);
+    return (px2 / 2 + ox + vx, py2 / 2 + oy + vy);
+  }
+
+  /// The content's point that is shown at ([x], [y]).
+  (double, double) unapply(double x, double y) {
+    final (vx, vy) = unapplyVec(x - px2 / 2 - ox, y - py2 / 2 - oy);
+    return (px2 / 2 + vx, py2 / 2 + vy);
+  }
+
+  /// The angle (radians, clockwise) a figure whose own angle is [rot] is shown at: what the
+  /// engine adds up when the Transform goes into the figure's settings
+  /// (`ShapeSpec::transformed`). A flip mirrors the figure's own turn, and a top-to-bottom
+  /// flip is the left-to-right one turned half way round. For a Transform a figure cannot
+  /// take, the direction its own axis is shown in.
+  double shownRot(double rot) {
+    if (!fitsFigure) {
+      final (x, y) = applyVec(math.cos(rot), math.sin(rot));
+      return math.atan2(y, x);
+    }
+    return _wrapAngle(this.rot / 1000.0 + (flipH == flipV ? rot : -rot) + (flipV ? math.pi : 0.0));
+  }
+
+  /// The figure's own angle that is shown as [theta]: the inverse of [shownRot].
+  double madeRot(double theta) {
+    if (!fitsFigure) {
+      final (x, y) = unapplyVec(math.cos(theta), math.sin(theta));
+      return math.atan2(y, x);
+    }
+    final own = theta - rot / 1000.0 - (flipV ? math.pi : 0.0);
+    return _wrapAngle(flipH == flipV ? own : -own);
+  }
+
+  /// [a] as the same angle in (-π, π], the range a dragged handle reports.
+  static double _wrapAngle(double a) {
+    var r = a % (2 * math.pi); // non-negative in Dart
+    if (r > math.pi) r -= 2 * math.pi;
+    return r;
+  }
+
+  /// The angle a turn of the content by [a] is seen as: the other way round in a mirror.
+  double shownTurn(double a) => mirrors ? -a : a;
+
+  /// Where the two corners (or ends) `a` and `b` of a figure are shown: a port of the
+  /// engine's `ShapeSpec::transformed`, so the handles frame the very pixels it draws.
+  /// [points] is for a Line or a gradient, whose two ends are each sent on their own; a
+  /// Shape's center moves and its corner-to-corner vector turns and scales about it, the
+  /// cover scaling and not the distance between the corner pixels. [rotMrad] is the figure's
+  /// own angle. Pixel indices in, pixel indices out.
+  ({double ax, double ay, double bx, double by}) foldEnds(int ax, int ay, int bx, int by,
+      {required bool points, int rotMrad = 0}) {
+    double halfUp(double v) => (v + 0.5).floorToDouble();
+    final m = matrix;
+    final px = px2 / 2, py = py2 / 2;
+    if (points || !fitsFigure) {
+      (double, double) map(int x, int y) {
+        final dx = x + 0.5 - px, dy = y + 0.5 - py;
+        return (halfUp(px + ox + m[0] * dx + m[1] * dy - 0.5), halfUp(py + oy + m[2] * dx + m[3] * dy - 0.5));
+      }
+
+      final (nax, nay) = map(ax, ay);
+      final (nbx, nby) = map(bx, by);
+      return (ax: nax, ay: nay, bx: nbx, by: nby);
+    }
+    final dx = (ax + bx + 1) / 2 - px, dy = (ay + by + 1) / 2 - py;
+    final c2x = halfUp(2 * (px + ox + m[0] * dx + m[1] * dy) - 1);
+    final c2y = halfUp(2 * (py + oy + m[2] * dx + m[3] * dy) - 1);
+    var vx = (bx - ax).toDouble(), vy = (by - ay).toDouble();
+    if (sx != 1000) {
+      final s = sx / 1000.0;
+      double grow(double l) {
+        final g = s * (l.abs() + 1) - 1;
+        return (g < 0 ? 0.0 : g) * (l < 0 ? -1 : 1);
+      }
+
+      if (rotMrad == 0) {
+        (vx, vy) = (grow(vx) / s, grow(vy) / s);
+      } else {
+        final sn = math.sin(rotMrad / 1000.0), cs = math.cos(rotMrad / 1000.0);
+        final lx = grow(cs * vx + sn * vy), ly = grow(-sn * vx + cs * vy);
+        (vx, vy) = ((cs * lx - sn * ly) / s, (sn * lx + cs * ly) / s);
+      }
+    }
+    final nbx = halfUp((c2x + m[0] * vx + m[1] * vy) / 2);
+    final nby = halfUp((c2y + m[2] * vx + m[3] * vy) / 2);
+    return (ax: c2x - nbx, ay: c2y - nby, bx: nbx, by: nby);
+  }
+}
+
 
 /// A Palettize [spec] aimed at palette [index] (the engine fills the colors in).
 String fxPalettizeAim(String spec, int index) => 'palettize,$index,${fxTok(spec, 2) == 'dither' ? 'dither' : 'plain'}';

@@ -93,6 +93,7 @@ differently. Only builds with Live layers switched on ever recorded such a journ
 
 - The rotate handle and the resize outline sit on the figure as made. On a layer that also
   has a Transform they are not where the figure is shown (the same gap ADR 0070 left).
+  Closed the same day by ADR 0076: the handles sit on the layer as shown.
 - The resize outline is the upright box around the figure's two corners; for a turned figure
   it is only a guide, since the factors stretch the figure's own sides.
 - A Transform's angle in the sheet is whole degrees, 0 to 359, as before.
