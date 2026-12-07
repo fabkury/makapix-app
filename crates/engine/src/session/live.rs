@@ -3,14 +3,21 @@
 //!
 //! **Making one.** `ShapeKeepLive()` is the Commit pill's third choice on a shape or line
 //! Draft: instead of stamping the figure onto the active layer it puts it on a new Live layer
-//! just above, with every setting that shaped it. The Active target does not move (ADR 0013),
-//! so the next Draft is another figure, on another layer.
+//! just above, with every setting that shaped it. The new layer becomes the active one
+//! (ADR 0073), so figures kept one after another stack in the order they were drawn.
 //!
-//! **Editing one.** While a Shape layer is the active layer and a figure tool is in hand, an
-//! open figure Draft IS that layer being edited: the display shows the layer drawn from the
-//! Draft (under its own opacity, blend mode, and Effects), and `ShapeCommit()` or
-//! `ShapeKeepLive()` write the Draft's settings back to the layer as one undo step. Nothing is
-//! stamped. The shell opens the Draft from the layer's settings when the artist picks the tool.
+//! **Editing one.** The shell opens a Draft from a Live layer's settings when the artist picks
+//! its tool or presses Edit, and says so with `LiveEdit()`. While that layer is under edit the
+//! Draft IS the layer: the display shows the layer drawn from the Draft (under its own
+//! opacity, blend mode, and Effects), and `ShapeCommit()` or `ShapeKeepLive()` write the
+//! Draft's settings back to the layer as one undo step. Nothing is stamped. Every commit ends
+//! the edit; `LiveEditEnd()` ends it for a cancel.
+//!
+//! **Drawing over one (ADR 0073).** A Draft that was NOT opened from the layer is something
+//! new, whatever its kind. Nothing paints on a Live layer, so its commit goes on a new layer
+//! just above, which becomes the active one: a Pixel layer for the plain commit (a figure,
+//! typed words, an emoji: `Session::paint_above_live`), a Live layer for Keep live. A lock on
+//! the layer below is no obstacle; a hidden active layer refuses as it does everywhere.
 //!
 //! **Protecting one.** A Live layer's pixels are derived from its settings, so nothing may
 //! paint on them:
@@ -32,7 +39,7 @@
 //! **Text and Emoji layers** work the same way with one difference: the SHELL draws them (it
 //! owns fonts, layout, and the emoji set), so their verbs carry the drawn block next to the
 //! settings. `MaskKeepLive` / `SpriteKeepLive` are the Commit pill's third choice on a Text or
-//! Emoji Draft; over an active Text or Emoji layer they replace what it holds (the in-place
+//! Emoji Draft; with a Text or Emoji layer under edit they replace what it holds (the in-place
 //! edit). The block is stamped PLAIN: no selection, pattern, mirror, or wrap, so the shell can
 //! redraw it bit for bit and a Move is a pure shift. `LiveRedrawMask` / `LiveRedrawSprite` are
 //! that redraw: the shell sends them for every such layer right after a load (user decision,
@@ -144,16 +151,18 @@ impl Session {
         })
     }
 
-    /// The active layer's index when a figure Draft would edit it in place: it is a Shape
-    /// layer and a figure tool is in hand.
+    /// The active layer's index when the open figure Draft edits it in place: it is a Shape
+    /// layer, a figure tool is in hand, and the Draft was opened from this very layer
+    /// (`LiveEdit()`, ADR 0073). A Draft drawn fresh is a new figure, never an edit.
     fn live_shape_target(&self) -> Option<usize> {
         let f = self.doc.active_frame();
         let l = f.active_layer();
-        (matches!(l.live, Some(Live::Shape(_))) && ShapeSpec::holds(self.tool)).then_some(f.active_layer)
+        (matches!(l.live, Some(Live::Shape(_))) && ShapeSpec::holds(self.tool) && self.live_edit_here()).then_some(f.active_layer)
     }
 
     fn clear_shape_draft(&mut self) {
         self.shape_draft = None;
+        self.live_edit = None;
         self.shape_rotation = 0.0;
         self.triangle_tip = 0.0;
     }
@@ -182,9 +191,9 @@ impl Session {
     }
 
     /// `ShapeKeepLive()`: the open shape or line Draft becomes a new Live layer just above the
-    /// active layer; the active layer stays active. Over an active Shape layer it is the same
-    /// as `ShapeCommit()`: the layer being edited takes the Draft. One undo step. Refused at
-    /// the layer cap; a no-op without a figure Draft.
+    /// active layer, and that layer becomes the active one. With a Shape layer under edit it
+    /// is the same as `ShapeCommit()`: the layer being edited takes the Draft. One undo step.
+    /// Refused at the layer cap; a no-op without a figure Draft.
     pub fn shape_keep_live(&mut self) {
         if self.shape_commit_in_place() {
             return;
@@ -200,11 +209,12 @@ impl Session {
         self.clear_shape_draft();
     }
 
-    /// Make a new Live layer from `seed` just above the active layer; the active layer stays
-    /// active. One undo step. Refused at the layer cap. The body of every Keep live that makes
+    /// Make a new Live layer from `seed` just above the active layer and make it the active
+    /// one (ADR 0073). One undo step. Refused at the layer cap. The body of every Keep live that makes
     /// a layer, and of its Repeat.
     pub(super) fn plant_live(&mut self, seed: &LiveSeed, verb: &str) {
-        if self.doc.active_frame().layers.len() >= crate::document::MAX_LAYERS {
+        let len = self.doc.active_frame().layers.len();
+        if len >= crate::document::MAX_LAYERS {
             self.refuse_layer_cap(verb);
             return;
         }
@@ -226,14 +236,18 @@ impl Session {
                 None => l.render_live(canvas),
             }
             let f = s.doc.active_frame_mut();
-            f.layers.insert(f.active_layer + 1, l); // above the active layer, whose index stands
+            f.active_layer += 1; // the new layer is the active one (ADR 0073)
+            f.layers.insert(f.active_layer, l);
         });
+        if self.doc.active_frame().layers.len() > len {
+            self.clear_move_group(); // focus moved to a new layer, as `add_layer`
+        }
     }
 
     // ---- Text and Emoji layers ----
 
-    /// The active layer's index when it is a Text layer (`text`) or an Emoji layer: the layer a
-    /// Text or Emoji Draft edits in place.
+    /// The active layer's index when it is a Text layer (`text`) or an Emoji layer under edit
+    /// (`LiveEdit()`, ADR 0073): the layer a Text or Emoji Draft edits in place.
     pub(super) fn held_target(&self, text: bool) -> Option<usize> {
         let f = self.doc.active_frame();
         let hit = match &f.active_layer().live {
@@ -241,7 +255,7 @@ impl Session {
             Some(Live::Emoji(_)) => !text,
             _ => false,
         };
-        hit.then_some(f.active_layer)
+        (hit && self.live_edit_here()).then_some(f.active_layer)
     }
 
     /// A layer buffer holding `mask` stamped plain at canvas `pos` in `color`.
@@ -263,9 +277,11 @@ impl Session {
     }
 
     /// The shared body of `MaskKeepLive` and `SpriteKeepLive`: a new layer above the active
-    /// one (and Repeat is armed, ADR 0066), or, when the active layer is of the same kind
-    /// (`target`), that layer takes what `seed` holds: the in-place edit. One undo step.
+    /// one (and Repeat is armed, ADR 0066), or, when the active layer is of the same kind and
+    /// under edit (`target`), that layer takes what `seed` holds: the in-place edit. One undo
+    /// step.
     fn keep_held(&mut self, verb: &str, target: Option<usize>, seed: LiveSeed) {
+        self.live_edit = None; // read into `target` already: the commit ends the edit
         let Some(li) = target else {
             let layers = self.doc.active_frame().layers.len();
             self.plant_live(&seed, verb);
@@ -498,19 +514,20 @@ mod tests {
     }
 
     #[test]
-    fn keep_live_makes_a_layer_above_and_leaves_the_active_target() {
+    fn keep_live_makes_a_layer_above_and_makes_it_active() {
         let mut s = drafted();
         s.run_script("ShapeKeepLive()").unwrap();
         let f = s.doc.active_frame();
         assert_eq!(f.layers.len(), 2);
-        assert_eq!(f.active_layer, 0, "the Active target stays put");
-        assert!(f.layers[0].pixels.is_empty(), "nothing was stamped on the active layer");
+        assert_eq!(f.active_layer, 1, "the new layer is the active one (ADR 0073)");
+        assert!(f.layers[0].pixels.is_empty(), "nothing was stamped on the layer below");
         assert_eq!(f.layers[1].name, "Shape");
         assert_eq!(spec(&s, 1).unwrap(), "shape,Rectangle,2,2,5,5,0,0,#FF0000FF,fill,1,crisp,off,c,c,off");
         assert_eq!(shown(&s, 3, 3), RED);
         assert!(s.shape_draft().is_none(), "the Draft is consumed");
         s.run_script("Undo()").unwrap();
         assert_eq!(s.doc.active_frame().layers.len(), 1);
+        assert_eq!(s.doc.active_frame().active_layer, 0);
         assert_eq!(shown(&s, 3, 3), Rgba8::TRANSPARENT);
         // The plain commit still stamps, as before.
         let mut p = drafted();
@@ -525,12 +542,12 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_over_an_active_shape_layer_edits_it_in_place() {
+    fn a_draft_opened_from_a_shape_layer_edits_it_in_place() {
         let mut s = drafted();
-        s.run_script("ShapeKeepLive(); SetActiveLayer(1)").unwrap();
+        s.run_script("ShapeKeepLive()").unwrap();
         let depth = s.doc.history.undo.len();
         // The Draft previews as the layer itself: the old figure is not shown beside the new.
-        s.run_script("SetPrimaryColor(#00ff00); ShapeSet(8,8,11,11)").unwrap();
+        s.run_script("SetPrimaryColor(#00ff00); ShapeSet(8,8,11,11); LiveEdit()").unwrap();
         let preview = s.live_edit_preview_frame().expect("an in-place edit is open");
         let flat = render::composite_frame(&preview, s.doc.canvas_rect());
         assert_eq!(flat.get(9, 9), Rgba8::rgb(0, 255, 0));
@@ -544,15 +561,87 @@ mod tests {
         assert_eq!(s.doc.history.undo.len(), depth + 1);
         // Keep live over the layer under edit is the same edit, not a third layer; the figure
         // may change kind.
-        s.run_script("SelectTool(Ellipse); ShapeSet(1,1,6,6); ShapeKeepLive()").unwrap();
+        s.run_script("SelectTool(Ellipse); ShapeSet(1,1,6,6); LiveEdit(); ShapeKeepLive()").unwrap();
         assert_eq!(s.doc.active_frame().layers.len(), 2);
         assert!(spec(&s, 1).unwrap().starts_with("shape,Ellipse,1,1,6,6,"));
         // Committing the very same settings records nothing.
         let depth = s.doc.history.undo.len();
-        s.run_script("ShapeSet(1,1,6,6); ShapeCommit()").unwrap();
+        s.run_script("ShapeSet(1,1,6,6); LiveEdit(); ShapeCommit()").unwrap();
         assert_eq!(s.doc.history.undo.len(), depth);
         s.run_script("Undo()").unwrap();
         assert!(spec(&s, 1).unwrap().starts_with("shape,Rectangle,8,8,11,11,"));
+    }
+
+    #[test]
+    fn a_figure_drawn_fresh_over_a_live_layer_goes_on_a_new_layer() {
+        // ADR 0073. Commit: a Pixel layer above, active. The Shape layer below is untouched.
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let shape = spec(&s, 1).unwrap();
+        let depth = s.doc.history.undo.len();
+        s.run_script("SelectTool(Line); SetPrimaryColor(#00ff00); ShapeSet(8,8,11,8)").unwrap();
+        assert!(s.live_edit_preview_frame().is_none(), "a fresh Draft is not an edit");
+        assert_eq!(shown(&s, 3, 3), RED);
+        s.run_script("ShapeCommit()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (3, 2));
+        assert!(f.layers[2].live.is_none(), "Commit makes pixels");
+        assert_eq!(f.layers[2].name, "Layer 3");
+        assert_eq!(spec(&s, 1).unwrap(), shape);
+        assert_eq!(shown(&s, 9, 8), Rgba8::rgb(0, 255, 0));
+        assert_eq!(shown(&s, 3, 3), RED);
+        assert!(s.shape_draft().is_none());
+        assert_eq!(s.doc.history.undo.len(), depth + 1, "one undo step");
+        assert!(s.can_repeat());
+        // The next figure is ordinary drawing on that Pixel layer.
+        s.run_script("ShapeSet(8,10,11,10); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        s.run_script("Undo(); Undo()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (2, 1));
+        // Keep live: a Live layer above, active; the same tool, same kind, no edit open.
+        s.run_script("SelectTool(Rectangle); ShapeSet(8,8,11,11); ShapeKeepLive()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (3, 2));
+        assert_eq!(spec(&s, 1).unwrap(), shape);
+        assert!(spec(&s, 2).unwrap().starts_with("shape,Rectangle,8,8,11,11,"));
+        // An edit that was canceled leaves nothing behind: the next Draft is fresh.
+        s.run_script("ShapeSet(1,1,2,2); LiveEdit(); ShapeCancel(); ShapeSet(12,12,13,13); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 4);
+        assert!(spec(&s, 2).unwrap().starts_with("shape,Rectangle,8,8,11,11,"));
+        // The edit belongs to one layer: with another active, the Draft is fresh again.
+        s.run_script("SetActiveLayer(2); ShapeSet(1,1,2,2); LiveEdit(); SetActiveLayer(1); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 5);
+        assert_eq!(spec(&s, 1).unwrap(), shape);
+    }
+
+    #[test]
+    fn a_lock_does_not_stop_the_new_layer_and_a_hidden_layer_does() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive(); SetLayerLocked(1,true); ShapeSet(8,8,11,11); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3, "the lock protects the layer below only");
+        s.run_script("SetActiveLayer(1); SetLayerLocked(1,false); SetLayerVisible(1,false); ShapeSet(8,8,11,11); ShapeCommit()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        assert_eq!(s.refusal_state().1, Some("the layer is hidden, show it to change it"));
+        assert!(s.shape_draft().is_some(), "the Draft is kept");
+    }
+
+    #[test]
+    fn words_and_emoji_committed_over_a_live_layer_go_on_a_new_layer() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        s.run_script(&format!("SetPrimaryColor(#00ff00); MaskStamp(8,8,{})", MASK)).unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (3, 2));
+        assert!(f.layers[2].live.is_none());
+        assert_eq!(shown(&s, 8, 8), Rgba8::rgb(0, 255, 0));
+        assert!(s.can_repeat());
+        s.run_script(&format!("SetActiveLayer(1); SpriteStamp(1,10,1,{})", SPRITE)).unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!((f.layers.len(), f.active_layer), (4, 2));
+        assert_eq!(shown(&s, 1, 10), RED);
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
     }
 
     #[test]
@@ -783,7 +872,7 @@ mod tests {
     #[test]
     fn frame_and_batch_verbs_skip_live_layers_and_say_how_many() {
         let mut s = drafted();
-        s.run_script("ShapeKeepLive()").unwrap();
+        s.run_script("ShapeKeepLive(); SetActiveLayer(0)").unwrap();
         // Layer 0 gets pixels of its own, so the frame verbs have something to change.
         s.run_script("SelectTool(Pencil); SetPrimaryColor(#00ff00); Tap(12,12)").unwrap();
         let live_px = s.doc.active_frame().layers[1].pixels.content_hash();
@@ -860,16 +949,15 @@ mod tests {
         let mut s = Session::new(16, 16);
         s.run_script(&format!("MaskKeepLive(2,3,{},#00ff00,6869)", MASK)).unwrap();
         let f = s.doc.active_frame();
-        assert_eq!((f.layers.len(), f.active_layer), (2, 0));
+        assert_eq!((f.layers.len(), f.active_layer), (2, 1));
         assert_eq!(f.layers[1].name, "Text");
         assert_eq!(spec(&s, 1).unwrap(), "text,2,3,6869");
         assert_eq!(shown(&s, 2, 3), Rgba8::rgb(0, 255, 0));
         assert_eq!(shown(&s, 3, 3), Rgba8::TRANSPARENT);
         assert_eq!(shown(&s, 3, 4), Rgba8::rgb(0, 255, 0));
-        // Over the active Text layer the same verb replaces what it holds.
-        s.run_script("SetActiveLayer(1)").unwrap();
+        // With the Text layer under edit the same verb replaces what it holds.
         let depth = s.doc.history.undo.len();
-        s.run_script(&format!("MaskDraft(8,8,{})", MASK)).unwrap();
+        s.run_script(&format!("LiveEdit(); MaskDraft(8,8,{})", MASK)).unwrap();
         let preview = s.held_edit_preview_frame().expect("a Text layer is under edit");
         let flat = render::composite_frame(&preview, s.doc.canvas_rect());
         assert!(flat.get(8, 8).a != 0 && flat.get(2, 3).a == 0, "the layer is drawn from the Draft alone");
@@ -880,23 +968,26 @@ mod tests {
         assert_eq!(shown(&s, 2, 3), Rgba8::TRANSPARENT);
         assert_eq!(s.doc.history.undo.len(), depth + 1);
         // The same settings with new pixels (a font was redrawn) is still an edit, not a paint.
-        s.run_script(&format!("MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
+        s.run_script(&format!("LiveEdit(); MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
         assert_eq!(shown(&s, 8, 8), Rgba8::rgb(0, 0, 255));
         assert_eq!(s.doc.history.undo.len(), depth + 2);
-        s.run_script(&format!("MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
+        s.run_script(&format!("LiveEdit(); MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
         assert_eq!(s.doc.history.undo.len(), depth + 2, "identical: no step");
-        // A plain stamp on a Text layer is painting: refused with its kind.
-        s.run_script(&format!("MaskStamp(0,0,{})", MASK)).unwrap();
-        assert_eq!(s.refusal_state().1, Some("this is a text layer, rasterize it to paint on it"));
-        // An emoji: a layer above the active Text layer; a second one edits nothing in place.
+        // The commit ended the edit: the same verb now makes another Text layer (ADR 0073).
+        s.run_script(&format!("MaskKeepLive(0,0,{},#0000ff,6869)", MASK)).unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        assert_eq!(spec(&s, 1).unwrap(), "text,8,8,686f");
+        s.run_script("Undo()").unwrap();
+        // An emoji: a layer above the active Text layer; with it under edit, a second one
+        // replaces what it holds.
         s.run_script(&format!("SpriteKeepLive(1,1,2,{},f09f9880)", SPRITE)).unwrap();
         let f = s.doc.active_frame();
-        assert_eq!(f.layers.len(), 3);
+        assert_eq!((f.layers.len(), f.active_layer), (3, 2));
         assert_eq!(f.layers[2].name, "Emoji");
         assert_eq!(spec(&s, 2).unwrap(), "emoji,1,1,f09f9880");
         assert_eq!(shown(&s, 2, 2), RED, "scaled twice: the red pixel covers (1..3, 1..3)");
         assert_eq!(shown(&s, 3, 1), Rgba8::rgb(0, 0, 255));
-        s.run_script(&format!("SetActiveLayer(2); SpriteKeepLive(5,5,1,{},f09f9880)", SPRITE)).unwrap();
+        s.run_script(&format!("LiveEdit(); SpriteKeepLive(5,5,1,{},f09f9880)", SPRITE)).unwrap();
         assert_eq!(s.doc.active_frame().layers.len(), 3);
         assert_eq!(spec(&s, 2).unwrap(), "emoji,5,5,f09f9880");
         s.run_script("SelectTool(Pencil); Tap(0,0)").unwrap();
@@ -936,10 +1027,10 @@ mod tests {
         s.run_script("SetActiveFrame(2); Echo(0,frame,this)").unwrap();
         assert_eq!(s.doc.frames[2].layers.len(), 3);
         // Text and Emoji layers too; an in-place edit arms nothing new.
-        s.run_script(&format!("SetActiveFrame(0); SetActiveLayer(0); MaskKeepLive(2,3,{},#00ff00,6869); SetActiveFrame(1); Repeat()", MASK)).unwrap();
+        s.run_script(&format!("SetActiveFrame(0); SetActiveLayer(0); MaskKeepLive(2,3,{},#00ff00,6869); SetActiveFrame(1); SetActiveLayer(0); Repeat()", MASK)).unwrap();
         assert_eq!(spec_at(&s, 1, 1).unwrap(), "text,2,3,6869");
         assert_eq!(s.doc.frames[1].layers[1].pixels.content_hash(), s.doc.frames[0].layers[1].pixels.content_hash());
-        s.run_script(&format!("SpriteKeepLive(1,1,2,{},f09f9880); SetActiveFrame(2); Repeat()", SPRITE)).unwrap();
+        s.run_script(&format!("SpriteKeepLive(1,1,2,{},f09f9880); SetActiveFrame(2); SetActiveLayer(0); Repeat()", SPRITE)).unwrap();
         assert_eq!(spec_at(&s, 2, 1).unwrap(), "emoji,1,1,f09f9880");
         assert!(s.state_json().contains("\"op\":\"live-emoji\""), "the strip names it");
     }

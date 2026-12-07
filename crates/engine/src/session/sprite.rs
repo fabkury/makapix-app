@@ -148,10 +148,20 @@ impl Session {
     /// read. A silent no-op on a hidden or locked layer, the silence the mask stamp keeps.
     pub fn sprite_stamp(&mut self, x: i32, y: i32, scale: u32, sprite: Sprite) {
         self.sprite_draft = None;
+        self.live_edit = None;
+        let pos = Point::new(x, y);
+        if self.over_live() {
+            // Nothing paints on a Live layer: the emoji goes on a new Pixel layer above (ADR 0073).
+            let ctx = self.sprite_ctx();
+            if !self.paint_above_live("SpriteStamp", |s| ctx.stamp(&mut s.doc.active_frame_mut().active_layer_mut().pixels, &sprite, scale, pos)) {
+                return;
+            }
+            self.arm_repeat(RepeatOp::Sprite { sprite, scale, pos });
+            return;
+        }
         if !self.active_writable() {
             return;
         }
-        let pos = Point::new(x, y);
         self.stamp_sprite_recorded(&sprite, scale, pos);
         self.arm_repeat(RepeatOp::Sprite { sprite, scale, pos });
     }

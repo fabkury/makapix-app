@@ -153,10 +153,20 @@ impl Session {
     /// A silent no-op on a hidden or locked layer — the silence the figure commit keeps.
     pub fn mask_stamp(&mut self, x: i32, y: i32, mask: BitMask) {
         self.mask_draft = None;
+        self.live_edit = None;
+        let (pos, color) = (Point::new(x, y), self.settings.primary);
+        if self.over_live() {
+            // Nothing paints on a Live layer: the words go on a new Pixel layer above (ADR 0073).
+            let ctx = self.stamp_ctx();
+            if !self.paint_above_live("MaskStamp", |s| ctx.stamp(&mut s.doc.active_frame_mut().active_layer_mut().pixels, &mask, pos, color)) {
+                return;
+            }
+            self.arm_repeat(RepeatOp::Mask { mask, pos, color });
+            return;
+        }
         if !self.active_writable() {
             return;
         }
-        let (pos, color) = (Point::new(x, y), self.settings.primary);
         self.stamp_mask_recorded(&mask, pos, color);
         self.arm_repeat(RepeatOp::Mask { mask, pos, color });
     }

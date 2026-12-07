@@ -917,6 +917,10 @@ pub struct Session {
     /// defining endpoints in canvas pixels. The active tool decides how it renders. `None` when
     /// no draft is pending. Committed (rasterized) only on an explicit `shape_commit()`.
     shape_draft: Option<(Point, Point)>,
+    /// The (frame id, layer id) of the Live layer under edit, set by `LiveEdit()` (ADR 0073):
+    /// the Draft of its tool writes back to it. `None`, or another layer active: a Draft is
+    /// something new.
+    live_edit: Option<(u32, u32)>,
     /// Rotation of the pending shape draft (radians, around the box center). Only the figure shapes
     /// (Rectangle/Ellipse/Triangle) honor it; Line/Gradient ignore it. Reset on commit/cancel.
     shape_rotation: f32,
@@ -1039,6 +1043,7 @@ impl Session {
             coat_draft: None,
             coat_draft_steps: Vec::new(),
             shape_draft: None,
+            live_edit: None,
             shape_rotation: 0.0,
             triangle_tip: 0.0,
             last_gradient: None,
@@ -3252,6 +3257,9 @@ impl Session {
         // end outside — while bounding rasterization work. The raster itself clips to the canvas.
         let a = self.clamp_pointer(Point::new(ax, ay));
         let b = self.clamp_pointer(Point::new(bx, by));
+        if self.shape_draft.is_none() {
+            self.live_edit = None; // a Draft drawn fresh edits no layer until `LiveEdit()` says so
+        }
         self.shape_draft = Some((a, b));
     }
 
@@ -3272,9 +3280,14 @@ impl Session {
         ) {
             return;
         }
-        // A figure Draft over an active Shape layer is that layer being edited: the commit
-        // writes its settings back and stamps nothing (ADR 0064, `session/live.rs`).
+        // A figure Draft opened from the active Shape layer is that layer being edited: the
+        // commit writes its settings back and stamps nothing (ADR 0064, `session/live.rs`).
         if live::is_figure_tool(self.tool) && self.shape_commit_in_place() {
+            return;
+        }
+        // A figure drawn fresh over a Live layer goes on a new Pixel layer above it (ADR 0073).
+        if live::is_figure_tool(self.tool) && self.over_live() {
+            self.shape_commit_above();
             return;
         }
         if !self.active_writable() {
@@ -3326,13 +3339,111 @@ impl Session {
         }
         self.commit_edit(before);
         self.shape_draft = None;
+        self.live_edit = None;
         self.shape_rotation = 0.0;
         self.triangle_tip = 0.0;
+    }
+
+    /// The commit of a figure Draft drawn fresh over an active Live layer (ADR 0073): the
+    /// figure is stamped on a new Pixel layer above it. Arms Repeat as any figure commit.
+    /// Refused (the Draft kept) when the layer cannot be made.
+    fn shape_commit_above(&mut self) {
+        let Some((a, b)) = self.shape_draft else { return };
+        let color = self.settings.primary;
+        let (fill, lw, kind) = (self.settings.shape_fill, self.settings.line_width, self.tool);
+        let (rot, tip) = (self.shape_rotation, self.triangle_tip);
+        let aa = self.settings.aa;
+        let mirror = self.mirror();
+        let wclip = self.write_clip();
+        let sel = self.selection_clone();
+        let made = self.paint_above_live("ShapeCommit", |s| {
+            let buf = &mut s.doc.active_frame_mut().active_layer_mut().pixels;
+            tool::draw_shape(buf, sel.as_ref(), wclip, mirror, kind, a, b, rot, tip, color, fill, lw, PaintMode::Over, aa);
+        });
+        if !made {
+            return;
+        }
+        let o = self.doc.origin();
+        self.arm_repeat(RepeatOp::Shape {
+            kind,
+            a: Point::new(a.x - o.x, a.y - o.y),
+            b: Point::new(b.x - o.x, b.y - o.y),
+            rot,
+            tip,
+            color,
+            fill,
+            lw,
+            aa,
+        });
+        self.shape_draft = None;
+        self.live_edit = None;
+        self.shape_rotation = 0.0;
+        self.triangle_tip = 0.0;
+    }
+
+    /// Nothing paints on a Live layer, so a commit drawn fresh over one (a figure, typed
+    /// words, an emoji) goes on a new Pixel layer just above it, which becomes the active
+    /// layer (ADR 0073). `paint` draws on the active layer, which is the new one when it runs.
+    /// One undo step. A lock protects only the layer below, so it does not stand in the way;
+    /// a hidden active layer refuses as it does everywhere; so does the layer cap. Returns
+    /// whether the layer was made.
+    pub(crate) fn paint_above_live(&mut self, verb: &str, paint: impl FnOnce(&mut Session)) -> bool {
+        if !self.doc.active_frame().active_layer().visible {
+            self.refuse("the layer is hidden, show it to change it");
+            return false;
+        }
+        let len = self.doc.active_frame().layers.len();
+        if len >= crate::document::MAX_LAYERS {
+            self.refuse_layer_cap(verb);
+            return false;
+        }
+        let layer = self.doc.new_layer(format!("Layer {}", len + 1));
+        self.edit_frame(|s| {
+            let f = s.doc.active_frame_mut();
+            let at = f.active_layer + 1;
+            f.layers.insert(at, layer);
+            f.active_layer = at;
+            paint(s);
+        });
+        if self.doc.active_frame().layers.len() == len {
+            return false; // over the memory budget: rolled back and refused
+        }
+        self.clear_move_group(); // focus moved to a new layer, as `add_layer`
+        true
+    }
+
+    /// Whether the active layer is a Live layer that is not under edit: where a commit makes
+    /// a new layer instead of painting (ADR 0073).
+    pub(crate) fn over_live(&self) -> bool {
+        self.doc.active_frame().active_layer().live.is_some()
+    }
+
+    /// `LiveEdit()`: the active Live layer is under edit (ADR 0073). The shell sends it when
+    /// it opens a Draft from that layer's settings; until the edit ends, the Draft of the
+    /// layer's own tool writes back to the layer. Without it a Draft over a Live layer is
+    /// something new. A no-op on a Pixel layer.
+    pub fn live_edit_begin(&mut self) {
+        let f = self.doc.active_frame();
+        let l = f.active_layer();
+        self.live_edit = l.live.is_some().then_some((f.id, l.id));
+    }
+
+    /// `LiveEditEnd()`: the edit `LiveEdit()` opened is over. Every commit ends it by itself;
+    /// the shell sends this for a cancel.
+    pub fn live_edit_end(&mut self) {
+        self.live_edit = None;
+    }
+
+    /// Whether the active layer is the one under edit.
+    pub(crate) fn live_edit_here(&self) -> bool {
+        let f = self.doc.active_frame();
+        self.live_edit == Some((f.id, f.active_layer().id))
     }
 
     /// Discard the pending figure draft without drawing anything.
     pub fn shape_cancel(&mut self) {
         self.shape_draft = None;
+        self.live_edit = None;
         self.shape_rotation = 0.0;
         self.triangle_tip = 0.0;
     }
@@ -4384,6 +4495,10 @@ impl Session {
                 vec![own_active]
             } else if layer_index < self.doc.frames[fi].layers.len() {
                 vec![layer_index]
+            } else if matches!(op, RepeatOp::KeepLive(_)) {
+                // A kept Live layer is the active one (ADR 0073), so its index can be past a
+                // shorter frame's top: the new layer goes on top there.
+                vec![self.doc.frames[fi].layers.len() - 1]
             } else {
                 Vec::new() // this frame has no layer at that index
             };

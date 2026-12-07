@@ -83,6 +83,9 @@ pub enum Action {
     /// Live layers (ADR 0064, `session/live.rs`): the figure Draft kept as a new Live layer,
     /// and a Live layer turned into pixels.
     ShapeKeepLive,
+    /// The active Live layer is under edit, and the edit is over (ADR 0073).
+    LiveEdit,
+    LiveEditEnd,
     RasterizeLayer(usize),
     /// Keep live on a Draft that makes an Effect (`session/effects.rs`).
     RotateDraftKeepLive,
@@ -430,7 +433,7 @@ impl Session {
             // Everything below records nothing of its own (settings, previews, the palette,
             // navigation, playback), or is named by `run_op` (Repeat, Echo).
             NewDocument(..) | SetActiveFrame(_) | SetLoopMode(_) | SetActiveLayer(_)
-            | SetActiveLayers(_) | SetMoveGroup(_) | SelectTool(_) | SetPrimaryColor(_)
+            | SetActiveLayers(_) | SetMoveGroup(_) | SelectTool(_) | LiveEdit | LiveEditEnd | SetPrimaryColor(_)
             | SetSecondaryColor(_) | SetBrushSize(_) | SetBrushShape(_) | SetIntensity(_)
             | SetSpacing(_) | SetThreshold(_) | SetAlphaCutoff(_) | SetContiguous(_)
             | SetDiagonal(_) | SetFillAllLayers(_) | SetGradientType(_) | SetGradientStops(_)
@@ -900,6 +903,8 @@ impl Session {
             PasteEffects(s) => self.paste_effects(&s),
             ClearEffects(s) => self.clear_effects(&s),
             ShapeKeepLive => self.shape_keep_live(),
+            LiveEdit => self.live_edit_begin(),
+            LiveEditEnd => self.live_edit_end(),
             RasterizeLayer(l) => self.rasterize_layer(l),
             RotateDraftKeepLive => self.rotate_draft_keep_live(),
             ScaleDraftKeepLive => self.scale_draft_keep_live(),
@@ -1223,6 +1228,8 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "PasteEffects" => PasteEffects(setl(0)?),
         "ClearEffects" => ClearEffects(setl(0)?),
         "ShapeKeepLive" => ShapeKeepLive,
+        "LiveEdit" => LiveEdit,
+        "LiveEditEnd" => LiveEditEnd,
         "RasterizeLayer" => RasterizeLayer(usza(0)?),
         "RotateDraftKeepLive" => RotateDraftKeepLive,
         "ScaleDraftKeepLive" => ScaleDraftKeepLive,
