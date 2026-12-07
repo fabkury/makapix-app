@@ -27,6 +27,9 @@ use crate::tool::{self, CoverMap, Mirror, PaintMode, PatternGate};
 /// from asking for an unbounded allocation.
 pub const MASK_MAX_SIDE: u32 = MAX_DIM as u32 * 3;
 
+/// The largest whole-number scale a mask verb may ask for (ADR 0080): the Text tool's Size.
+pub const MASK_MAX_SCALE: u32 = 8;
+
 /// A rectangular 1-bit mask, row-major: bit `i = y*w + x` lives at `bits[i/8] >> (i%8)` — the
 /// [`crate::tool::Pattern`] convention. Canonical: no bit at or beyond `w*h` is ever set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +73,33 @@ impl BitMask {
         if tail != 0 && bits[n - 1] >> tail != 0 {
             return Err("mask bits set beyond w*h".to_string());
         }
+        Ok(BitMask { w, h, bits })
+    }
+
+    /// The mask enlarged by a whole-number `scale` (ADR 0080): every bit becomes a
+    /// `scale` x `scale` block, nearest neighbor. The enlarged mask obeys the same side limit as
+    /// a parsed one, checked before anything is allocated.
+    pub fn scaled(self, scale: u32) -> Result<BitMask, String> {
+        if !(1..=MASK_MAX_SCALE).contains(&scale) {
+            return Err(format!("mask scale out of range (1..={})", MASK_MAX_SCALE));
+        }
+        if scale == 1 {
+            return Ok(self);
+        }
+        let (w, h) = (self.w * scale, self.h * scale); // both factors are small: no overflow
+        if w > MASK_MAX_SIDE || h > MASK_MAX_SIDE {
+            return Err(format!("scaled mask side out of range (1..={})", MASK_MAX_SIDE));
+        }
+        let mut bits = vec![0u8; (w as usize * h as usize).div_ceil(8)];
+        self.for_each_set(|x, y| {
+            let (x0, y0) = (x as usize * scale as usize, y as usize * scale as usize);
+            for yy in y0..y0 + scale as usize {
+                let row = yy * w as usize;
+                for i in row + x0..row + x0 + scale as usize {
+                    bits[i / 8] |= 1 << (i % 8);
+                }
+            }
+        });
         Ok(BitMask { w, h, bits })
     }
 
@@ -279,6 +309,40 @@ mod tests {
         assert!(BitMask::parse(0, 3, "").is_err());
         assert!(BitMask::parse(MASK_MAX_SIDE + 1, 1, "00").is_err());
         assert!(BitMask::parse(2, 2, "0g").is_err());
+    }
+
+    #[test]
+    fn scaled_turns_every_bit_into_a_block() {
+        let m = BitMask::from_rows(&["#.", ".#"]).unwrap();
+        assert_eq!(m.clone().scaled(1).unwrap(), m);
+        let big = BitMask::from_rows(&["###...", "###...", "###...", "...###", "...###", "...###"]).unwrap();
+        assert_eq!(m.clone().scaled(3).unwrap(), big);
+        assert!(m.clone().scaled(0).is_err());
+        assert!(m.scaled(MASK_MAX_SCALE + 1).is_err());
+        let wide = BitMask::parse(MASK_MAX_SIDE / 2 + 1, 1, &"00".repeat((MASK_MAX_SIDE as usize / 2 + 1).div_ceil(8))).unwrap();
+        assert!(wide.scaled(2).is_err(), "the enlarged mask obeys the side limit");
+    }
+
+    #[test]
+    fn mask_verbs_take_an_optional_scale() {
+        // The scaled line stamps exactly what the hand-enlarged mask stamps.
+        let mut a = session();
+        a.run_script("MaskStamp(1, 2, 2, 2, 09, 2)").unwrap();
+        let mut b = session();
+        b.run_script("MaskStamp(1, 2, 4, 4, 33cc)").unwrap();
+        assert_eq!(a.display_bytes(false, false, false), b.display_bytes(false, false, false));
+        assert_eq!(px(&a, 1, 2), RED);
+        assert_eq!(px(&a, 4, 5), RED);
+        assert_eq!(px(&a, 3, 2).a, 0);
+        // The draft too, and a line without the argument means scale 1, as it always did.
+        let mut s = session();
+        s.run_script("MaskDraft(0, 0, 2, 2, 09, 3)").unwrap();
+        assert_eq!(s.mask_draft_rect(), Some(IRect::new(0, 0, 6, 6)));
+        s.run_script("MaskDraft(0, 0, 2, 2, 09)").unwrap();
+        assert_eq!(s.mask_draft_rect(), Some(IRect::new(0, 0, 2, 2)));
+        assert!(s.run_script("MaskStamp(0, 0, 2, 2, 09, 0)").is_err());
+        assert!(s.run_script("MaskStamp(0, 0, 2, 2, 09, 9)").is_err());
+        assert!(s.run_script("MaskStamp(0, 0, 2, 2, 09, x)").is_err());
     }
 
     #[test]

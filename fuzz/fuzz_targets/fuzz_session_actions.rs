@@ -516,6 +516,15 @@ fn mask_args(w: u8, h: u8, bits: &[u8; 4]) -> String {
     format!("{},{},{}", w, h, hex)
 }
 
+/// The optional trailing scale of a mask verb (ADR 0080), from the height byte's spare top
+/// bits: nothing for scale 1 (the form every older journal has), else `,2` to `,8`.
+fn mask_scale(h: u8) -> String {
+    match h >> 5 {
+        0 => String::new(),
+        s => format!(",{}", s + 1),
+    }
+}
+
 /// `scale,w,h,hex` for a small sprite (ADR 0059): scale 1..=4, 1..=2 wide, 1..=2 tall, the
 /// eight bytes cycled over its pixels as RGBA.
 fn sprite_args(scale: u8, w: u8, h: u8, px: &[u8; 8]) -> String {
@@ -676,22 +685,23 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::PasteMove(dx, dy) => l(format!("PasteMove({},{})", dx, dy)),
             DraftAct::PasteCommit => l("PasteCommit()".into()),
             DraftAct::PasteCancel => l("PasteCancel()".into()),
-            DraftAct::MaskDraft(x, y, w, h, bits) => l(format!("MaskDraft({},{},{})", x, y, mask_args(*w, *h, bits))),
+            DraftAct::MaskDraft(x, y, w, h, bits) => l(format!("MaskDraft({},{},{}{})", x, y, mask_args(*w, *h, bits), mask_scale(*h))),
             DraftAct::MaskDraftMove(dx, dy) => l(format!("MaskDraftMove({},{})", dx, dy)),
             DraftAct::MaskDraftCancel => l("MaskDraftCancel()".into()),
-            DraftAct::MaskStamp(x, y, w, h, bits) => l(format!("MaskStamp({},{},{})", x, y, mask_args(*w, *h, bits))),
+            DraftAct::MaskStamp(x, y, w, h, bits) => l(format!("MaskStamp({},{},{}{})", x, y, mask_args(*w, *h, bits), mask_scale(*h))),
             DraftAct::SpriteDraft(x, y, s, w, h, px) => l(format!("SpriteDraft({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
             DraftAct::SpriteDraftMove(dx, dy) => l(format!("SpriteDraftMove({},{})", dx, dy)),
             DraftAct::SpriteDraftCancel => l("SpriteDraftCancel()".into()),
             DraftAct::SpriteStamp(x, y, s, w, h, px) => l(format!("SpriteStamp({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
             DraftAct::MaskKeepLive(x, y, w, h, bits, c, d) => l(format!(
-                "MaskKeepLive({},{},{},#{:08X},{:02x}{:02x})",
+                "MaskKeepLive({},{},{},#{:08X},{:02x}{:02x}{})",
                 x,
                 y,
                 mask_args(*w, *h, bits),
                 c,
                 d[0],
-                d[1]
+                d[1],
+                mask_scale(*h)
             )),
             DraftAct::SpriteKeepLive(x, y, s, w, h, px, d) => l(format!(
                 "SpriteKeepLive({},{},{},{:02x}{:02x})",
@@ -702,7 +712,7 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
                 d[1]
             )),
             DraftAct::LiveRedrawMask(f, li, w, h, bits, c) => {
-                l(format!("LiveRedrawMask({},{},{},#{:08X})", f % 4, li % 4, mask_args(*w, *h, bits), c))
+                l(format!("LiveRedrawMask({},{},{},#{:08X}{})", f % 4, li % 4, mask_args(*w, *h, bits), c, mask_scale(*h)))
             }
             DraftAct::LiveRedrawSprite(f, li, s, w, h, px) => {
                 l(format!("LiveRedrawSprite({},{},{})", f % 4, li % 4, sprite_args(*s, *w, *h, px)))

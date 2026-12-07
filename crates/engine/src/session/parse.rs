@@ -1097,6 +1097,13 @@ fn parse_line(line: &str) -> Result<Action, String> {
     let maska = |k: usize| -> Result<BitMask, String> {
         BitMask::parse(u32a(k)?, u32a(k + 1)?, args.get(k + 2).copied().ok_or("mask needs w, h, hexbits")?)
     };
+    // The same mask with an optional whole-number scale at `ks` (ADR 0080), enlarged here so
+    // everything past the parser sees a plain mask. A line without the argument (every journal
+    // written before it existed) means scale 1.
+    let maskas = |k: usize, ks: usize| -> Result<BitMask, String> {
+        let m = maska(k)?;
+        if args.get(ks).is_some() { m.scaled(u32a(ks)?) } else { Ok(m) }
+    };
     // A color sprite (ADR 0059): three arguments from `k` (w, h, RRGGBBAA hex per pixel).
     let spritea = |k: usize| -> Result<Sprite, String> {
         Sprite::parse(u32a(k)?, u32a(k + 1)?, args.get(k + 2).copied().ok_or("sprite needs w, h, hex pixels")?)
@@ -1244,9 +1251,9 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "BcKeepLive" => BcKeepLive,
         "LevelsKeepLive" => LevelsKeepLive,
         "GradientKeepLive" => GradientKeepLive,
-        "MaskKeepLive" => MaskKeepLive(i32a(0)?, i32a(1)?, maska(2)?, color(5)?, held_data(6)?),
+        "MaskKeepLive" => MaskKeepLive(i32a(0)?, i32a(1)?, maskas(2, 7)?, color(5)?, held_data(6)?),
         "SpriteKeepLive" => SpriteKeepLive(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?, held_data(6)?),
-        "LiveRedrawMask" => LiveRedrawMask(usza(0)?, usza(1)?, maska(2)?, color(5)?),
+        "LiveRedrawMask" => LiveRedrawMask(usza(0)?, usza(1)?, maskas(2, 6)?, color(5)?),
         "LiveRedrawSprite" => LiveRedrawSprite(usza(0)?, usza(1)?, parse_scale(u32a(2)?)?, spritea(3)?),
         "MergeVisible" => MergeVisible(seta(0)?),
         "RemoveLayersNamed" => {
@@ -1509,10 +1516,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "PasteMove" => PasteMove(i32a(0)?, i32a(1)?),
         "PasteCommit" => PasteCommit,
         "PasteCancel" => PasteCancel,
-        "MaskDraft" => MaskDraft(i32a(0)?, i32a(1)?, maska(2)?),
+        "MaskDraft" => MaskDraft(i32a(0)?, i32a(1)?, maskas(2, 5)?),
         "MaskDraftMove" => MaskDraftMove(i32a(0)?, i32a(1)?),
         "MaskDraftCancel" => MaskDraftCancel,
-        "MaskStamp" => MaskStamp(i32a(0)?, i32a(1)?, maska(2)?),
+        "MaskStamp" => MaskStamp(i32a(0)?, i32a(1)?, maskas(2, 5)?),
         "SpriteDraft" => SpriteDraft(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?),
         "SpriteDraftMove" => SpriteDraftMove(i32a(0)?, i32a(1)?),
         "SpriteDraftCancel" => SpriteDraftCancel,
