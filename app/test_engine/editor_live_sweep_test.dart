@@ -117,6 +117,13 @@ void main() {
             first = false;
           }
           await tap(find.text(fxName(l, kind)).last);
+          if (kind == 'gradient') {
+            // A new Gradient overlay opens on the canvas to be placed (ADR 0075): the sheet is
+            // gone until Commit brings it back on that Effect.
+            await check('gradient overlay on the canvas');
+            await tester.tap(find.byIcon(Icons.check).last);
+            await settleReal(tester, rounds: 9);
+          }
           await check('effects sheet, $kind');
         }
         await tap(find.byKey(const ValueKey('fx-apply')));
