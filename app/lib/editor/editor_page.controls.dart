@@ -1353,8 +1353,13 @@ extension _EditorControls on _EditorPageState {
     // the row's orientation — landscape (vertical lane): 60×38 wide (60 fits the 72-wide lane
     // with 6-px margins); portrait (horizontal strip): 38×60 tall (60 fits the 72-high band
     // the same way) — and the corner-to-corner cut adapts with it.
+    // Long-press (or right-click) it → "Add current color": this swatch IS the color that
+    // gets added, and unlike the empty area of the strip it is always there to press.
     final primarySwatch = GestureDetector(
+      key: const ValueKey('palette-primary-swatch'),
       onTap: () => _pickColor(initial: _primary, onPick: _setPrimary, forPrimary: true),
+      onLongPress: _addColorMenu,
+      onSecondaryTap: _addColorMenu,
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Stack(alignment: Alignment.center, children: [
@@ -1380,6 +1385,7 @@ extension _EditorControls on _EditorPageState {
         axis: axis,
         controller: _paletteStripCtrl,
         child: ListView.builder(
+          key: const ValueKey('palette-strip'),
           controller: _paletteStripCtrl,
           scrollDirection: axis,
           itemCount: pairs,
@@ -1394,9 +1400,32 @@ extension _EditorControls on _EditorPageState {
         ),
       ),
     );
+    // The two pinned buttons at the end of the row, outside the scrolling strip and stacked
+    // across it so they take no room from the swatches. Add: one tap puts the primary color in
+    // the palette. A full strip leaves no empty area to long-press (user report, 2026-12-06),
+    // so the action needs a control that never scrolls away. It is off while the palette
+    // already holds the primary (the same test as the swatch dot), so a second tap cannot
+    // stack duplicates; the long-press sheet still adds one on purpose.
+    final hasPrimary = _palette.any((c) => c.toARGB32() == _primary.toARGB32());
+    // Not IconButtons: Material pads those to a 48-px tap target, and two of them do not fit
+    // across the 72-px band.
+    Widget endBtn(Key? key, String tip, IconData icon, double iconSize, VoidCallback? onTap) => Tooltip(
+          message: tip,
+          child: InkResponse(
+            key: key,
+            onTap: onTap,
+            radius: 22 * s,
+            child: SizedBox(
+              width: (vertical ? 36 : 44) * s,
+              height: (vertical ? 44 : 36) * s,
+              child: Icon(icon, size: iconSize, color: onTap == null ? Colors.white24 : Colors.white70),
+            ),
+          ),
+        );
+    final addBtn = endBtn(const ValueKey('palette-add-current'), context.l10n.paletteAddCurrent, Icons.add, 20,
+        hasPrimary ? null : _addCurrentColor);
     // palette management: opens the full-screen palette page
-    final manageBtn =
-        IconButton(iconSize: 18, tooltip: context.l10n.optPalettes, onPressed: _openPalettePage, icon: const Icon(Icons.palette, color: Colors.white70));
+    final manageBtn = endBtn(null, context.l10n.optPalettes, Icons.palette, 18, _openPalettePage);
     return Container(
       color: const Color(0xFF1C1F22),
       child: SizedBox(
@@ -1406,7 +1435,11 @@ extension _EditorControls on _EditorPageState {
         child: Flex(direction: vertical ? Axis.vertical : Axis.horizontal, children: [
           primarySwatch,
           Expanded(child: strip),
-          manageBtn,
+          Flex(
+            direction: vertical ? Axis.horizontal : Axis.vertical,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [addBtn, manageBtn],
+          ),
         ]),
       ),
     );
@@ -1727,8 +1760,21 @@ extension _EditorControls on _EditorPageState {
     );
   }
 
-  // Long-pressing the empty swatch area surfaces the single "Add current color" option (same action
-  // as the palette controls menu).
+  // Appends the primary color to the palette and scrolls the strip to its end, where the new
+  // swatch lands, so the user sees it arrive.
+  void _addCurrentColor() {
+    _act('AddPaletteColor(${_hex(_primary)})');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_paletteStripCtrl.hasClients) return;
+      final pos = _paletteStripCtrl.position;
+      if (pos.maxScrollExtent <= pos.pixels) return;
+      _paletteStripCtrl.animateTo(pos.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    });
+  }
+
+  // Long-pressing the primary swatch, or the empty swatch area, surfaces the single "Add current
+  // color" option (the same action as the pinned Add button, which is off for a color already
+  // in the palette; here a duplicate is allowed).
   void _addColorMenu() {
     if (_playing) _pause();
     showAppSheet(
@@ -1740,7 +1786,7 @@ extension _EditorControls on _EditorPageState {
             title: Text(ctx.l10n.paletteAddCurrent),
             onTap: () {
               Navigator.pop(ctx);
-              _act('AddPaletteColor(${_hex(_primary)})');
+              _addCurrentColor();
             },
           ),
         ]),
