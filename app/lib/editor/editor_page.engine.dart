@@ -1171,7 +1171,7 @@ extension _EditorEngine on _EditorPageState {
     // Show Select Layer's overlay immediately on entry; clear it (redraw) when leaving it.
     if (t == 'SelectLayer' || leavingSelectLayer) _redraw();
     // Picking the tool of the active Live layer opens that layer for editing (ADR 0064).
-    if (liveLayersOn && !_liveReopening && (t == 'Shape' || t == 'Line' || t == 'Text' || t == 'Emoji')) {
+    if (liveLayersOn && !_liveReopening && (t == 'Shape' || t == 'Line' || t == 'Text' || t == 'Emoji' || t == 'Gradient')) {
       _reopenActiveLive();
     }
   }
@@ -1289,9 +1289,9 @@ extension _EditorEngine on _EditorPageState {
     _redraw();
   }
 
-  // Rasterize the pending figure draft into the active layer, then clear the handles/buttons.
-  // Over a Live layer the engine writes an open edit back to it, or stamps a fresh figure on a
-  // new layer above (ADR 0073).
+  // Rasterize the pending figure or gradient draft into the active layer, then clear the
+  // handles/buttons. Over a Live layer the engine writes an open edit back to it, or paints a
+  // fresh figure or gradient on a new layer above (ADR 0073, 0074).
   void _commitShape() {
     final above = liveLayersOn && _activeLive != null && !_liveEditOpen;
     _send('ShapeCommit()');

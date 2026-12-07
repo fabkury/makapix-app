@@ -44,19 +44,20 @@ extension _EditorLive on _EditorPageState {
   /// Whether the pending Draft can be kept live. A Draft opened from a Live layer is that
   /// layer being edited, and Commit already writes it back: no third button then. A Draft
   /// that would become an Effect has none while a selection exists or in Frame scope (an Effect
-  /// covers its whole layer).
+  /// covers its whole layer), and neither has a gradient Draft while a selection exists (a
+  /// Gradient layer fills the canvas, ADR 0074).
   bool get _canKeepLive {
     if (!liveLayersOn) return false;
     final live = _activeLive;
     if (_isDraftTool && _hasShapeDraft) {
-      if (_tool == 'Gradient') return !_hasSelection;
+      if (_tool == 'Gradient') return !_hasSelection && !_liveEditOpen;
       return !_liveEditOpen;
     }
     if (_isTextTool && _text != null) return !_liveEditOpen && _text!.layout.mask != null;
     if (_isEmojiTool && _emoji != null) return !_liveEditOpen;
-    // On a Shape or Line layer these two Drafts change the figure's own settings (ADR 0072):
-    // Commit already keeps it live.
-    final figure = live?.isFigure ?? false;
+    // On a Shape, Line or Gradient layer these two Drafts change the layer's own settings
+    // (ADR 0072, 0074): Commit already keeps it live.
+    final figure = live?.engineDrawn ?? false;
     if (_tool == 'Rotate' && _hasRotateDraft) return !_rotateFrame && !_hasSelection && !figure;
     if (_tool == 'Resize' && _hasResizeDraft) return !_resizeFrame && !_hasSelection && !figure;
     if (_tool == 'HsvShift' && _hasHsvDraft) return !_hsvFrame && !_hasSelection;
@@ -69,8 +70,9 @@ extension _EditorLive on _EditorPageState {
   void _keepLiveActiveDraft() {
     if (!_canKeepLive) return;
     if (_isDraftTool && _hasShapeDraft) {
-      final verb = _tool == 'Gradient' ? 'GradientKeepLive()' : 'ShapeKeepLive()';
-      _send(verb);
+      // A gradient Draft becomes a Gradient layer (ADR 0074). `GradientKeepLive()`, which made
+      // a Gradient overlay of it, is no longer sent; the engine keeps it for old journals.
+      _send('ShapeKeepLive()');
       setState(() {
         _shapeA = null;
         _shapeB = null;
@@ -164,6 +166,12 @@ extension _EditorLive on _EditorPageState {
         if (!selectTool && _tool != tool) return false;
         _openFigure(s, tool);
         return true;
+      case 'gradient':
+        final g = LiveGradient.parse(live.spec);
+        if (g == null || g.colors.length < 2) return false;
+        if (!selectTool && _tool != 'Gradient') return false;
+        _openGradient(g);
+        return true;
       case 'text':
         if (!selectTool && _tool != 'Text') return false;
         final h = HeldSpec.parse(live.spec);
@@ -238,6 +246,77 @@ extension _EditorLive on _EditorPageState {
       if (_tool == 'Shape') _send('SelectTool($_shapeKind)');
       _setSymmetry(prev.sym, ax: prev.ax, ay: prev.ay, keepAxes: false);
       _setWrapMode(prev.wrap);
+    };
+  }
+
+  /// Open a Gradient layer as a Draft of the Gradient tool (ADR 0074): the tool takes the
+  /// layer's kind, colors, smoothing and dither, and gives them back when the edit ends.
+  void _openGradient(LiveGradient g) {
+    _endLiveEdit(); // as `_openFigure`
+    final prev = (
+      primary: _primary,
+      previous: _previousPrimary,
+      kind: _gradKind,
+      smooth: _gradSmooth,
+      count: _gradCount,
+      extra: List<Color>.of(_gradExtra),
+      dither: _gradDither,
+      ditherLast: _gradDitherLast,
+    );
+    _liveReopening = true;
+    try {
+      final argb = [for (final c in g.colors) argbOfHex(c)];
+      final dither = DitherKind.parse(g.dither);
+      setState(() {
+        if (_EditorPageState._gradKinds.contains(g.kind)) _gradKind = g.kind;
+        _gradSmooth = g.smooth;
+        if (argb.first != null) _primary = Color(argb.first!);
+        // The tool has a fixed roster of colors; a layer made elsewhere with more keeps the
+        // first ones while it is under edit.
+        _gradCount = argb.length.clamp(2, _gradExtra.length + 1);
+        for (var i = 1; i < _gradCount; i++) {
+          if (argb[i] != null) _gradExtra[i - 1] = Color(argb[i]!);
+        }
+        if (dither != null) _gradDither = dither;
+      });
+      _send('SetPrimaryColor(${_hex(_primary)})');
+      _selectTool('Gradient'); // cancels any other Draft, selects the engine tool, pushes kind and colors
+      _send('SetGradientDither(${_gradDither.dsl})');
+      setState(() {
+        _shapeA = Offset(g.ax.toDouble(), g.ay.toDouble());
+        _shapeB = Offset(g.bx.toDouble(), g.by.toDouble());
+        _shapeRot = 0;
+        _triTip = 0;
+        _shapeDrag = 0;
+      });
+      _pushShape();
+      _send('LiveEdit()'); // as `_openFigure`
+      _redraw();
+    } finally {
+      _liveReopening = false;
+    }
+    _liveRestore = () {
+      setState(() {
+        _gradKind = prev.kind;
+        _gradSmooth = prev.smooth;
+        _gradCount = prev.count;
+        for (var i = 0; i < _gradExtra.length; i++) {
+          _gradExtra[i] = prev.extra[i];
+        }
+        _gradDither = prev.dither;
+        _gradDitherLast = prev.ditherLast;
+        _primary = prev.primary;
+        _previousPrimary = prev.previous;
+      });
+      _send('SetPrimaryColor(${_hex(prev.primary)})');
+      _send('SetGradientType($_gradKind)');
+      _send('SetGradientSmoothstep($_gradSmooth)');
+      _send(_gradStopsDsl());
+      _send('SetGradientDither(${_gradDither.dsl})');
+      // A color or dither changed during the edit was stored as it was picked: store the
+      // artist's own again.
+      _persistGradient();
+      _persistPattern();
     };
   }
 
@@ -339,7 +418,7 @@ extension _EditorLive on _EditorPageState {
       final layers = (frames[f] is Map ? (frames[f] as Map)['layers'] : null) as List? ?? const [];
       for (var l = 0; l < layers.length; l++) {
         final live = layerLive(layers[l]);
-        if (live != null && !live.isFigure) jobs.add((f, l, live));
+        if (live != null && !live.engineDrawn) jobs.add((f, l, live));
       }
     }
     if (jobs.isEmpty) return;

@@ -8,7 +8,13 @@
 import 'package:makapix_club/l10n/l10n.dart';
 
 // l10n-ignore-start: engine names
-const Map<String, String> _liveDefaults = {'shape': 'Shape', 'line': 'Line', 'text': 'Text', 'emoji': 'Emoji'};
+const Map<String, String> _liveDefaults = {
+  'shape': 'Shape',
+  'line': 'Line',
+  'text': 'Text',
+  'emoji': 'Emoji',
+  'gradient': 'Gradient',
+};
 // l10n-ignore-end
 
 final RegExp _engineDefault = RegExp(r'^(Layer|Import) (\d+)((?: copy)*)$');
@@ -16,7 +22,7 @@ final RegExp _engineDefault = RegExp(r'^(Layer|Import) (\d+)((?: copy)*)$');
 /// The name to show for a layer whose stored name is [stored].
 ///
 /// A Live layer (ADR 0064) the artist never named carries the engine's name for its kind
-/// ("Shape", "Line", "Text", "Emoji"): it reads as the kind in the current language, and a
+/// ("Shape", "Line", "Text", "Emoji", "Gradient"): it reads as the kind in the current language, and a
 /// Text layer as its first words ([liveTitle]).
 String shownLayerName(AppLocalizations l, String stored, {String? liveKind, String? liveTitle}) {
   if (liveKind != null && stored == _liveDefaults[liveKind]) {
@@ -26,6 +32,7 @@ String shownLayerName(AppLocalizations l, String stored, {String? liveKind, Stri
       'line' => l.toolLine, // l10n-ignore: engine token
       'text' => l.toolText, // l10n-ignore: engine token
       'emoji' => l.toolEmoji, // l10n-ignore: engine token
+      'gradient' => l.toolGradient, // l10n-ignore: engine token
       _ => stored,
     };
   }

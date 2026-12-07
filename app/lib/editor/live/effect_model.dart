@@ -33,13 +33,19 @@ class FxItem {
   String get kind => spec.split(',').first;
 }
 
-/// What a Live layer is: `shape`, `line`, `text` or `emoji`, and its spec.
+/// What a Live layer is: `shape`, `line`, `text`, `emoji` or `gradient`, and its spec.
 class LiveInfo {
   const LiveInfo(this.kind, this.spec);
   final String kind;
   final String spec;
 
   bool get isFigure => kind == 'shape' || kind == 'line';
+
+  bool get isGradient => kind == 'gradient';
+
+  /// Whether the engine draws the layer from its settings: the shell never redraws it, and
+  /// Rotate and Resize change those settings instead of pixels (ADR 0072, 0074).
+  bool get engineDrawn => isFigure || isGradient;
 }
 
 /// The Effects of a `frame_detail` layer entry, in list order. Tolerant of anything malformed.
@@ -325,6 +331,55 @@ class LiveShape {
       symAx: n(13),
       symAy: n(14),
       wrapMode: wrap,
+    );
+  }
+}
+
+/// A Gradient layer's spec taken apart (ADR 0074):
+/// `gradient,Kind,x0,y0,x1,y1,linear|smooth,dither,#C@T,…` with positions in millionths. The
+/// Gradient tool spaces its colors evenly, so the positions are not kept: only the colors.
+class LiveGradient {
+  const LiveGradient({
+    required this.kind,
+    required this.ax,
+    required this.ay,
+    required this.bx,
+    required this.by,
+    required this.smooth,
+    required this.dither,
+    required this.colors,
+  });
+
+  final String kind;
+  final int ax, ay, bx, by;
+  final bool smooth;
+
+  /// The dither's token, as `SetGradientDither` takes it.
+  final String dither;
+
+  /// `#RRGGBBAA`, first stop to last.
+  final List<String> colors;
+
+  static LiveGradient? parse(String spec) {
+    final t = spec.split(',');
+    if (t.length < 10 || t[0] != 'gradient') return null;
+    final v = [for (var i = 2; i <= 5; i++) int.tryParse(t[i])];
+    if (v.contains(null)) return null;
+    final colors = <String>[];
+    for (final stop in t.skip(8)) {
+      final at = stop.indexOf('@');
+      if (at <= 0 || argbOfHex(stop.substring(0, at)) == null) return null;
+      colors.add(stop.substring(0, at));
+    }
+    return LiveGradient(
+      kind: t[1],
+      ax: v[0]!,
+      ay: v[1]!,
+      bx: v[2]!,
+      by: v[3]!,
+      smooth: t[6] == 'smooth',
+      dither: t[7],
+      colors: colors,
     );
   }
 }

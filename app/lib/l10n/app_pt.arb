@@ -2106,6 +2106,7 @@
   "liveLayersRasterized": "{count, plural, one{Esta alteração rasterizou {count} camada dinâmica} other{Esta alteração rasterizou {count} camadas dinâmicas}}",
   "refuseLiveText": "Esta é uma camada de texto. Rasterize-a para pintar nela.",
   "refuseLiveEmoji": "Esta é uma camada de emoji. Rasterize-a para pintar nela.",
+  "refuseLiveGradient": "Esta é uma camada de gradiente. Rasterize-a para pintar nela.",
   "refuseOneTransform": "Esta camada já tem uma Transformação. Altere a existente.",
   "liveKeepLive": "Manter dinâmico",
   "fxTitle": "Efeitos",

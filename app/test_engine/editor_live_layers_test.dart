@@ -151,6 +151,57 @@ void main() {
     expect(_calls(dir, 'RasterizeLayer'), hasLength(1));
   });
 
+  testWidgets('a gradient Draft kept live becomes a Gradient layer, which its tool reopens and edits in place (ADR 0074)',
+      (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await _selectTool(tester, 'Gradient');
+    await _until(tester, _keep, () => _dragFigure(tester));
+    await tester.tap(_keep);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing, reason: 'the Draft is gone');
+    expect(_badge(1), findsOneWidget, reason: 'a new layer, wearing its kind');
+    expect(_badge(0), findsNothing, reason: 'the empty layer below got no Effect');
+    expect(find.byIcon(Icons.visibility), findsNWidgets(2));
+
+    // A gradient drawn fresh over it is a new one: Keep live is offered, and Commit paints it
+    // on a Pixel layer above instead of being refused.
+    await _until(tester, _commit, () => _dragFigure(tester));
+    expect(_keep, findsOneWidget);
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing);
+    expect(find.byIcon(Icons.visibility), findsNWidgets(3), reason: 'the gradient went on a new layer');
+    expect(_badge(2), findsNothing, reason: 'Commit makes a Pixel layer');
+
+    // Edit opens the Gradient layer as a Draft of the Gradient tool; Commit writes it back.
+    final tile = find.ancestor(of: _badge(1), matching: find.byType(GestureDetector)).first;
+    await tester.longPressAt(tester.getCenter(tile));
+    await settleReal(tester, rounds: 9);
+    expect(find.descendant(of: _sheet, matching: find.text(l.toolGradient)), findsWidgets, reason: 'named by its kind');
+    await _tapIn(tester, find.byKey(const ValueKey('layer-live-edit')));
+    expect(_sheet, findsNothing);
+    expect(_commit, findsOneWidget);
+    expect(_keep, findsNothing, reason: 'opened from its layer, Commit is the edit');
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+    expect(_commit, findsNothing);
+    expect(find.byIcon(Icons.visibility), findsNWidgets(3), reason: 'no layer was added');
+    expect(_badge(1), findsOneWidget);
+
+    // Painting on it is refused with its kind.
+    await _selectTool(tester, 'Pencil');
+    await tester.tapAt(_onCanvas);
+    await settleReal(tester, rounds: 4);
+    expect(find.text(l.refuseLiveGradient), findsOneWidget);
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'ShapeKeepLive'), hasLength(1));
+    expect(_calls(dir, 'GradientKeepLive'), isEmpty, reason: 'the overlay verb is no longer sent');
+    expect(_calls(dir, 'ShapeCommit'), hasLength(2), reason: 'the fresh gradient and the in-place edit');
+    expect(_calls(dir, 'LiveEdit'), hasLength(1));
+  });
+
   testWidgets('an emoji and a text kept live become layers; the text is redrawn after a relaunch and reopens with its words',
       (tester) async {
     final dir = await pumpEditor(tester, const Locale('en'));

@@ -98,6 +98,19 @@ void main() {
     expect(argbOfHex('0000FF80'), isNull);
   });
 
+  test('a Gradient layer spec is taken apart', () {
+    final g = LiveGradient.parse('gradient,Radial,-3,4,20,21,smooth,blue,#FF0000FF@0,#00FF0080@500000,#0000FFFF@1000000')!;
+    expect((g.kind, g.ax, g.ay, g.bx, g.by, g.smooth, g.dither), ('Radial', -3, 4, 20, 21, true, 'blue'));
+    expect(g.colors, ['#FF0000FF', '#00FF0080', '#0000FFFF']);
+    expect(LiveGradient.parse('gradient,Linear,0,0,1,1,linear,0,#FF0000FF@0,red@1000000'), isNull);
+    expect(LiveGradient.parse('gradient,Linear,0,0'), isNull);
+    expect(LiveGradient.parse('shape,Rectangle,1,2'), isNull);
+    const live = LiveInfo('gradient', 'gradient,Linear,0,0,1,1,linear,0,#FF0000FF@0,#0000FFFF@1000000');
+    expect((live.isGradient, live.isFigure, live.engineDrawn), (true, false, true));
+    final pt = AppLocalizationsPt();
+    expect(shownLayerName(pt, 'Gradient', liveKind: 'gradient'), pt.toolGradient);
+  });
+
   test('a Live layer nobody named reads as its kind, a Text layer as its words', () {
     final pt = AppLocalizationsPt(), en = AppLocalizationsEn();
     expect(shownLayerName(pt, 'Shape', liveKind: 'shape'), pt.toolShape);

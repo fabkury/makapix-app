@@ -2106,6 +2106,7 @@
   "liveLayersRasterized": "{count, plural, one{{count} Live-Ebene wurde durch diese Änderung gerastert} other{{count} Live-Ebenen wurden durch diese Änderung gerastert}}",
   "refuseLiveText": "Dies ist eine Textebene. Zum Bemalen rastern.",
   "refuseLiveEmoji": "Dies ist eine Emoji-Ebene. Zum Bemalen rastern.",
+  "refuseLiveGradient": "Dies ist eine Verlaufsebene. Zum Bemalen rastern.",
   "refuseOneTransform": "Diese Ebene hat bereits eine Transformation. Ändere diese stattdessen.",
   "liveKeepLive": "Live behalten",
   "fxTitle": "Effekte",

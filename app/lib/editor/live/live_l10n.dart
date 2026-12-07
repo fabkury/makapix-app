@@ -26,6 +26,7 @@ String liveKindName(AppLocalizations l, String kind) => switch (kind) {
       'line' => l.toolLine,
       'text' => l.toolText,
       'emoji' => l.toolEmoji,
+      'gradient' => l.toolGradient,
       _ => kind,
     };
 
@@ -35,5 +36,6 @@ IconData liveKindIcon(String kind) => switch (kind) {
       'line' => Icons.show_chart,
       'text' => Icons.title,
       'emoji' => Icons.emoji_emotions_outlined,
+      'gradient' => Icons.gradient,
       _ => Icons.auto_awesome,
     };

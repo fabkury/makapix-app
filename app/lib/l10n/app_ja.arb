@@ -2106,6 +2106,7 @@
   "liveLayersRasterized": "{count, plural, other{この変更で{count}個のライブレイヤーがラスタライズされました}}",
   "refuseLiveText": "これはテキストレイヤーです。描き込むにはラスタライズしてください。",
   "refuseLiveEmoji": "これは絵文字レイヤーです。描き込むにはラスタライズしてください。",
+  "refuseLiveGradient": "これはグラデーションレイヤーです。描き込むにはラスタライズしてください。",
   "refuseOneTransform": "このレイヤーにはすでに「変形」があります。そちらを変更してください。",
   "liveKeepLive": "ライブのまま残す",
   "fxTitle": "エフェクト",

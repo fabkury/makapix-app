@@ -4225,6 +4225,8 @@
   "@refuseLiveText": {"description": "Editor, short message at the bottom of the screen: the artist tried to paint on a Text layer (a Live layer: it holds editable typed words, not painted pixels), so nothing happened. Tells them what the layer is and that 'Rasterize' turns it into ordinary pixels they can paint on."},
   "refuseLiveEmoji": "This is an Emoji layer. Rasterize it to paint on it.",
   "@refuseLiveEmoji": {"description": "Editor, short message at the bottom of the screen: the artist tried to paint on an Emoji layer (a Live layer: it holds one editable emoji, not painted pixels), so nothing happened. Tells them what the layer is and that 'Rasterize' turns it into ordinary pixels they can paint on."},
+  "refuseLiveGradient": "This is a Gradient layer. Rasterize it to paint on it.",
+  "@refuseLiveGradient": {"description": "Editor, short message at the bottom of the screen: the artist tried to paint on a Gradient layer (a Live layer: it holds an editable color gradient that fills the canvas, not painted pixels), so nothing happened. Tells them what the layer is and that 'Rasterize' turns it into ordinary pixels they can paint on."},
   "refuseOneTransform": "This layer already has a Transform. Change that one instead.",
   "@refuseOneTransform": {"description": "Editor, short message: the artist tried to add a second Transform effect to a layer. A layer can carry only one Transform (the effect that moves, scales, rotates, flips or skews the layer's content); they should change the one it has."},
   "liveKeepLive": "Keep live",
