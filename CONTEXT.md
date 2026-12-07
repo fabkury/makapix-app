@@ -28,6 +28,21 @@ given motion via keyframes. Its timeline holds instructions, not drawings. A co-
 pillar (decided 2026-07-30), not an Editor sub-mode and not a content-launched flow.
 _Avoid_: "animation mode", "the animation editor", Stage, Studio, Motion (as pillar names)
 
+### Club vocabulary
+
+**Post**:
+An artwork published to Makapix Club. An artwork is the only kind of post there is, so "post"
+and "artwork" name the same thing in the Club pillar. The server's `kind` field is always
+`"artwork"`.
+_Avoid_: "artwork post" as if another kind existed
+
+**Playlist** (retired term):
+A second kind of post, a list of artworks, that the original design planned. It was never
+built, the server removed it on 2026-12-02, and it is decided against until further notice on
+the server and in the app (ADR 0077). Not a feature, not a backlog item. The app only guards
+against a post of a kind it does not know.
+_Avoid_: using the word in UI text or new docs, except to point at ADR 0077
+
 ### Editor vocabulary
 
 **Open**:

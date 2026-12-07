@@ -44,6 +44,14 @@ SSE notifications, live page updates from server hints, and OS push through Fire
 soft-player kiosk is the one open item; the MQTT plan is retired), and C6 shipped
 mod-hashtags, the in-app moderation suite, and remix lineage — `STATUS.md` holds the live frontier.
 
+**Playlists are decided against (ADR 0077).** An artwork is the only kind of post: the server's `kind`
+is always `"artwork"`, and playlists (the second kind the original design planned) will not be built,
+on the server or in the app, until the user says otherwise. Don't design for them, ask about them, or
+leave hooks for them. The app does keep one guard so installs in the field survive a server that later
+sends another kind: lists of posts are parsed with `Post.artworksFromJson` / `Post.pageFromJson` (which
+drop anything that is not an artwork) and the post page shows a notice for one. New code that parses
+posts goes through those; never test `kind` by name.
+
 ## Build, test, run
 
 Dev happens on **Windows** (engine + desktop + Android device). **iOS builds only in Codemagic cloud CI —
