@@ -335,6 +335,95 @@ class HandlePainter extends CustomPainter {
       old.points != points || old.scale != scale || old.off != off;
 }
 
+/// Screen-px radius of a Poly draft corner marker. Smaller than [handleRadius]: a polygon has
+/// many corners, often close together, and a press that misses them all must stay free to add
+/// the next one. The first corner grows to the full handle once the outline can close
+/// ([first]), because a tap on it commits.
+double polyCornerRadius(double scale, {bool first = false}) =>
+    first ? handleRadius(scale) : (scale * 0.8).clamp(11.0, 16.0);
+
+/// Grab radius of a Poly draft corner: the marker plus a little slack.
+double polyCornerGrabRadius(double scale, {bool first = false}) => polyCornerRadius(scale, first: first) + 8.0;
+
+/// The Select tool's Poly draft: the outline through the corners placed so far (the closing edge
+/// back to the first corner is dashed) and a ring on each corner. Drawn in SCREEN space over the
+/// draft's cyan ants; corner positions are canvas cells and the outline runs through their centers.
+class PolyDraftPainter extends CustomPainter {
+  final List<Offset> points;
+  final double scale;
+  final Offset off;
+  final int active; // index of the corner being dragged, or -1
+  const PolyDraftPainter(this.points, this.scale, this.off, {this.active = -1});
+
+  static const _cyan = Color(0xFF00E5FF);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty || scale <= 0) return;
+    final pts = [
+      for (final p in points) Offset(off.dx + (p.dx + 0.5) * scale, off.dy + (p.dy + 0.5) * scale)
+    ];
+    final back = Paint()
+      ..color = const Color(0xCC04323B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..isAntiAlias = true;
+    final line = Paint()
+      ..color = _cyan
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..isAntiAlias = true;
+    if (pts.length >= 2) {
+      final path = Path()..moveTo(pts[0].dx, pts[0].dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      canvas.drawPath(path, back);
+      canvas.drawPath(path, line);
+    }
+    if (pts.length >= 3) {
+      // The edge that closes the outline: dashed, because no corner has been placed for it.
+      final a = pts.last, b = pts.first;
+      final len = (b - a).distance;
+      if (len > 0) {
+        final dir = (b - a) / len;
+        const on = 5.0, gap = 4.0;
+        final dashes = <Offset>[];
+        for (var d = 0.0; d < len; d += on + gap) {
+          dashes..add(a + dir * d)..add(a + dir * math.min(d + on, len));
+        }
+        canvas.drawPoints(ui.PointMode.lines, dashes, back);
+        canvas.drawPoints(ui.PointMode.lines, dashes, line);
+      }
+    }
+    final halo = Paint()
+      ..color = Colors.black
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..isAntiAlias = true;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..isAntiAlias = true;
+    final dot = Paint()..color = Colors.white;
+    for (var i = 0; i < pts.length; i++) {
+      final first = i == 0 && pts.length >= 3;
+      final r = polyCornerRadius(scale, first: first);
+      // The first corner wears the commit green once a tap on it closes the outline.
+      ring.color = first
+          ? const Color(0xFF30A050)
+          : (i == active ? Colors.white : const Color(0xFF4DA3FF));
+      canvas.drawCircle(pts[i], r, halo);
+      canvas.drawCircle(pts[i], r, ring);
+      canvas.drawCircle(pts[i], 2.5, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(PolyDraftPainter old) =>
+      old.points != points || old.scale != scale || old.off != off || old.active != active;
+}
+
 /// The Shape tool's rotate handle: a line from the box center out to a draggable reticle, drawn in
 /// SCREEN space. By default the arm reaches just beyond the box corner so it never sits under the
 /// shape; an explicit [arm] (screen px) overrides that — the Rotate tool's draft uses it to pin the

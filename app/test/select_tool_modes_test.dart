@@ -11,6 +11,7 @@ void main() {
       expect(selectShapeEngineTool('Rectangle'), 'SelectRect');
       expect(selectShapeEngineTool('Ellipse'), 'SelectEllipse');
       expect(selectShapeEngineTool('Lasso'), 'SelectFree');
+      expect(selectShapeEngineTool('Polygon'), 'SelectPoly');
     });
   });
 

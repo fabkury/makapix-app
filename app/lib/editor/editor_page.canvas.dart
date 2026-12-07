@@ -243,6 +243,8 @@ extension _EditorCanvas on _EditorPageState {
       _commitShape();
     } else if (_isSelDraftTool && _hasSelDraft) {
       _commitSelDraft();
+    } else if (_polyDraftOpen) {
+      _commitPolyDraft();
     } else if (_isTextTool && _text != null) {
       _commitText();
     } else if (_isEmojiTool && _emoji != null) {
@@ -273,6 +275,8 @@ extension _EditorCanvas on _EditorPageState {
       _returnToEffects(back);
     } else if (_isSelDraftTool && _hasSelDraft) {
       _cancelSelDraft();
+    } else if (_polyDraftOpen) {
+      _cancelPolyDraft();
     } else if (_isTextTool && _text != null) {
       _cancelText();
     } else if (_isEmojiTool && _emoji != null) {
@@ -532,6 +536,18 @@ extension _EditorCanvas on _EditorPageState {
                     size: Size.infinite,
                   ),
                 ],
+                if (_polyDraftOpen) ...[
+                  // The Poly draft: the same cyan ants around the pixels it would select, plus
+                  // the outline through its corners and a marker on each.
+                  CustomPaint(
+                    painter: SelectionDraftPainter(_selDraftEdges, vScale, vOff, _antPhase),
+                    size: Size.infinite,
+                  ),
+                  CustomPaint(
+                    painter: PolyDraftPainter(_polyPts, vScale, vOff, active: _polyDrag),
+                    size: Size.infinite,
+                  ),
+                ],
                 if (_isTextTool) ..._textOverlays(vScale, vOff),
                 if (_isEmojiTool) ..._emojiOverlays(vScale, vOff),
                 if (_isRuler && _hasRuler)
@@ -706,6 +722,10 @@ extension _EditorCanvas on _EditorPageState {
       _beginSelDraft(pos, box);
       return;
     }
+    if (_isPolyTool) {
+      _beginPolyDraft(pos, box);
+      return;
+    }
     if (_isCopyPaste) {
       _pasteDragLast = _toCanvas(pos, box); // a drag moves the floating paste draft (if any)
       _beginTotalDrag(pos, box);
@@ -810,6 +830,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isSelDraftTool) {
       _continueSelDraft(pos, box);
+      return;
+    }
+    if (_isPolyTool) {
+      _continuePolyDraft(pos, box);
       return;
     }
     if (_isCopyPaste) {
@@ -946,6 +970,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isSelDraftTool) {
       _endSelDraft();
+      return;
+    }
+    if (_isPolyTool) {
+      _endPolyDraft();
       return;
     }
     if (_isCopyPaste) {
@@ -1145,6 +1173,26 @@ extension _EditorCanvas on _EditorPageState {
       _selDrag = 0;
       _newSelStart = null;
       _selMoveAnchor = _selMoveOrigA = _selMoveOrigB = null;
+      setState(() {});
+      return;
+    }
+    if (_isPolyTool) {
+      // Second finger interrupted a corner gesture: a corner this press added is taken back, a
+      // grabbed one returns to where it was, and a tap on the first corner no longer commits.
+      if (_polyDrag >= 0 && _polyDrag < _polyPts.length) {
+        final pts = [..._polyPts];
+        if (_polyDragNew) {
+          pts.removeAt(_polyDrag);
+        } else if (_polyDragOrig != null) {
+          pts[_polyDrag] = _polyDragOrig!;
+        }
+        _polyPts = pts;
+      }
+      _polyDrag = -1;
+      _polyDragNew = false;
+      _polyDragOrig = null;
+      _polyCloseTap = null;
+      _rebuildPolyDraftEdges();
       setState(() {});
       return;
     }
@@ -1512,9 +1560,90 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   // Boundary segments (canvas-corner coords + marching phase `t = x+y`) around the draft cells.
-  List<List<int>> _computeSelDraftEdges() {
+  List<List<int>> _computeSelDraftEdges() => _cellEdges(_computeSelDraftCells());
+
+  // ---- Poly draft gestures (Select tool, Poly mode). Shell-side like the Rect/Oval draft:
+  // nothing reaches the engine until Commit. ----
+
+  // A press on a corner grabs it (the nearest one in reach); anywhere else it adds a corner
+  // under the finger, which follows the drag and lands where the finger lifts, so a plain tap
+  // drops a corner and a drag shows the two new edges before they land.
+  void _beginPolyDraft(Offset pos, Size box) {
+    final p = _toCanvas(pos, box);
+    final (s, off) = _view(box);
+    Offset screenOf(Offset c) => Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
+    var best = -1;
+    var bestD = double.infinity;
+    for (var i = 0; i < _polyPts.length; i++) {
+      // The first corner is the bigger close target once the outline can close.
+      final tol = polyCornerGrabRadius(s, first: i == 0 && _polyPts.length >= 3);
+      final d = (pos - screenOf(_polyPts[i])).distance;
+      if (d <= tol && d < bestD) {
+        best = i;
+        bestD = d;
+      }
+    }
+    _polyCloseTap = null;
+    if (best >= 0) {
+      _polyDrag = best;
+      _polyDragNew = false;
+      _polyDragOrig = _polyPts[best];
+      _polyGrabOffset = _polyPts[best] - p; // the corner stays put and rides beside the finger
+      if (best == 0 && _polyPts.length >= 3) _polyCloseTap = pos;
+    } else {
+      final c = _polyCell(p);
+      _polyPts = [..._polyPts, c];
+      _polyDrag = _polyPts.length - 1;
+      _polyDragNew = true;
+      _polyDragOrig = null;
+      _polyGrabOffset = Offset.zero;
+      HapticFeedback.selectionClick();
+    }
+    _rebuildPolyDraftEdges();
+    setState(() {});
+  }
+
+  void _continuePolyDraft(Offset pos, Size box) {
+    if (_polyDrag < 0 || _polyDrag >= _polyPts.length) return;
+    if (_polyCloseTap != null) {
+      if ((pos - _polyCloseTap!).distance < _kHandTapSlop) return; // still a tap on the first corner
+      _polyCloseTap = null; // a drag after all: it moves the first corner
+    }
+    final c = _polyCell(_toCanvas(pos, box) + _polyGrabOffset);
+    if (c == _polyPts[_polyDrag]) return;
+    _polyPts = [..._polyPts]..[_polyDrag] = c;
+    _rebuildPolyDraftEdges();
+    setState(() {});
+  }
+
+  // Lifting leaves the corner where it is; a tap on the first corner closes and commits.
+  void _endPolyDraft() {
+    final close = _polyCloseTap != null;
+    _polyDrag = -1;
+    _polyDragNew = false;
+    _polyDragOrig = null;
+    _polyGrabOffset = Offset.zero;
+    _polyCloseTap = null;
+    if (close) {
+      _commitPolyDraft();
+    } else {
+      setState(() {});
+    }
+  }
+
+  // A corner is a whole cell, bounded to the engine's one-canvas margin (clamp_pointer).
+  Offset _polyCell(Offset p) => _clampGenerous(Offset(p.dx.floorToDouble(), p.dy.floorToDouble()));
+
+  void _rebuildPolyDraftEdges() {
+    _selDraftEdges = _polyPts.length < 3
+        ? const []
+        : _cellEdges(polygonSelectCells(
+            [for (final p in _polyPts) (p.dx.round(), p.dy.round())], engine.width, engine.height));
+  }
+
+  // Boundary segments around a set of canvas cells (`y*w+x`).
+  List<List<int>> _cellEdges(Set<int> cells) {
     final w = engine.width;
-    final cells = _computeSelDraftCells();
     final edges = <List<int>>[];
     bool cov(int x, int y) => cells.contains(y * w + x);
     for (final key in cells) {

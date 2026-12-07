@@ -37,6 +37,7 @@ final Map<String, _Msg> _keywords = {
   'rect': (l) => l.optRectangle,
   'oval': (l) => l.optOval,
   'lasso': (l) => l.optLasso,
+  'poly': (l) => l.optPoly,
   'by_color': (l) => l.toolSelectByColor,
   'layer_px': (l) => l.toolSelectLayer,
   'move': (l) => l.optMoveSelection,

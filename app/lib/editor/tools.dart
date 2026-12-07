@@ -233,10 +233,11 @@ List<ToolDef> toolsAlphabetical(AppLocalizations l) {
   return [for (final (_, i) in keyed) tools[i]];
 }
 
-/// The engine ToolKind for a Select-tool mode ('Rectangle' | 'Ellipse' | 'Lasso').
+/// The engine ToolKind for a Select-tool mode ('Rectangle' | 'Ellipse' | 'Lasso' | 'Polygon').
 String selectShapeEngineTool(String kind) => switch (kind) {
       'Ellipse' => 'SelectEllipse',
       'Lasso' => 'SelectFree',
+      'Polygon' => 'SelectPoly',
       _ => 'SelectRect',
     };
 

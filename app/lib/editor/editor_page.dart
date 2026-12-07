@@ -65,6 +65,7 @@ import 'live/live_l10n.dart';
 import 'open_file.dart';
 import 'palette_io.dart';
 import 'palette_library.dart';
+import 'poly_select.dart';
 import 'palette_page.dart';
 import 'patterns/gradient_dither.dart';
 import 'patterns/pattern_tile.dart';
@@ -442,6 +443,15 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // would select), rebuilt only when the draft changes — NOT on every animation tick. Each segment
   // is [x1,y1,x2,y2,t] in canvas-corner coords, mirroring _selectionEdges.
   List<List<int>> _selDraftEdges = const [];
+  // Poly mode's Draft: the corners placed so far, in order, as whole canvas cells (the outline
+  // closes from the last back to the first). Shell-only until Commit, like the Rect/Oval draft;
+  // its ants ride _selDraftEdges.
+  List<Offset> _polyPts = const [];
+  int _polyDrag = -1; // index of the corner under the finger, or -1
+  bool _polyDragNew = false; // that corner was added by this press (a second finger takes it back)
+  Offset? _polyDragOrig; // where a grabbed corner started (a second finger puts it back)
+  Offset _polyGrabOffset = Offset.zero; // finger→grabbed-corner offset, as _selGrabOffset
+  Offset? _polyCloseTap; // screen spot of a press on the first corner: a tap there commits
   // Ruler tool: a non-destructive measurement line (two draggable endpoints in canvas-pixel
   // coords). Never drawn to the canvas; kept across tool switches (hidden unless pinned).
   Offset? _rulerA, _rulerB;
@@ -958,8 +968,16 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Shape tool but the payload is a selection (combined Replace/Add/Subtract/Intersect) rather
   // than drawn pixels. The Lasso mode is excluded: it forwards raw pointer events to the engine
   // (the immediate SelectFree path), like the other freehand selection tools.
-  bool get _isSelDraftTool => _tool == 'SelectShape' && _selShapeKind != 'Lasso';
+  bool get _isSelDraftTool =>
+      _tool == 'SelectShape' && (_selShapeKind == 'Rectangle' || _selShapeKind == 'Ellipse');
   bool get _hasSelDraft => _selA != null && _selB != null;
+
+  // The Select tool's Poly mode: corners are tapped or dragged into place one by one, any of
+  // them can be dragged again, Undo takes the last one back, and Commit (the pill, or a tap on
+  // the first corner) sends the whole outline to the engine's SelectPoly as one pointer path.
+  bool get _isPolyTool => _tool == 'SelectShape' && _selShapeKind == 'Polygon';
+  bool get _hasPolyDraft => _polyPts.isNotEmpty;
+  bool get _polyDraftOpen => _isPolyTool && _hasPolyDraft;
 
   // The Ruler is a pure measurement overlay (no engine tool, no drawing).
   bool get _isRuler => _tool == 'Ruler';
@@ -1093,6 +1111,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool get _hasAnyDraft =>
       (_isDraftTool && _hasShapeDraft) ||
       (_isSelDraftTool && _hasSelDraft) ||
+      (_isPolyTool && _hasPolyDraft) ||
       (_isCopyPaste && _hasPasteDraft) ||
       (_isTextTool && _text != null) ||
       (_isEmojiTool && _emoji != null) ||
@@ -1159,7 +1178,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // from build() and from per-move edge updates. [audit][battery F2]
   void _syncAntsAnimation() {
     final antsOnScreen =
-        _outlineEdges.isNotEmpty || _isCursorTool || (_isSelDraftTool && _hasSelDraft);
+        _outlineEdges.isNotEmpty ||
+        _isCursorTool ||
+        (_isSelDraftTool && _hasSelDraft) ||
+        (_isPolyTool && _hasPolyDraft);
     if (antsOnScreen) {
       _antTimer ??= Timer.periodic(const Duration(milliseconds: 175), (_) {
         _antPhase.value = (_antPhase.value + 1) & 3; // 700 ms period / 4 phases

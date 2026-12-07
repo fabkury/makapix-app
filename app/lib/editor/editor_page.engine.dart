@@ -1113,6 +1113,7 @@ extension _EditorEngine on _EditorPageState {
     if (_emoji != null) _cancelEmoji();
     // Likewise, a pending Select Shape draft is discarded (and its ants erased) when leaving the tool.
     if (_hasSelDraft) _cancelSelDraft();
+    if (_hasPolyDraft) _cancelPolyDraft();
     // Likewise, pending paste / move / rotate / resize drafts are discarded when navigating away
     // (same as their row-1 Cancel buttons).
     _cancelTransformDrafts();
@@ -1351,6 +1352,49 @@ extension _EditorEngine on _EditorPageState {
       _selB = null;
       _selDrag = 0;
       _selDraftEdges = const [];
+    });
+  }
+
+  // Commit the Poly draft: the engine tool is SelectPoly, whose pointer path IS the outline, so
+  // the corners replay as one press (first corner), one move per further corner, and a release.
+  // The engine closes the path, fills it even-odd and combines it into the selection as one undo
+  // step. Fewer than three corners enclose nothing, so Commit waits for the third.
+  void _commitPolyDraft() {
+    if (_polyPts.length < 3) return;
+    final pts = _polyPts;
+    _send('PointerDown(${pts[0].dx.round()},${pts[0].dy.round()})');
+    for (var i = 1; i < pts.length; i++) {
+      _send('PointerMove(${pts[i].dx.round()},${pts[i].dy.round()})');
+    }
+    _send('PointerUp()');
+    _dropPolyDraft();
+    _refreshState();
+    _redraw();
+  }
+
+  // Discard the Poly draft; the selection was never touched.
+  void _cancelPolyDraft() => _dropPolyDraft();
+
+  void _dropPolyDraft() {
+    setState(() {
+      _polyPts = const [];
+      _polyDrag = -1;
+      _polyDragNew = false;
+      _polyDragOrig = null;
+      _polyGrabOffset = Offset.zero;
+      _polyCloseTap = null;
+      _selDraftEdges = const [];
+    });
+  }
+
+  // Undo inside a Poly draft takes back the corner placed last (the Draft ends with its first).
+  void _undoPolyCorner() {
+    if (!_hasPolyDraft) return;
+    setState(() {
+      _polyPts = _polyPts.sublist(0, _polyPts.length - 1);
+      _polyDrag = -1;
+      _polyCloseTap = null;
+      _rebuildPolyDraftEdges();
     });
   }
 

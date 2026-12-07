@@ -753,10 +753,13 @@ extension _EditorControls on _EditorPageState {
       // and re-points the engine tool so Commit combines the right shape. Flipping to Lasso
       // discards a pending draft (it can't survive into the immediate freeform path) — same
       // shell-side-only cancel as switching tools.
-      const kinds = ['Rectangle', 'Ellipse', 'Lasso']; // l10n-ignore: selection mode ids
-      children.add(_toggle([l10n.optRect, l10n.optOval, l10n.optLasso], kinds.indexOf(_selShapeKind), (i) {
+      // A Poly draft (its own corner list) never survives a mode change either.
+      const kinds = ['Rectangle', 'Ellipse', 'Lasso', 'Polygon']; // l10n-ignore: selection mode ids
+      children.add(_toggle([l10n.optRect, l10n.optOval, l10n.optLasso, l10n.optPoly], kinds.indexOf(_selShapeKind), (i) {
+        if (kinds[i] == _selShapeKind) return;
         setState(() => _selShapeKind = kinds[i]);
-        if (_selShapeKind == 'Lasso' && _hasSelDraft) _cancelSelDraft();
+        if (!_isSelDraftTool && _hasSelDraft) _cancelSelDraft();
+        if (_hasPolyDraft) _cancelPolyDraft();
         _send('SelectTool(${selectShapeEngineTool(_selShapeKind)})');
         if (_hasSelDraft) {
           _rebuildSelDraftEdges();

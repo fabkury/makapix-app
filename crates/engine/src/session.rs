@@ -361,7 +361,8 @@ fn paint_detail(tool: ToolKind, color: Rgba8, size: u16, shape: tool::BrushShape
         // A selection made with a pointer is named after the selection tool in hand.
         T::SelectRect => vec![k("rect")],
         T::SelectEllipse | T::SelectCircle => vec![k("oval")],
-        T::SelectPoly | T::SelectFree => vec![k("lasso")],
+        T::SelectFree => vec![k("lasso")],
+        T::SelectPoly => vec![k("poly")],
         T::SelectByColor => vec![k("by_color")],
         T::SelectLayer => vec![k("layer_px")],
         T::Move | T::HsvShift | T::BrightnessContrast | T::Levels | T::CopyPaste | T::Eyedropper => vec![],

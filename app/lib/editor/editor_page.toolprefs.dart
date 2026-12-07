@@ -22,7 +22,7 @@ part of 'editor_page.dart';
 
 const _kShapeKinds = ['Ellipse', 'Triangle', 'Rectangle']; // l10n-ignore: engine tool kinds
 const _kAirbrushModes = ['Airbrush', 'AirbrushSoft', 'AirbrushMist']; // l10n-ignore: engine tool kinds
-const _kSelShapeKinds = ['Rectangle', 'Ellipse', 'Lasso']; // l10n-ignore: mode ids
+const _kSelShapeKinds = ['Rectangle', 'Ellipse', 'Lasso', 'Polygon']; // l10n-ignore: mode ids
 const _kSelModes = ['Replace', 'Add', 'Subtract', 'Intersect']; // l10n-ignore: engine modes
 const _kGrowShapes = ['Round', 'Square', 'Diamond']; // l10n-ignore: engine tokens
 
