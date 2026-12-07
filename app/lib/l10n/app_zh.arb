@@ -2061,7 +2061,7 @@
   "feedNewArtworks": "新作品",
   "pulseNewActivity": "有新内容",
   "artworkGone": "此作品已无法查看。",
-  "postUnsupported": "此版本的应用无法显示这条帖子。",
+  "postUnsupported": "此版本的应用无法显示此帖子。",
   "notifFollowedPost": "{who} 发布了一个作品",
   "notifFollowedPosts": "{who} 发布了 {count} 个作品",
   "pushIntro": "选择 Makapix Club 在你的手机或平板上通知你哪些内容。应用内的“通知”页面始终保留全部通知。",

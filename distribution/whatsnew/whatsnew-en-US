@@ -1,9 +1,7 @@
 New:
-• Notifications, even with the app closed: comments, reactions, new artworks from artists you follow.
-• Open pages update by themselves.
-• Color picker: now a page, with a color wheel and harmonies.
-• My palettes: save a palette for any drawing, or apply it to an artwork.
-• History: hold Undo to see every step and go back to any.
-• Pixel tap: a tap paints one pixel.
-• Tools remember their settings.
-Plus polishes.
+• Select: Poly mode. Tap corners to select any polygon.
+• Text: Size, from 1 to 8 times the font.
+• Palette: an Add button puts the current color in the palette.
+• A badge on the editor's menu button shows unread notifications.
+• Copy link in a post's menu.
+Plus fixes.
