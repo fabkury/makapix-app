@@ -222,8 +222,9 @@ extension _EditorLive on _EditorPageState {
         line: _textLineSp,
         wrap: d.wrap,
         color: _hex(_primary),
-        dx: d.layout.maskX,
-        dy: d.layout.maskY,
+        dx: d.layout.maskX * _textSize,
+        dy: d.layout.maskY * _textSize,
+        size: _textSize,
       );
 
   /// `MaskKeepLive(…)` for the open Text Draft, or null when it has no ink.
@@ -231,7 +232,7 @@ extension _EditorLive on _EditorPageState {
     final m = d.layout.mask;
     if (m == null) return null;
     final t = _liveTextOf(d);
-    return 'MaskKeepLive(${d.x + d.layout.maskX},${d.y + d.layout.maskY},${m.dslArgs},${t.color},${t.dataHex})';
+    return 'MaskKeepLive(${_textMaskArgs(d, m)},${t.color},${t.dataHex}$_textScaleArg)';
   }
 
   /// `SpriteKeepLive(…)` for the open Emoji Draft.
@@ -473,6 +474,7 @@ extension _EditorLive on _EditorPageState {
       align: _textAlign,
       letter: _textLetterSp,
       line: _textLineSp,
+      size: _textSize,
       words: _textWordsMemory,
       wrap: _textLastWrap,
     );
@@ -486,6 +488,7 @@ extension _EditorLive on _EditorPageState {
         _textAlign = TextAlignX.values[t.align];
         _textLetterSp = t.letter;
         _textLineSp = t.line;
+        _textSize = t.size;
         if (argb != null) _primary = Color(argb);
       });
       if (argb != null) _send('SetPrimaryColor(${t.color})');
@@ -502,6 +505,7 @@ extension _EditorLive on _EditorPageState {
         _textAlign = prev.align;
         _textLetterSp = prev.letter;
         _textLineSp = prev.line;
+        _textSize = prev.size;
         _textLastWrap = prev.wrap;
         _primary = prev.primary;
         _previousPrimary = prev.previous;
@@ -574,10 +578,14 @@ extension _EditorLive on _EditorPageState {
         final m = layoutText(
                 t.words,
                 font,
-                TextLayoutOptions(
-                    align: TextAlignX.values[t.align], letterSpacing: t.letter, lineSpacing: t.line, wrapWidth: t.wrap))
+                TextLayoutOptions.forSize(
+                    align: TextAlignX.values[t.align],
+                    letterSpacing: t.letter,
+                    lineSpacing: t.line,
+                    canvasWrap: t.wrap,
+                    size: t.size))
             .mask;
-        if (m != null) lines.add('LiveRedrawMask($f,$l,${m.dslArgs},${t.color})');
+        if (m != null) lines.add('LiveRedrawMask($f,$l,${m.dslArgs},${t.color}${t.size > 1 ? ',${t.size}' : ''})');
       } else {
         final e = HeldEmoji.of(h.data);
         final lib = _emojiLib ?? await EmojiLibrary.shared();

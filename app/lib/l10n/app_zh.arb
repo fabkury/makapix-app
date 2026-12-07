@@ -1986,6 +1986,7 @@
   "optTextAlignRight": "右对齐",
   "optTextLetter": "字距",
   "optTextLine": "行距",
+  "optTextSize": "大小",
   "optTextWrap": "自动换行",
   "textFieldHint": "在此输入",
   "textClear": "清除文字",

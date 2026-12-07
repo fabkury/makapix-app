@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:makapix_club/editor/text/text_draft_painter.dart';
 import 'package:makapix_club/editor/widgets/painters.dart';
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
@@ -138,6 +139,37 @@ void main() {
     await settleReal(tester, rounds: 2);
     expect(_field, findsNothing);
     await closeEditor(tester);
+  });
+
+  testWidgets('Size enlarges the text by whole multiples, and the Journal keeps the Native-size mask',
+      (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    await _selectText(tester);
+    await _openDraft(tester, () => tester.tapAt(_onCanvas));
+    await tester.enterText(_field, 'Hi');
+    await settleReal(tester, rounds: 1);
+    final painter = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is TextDraftPainter);
+    Rect box() => (tester.widget<CustomPaint>(painter).painter! as TextDraftPainter).box;
+    final small = box();
+
+    final plus = find.byKey(const ValueKey('text-size-plus'));
+    final minus = find.byKey(const ValueKey('text-size-minus'));
+    expect(tester.widget<TextButton>(minus).onPressed, isNull, reason: '1 is the smallest Size');
+    for (var i = 0; i < 2; i++) {
+      await tester.ensureVisible(plus);
+      await tester.pump();
+      await tester.tap(plus);
+      await settleReal(tester, rounds: 1);
+    }
+    expect(box().topLeft, small.topLeft, reason: 'the text grows from its corner');
+    expect(box().size, small.size * 3.0, reason: 'three times the Native size');
+
+    await tester.tap(_commit);
+    await settleReal(tester, rounds: 3);
+    await closeEditor(tester);
+    final stamps = _journalActions(dir).where((l) => l.contains('MaskStamp(')).toList();
+    expect(stamps, hasLength(1));
+    expect(stamps.single, endsWith(',3)'), reason: 'the engine enlarges the mask; the line stays small');
   });
 
   testWidgets('the font button opens the picker, and a picked font is remembered', (tester) async {

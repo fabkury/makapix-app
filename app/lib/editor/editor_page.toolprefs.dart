@@ -290,6 +290,7 @@ extension _EditorToolPrefs on _EditorPageState {
       _textAlign = TextAlignX.left;
       _textLetterSp = 0;
       _textLineSp = 0;
+      _textSize = 1;
       _textRecents = const [];
       _textLastWrap = null;
       final lib = _emojiLib;

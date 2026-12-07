@@ -76,6 +76,10 @@ void main() {
     expect((back.words, back.font, back.align, back.letter, back.line, back.wrap, back.color, back.dx, back.dy),
         ('héllo\nwörld 日本', 'f1', 2, -1, 3, 40, '#FF00FFFF', 1, -2));
     expect(RegExp(r'^[0-9a-f]*$').hasMatch(t.dataHex), isTrue, reason: 'lowercase hex only: safe inside a DSL line');
+    expect(back.size, 1, reason: 'a layer kept before the Size existed reads as 1');
+    expect(t.dataHex, isNot(contains('227a22')), reason: 'Size 1 writes no "z": the bytes are what they always were');
+    const big = HeldText(words: 'a', font: 'f1', align: 0, letter: 0, line: 0, wrap: null, color: '#FF00FFFF', dx: 0, dy: 0, size: 3);
+    expect(HeldText.of(HeldSpec.parse('text,0,0,${big.dataHex}')!.data)!.size, 3);
     expect(HeldSpec.parse('text,5,-6,zz'), isNull);
     expect(HeldSpec.parse('text,5'), isNull);
   });

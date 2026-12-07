@@ -1986,6 +1986,7 @@
   "optTextAlignRight": "По правому краю",
   "optTextLetter": "Буквы",
   "optTextLine": "Строки",
+  "optTextSize": "Размер",
   "optTextWrap": "Перенос",
   "textFieldHint": "Введите текст",
   "textClear": "Очистить текст",

@@ -1986,6 +1986,7 @@
   "optTextAlignRight": "Rechtsbündig",
   "optTextLetter": "Laufweite",
   "optTextLine": "Zeilenabstand",
+  "optTextSize": "Größe",
   "optTextWrap": "Umbruch",
   "textFieldHint": "Text eingeben",
   "textClear": "Text löschen",

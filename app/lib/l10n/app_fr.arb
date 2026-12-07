@@ -1986,6 +1986,7 @@
   "optTextAlignRight": "Aligner à droite",
   "optTextLetter": "Lettres",
   "optTextLine": "Lignes",
+  "optTextSize": "Taille",
   "optTextWrap": "Renvoi",
   "textFieldHint": "Saisissez ici",
   "textClear": "Effacer le texte",

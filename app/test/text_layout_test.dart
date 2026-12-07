@@ -238,6 +238,30 @@ void main() {
     });
   });
 
+  group('Size (ADR 0080)', () {
+    test('the layout stays at Native size: the Wrap width and the mask limit shrink instead', () {
+      const o = TextLayoutOptions.forSize;
+      expect(o(size: 1, canvasWrap: 40).wrapWidth, 40);
+      expect(o(size: 1).maxSide, kMaskMaxSide);
+      expect(o(size: 3, canvasWrap: 40).wrapWidth, 13, reason: 'the widest Native-size line that fits 40 canvas pixels');
+      expect(o(size: 8, canvasWrap: 5).wrapWidth, 1, reason: 'never below one pixel');
+      expect(o(size: 3).wrapWidth, isNull);
+      expect(o(size: 8).maxSide, kMaskMaxSide ~/ 8, reason: 'the enlarged mask must fit the engine limit');
+      expect(o(size: 99).maxSide, kMaskMaxSide ~/ kTextSizeMax, reason: 'the Size is clamped');
+      // The same words break the same way at 1x in a 30 px box and at 4x in a 120 px box.
+      final a = layoutText('pixel art is fun', standard, o(size: 1, canvasWrap: 30));
+      final b = layoutText('pixel art is fun', standard, o(size: 4, canvasWrap: 120, letterSpacing: 0));
+      expect(_rows(b), _rows(a));
+      expect(b.lineCount, greaterThan(1));
+    });
+
+    test('a mask that would outgrow the limit once enlarged is cut at Native size', () {
+      final l = layoutText('M' * 400, standard, TextLayoutOptions.forSize(size: 8));
+      expect(l.clipped, isTrue);
+      expect(l.mask!.width * 8, lessThanOrEqualTo(kMaskMaxSide));
+    });
+  });
+
   group('the mask on the wire', () {
     test('hex is the bytes in order, low bit first within a byte', () {
       final m = BitMask(3, 3)

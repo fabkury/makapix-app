@@ -1,8 +1,12 @@
 // Text layout for the Text tool (ADR 0039): words in one Font → a 1-bit mask.
 //
 // Everything is whole pixels: glyphs sit at integer positions, kerning and spacing are integer
-// adjustments, and nothing is ever scaled or anti-aliased. The result is the mask the engine
-// stamps (`MaskStamp`), tight around the ink, plus where the Missing-glyph markers go.
+// adjustments, and nothing is ever anti-aliased. The result is the mask the engine stamps
+// (`MaskStamp`), tight around the ink, plus where the Missing-glyph markers go.
+//
+// The layout is always at the Font's Native size. The Text tool's Size (ADR 0080) enlarges the
+// finished mask by a whole number, in the engine; [TextLayoutOptions.forSize] turns the
+// canvas-pixel Wrap width and the mask limit into their Native-size equivalents.
 //
 // Pure Dart: no Flutter, no engine. Covered by test/editor/text_layout_test.dart.
 // l10n-ignore-file: no display text.
@@ -16,6 +20,10 @@ enum TextAlignX { left, center, right }
 /// a mask — the engine's storage side at the canvas cap (`MASK_MAX_SIDE`, 3 × 512).
 const int kTextMaxChars = 2000;
 const int kMaskMaxSide = 1536;
+
+/// The Text tool's Size (ADR 0080): a whole multiple of the Font's Native size
+/// (`MASK_MAX_SCALE` in the engine).
+const int kTextSizeMin = 1, kTextSizeMax = 8;
 
 /// A rectangular 1-bit mask in the engine's wire convention: bit `i = y*w + x` at
 /// `bytes[i ~/ 8] >> (i % 8)`; hex is the bytes in order, two digits each.
@@ -67,7 +75,30 @@ class TextLayoutOptions {
     this.letterSpacing = 0,
     this.lineSpacing = 0,
     this.wrapWidth,
+    this.maxSide = kMaskMaxSide,
   });
+
+  /// The options for a text drawn at [size] times the Font's Native size (ADR 0080). The
+  /// layout itself stays at Native size, so the spacing values and kerning grow with the text;
+  /// [canvasWrap], the Wrap width in canvas pixels, becomes the widest Native-size line that
+  /// still fits inside it, and the mask limit shrinks so the enlarged mask stays within
+  /// [kMaskMaxSide].
+  factory TextLayoutOptions.forSize({
+    TextAlignX align = TextAlignX.left,
+    int letterSpacing = 0,
+    int lineSpacing = 0,
+    int? canvasWrap,
+    int size = 1,
+  }) {
+    final s = size.clamp(kTextSizeMin, kTextSizeMax);
+    return TextLayoutOptions(
+      align: align,
+      letterSpacing: letterSpacing,
+      lineSpacing: lineSpacing,
+      wrapWidth: canvasWrap == null ? null : (canvasWrap ~/ s < 1 ? 1 : canvasWrap ~/ s),
+      maxSide: kMaskMaxSide ~/ s,
+    );
+  }
 
   final TextAlignX align;
 
@@ -80,6 +111,9 @@ class TextLayoutOptions {
 
   /// The Wrap width, or null to break only where the artist typed a line break.
   final int? wrapWidth;
+
+  /// The largest side the mask may have; ink beyond it is cut.
+  final int maxSide;
 }
 
 /// The laid-out text. The layout BOX starts at (0, 0): its width is the Wrap width (or the
@@ -107,7 +141,7 @@ class TextLayout {
   /// mask never contains them.
   final List<PxRect> missing;
 
-  /// True when the ink was larger than [kMaskMaxSide] and had to be cut.
+  /// True when the ink was larger than [TextLayoutOptions.maxSide] and had to be cut.
   final bool clipped;
 }
 
@@ -271,9 +305,10 @@ TextLayout layoutText(String text, PixelFont font, [TextLayoutOptions options = 
         clipped: false);
   }
   var w = x1 - x0, h = y1 - y0;
-  final clipped = w > kMaskMaxSide || h > kMaskMaxSide;
-  if (w > kMaskMaxSide) w = kMaskMaxSide;
-  if (h > kMaskMaxSide) h = kMaskMaxSide;
+  final maxSide = options.maxSide < 1 ? 1 : options.maxSide;
+  final clipped = w > maxSide || h > maxSide;
+  if (w > maxSide) w = maxSide;
+  if (h > maxSide) h = maxSide;
   final mask = BitMask(w, h);
   for (final (g, gx, gy) in placed) {
     for (var y = 0; y < g.height; y++) {

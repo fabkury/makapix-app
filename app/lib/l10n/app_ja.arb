@@ -1986,6 +1986,7 @@
   "optTextAlignRight": "右揃え",
   "optTextLetter": "字間",
   "optTextLine": "行間",
+  "optTextSize": "サイズ",
   "optTextWrap": "行の折り返し",
   "textFieldHint": "ここに入力",
   "textClear": "テキストをクリア",

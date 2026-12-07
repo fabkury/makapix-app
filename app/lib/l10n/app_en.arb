@@ -3985,6 +3985,8 @@
   "@optTextLetter": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it short. Text tool: label of the stepper that adds or removes pixels between letters (letter spacing)."},
   "optTextLine": "Line",
   "@optTextLine": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it short. Text tool: label of the stepper that adds or removes pixels between lines of text (line spacing)."},
+  "optTextSize": "Size",
+  "@optTextSize": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it short. Text tool: label of the stepper that enlarges the text by whole multiples of the font's native size (1, 2, 3 and so on, up to 8). The same word as the Emoji tool's Size stepper."},
   "optTextWrap": "Wrap",
   "@optTextWrap": {"description": "Tool options row (one line above the palette, scrolls sideways). Keep it short. Text tool chip: lines of text break at the width of the text box. Not the Move tool's Wrap (optWrap), which is about canvas edges."},
   "textFieldHint": "Type here",

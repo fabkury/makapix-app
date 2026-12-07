@@ -384,13 +384,22 @@ class HeldText {
     required this.color,
     required this.dx,
     required this.dy,
+    this.size = 1,
   });
 
   final String words;
   final String font;
   final int align;
+
+  /// Letter and line spacing in Native-size pixels: they grow with [size].
   final int letter, line;
+
+  /// The Wrap width in canvas pixels.
   final int? wrap;
+
+  /// The Text tool's Size (ADR 0080): a whole multiple of the Font's Native size. A layer kept
+  /// before the Size existed has none and reads as 1.
+  final int size;
 
   /// `#RRGGBBAA`.
   final String color;
@@ -409,6 +418,7 @@ class HeldText {
         'c': color,
         'dx': dx,
         'dy': dy,
+        if (size != 1) 'z': size,
       })));
 
   static HeldText? of(Map<String, dynamic> m) {
@@ -425,6 +435,7 @@ class HeldText {
       color: c,
       dx: n('dx'),
       dy: n('dy'),
+      size: ((m['z'] as num?)?.toInt() ?? 1).clamp(1, 8), // kTextSizeMin..kTextSizeMax
     );
   }
 

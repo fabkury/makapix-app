@@ -1018,6 +1018,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   PixelFont? _textFont;
   TextAlignX _textAlign = TextAlignX.left;
   int _textLetterSp = 0, _textLineSp = 0;
+  int _textSize = 1; // a whole multiple of the Font's Native size (ADR 0080)
   List<String> _textRecents = const [];
   int _textPreviewScale = kFontPreviewScaleDefault; // the font picker's Preview size
   final TextEditingController _textCtrl = TextEditingController();

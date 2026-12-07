@@ -16,7 +16,8 @@ part of 'editor_page.dart';
 // sent `SelectTool(Text)`.
 
 /// The open Text Draft: where its layout box sits on the canvas, its optional Wrap width, and
-/// the last layout of the words.
+/// the last layout of the words. The position and the Wrap width are canvas pixels; the layout
+/// is at the Font's Native size, one layout pixel being Size canvas pixels (ADR 0080).
 class _TextDraft {
   _TextDraft(this.x, this.y, this.wrap, this.layout);
 
@@ -41,6 +42,7 @@ const _kTextFontPref = 'editor.textFont_v1';
 const _kTextAlignPref = 'editor.textAlign_v1';
 const _kTextLetterPref = 'editor.textLetterSpacing_v1';
 const _kTextLinePref = 'editor.textLineSpacing_v1';
+const _kTextSizePref = 'editor.textSize_v1';
 const _kTextRecentsPref = 'editor.textRecentFonts_v1';
 const _kTextPreviewScalePref = 'editor.textPreviewScale_v1';
 const int _kTextLetterMin = -4, _kTextLetterMax = 24;
@@ -68,6 +70,7 @@ extension _EditorText on _EditorPageState {
         _textAlign = TextAlignX.values[(prefs.getInt(_kTextAlignPref) ?? 0).clamp(0, 2)];
         _textLetterSp = (prefs.getInt(_kTextLetterPref) ?? 0).clamp(_kTextLetterMin, _kTextLetterMax);
         _textLineSp = (prefs.getInt(_kTextLinePref) ?? 0).clamp(_kTextLineMin, _kTextLineMax);
+        _textSize = (prefs.getInt(_kTextSizePref) ?? 1).clamp(kTextSizeMin, kTextSizeMax);
         _textRecents = [
           for (final r in prefs.getStringList(_kTextRecentsPref) ?? const <String>[])
             if (lib.entry(r) != null) r,
@@ -88,6 +91,7 @@ extension _EditorText on _EditorPageState {
       await prefs.setInt(_kTextAlignPref, _textAlign.index);
       await prefs.setInt(_kTextLetterPref, _textLetterSp);
       await prefs.setInt(_kTextLinePref, _textLineSp);
+      await prefs.setInt(_kTextSizePref, _textSize);
       await prefs.setStringList(_kTextRecentsPref, _textRecents);
       await prefs.setInt(_kTextPreviewScalePref, _textPreviewScale);
     } catch (_) {}
@@ -98,8 +102,17 @@ extension _EditorText on _EditorPageState {
     return id == null ? null : _fontLib?.entry(id);
   }
 
-  TextLayoutOptions _textOptions(int? wrap) => TextLayoutOptions(
-      align: _textAlign, letterSpacing: _textLetterSp, lineSpacing: _textLineSp, wrapWidth: wrap);
+  /// The layout options for a Draft whose Wrap width is [wrap] canvas pixels.
+  TextLayoutOptions _textOptions(int? wrap) => TextLayoutOptions.forSize(
+      align: _textAlign, letterSpacing: _textLetterSp, lineSpacing: _textLineSp, canvasWrap: wrap, size: _textSize);
+
+  /// `x,y,w,h,hex` for the Draft's mask: its canvas position and the Native-size mask.
+  String _textMaskArgs(_TextDraft d, BitMask m) =>
+      '${d.x + d.layout.maskX * _textSize},${d.y + d.layout.maskY * _textSize},${m.dslArgs}';
+
+  /// The mask verbs' trailing scale (ADR 0080): the engine enlarges the mask, so the Journal
+  /// keeps the Native-size line. Left out at Size 1, the form every older Journal has.
+  String get _textScaleArg => _textSize > 1 ? ',$_textSize' : '';
 
   // ---- the Draft's lifecycle ----------------------------------------------------------------
 
@@ -148,7 +161,7 @@ extension _EditorText on _EditorPageState {
         d.engineHas = false;
       }
     } else {
-      _send('MaskDraft(${d.x + d.layout.maskX},${d.y + d.layout.maskY},${m.dslArgs})', activity: false);
+      _send('MaskDraft(${_textMaskArgs(d, m)}$_textScaleArg)', activity: false);
       d.engineHas = true;
     }
     // A full rebuild: the commit controls' amber dot and the Wrap chip read the new layout.
@@ -206,7 +219,7 @@ extension _EditorText on _EditorPageState {
         ..showSnackBar(SnackBar(content: Text(context.l10n.textLayerLocked)));
       return;
     }
-    final stamp = 'MaskStamp(${d.x + d.layout.maskX},${d.y + d.layout.maskY},${m.dslArgs})';
+    final stamp = 'MaskStamp(${_textMaskArgs(d, m)}$_textScaleArg)';
     final words = _textCtrl.text;
     _textFocus.unfocus();
     setState(() {
@@ -261,6 +274,12 @@ extension _EditorText on _EditorPageState {
     _syncTextDraft();
   }
 
+  void _setTextSize(int v) {
+    setState(() => _textSize = v.clamp(kTextSizeMin, kTextSizeMax));
+    _persistTextSettings();
+    _syncTextDraft();
+  }
+
   /// The Wrap chip: remove the Draft's Wrap width, or restore the last one (the box's current
   /// width when there never was one).
   void _toggleTextWrap() {
@@ -271,7 +290,7 @@ extension _EditorText on _EditorPageState {
         _textLastWrap = d.wrap;
         d.wrap = null;
       } else {
-        final w = _textLastWrap ?? d.layout.boxWidth;
+        final w = _textLastWrap ?? d.layout.boxWidth * _textSize;
         d.wrap = w < 1 ? 1 : w;
       }
     });
@@ -322,21 +341,27 @@ extension _EditorText on _EditorPageState {
   /// wide enough to see and to grab.
   Rect _textBoxRect(_TextDraft d) {
     final font = _textFont;
+    final s = _textSize;
     final minW = font == null ? 4 : font.nativePx * 2;
-    final w = d.wrap ?? (d.layout.boxWidth < minW ? minW : d.layout.boxWidth);
-    return Rect.fromLTWH(d.x.toDouble(), d.y.toDouble(), w.toDouble(), d.layout.boxHeight.toDouble());
+    // A wrapped box shows the width the lines really break at: the Wrap width rounded down to
+    // whole enlarged pixels (the layout's box width).
+    final w = d.wrap != null ? d.layout.boxWidth : (d.layout.boxWidth < minW ? minW : d.layout.boxWidth);
+    return Rect.fromLTWH(d.x.toDouble(), d.y.toDouble(), (w * s).toDouble(), (d.layout.boxHeight * s).toDouble());
   }
 
   /// The Wrap-width handle rides the middle of the first line (canvas pixels below the box top).
   double get _textHandleDy {
     final font = _textFont;
-    return font == null ? 4 : (font.ascent + font.descent) / 2;
+    return font == null ? 4 : (font.ascent + font.descent) * _textSize / 2;
   }
 
-  List<Rect> _textMarkerRects(_TextDraft d) => [
-        for (final m in d.layout.missing)
-          Rect.fromLTWH((d.x + m.x).toDouble(), (d.y + m.y).toDouble(), m.w.toDouble(), m.h.toDouble()),
-      ];
+  List<Rect> _textMarkerRects(_TextDraft d) {
+    final s = _textSize;
+    return [
+      for (final m in d.layout.missing)
+        Rect.fromLTWH((d.x + m.x * s).toDouble(), (d.y + m.y * s).toDouble(), (m.w * s).toDouble(), (m.h * s).toDouble()),
+    ];
+  }
 
   /// The overlay layers for the canvas stack: the open Draft's box, handle, and markers, or the
   /// rectangle a drag is sweeping out to start one.
@@ -425,7 +450,7 @@ extension _EditorText on _EditorPageState {
       // A tap: the text starts here. The point is the left edge of the first line, level with
       // the middle of its capitals, so the words appear beside the finger and not under it.
       final p = _toCanvas(down, box);
-      _openTextDraft(p.dx.toInt(), p.dy.toInt() - (font.ascent - font.nativePx ~/ 2), null);
+      _openTextDraft(p.dx.toInt(), p.dy.toInt() - (font.ascent - font.nativePx ~/ 2) * _textSize, null);
       return;
     }
     final a = _toCanvasRaw(down, box), b = _toCanvasRaw(now, box);
@@ -477,6 +502,7 @@ extension _EditorText on _EditorPageState {
         keyPrefix: 'text-letter');
     _textStepper(children, l10n.optTextLine, _textLineSp, _kTextLineMin, _kTextLineMax, _setTextLineSpacing,
         keyPrefix: 'text-line');
+    _textStepper(children, l10n.optTextSize, _textSize, kTextSizeMin, kTextSizeMax, _setTextSize, keyPrefix: 'text-size');
     final d = _text;
     children.add(Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
