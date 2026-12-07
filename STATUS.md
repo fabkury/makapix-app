@@ -215,7 +215,11 @@ Drop shadow, Color overlay, Gradient overlay, Transform (move, scale, rotate, fl
 HSV, Levels, Brightness and contrast, Invert, Palettize (follows its palette). A rotate, scale,
 adjustment or gradient Draft kept live becomes an Effect. Both outcomes of Keep live join Repeat and
 Echo. Nothing paints on a Live layer (refused with its kind, or skipped and counted). `.mkpx` v11 = v10
-plus a critical `LYRX` chunk. Engine reviewed independently (six defects found and fixed), translations
+plus a critical `LYRX` chunk. **2026-12-07, ADR 0072:** a Shape or Line layer is rotated, resized and
+transformed by its settings, not its pixels: a Transform effect there draws the figure afresh at the new
+place and angle (it used to resample the pixels, which broke 1-pixel lines), and the Rotate and Resize
+tools, refused there before, change the figure itself (the Angle draft opens on the angle the figure
+already has). Skew and uneven scale are not offered on those layers. Journal epoch `#mkpxj 9`. Engine reviewed independently (six defects found and fixed), translations
 reviewed per language. What a launch still needs is listed in the design doc.
 
 **Localization (i18n) — ✅ shipped in 1.12.0 (2026-10-02)** (ADR 0037; record `docs/i18n/PLAN.md`): the

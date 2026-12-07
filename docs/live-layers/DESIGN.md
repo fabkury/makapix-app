@@ -209,7 +209,10 @@ Choices I made without asking. Any of them can be overturned.
   rotating or scaling the whole *canvas* rasterizes them and says so; resizing or cropping the
   canvas only shifts them.
 - **Effect-making Drafts do not open on a Live layer** (rotate, scale and the adjustments
-  repaint pixels while previewing). Its Effects sheet does the same job there.
+  repaint pixels while previewing). Its Effects sheet does the same job there. *Changed
+  2026-12-07 by the user (ADR 0072): on a Shape or Line layer the Rotate and Resize Drafts do
+  open, and change the figure's own settings; a Transform there draws the figure afresh
+  instead of resampling it. The adjustments, and Text and Emoji layers, are as described.*
 - **Keep live on a rotate or scale Draft, on a layer that already has a Transform, composes
   the two**: what is kept is what the Draft showed. The settings stay the artist's numbers
   when the result has that shape (a scale multiplies the scales; a rotation adds to the angle

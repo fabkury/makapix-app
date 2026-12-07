@@ -24,7 +24,10 @@
 //!   the canvas, Scale image) rasterize the Live layers first and say so; a resize or a crop
 //!   only moves the canvas under them, so they are shifted and stay Live.
 //!
-//! Move is not painting: a layer move shifts the settings and the layer is redrawn.
+//! Move is not painting: a layer move shifts the settings and the layer is redrawn. The same
+//! holds for the Rotate and Resize tools on a Shape or Line layer, and for its Transform effect
+//! (ADR 0072): they work on the figure's settings, and the figure is drawn afresh
+//! (`session/canvas.rs`, `Layer::build_look`).
 //!
 //! **Text and Emoji layers** work the same way with one difference: the SHELL draws them (it
 //! owns fonts, layout, and the emoji set), so their verbs carry the drawn block next to the
