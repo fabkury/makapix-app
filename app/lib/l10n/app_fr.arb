@@ -985,7 +985,7 @@
   "tipEyedropper": "Touchez un pixel pour en faire la couleur principale. Faites glisser pour continuer à prélever.",
   "tipMove": "Image déplace tous les calques, Calque l'actif, Sélection le contour. Avec une sélection, seuls ses pixels bougent.",
   "tipCopyPaste": "Copier, Couper, Coller ou Effacer la sélection. Source : calque ou image entière. Coller dépose une ébauche déplaçable.",
-  "tipSelectShape": "Rect. / Ovale : ébauchez, puis ajustez les repères. Lasso : tracez librement. Polygone : touchez les coins.",
+  "tipSelectShape": "Rect. / Ovale : ébauchez, puis ajustez les repères. Lasso : tracez librement. Polygone : posez les coins.",
   "tipSelectCircle": "Faites glisser depuis le centre pour sélectionner un cercle.",
   "tipSelectPoly": "Tracez un contour pour sélectionner une zone.",
   "tipSelectByColor": "Touchez pour sélectionner les couleurs proches. Seuil règle la tolérance ; Diagonale laisse la zone franchir les coins.",

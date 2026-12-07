@@ -985,7 +985,7 @@
   "tipEyedropper": "Toca un píxel para tomar su color como primario. Arrastra para seguir tomando color al moverte.",
   "tipMove": "Fotograma mueve todas las capas, Capa solo la activa y Selección el contorno. Con selección, solo sus píxeles.",
   "tipCopyPaste": "Copia, corta, pega o limpia la selección. Copia de la capa o del fotograma. Lo pegado se puede mover.",
-  "tipSelectShape": "Rect. / Óvalo: arrastra un esbozo y ajusta las marcas. Lazo: dibuja libremente. Polígono: toca las esquinas.",
+  "tipSelectShape": "Rect. / Óvalo: arrastra un boceto y ajusta las marcas. Lazo: dibuja libremente. Polígono: toca las esquinas.",
   "tipSelectCircle": "Arrastra desde el centro para seleccionar un círculo.",
   "tipSelectPoly": "Traza un contorno para seleccionar una zona.",
   "tipSelectByColor": "Toca para seleccionar colores similares. Umbral fija la tolerancia; Diagonal deja que la zona cruce esquinas.",

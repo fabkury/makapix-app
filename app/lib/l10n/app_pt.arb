@@ -985,7 +985,7 @@
   "tipEyedropper": "Toque em um pixel para usar a cor dele como primária. Arraste para continuar pegando cores.",
   "tipMove": "Quadro move todas as camadas, Camada a ativa, Seleção o contorno. Com seleção, só os pixels dela.",
   "tipCopyPaste": "Use Copiar, Recortar, Colar ou Limpar na seleção. Origem: Camada ou Quadro inteiro. Colar cria um rascunho móvel.",
-  "tipSelectShape": "Ret. / Oval: arraste um esboço e ajuste as marcas. Laço: desenhe livremente. Polígono: toque nos cantos.",
+  "tipSelectShape": "Ret. / Oval: arraste um rascunho e ajuste-o. Laço: desenhe livremente. Polígono: toque canto por canto.",
   "tipSelectCircle": "Arraste a partir do centro para selecionar um círculo.",
   "tipSelectPoly": "Trace um contorno para selecionar uma área.",
   "tipSelectByColor": "Toque para selecionar cores parecidas. Limiar define a tolerância; Diagonal deixa a região cruzar cantos.",

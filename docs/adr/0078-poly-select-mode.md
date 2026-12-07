@@ -57,5 +57,6 @@ Intersect mode, as one undo step. Commit with fewer than three corners does noth
 - **The Draft dies** on a tool change or a mode change, like the Rect and Oval draft.
 - Lock Ratio and the Constrain pill stay with Rect and Oval; Poly has neither. No shortcut,
   no control tip. The mode is remembered with the tool (ADR 0068).
-- The Select tip names the mode in all eight languages; the seven non-English strings are
-  drafts and not reviewed.
+- The Select tip names the mode in all eight languages; the seven non-English strings were
+  reviewed by one agent per language on 2026-12-07: German kept, the tip reworded in the
+  other six, and the Russian label changed from "Многоуг." to "Полигон".
