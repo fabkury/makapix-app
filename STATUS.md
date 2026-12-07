@@ -228,7 +228,11 @@ reviewed per language. **2026-12-07, ADR 0074:** a gradient Draft kept live is n
 fifth kind of Live layer that fills the canvas, instead of a Gradient overlay Effect (which showed nothing
 on an empty layer and remains in the Effects sheet). It reopens with the Gradient tool, moves, rotates and
 resizes by its two endpoints, and a plain gradient Commit over a Live layer paints a new Pixel layer above
-instead of being refused. No new verb and no journal epoch; a new spec kind inside `.mkpx` v11. What a launch still needs is listed in the design doc.
+instead of being refused. No new verb and no journal epoch; a new spec kind inside `.mkpx` v11.
+**2026-12-07, ADR 0075:** the Gradient overlay's Start X/Y and End X/Y sliders are gone from the Effects
+sheet. Edit there opens the overlay on the canvas as a Draft of the Gradient tool (two handles; the tool's
+row edits its kind, colors, smoothing and dither), Commit writes it back, and Commit or cancel returns to
+the sheet. A new Gradient overlay opens that way as soon as it is added. New verb `EffectEdit(layer, index)`. What a launch still needs is listed in the design doc.
 
 **Localization (i18n) — ✅ shipped in 1.12.0 (2026-10-02)** (ADR 0037; record `docs/i18n/PLAN.md`): the
 whole app in eight languages (en, es, pt-BR, fr, de, ru, ja, zh-Hans), following the device language with

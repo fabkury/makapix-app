@@ -242,7 +242,8 @@ _Avoid_: raster layer, regular layer, normal layer (Normal is a blend mode)
 A look attached to a layer, Live or Pixel, and redrawn from the layer's content as it
 changes: an outline, a drop shadow, a color or gradient overlay, a transform, a color
 adjustment. A layer carries an ordered list of Effects; the same Effect may appear more than
-once and each can be switched off without removing it.
+once and each can be switched off without removing it. A Gradient overlay is placed on the
+canvas: Edit in its settings opens it as a Draft of the Gradient tool (ADR 0075).
 _Avoid_: style (reserved for a saved set of Effects, should one exist), filter, layer style, fx
 
 **Rasterize**:

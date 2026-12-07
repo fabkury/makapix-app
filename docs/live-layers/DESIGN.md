@@ -47,7 +47,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Outline | outside or inside, 4 or 8 neighbors, width, color | Effects sheet |
 | Drop shadow | offset x and y, color, opacity; hard-edged | Effects sheet |
 | Color overlay | color, opacity, blend mode | Effects sheet |
-| Gradient overlay | the Gradient tool's settings and endpoints, opacity, blend mode | Effects sheet (Keep live on a gradient Draft made one until 2026-12-07; it makes a Gradient layer now, ADR 0074) |
+| Gradient overlay | the Gradient tool's settings and endpoints, opacity, blend mode | Effects sheet; its two ends, kind and colors are edited on the canvas as a Draft of the Gradient tool (ADR 0075). Keep live on a gradient Draft made one until 2026-12-07; it makes a Gradient layer now (ADR 0074) |
 | Transform | offset (no sliders since 2026-12-07, ADR 0072: the Move tool moves a layer), scale, rotation, flip, skew, cleanEdge on or off; one per layer | Effects sheet, or Keep live on a rotate or scale Draft |
 | HSV | as the HSV Draft | Effects sheet, or Keep live |
 | Levels | as the Levels Draft | Effects sheet, or Keep live |
@@ -231,7 +231,9 @@ Choices I made without asking. Any of them can be overturned.
   with its settings, because beside the name they left a long name no room on a small phone.
   Add offers no Transform once the layer has one. Apply effects is there, not on the layer
   sheet. A new Transform pivots on the canvas center. A new Gradient overlay takes the
-  Gradient tool's current colors and runs left to right across the canvas.
+  Gradient tool's current colors and runs left to right across the canvas; since 2026-12-07
+  (ADR 0075) it then opens on the canvas as a Draft of the Gradient tool to be placed, and the
+  sheet has an Edit button for that instead of Start and End sliders.
 - **Ranges in the sheet's sliders** are narrower than the engine's (a shadow offset slides
   -32 to 32 and types to 512; a scale slides to 8 and types to 16).
 - **Palettize follows a palette by identity**, not by position: a palette has a uid for the
