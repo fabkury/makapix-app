@@ -984,6 +984,61 @@ mod tests {
         assert_eq!(shown(&s, 5, 3), Rgba8::rgb(255, 0, 0));
     }
 
+    /// The canvas pixels the display washes over `preview` (the draft's preview frame), after
+    /// checking that they are exactly the ones layer 0 of that frame shows.
+    fn washed(s: &Session, preview: &crate::document::Frame) -> Vec<(i32, i32)> {
+        let (cr, o) = (s.doc.canvas_rect(), s.doc.origin());
+        let display = s.display_bytes(false, false, false);
+        let plain = render::render_display(preview, s.doc.storage_rect(), &render::Overlays::default()).to_rgba_bytes_rect(cr);
+        let look = preview.layers[0].shown();
+        let mut out = Vec::new();
+        for y in 0..cr.h as i32 {
+            for x in 0..cr.w as i32 {
+                let i = (y * cr.w as i32 + x) as usize * 4;
+                let tinted = display[i..i + 4] != plain[i..i + 4];
+                assert_eq!(tinted, look.get(o.x + x, o.y + y).a != 0, "wash and look disagree at ({x},{y})");
+                if tinted {
+                    out.push((x, y));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_draft_washes_what_the_layer_shows() {
+        // A bar under a Transform (an eighth of a turn) and an Outline: the look is neither
+        // where nor as large as the stored pixels.
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(4,7,11,8); ShapeCommit()")
+            .unwrap();
+        s.run_script("AddEffect(0,transform,8,8,0,0,1000,1000,785,0,0,none,plain,1000); AddEffect(0,outline,#FF0000,outside,round,1)")
+            .unwrap();
+        let stored = 16;
+        s.run_script("SelectTool(Move); MoveDraftBegin(); MoveDraftMove(1,2)").unwrap();
+        let n = washed(&s, &s.move_draft_preview_frame().unwrap()).len();
+        assert!(n > stored, "the outline is washed too ({n})");
+        s.run_script("MoveDraftCancel(); RotateDraftBegin(); RotateDraftSetAngle(400)").unwrap();
+        assert!(washed(&s, &s.rotate_draft_preview_frame().unwrap()).len() > stored);
+        s.run_script("RotateDraftCancel(); ScaleDraftBegin(); ScaleDraftSet(1500,1000)").unwrap();
+        assert!(washed(&s, &s.scale_draft_preview_frame().unwrap()).len() > stored);
+        s.run_script("ScaleDraftCancel()").unwrap();
+        // A selection move washes the lifted piece as the Effects show it, and nothing else.
+        let mut s = dot();
+        s.run_script(&format!("Tap(2,2); AddEffect(0,{OUTLINE}); SelectTool(SelectRect); Stroke([(7,7),(9,9)]); SelectTool(Move); MoveDraftBegin(); MoveDraftMove(3,0)"))
+            .unwrap();
+        let cr = s.doc.canvas_rect();
+        let display = s.display_bytes(false, false, false);
+        let preview = s.move_draft_preview_frame().unwrap();
+        let plain = render::render_display(&preview, s.doc.storage_rect(), &render::Overlays::default()).to_rgba_bytes_rect(cr);
+        let tinted = |x: usize, y: usize| {
+            let i = (y * cr.w as usize + x) * 4;
+            display[i..i + 4] != plain[i..i + 4]
+        };
+        assert!(tinted(11, 8) && tinted(12, 8) && tinted(11, 7), "the piece and its outline");
+        assert!(!tinted(8, 8) && !tinted(2, 2) && !tinted(3, 2), "not where it was, nor what stayed");
+    }
+
     fn list(s: &Session) -> Vec<String> {
         s.doc.active_frame().active_layer().effects.iter().map(|e| e.kind.spec()).collect()
     }

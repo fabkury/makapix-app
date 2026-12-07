@@ -1348,7 +1348,7 @@ impl Session {
         // A move/rotate draft, a pending HSV / brightness-contrast / levels adjustment, or a
         // gradient draft/drag renders as a display-only preview: composite a clone of the active
         // frame with it applied (the document is untouched until Commit).
-        let preview = self
+        let mut preview = self
             .fx_edit_preview_frame() // a Gradient overlay under edit is drawn from its Draft
             .or_else(|| self.live_edit_preview_frame()) // likewise a Shape or Gradient layer
             .or_else(|| self.held_edit_preview_frame()) // likewise a Text or Emoji layer
@@ -1362,12 +1362,19 @@ impl Session {
             .or_else(|| self.levels_preview_frame())
             .or_else(|| self.gradient_preview_frame())
             .or_else(|| self.effect_preview_frame());
+        // A move, rotate, or scale draft washes what its layers show (`wash_shown`), so the
+        // looks of the repainted layers are built once here, for the composite and the wash both.
+        if self.move_draft.is_some() || self.rotate_draft.is_some() || self.scale_draft.is_some() {
+            if let Some(p) = preview.as_mut() {
+                p.refresh_looks();
+            }
+        }
         let frame = preview.as_ref().unwrap_or_else(|| self.doc.active_frame());
         // Render the whole storage area so the tool previews (which draw in storage coordinates) need
         // no offset; then crop to the canvas for the normal view, or emit the whole thing (gutter
         // dimmed) for the overscan view. [perf: storage-sized checker fill — optimize if it bites]
         let mut buf = render::render_display(frame, self.doc.storage_rect(), &ov);
-        self.draw_tool_preview(&mut buf);
+        self.draw_tool_preview(&mut buf, frame);
         self.mask_draft_paint_raw(&mut buf); // only on an uneditable layer (see session/mask.rs)
         self.sprite_draft_paint_raw(&mut buf); // likewise (see session/sprite.rs)
         if self.settings.overscan_view {
@@ -1535,43 +1542,90 @@ impl Session {
         }
     }
 
-    fn draw_tool_preview(&self, buf: &mut RgbaBuffer) {
+    /// Wash what the lifted layers of a move, rotate, or scale draft show, with the soft
+    /// semi-transparent "draft" tint that marks "pending until Commit". `shown` is the frame on
+    /// display (the draft's preview clone), and each entry names a lifted layer: with `None` the
+    /// whole layer was lifted and everything it shows is washed; with a storage-sized buffer
+    /// (a selection's lifted piece, where the draft has put it) the wash is that piece as the
+    /// layer's Effects show it. The wash is the look, never the stored pixels: a Transform turns
+    /// it, an Outline or a Shadow widens it. Hidden layers show nothing and get no wash (a frame
+    /// draft lifts them too, ADR 0041), and a pixel several layers cover is washed once.
+    pub(super) fn wash_shown(
+        &self,
+        buf: &mut RgbaBuffer,
+        shown: &Frame,
+        lifted: impl Iterator<Item = (u32, Option<RgbaBuffer>)>,
+    ) {
+        let st = self.doc.storage();
+        let mut footprint = Mask::new(st.w as u32, st.h as u32);
+        for (lid, piece) in lifted {
+            let Some(l) = shown.layer_index_by_id(lid).map(|li| &shown.layers[li]).filter(|l| l.visible) else {
+                continue;
+            };
+            let look = match &piece {
+                Some(p) if l.has_look() => std::borrow::Cow::Owned(l.shown_with(p)),
+                Some(p) => std::borrow::Cow::Borrowed(p),
+                None => l.shown(),
+            };
+            if let Some(bb) = look.opaque_bounds() {
+                for y in bb.y..bb.y + bb.h as i32 {
+                    for x in bb.x..bb.x + bb.w as i32 {
+                        if look.get(x, y).a != 0 {
+                            footprint.set(x, y, true);
+                        }
+                    }
+                }
+            }
+        }
+        let wash = Rgba8::new(0, 200, 255, 60); // soft cyan (matches the paste hue)
+        for y in 0..st.h as i32 {
+            for x in 0..st.w as i32 {
+                if footprint.get(x, y) {
+                    buf.blend_over(x, y, wash);
+                }
+            }
+        }
+    }
+
+    /// `shown` is the frame the display was composited from: a draft's preview clone, or the
+    /// active frame.
+    fn draw_tool_preview(&self, buf: &mut RgbaBuffer, shown: &Frame) {
         // A pending rotate draft: the preview frame already shows the rotated pixels, so just wash
         // their footprint with the soft "draft" tint so they read as not-yet-committed.
         if self.rotate_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id).is_some() {
-            self.rotate_draft_wash_into(buf);
+            self.rotate_draft_wash_into(buf, shown);
             return;
         }
         // A pending scale draft: same treatment — the preview frame shows the scaled pixels,
         // the wash marks them as not-yet-committed.
         if self.scale_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id).is_some() {
-            self.scale_draft_wash_into(buf);
+            self.scale_draft_wash_into(buf, shown);
             return;
         }
-        // A pending move draft: the moved pixels are already in the layer (crash-safe), so just wash
-        // them with a soft semi-transparent tint to mark "pending until Commit". Only wash when the
-        // draft's own frame is the one being displayed (the user may have switched frames).
+        // A pending move draft: the preview frame already shows the moved pixels, so just wash
+        // what they show. Only when the draft's own frame is the one being displayed (the user
+        // may have switched frames).
         if let Some(d) = self.move_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id) {
-            let wash = Rgba8::new(0, 200, 255, 60); // soft cyan "draft" wash (matches the paste hue)
-            let canvas = self.doc.canvas_rect();
-            let frame = self.doc.active_frame();
-            for f in &d.floats {
-                // A frame move also lifts hidden layers (ADR 0041): they move, but nothing of
-                // theirs is on screen, so they get no wash.
-                if !frame.layer_index_by_id(f.lid).is_some_and(|li| frame.layers[li].visible) {
-                    continue;
-                }
-                for j in 0..f.pixels.height() as i32 {
-                    for i in 0..f.pixels.width() as i32 {
-                        if f.pixels.get(i, j).a == 0 {
-                            continue;
+            let (st, canvas, wrap) = (self.doc.storage(), self.doc.canvas_rect(), self.move_wrap());
+            self.wash_shown(
+                buf,
+                shown,
+                d.floats.iter().map(|f| {
+                    // A whole-layer move washes the layer as shown; a selection move washes the
+                    // lifted piece alone, placed as `move_draft_paint` places it.
+                    let piece = d.is_selection.then(|| {
+                        let mut p = RgbaBuffer::new(st.w as u32, st.h as u32);
+                        let dest = Point::new(f.anchor.x + d.offset.x, f.anchor.y + d.offset.y);
+                        if wrap.any() {
+                            p.blit_wrapped(&f.pixels, dest.x, dest.y, canvas, wrap);
+                        } else {
+                            p.blit_over(&f.pixels, dest);
                         }
-                        let (mut x, mut y) = (f.anchor.x + d.offset.x + i, f.anchor.y + d.offset.y + j);
-                        (x, y) = self.move_wrap().fold(canvas, x, y);
-                        buf.blend_over(x, y, wash);
-                    }
-                }
-            }
+                        p
+                    });
+                    (f.lid, piece)
+                }),
+            );
             return;
         }
         // A pending paste floats above everything as a dimmed, cyan-washed draft until committed.

@@ -720,35 +720,22 @@ impl Session {
 
     /// Wash the rotated footprint of an open draft with the soft "draft" tint (the preview frame
     /// already carries the rotated pixels at full color). Used by `draw_tool_preview`.
-    pub(super) fn rotate_draft_wash_into(&self, buf: &mut RgbaBuffer) {
+    pub(super) fn rotate_draft_wash_into(&self, buf: &mut RgbaBuffer, shown: &Frame) {
         let d = match self.rotate_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id) {
             Some(d) => d,
             None => return,
         };
-        // Rotate over the whole storage about its center (= the canvas center for a centered gutter),
-        // so the canvas rotates in place and the gutter rotates with it. [SPEC §8]
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
-        // Union the rotated footprints first, so pixels covered by several layers (frame scope)
-        // wash once — not once per layer, which would read as a darker tint.
-        let mut footprint = Mask::new(cw as u32, ch as u32);
-        for entry in &d.layers {
-            let (out, _mask) = rotate_resample(d, &entry.src, cw, ch, self.transform_fold());
-            for y in 0..ch {
-                for x in 0..cw {
-                    if out.get(x, y).a != 0 {
-                        footprint.set(x, y, true);
-                    }
-                }
-            }
-        }
-        let wash = Rgba8::new(0, 200, 255, 60); // soft cyan "draft" wash (matches move/paste)
-        for y in 0..ch {
-            for x in 0..cw {
-                if footprint.get(x, y) {
-                    buf.blend_over(x, y, wash);
-                }
-            }
-        }
+        // A whole layer is washed as the preview frame shows it, Effects included; a selection's
+        // piece is resampled again, so the wash is the piece alone (see `wash_shown`).
+        self.wash_shown(
+            buf,
+            shown,
+            d.layers.iter().map(|entry| {
+                let piece = d.is_selection.then(|| rotate_resample(d, &entry.src, cw, ch, self.transform_fold()).0);
+                (entry.lid, piece)
+            }),
+        );
     }
 
     /// The rotated selection mask while a selection rotate draft is open (so the marquee follows the
@@ -1095,33 +1082,21 @@ impl Session {
 
     /// Wash the scaled footprint of an open draft with the soft "draft" tint (the preview frame
     /// already carries the scaled pixels at full color). Used by `draw_tool_preview`.
-    pub(super) fn scale_draft_wash_into(&self, buf: &mut RgbaBuffer) {
+    pub(super) fn scale_draft_wash_into(&self, buf: &mut RgbaBuffer, shown: &Frame) {
         let d = match self.scale_draft.as_ref().filter(|d| d.fid == self.doc.active_frame().id) {
             Some(d) => d,
             None => return,
         };
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
-        // Union the scaled footprints first, so pixels covered by several layers (frame scope)
-        // wash once — not once per layer, which would read as a darker tint.
-        let mut footprint = Mask::new(cw as u32, ch as u32);
-        for entry in &d.layers {
-            let (out, _mask) = scale_resample(d, &entry.src, cw, ch, self.transform_fold());
-            for y in 0..ch {
-                for x in 0..cw {
-                    if out.get(x, y).a != 0 {
-                        footprint.set(x, y, true);
-                    }
-                }
-            }
-        }
-        let wash = Rgba8::new(0, 200, 255, 60); // soft cyan "draft" wash (matches move/rotate)
-        for y in 0..ch {
-            for x in 0..cw {
-                if footprint.get(x, y) {
-                    buf.blend_over(x, y, wash);
-                }
-            }
-        }
+        // As the rotate draft's wash: a whole layer as shown, a selection's piece alone.
+        self.wash_shown(
+            buf,
+            shown,
+            d.layers.iter().map(|entry| {
+                let piece = d.is_selection.then(|| scale_resample(d, &entry.src, cw, ch, self.transform_fold()).0);
+                (entry.lid, piece)
+            }),
+        );
     }
 
     /// The scaled selection mask while a selection scale draft is open (so the marquee follows
