@@ -1,4 +1,5 @@
 Bêta : calques dynamiques et effets.
-• Garder dynamique : le bouton bleu près de Valider garde forme, ligne, texte ou emoji sur son calque, toujours modifiable.
-• Effets (appui long sur un calque) : contour, ombre portée, incrustations, transformation, réglages de couleur, réduire à la palette.
+• Garder dynamique : le bouton bleu près de Valider garde forme, ligne, texte, emoji ou dégradé sur son calque, modifiable.
+• Nouveau : Pivoter, Redimensionner et Transformation gèrent les calques de forme. L'incrustation en dégradé se place sur la toile. Dégradés : 32 couleurs max.
+• Effets : appui long sur un calque.
 Attention : la version normale n'ouvrira les dessins de cette bêta qu'à la sortie de la fonction. La bêta publie sans fichier avec calques.

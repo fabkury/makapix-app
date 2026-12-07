@@ -1,4 +1,5 @@
 Beta: camadas dinâmicas e efeitos.
-• Manter dinâmico: o botão azul ao lado de Confirmar deixa forma, linha, texto ou emoji em camada própria, sempre editável.
-• Efeitos em qualquer camada: contorno, sombra projetada, sobreposições, transformação, ajustes de cor, ajustar à paleta. Segure a camada e toque em Efeitos.
-Aviso: a versão normal só abre desenhos salvos nesta beta quando o recurso sair. Publicações da beta vão sem arquivo de camadas.
+• Manter dinâmico: o botão azul ao lado de Confirmar deixa forma, linha, texto, emoji ou gradiente em camada própria, sempre editável.
+• Novo: Girar, Redimensionar e Transformação funcionam em camadas de forma. A sobreposição de gradiente é posicionada na tela. Gradientes de até 32 cores.
+• Efeitos: segure uma camada e toque em Efeitos.
+Aviso: a versão normal só abre desenhos desta beta quando o recurso sair. Publicações da beta vão sem arquivo de camadas.
