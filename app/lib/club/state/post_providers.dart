@@ -21,7 +21,7 @@ final postDetailProvider = FutureProvider.autoDispose.family<Post, String>((ref,
   final quiet = _quietPostFetches.remove(sqid);
   final api = ref.watch(postApiProvider);
   final post = await api.getBySqid(sqid);
-  if (!quiet) api.registerView(post.id, channel: 'artwork', intent: 'view');
+  if (!quiet && post.isArtwork) api.registerView(post.id, channel: 'artwork', intent: 'view');
   return post;
 });
 

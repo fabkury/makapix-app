@@ -121,6 +121,7 @@ class _ArtworkDetailPageState extends ConsumerState<ArtworkDetailPage> {
     if (feed == null || items.isEmpty) {
       body = _ArtworkDetailView(sqid: widget.sqid, focusCommentId: widget.focusCommentId);
       current = ref.watch(postDetailProvider(widget.sqid)).asData?.value;
+      if (current != null && !current.isArtwork) current = null; // nothing to send to a player
     } else {
       // Lock in our starting position in the grid the first time we have its items.
       if (!_resolved) {
@@ -257,7 +258,11 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
         message: clubErrorText(e, context.l10n.artworkLoadError),
         onRetry: () async => ref.invalidate(postDetailProvider(widget.sqid)),
       ),
-      data: (post) => _body(context, post),
+      // Every post is an artwork today. A kind this version does not know (docs/adr/0077)
+      // gets a notice, never the artwork page: none of its controls would apply.
+      data: (post) => post.isArtwork
+          ? _body(context, post)
+          : ClubEmpty(message: context.l10n.postUnsupported, icon: Icons.image_not_supported_outlined),
     );
   }
 
@@ -661,34 +666,29 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
   List<Widget> _overflowMenu(BuildContext context, Post post) {
     // Owner post management (edit details / hide / delete) — the single-post
     // counterpart of the bulk PMD actions, same endpoints family.
-    final showOwner = _isOwner(post) && !post.isPlaylist;
-    final showMkpx = _mkpxRules.enabled && !post.isPlaylist && _isOwner(post);
+    final showOwner = _isOwner(post);
+    final showMkpx = _mkpxRules.enabled && _isOwner(post);
     // ref.watch (not read): the entry must appear when the config future
     // resolves. Null while loading / on fallback keeps it hidden — correct
     // failure mode against a server without the feature (contract §2).
     final cfg = ref.watch(serverConfigProvider).valueOrNull;
     final modEnabled = cfg?.modHashtagsEnabled ?? false;
     final canModerate = ref.watch(isModeratorProvider);
-    final showMod = modEnabled && canModerate && !post.isPlaylist;
+    final showMod = modEnabled && canModerate;
     // Post-level moderator actions (hide/promote/approve/delete) are gated on
     // the role alone — they predate the moderation config key, like the
     // website's `p/{sqid}` moderator block.
-    final showModTools = canModerate && !post.isPlaylist;
+    final showModTools = canModerate;
     // Report is visible to everyone (incl. signed-out) once the moderation key
-    // is live, except on your own post and on playlists (D6/A14/A16).
-    final showReport = cfg?.moderationEnabled == true && !post.isPlaylist && !_isOwner(post);
+    // is live, except on your own post (D6/A14).
+    final showReport = cfg?.moderationEnabled == true && !_isOwner(post);
     // Any signed-in user may snapshot any viewable artwork as their avatar
     // (server copies the bytes — not ownership-gated by design).
-    final showUseAvatar = ref.watch(authControllerProvider).me != null &&
-        !post.isPlaylist &&
-        post.artUrl.isNotEmpty;
+    final showUseAvatar = ref.watch(authControllerProvider).me != null && post.artUrl.isNotEmpty;
     // Any signed-in member may show any artwork across their profile header; the server
     // refuses the ones that cannot be (another member's unapproved artwork, a block). The
     // entry appears only once the server has the feature (`profile_banner_position_max`).
     final showUseBanner = showUseAvatar && (cfg?.profileBannerEnabled ?? false);
-    // Save-to-device downloads: public `/d/{sqid}*` endpoints, so everyone
-    // (signed-out included) gets the entry on artwork posts.
-    final showDownload = !post.isPlaylist;
     // "Copy link" is on every post for everyone, so the menu is never empty and each
     // later group only has to ask whether it has entries of its own before its divider.
     final anyModEntry = showMod || showModTools;
@@ -780,15 +780,16 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
               Flexible(child: Text(l10n.artworkMenuCopyLink)),
             ]),
           ),
-          if (showDownload)
-            PopupMenuItem(
-              value: 'download',
-              child: Row(children: [
-                const Icon(Icons.download_outlined, size: 16),
-                const SizedBox(width: 8),
-                Flexible(child: Text(l10n.artworkMenuDownload)),
-              ]),
-            ),
+          // Save-to-device downloads: public `/d/{sqid}*` endpoints, so everyone
+          // (signed-out included) gets the entry.
+          PopupMenuItem(
+            value: 'download',
+            child: Row(children: [
+              const Icon(Icons.download_outlined, size: 16),
+              const SizedBox(width: 8),
+              Flexible(child: Text(l10n.artworkMenuDownload)),
+            ]),
+          ),
           if (anyModEntry) const PopupMenuDivider(),
           if (showMod)
             PopupMenuItem(

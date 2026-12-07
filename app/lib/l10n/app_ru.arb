@@ -2059,6 +2059,7 @@
   "feedNewArtworks": "Новые работы",
   "pulseNewActivity": "Новая активность",
   "artworkGone": "Эта работа больше недоступна.",
+  "postUnsupported": "Эту публикацию нельзя показать в этой версии приложения.",
   "notifFollowedPost": "{who} опубликовал(а) работу",
   "notifFollowedPosts": "{count, plural, one{{who} опубликовал(а) {count} работу} few{{who} опубликовал(а) {count} работы} many{{who} опубликовал(а) {count} работ} other{{who} опубликовал(а) {count} работы}}",
   "pushIntro": "Выберите, о чём Makapix Club уведомляет вас на телефоне или планшете. Страница «Уведомления» в приложении всегда хранит всё.",

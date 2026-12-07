@@ -17,7 +17,7 @@ class FeedApi {
     query.removeWhere((_, v) => v == null);
     return client.guard(() async {
       final resp = await client.dio.get(path, queryParameters: query);
-      return Page<Post>.fromJson((resp.data as Map).cast<String, dynamic>(), Post.fromJson);
+      return Post.pageFromJson((resp.data as Map).cast<String, dynamic>());
     });
   }
 

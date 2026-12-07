@@ -4131,6 +4131,8 @@
   "@pulseNewActivity": {"description": "A small button that appears over the top of the Pulse timeline when there is new activity; tapping it reloads the timeline. Two or three short words."},
   "artworkGone": "This artwork is no longer available.",
   "@artworkGone": {"description": "Shown in place of an artwork page when the artwork was deleted or hidden while the page was open."},
+  "postUnsupported": "This post can't be shown in this version of the app.",
+  "@postUnsupported": {"description": "Shown in place of a post page when the server sent a kind of post this version of the app does not know. Does not happen today: every post is an artwork."},
   "notifFollowedPost": "{who} published an artwork",
   "@notifFollowedPost": {"description": "Notification: an artist the user follows published one artwork. {who} is the artist.", "placeholders": {"who": {"type": "String"}}},
   "notifFollowedPosts": "{count, plural, one{{who} published {count} artwork} other{{who} published {count} artworks}}",

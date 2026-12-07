@@ -38,13 +38,16 @@ class _SignedOutAuth extends AuthController {
 /// Serves one canned post; every engagement call is a no-op / empty.
 class _FakePostApi extends PostApi {
   final Post post;
+  int views = 0;
   _FakePostApi(super.client, this.post);
 
   @override
   Future<Post> getBySqid(String sqid) async => post;
   @override
   Future<void> registerView(int postId,
-      {String? channel, String? channelContext, String? intent}) async {}
+      {String? channel, String? channelContext, String? intent}) async {
+    views++;
+  }
   @override
   Future<ReactionTotals> reactions(int postId) async => const ReactionTotals();
   @override
@@ -52,11 +55,11 @@ class _FakePostApi extends PostApi {
 }
 
 /// Static post with an EMPTY art_url so no HTTP fetch happens inside the test.
-Post _post() => Post.fromJson({
+Post _post({String kind = 'artwork'}) => Post.fromJson({
       'id': 1,
       'storage_key': 'k1',
       'public_sqid': 'p1',
-      'kind': 'artwork',
+      'kind': kind,
       'title': 'Tiny Garden',
       'hashtags': ['pixelart'],
       'art_url': '',
@@ -77,13 +80,14 @@ Post _post() => Post.fromJson({
       'files': [],
     });
 
-Widget _harness() {
+Widget _harness({_FakePostApi? api}) {
   final cfg = ClubConfig.defaultConfig;
   return ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((ref) => _SignedOutAuth(cfg)),
       serverConfigProvider.overrideWith((ref) async => ClubServerConfig.fallback),
-      postApiProvider.overrideWithValue(_FakePostApi(ClubApiClient(ClubSession(config: cfg)), _post())),
+      postApiProvider
+          .overrideWithValue(api ?? _FakePostApi(ClubApiClient(ClubSession(config: cfg)), _post())),
     ],
     // The delegates load the date symbols the publication date is formatted with.
     child: const MaterialApp(
@@ -143,5 +147,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(copied, '${ClubConfig.defaultConfig.baseUrl}/p/p1');
     expect(find.text('Link copied'), findsOneWidget);
+  });
+
+  // docs/adr/0077: every post is an artwork today. Should a server ever send another kind,
+  // this version shows a notice in place of the artwork page and counts no view.
+  testWidgets('a post of a kind the app does not know gets a notice, not the artwork page',
+      (tester) async {
+    final cfg = ClubConfig.defaultConfig;
+    final api = _FakePostApi(ClubApiClient(ClubSession(config: cfg)), _post(kind: 'playlist'));
+    await tester.pumpWidget(_harness(api: api));
+    await tester.pumpAndSettle();
+    expect(find.text("This post can't be shown in this version of the app."), findsOneWidget);
+    expect(find.text('Tiny Garden'), findsNothing);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(api.views, 0);
   });
 }

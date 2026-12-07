@@ -90,8 +90,8 @@ void main() {
     });
 
     test('keeps a topic it does not know and ignores unknown fields', () {
-      final h = LiveHint.fromJson({'topic': 'playlist.items', 'playlist': 'x', 'n': 3})!;
-      expect(h.topic, 'playlist.items');
+      final h = LiveHint.fromJson({'topic': 'gallery.items', 'gallery': 'x', 'n': 3})!;
+      expect(h.topic, 'gallery.items');
       expect(h.post, isNull);
     });
 

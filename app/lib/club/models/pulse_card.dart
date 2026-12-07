@@ -60,13 +60,15 @@ class PulseComment {
   static PulseComment? fromJson(Map<String, dynamic> j) {
     final post = j['post'];
     if (post is! Map) return null;
+    final parsed = Post.fromJson(post.cast<String, dynamic>());
+    if (!parsed.isArtwork) return null;
     return PulseComment(
       id: (j['id'] ?? '').toString(),
       preview: (j['preview'] ?? '').toString(),
       isReply: j['is_reply'] == true,
       createdAt: DateTime.tryParse((j['created_at'] ?? '').toString()),
       likeCount: (j['like_count'] as num?)?.toInt() ?? 0,
-      post: Post.fromJson(post.cast<String, dynamic>()),
+      post: parsed,
     );
   }
 }
@@ -154,7 +156,7 @@ class PulseCard {
               if (e is Map) e.cast<String, dynamic>(),
         ];
 
-    final posts = maps(j['posts']).map(Post.fromJson).toList();
+    final posts = Post.artworksFromJson(j['posts']);
     // Matched to the posts by id, never by position. The server sends one to five emoji per
     // artwork; anything past five is dropped so a thumbnail's stack always fits.
     final reactions = <int, List<String>>{

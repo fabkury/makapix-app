@@ -124,7 +124,7 @@ class _ModHashtagsSheetState extends ConsumerState<_ModHashtagsSheet> {
     } on ClubError catch (e) {
       if (!mounted) return;
       if (e.status == 404) {
-        // Deleted (or turned playlist) under us — the sheet has no subject left.
+        // Deleted under us — the sheet has no subject left.
         nav.pop();
         ref.invalidate(postDetailProvider(widget.post.sqid));
         messenger.showSnackBar(SnackBar(content: Text(l10n.modTagsPostGone)));

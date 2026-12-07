@@ -1,11 +1,21 @@
 import 'mention_markup.dart';
+import 'page.dart';
 
-/// An artwork (or playlist) post. Mirrors `GET /p/{sqid}` / feed items.
+/// An artwork post. Mirrors `GET /p/{sqid}` / feed items.
+///
+/// **An artwork is the only kind of post.** The server's `kind` field is always
+/// `"artwork"`; the second kind it was designed for, the playlist, was never built
+/// and is decided against until further notice, on the server and in the app
+/// (docs/adr/0077). Do not build for it. What the app does keep is a guard, so an
+/// install in the field survives a server that one day sends another kind: lists
+/// are parsed with [artworksFromJson] / [pageFromJson], which leave such posts
+/// out, and the post page shows a notice instead of one ([isArtwork]).
 class Post {
   final int id;
   final String sqid; // public_sqid
   final String storageKey;
-  final String kind; // "artwork" | "playlist"
+  /// Always `"artwork"` today. Read only through [isArtwork].
+  final String kind;
   final String title;
 
   /// The **plain** rendering: every `<@sqid>` already replaced by `@handle` by
@@ -116,7 +126,27 @@ class Post {
   });
 
   bool get isAnimated => frameCount > 1;
-  bool get isPlaylist => kind == 'playlist';
+  /// False for a kind of post this version of the app does not know (docs/adr/0077).
+  /// No such post exists today; a payload without `kind` counts as an artwork.
+  bool get isArtwork => kind == 'artwork';
+
+  /// The artworks in a JSON list of posts. Anything that is not an artwork post is
+  /// left out, so no list in the app can hold a post it cannot show.
+  static List<Post> artworksFromJson(Object? raw) {
+    final out = <Post>[];
+    if (raw is! List) return out;
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final post = Post.fromJson(e.cast<String, dynamic>());
+      if (post.isArtwork) out.add(post);
+    }
+    return out;
+  }
+
+  /// A page of posts (`{items, next_cursor}`), parsed with [artworksFromJson]. A page
+  /// may come out shorter than the server sent it, or empty with a cursor still set.
+  static Page<Post> pageFromJson(Map<String, dynamic> j) =>
+      Page(items: artworksFromJson(j['items']), nextCursor: j['next_cursor'] as String?);
   bool isModTag(String tag) => modHashtags.contains(tag);
 
   /// The native-format file (falls back to the first file; null when the server sent none).

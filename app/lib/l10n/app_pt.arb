@@ -2059,6 +2059,7 @@
   "feedNewArtworks": "Novas artes",
   "pulseNewActivity": "Nova atividade",
   "artworkGone": "Esta arte não está mais disponível.",
+  "postUnsupported": "Esta publicação não pode ser exibida nesta versão do app.",
   "notifFollowedPost": "{who} publicou uma arte",
   "notifFollowedPosts": "{count, plural, one{{who} publicou {count} arte} other{{who} publicou {count} artes}}",
   "pushIntro": "Escolha sobre o que o Makapix Club avisa você no celular ou tablet. A página Notificações do app sempre guarda tudo.",

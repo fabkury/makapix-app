@@ -84,7 +84,8 @@ class SearchApi {
         final m = e.cast<String, dynamic>();
         final candidate = (m['post'] as Map?)?.cast<String, dynamic>() ?? m;
         if (candidate['public_sqid'] != null && candidate['art_url'] != null) {
-          posts.add(Post.fromJson(candidate));
+          final post = Post.fromJson(candidate);
+          if (post.isArtwork) posts.add(post);
         }
       }
       return Page(items: posts, nextCursor: data['next_cursor'] as String?);

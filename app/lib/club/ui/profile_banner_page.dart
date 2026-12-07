@@ -55,7 +55,7 @@ class BannerPickerSource {
 /// `banner_post_not_eligible`: an artwork, not hidden, and, when it is another member's,
 /// approved for public release. (Blocks are the server's to check.)
 bool bannerPickable(Post p, String memberKey) {
-  if (p.isPlaylist || p.artUrl.isEmpty || p.sqid.isEmpty) return false;
+  if (!p.isArtwork || p.artUrl.isEmpty || p.sqid.isEmpty) return false;
   if (p.hiddenByUser || p.hiddenByMod) return false;
   return p.owner.userKey == memberKey || p.publicVisibility;
 }

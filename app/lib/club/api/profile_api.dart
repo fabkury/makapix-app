@@ -45,7 +45,7 @@ class ProfileApi {
   Future<Page<Post>> reactedPosts(String sqid, {String? cursor}) => client.guard(() async {
         final resp = await client.dio.get('/user/u/${Uri.encodeComponent(sqid)}/reacted-posts',
             queryParameters: {'cursor': ?cursor});
-        return Page<Post>.fromJson((resp.data as Map).cast<String, dynamic>(), Post.fromJson);
+        return Post.pageFromJson((resp.data as Map).cast<String, dynamic>());
       });
 
   /// The full badge catalog (`GET /badge` → `{items: [BadgeDefinition]}`) —

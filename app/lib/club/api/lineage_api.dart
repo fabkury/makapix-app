@@ -26,7 +26,7 @@ class LineageApi {
       client.guard(() async {
         final resp = await client.dio.get('/post/$postId/children',
             queryParameters: {'cursor': ?cursor, 'limit': limit});
-        return Page<Post>.fromJson((resp.data as Map).cast<String, dynamic>(), Post.fromJson);
+        return Post.pageFromJson((resp.data as Map).cast<String, dynamic>());
       });
 
   /// Aggregate "Remixes of my works", newest first; each item names which of
@@ -35,7 +35,10 @@ class LineageApi {
       client.guard(() async {
         final resp = await client.dio
             .get('/me/remixes', queryParameters: {'cursor': ?cursor, 'limit': limit});
-        return Page<RemixReceivedItem>.fromJson(
+        final page = Page<RemixReceivedItem>.fromJson(
             (resp.data as Map).cast<String, dynamic>(), RemixReceivedItem.fromJson);
+        // Only artworks are listed (docs/adr/0077).
+        return Page(
+            items: page.items.where((r) => r.post.isArtwork).toList(), nextCursor: page.nextCursor);
       });
 }

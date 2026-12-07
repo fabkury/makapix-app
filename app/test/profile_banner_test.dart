@@ -245,10 +245,10 @@ void main() {
       expect(bannerPickable(_post(1, ownerKey: 'other', public: false), 'u-key-1'), isFalse);
     });
 
-    test('hidden posts, playlists and posts without artwork are left out', () {
+    test('hidden posts, posts of another kind and posts without artwork are left out', () {
       expect(bannerPickable(_post(1, hiddenByUser: true), 'u-key-1'), isFalse);
       expect(bannerPickable(_post(1, hiddenByMod: true), 'u-key-1'), isFalse);
-      expect(bannerPickable(_post(1, kind: 'playlist'), 'u-key-1'), isFalse);
+      expect(bannerPickable(_post(1, kind: 'collection'), 'u-key-1'), isFalse);
       expect(bannerPickable(_post(1, artUrl: ''), 'u-key-1'), isFalse);
     });
   });
@@ -307,7 +307,7 @@ void main() {
         _post(2, ownerKey: 'other', public: false),
         _post(3, ownerKey: 'other', hiddenByMod: true),
         _post(4, hiddenByUser: true),
-        _post(5, ownerKey: 'other', kind: 'playlist'),
+        _post(5, ownerKey: 'other', kind: 'collection'),
       ]);
       expect(tile(1), findsOneWidget);
       for (final id in [2, 3, 4, 5]) {

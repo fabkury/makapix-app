@@ -2059,6 +2059,7 @@
   "feedNewArtworks": "Neue Werke",
   "pulseNewActivity": "Neue Aktivität",
   "artworkGone": "Dieses Werk ist nicht mehr verfügbar.",
+  "postUnsupported": "Dieser Beitrag kann in dieser Version der App nicht angezeigt werden.",
   "notifFollowedPost": "{who} hat ein Werk veröffentlicht",
   "notifFollowedPosts": "{count, plural, one{{who} hat {count} Werk veröffentlicht} other{{who} hat {count} Werke veröffentlicht}}",
   "pushIntro": "Wähle, worüber Makapix Club dich auf deinem Smartphone oder Tablet benachrichtigt. Auf der Seite „Benachrichtigungen“ in der App findest du immer alle.",

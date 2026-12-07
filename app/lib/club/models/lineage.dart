@@ -16,11 +16,17 @@ class LineageParentSlot {
   bool get isAvailable => state == 'available' && post != null;
   bool get isDeleted => state == 'deleted';
 
-  factory LineageParentSlot.fromJson(Map<String, dynamic> j) => LineageParentSlot(
-        position: (j['position'] as num?)?.toInt() ?? 0,
-        state: (j['state'] ?? 'unavailable').toString(),
-        post: j['post'] is Map ? Post.fromJson((j['post'] as Map).cast<String, dynamic>()) : null,
-      );
+  factory LineageParentSlot.fromJson(Map<String, dynamic> j) {
+    final post = j['post'] is Map ? Post.fromJson((j['post'] as Map).cast<String, dynamic>()) : null;
+    // A Parent this version of the app cannot show (docs/adr/0077) keeps its slot, as an
+    // unavailable one.
+    final shown = post == null || post.isArtwork;
+    return LineageParentSlot(
+      position: (j['position'] as num?)?.toInt() ?? 0,
+      state: shown ? (j['state'] ?? 'unavailable').toString() : 'unavailable',
+      post: shown ? post : null,
+    );
+  }
 }
 
 /// A viewer-visible Remix of one of the caller's works (`GET /me/remixes`),

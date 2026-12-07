@@ -79,7 +79,7 @@ class _ScalingLabPageState extends ConsumerState<ScalingLabPage> {
         final box = _box ?? tile;
         final posts = [
           for (final p in feed.items)
-            if (p.kind == 'artwork' && p.artUrl.isNotEmpty)
+            if (p.artUrl.isNotEmpty)
               if (!_onlyDownscaled || ((_scale(p, box, dpr) ?? 1) < 1)) p,
         ];
         _maybeLoadMore(

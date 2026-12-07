@@ -2059,6 +2059,7 @@
   "feedNewArtworks": "新しい作品",
   "pulseNewActivity": "新しいアクティビティ",
   "artworkGone": "この作品は表示できなくなりました。",
+  "postUnsupported": "この投稿は、このバージョンのアプリでは表示できません。",
   "notifFollowedPost": "{who}が作品を投稿しました",
   "notifFollowedPosts": "{count, plural, other{{who}が作品を{count}点投稿しました}}",
   "pushIntro": "Makapix Club からスマートフォンやタブレットに届く通知を選べます。アプリの「通知」ページには、すべての通知が残ります。",

@@ -17,7 +17,7 @@ class ModerationApi {
   /// lowercase, dedupe) and returns the full updated Post — the source of
   /// truth for both `hashtags` and `mod_hashtags`; never render what was sent.
   /// Errors surface as [ClubError]; branch on `code`:
-  /// `forbidden` (not a moderator), `not_found` (missing / playlist /
+  /// `forbidden` (not a moderator), `not_found` (missing or
   /// soft-deleted post), `validation_error` (>cap after normalization or a
   /// tag >64 chars).
   Future<Post> setModHashtags(int postId, List<String> hashtags, {String? note}) =>
@@ -94,7 +94,7 @@ class ModerationApi {
           'limit': limit,
           'cursor': ?cursor,
         });
-        return Page<Post>.fromJson((resp.data as Map).cast<String, dynamic>(), Post.fromJson);
+        return Post.pageFromJson((resp.data as Map).cast<String, dynamic>());
       });
 
   // ---- User management (UMD, the website's /u/{sqid}/manage) ----

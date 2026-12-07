@@ -256,10 +256,7 @@ class UserProfile {
         isFollowing: j['is_following'] == true,
         isOwnProfile: j['is_own_profile'] == true,
         isBlockedByViewer: j['is_blocked_by_viewer'] == true,
-        highlights: (j['highlights'] as List?)
-                ?.map((e) => Post.fromJson((e as Map).cast<String, dynamic>()))
-                .toList() ??
-            const [],
+        highlights: Post.artworksFromJson(j['highlights']),
         banner: ProfileBanner.fromJson(j['banner']),
       );
 

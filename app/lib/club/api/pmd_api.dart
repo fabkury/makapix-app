@@ -16,7 +16,7 @@ class PmdApi {
 
   Dio get _dio => client.dioRoot;
 
-  /// `GET /pmd/posts` — cursor-paged list of the user's own posts (excludes playlists).
+  /// `GET /pmd/posts` — cursor-paged list of the user's own posts.
   Future<Page<PmdPostItem>> listPosts({int limit = 200, String? cursor}) =>
       client.guard(() async {
         final resp = await _dio.get('/pmd/posts', queryParameters: {

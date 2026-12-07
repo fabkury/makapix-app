@@ -213,12 +213,6 @@ class _PostTile extends ConsumerWidget {
                       frameCount: post.frameCount,
                       width: post.width,
                       height: post.height),
-                  if (post.isPlaylist)
-                    const Positioned(
-                      top: 3,
-                      left: 3,
-                      child: Icon(Icons.playlist_play, size: 16, color: Colors.white70),
-                    ),
                 ]),
               ),
             ),

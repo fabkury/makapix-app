@@ -2059,6 +2059,7 @@
   "feedNewArtworks": "Nouvelles œuvres",
   "pulseNewActivity": "Nouvelle activité",
   "artworkGone": "Cette œuvre n'est plus disponible.",
+  "postUnsupported": "Cette publication ne peut pas être affichée dans cette version de l'application.",
   "notifFollowedPost": "{who} a publié une œuvre",
   "notifFollowedPosts": "{count, plural, one{{who} a publié {count} œuvre} other{{who} a publié {count} œuvres}}",
   "pushIntro": "Choisissez ce dont Makapix Club vous avertit sur votre téléphone ou votre tablette. La page Notifications de l'application conserve toujours tout.",
