@@ -141,7 +141,7 @@ Primary = ⌘ (iPad) / Ctrl (elsewhere). Letters are unmodified logical keys.
 
 | Category | Command → Chord |
 | --- | --- |
-| Tools | Pencil **P** · Brush **B** · Airbrush **A** · Eraser **E** · Fill **G** · Gradient **⇧G** · Line **L** · Shape **U** · Ruler **K** · Text **⇧A** · Dodge **O** · Burn **⇧O** · Pick **I** · Move **V** · Copy **C** · Select **M** · Sel Color **W** · Sel Lyr **⇧W** · HSV **H** · Bright **⇧H** · Levels **⇧L** · Flip **F** · Rotate **R** · Resize **⇧R** · Invert **Primary+I** · Play tool **⇧P** · Onion **N** |
+| Tools | Pencil **P** · Brush **B** · Airbrush **A** · Eraser **E** · Fill **G** · Gradient **⇧G** · Line **L** · Shape **U** · Ruler **K** · Text **⇧A** · Dodge **O** · Burn **⇧O** · Pick **I** · Move **V** · Copy **C** · Select **M** · Sel Color **W** · Select layer pixels **⇧W** (lands on Sel Color and presses its button, ADR 0081) · HSV **H** · Bright **⇧H** · Levels **⇧L** · Flip **F** · Rotate **R** · Resize **⇧R** · Invert **Primary+I** · Play tool **⇧P** · Onion **N** |
 | Edit | Undo **Primary+Z** · Redo **⇧Primary+Z** (alias **Primary+Y**) · Copy **Primary+C** · Paste **Primary+V** · Select all **Primary+A** · Deselect **Primary+D** |
 | Draft | Commit **Enter** · Cancel **Esc** |
 | Frames | Prev **,** · Next **.** · Add **⇧N** · Duplicate **⇧D** · Delete **Primary+Backspace** |
