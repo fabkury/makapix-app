@@ -212,6 +212,14 @@ undo step, all-or-nothing — a set past the roll, the frame or layer cap, or a 
 empty the roll is refused and changes nothing.
 _Avoid_: frame range (a set may be discontiguous), selection (that word belongs to the mask)
 
+**Hidden frame**:
+A frame the artist has taken out of the animation without deleting it: Play, every exported
+file, the artwork posted to Club, a timelapse's ending and the drawing's thumbnail all leave it
+out. It stays in the roll under its own number and can be made the active frame and drawn on
+like any other. "Hidden" means for a frame what it means for a layer: not in the output. A roll
+always keeps at least one frame that is not hidden; a duplicate of a hidden frame is hidden too.
+_Avoid_: skipped frame, disabled frame, muted frame; locked (a hidden frame is editable)
+
 **Frames page**:
 The grid of every frame reached from the frame sheet's "Frames…" button, ☰ → Frames…, or Shift+T: select
 any set of frames, then delete, duplicate, repeat, insert, shift, reverse, retime, flip, rotate,
