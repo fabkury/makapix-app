@@ -5,6 +5,24 @@ import 'package:makapix_club/editor/palette_io.dart';
 
 void main() {
   group('parsePaletteFile', () {
+    test('a label after the color becomes its name; a hex column and Untitled do not', () {
+      const gpl = 'GIMP Palette\n'
+          '#Palette Name: Beads\n'
+          '250\t244\t200\tFAF4C8\tA1\n' // Lospec hex column, then a label
+          '255 255 213 FFFFD5\n' // hex column only
+          '0 0 0 Jet black\n' // classic GIMP label, with a space
+          '1 2 3 Untitled\n' // GIMP's placeholder
+          '4 5 6 #040506FF\n'; // this app's own export
+      final p = parsePaletteFile(gpl, fallbackName: 'x');
+      expect(p.colors.length, 5);
+      expect(p.names, ['A1', null, 'Jet black', null, null]);
+    });
+
+    test('a file with no labels has no names list', () {
+      final p = parsePaletteFile('GIMP Palette\n1 2 3 010203\n4 5 6\n', fallbackName: 'x');
+      expect(p.names, isEmpty);
+    });
+
     test('classic GIMP .gpl with Name: header (tabs and spaces)', () {
       const gpl = 'GIMP Palette\n'
           'Name: Warm Trio\n'

@@ -53,6 +53,7 @@ const List<String> kPresetPaletteAssets = [
   'assets/palettes/slso8.gpl',
   'assets/palettes/oil-6.gpl',
   'assets/palettes/nintendo-gameboy-bgb.gpl',
+  'assets/palettes/mard-221.gpl',
 ];
 
 /// Who made each bundled preset, by asset path; shown on the preset's card. The names are
@@ -75,6 +76,8 @@ const Map<String, String> kPresetPaletteCredits = {
   'assets/palettes/slso8.gpl': 'Luis Miguel Maldonado',
   'assets/palettes/oil-6.gpl': 'GrafxKid',
   'assets/palettes/nintendo-gameboy-bgb.gpl': 'bgb emulator',
+  // The bead brand. The file's own header names where its screen values come from.
+  'assets/palettes/mard-221.gpl': 'MARD',
 };
 // l10n-ignore-end
 
@@ -677,7 +680,7 @@ class _PalettePageState extends State<PalettePage> {
       _toast(l10n.paletteNoColors);
       return;
     }
-    _mutate(buildImportScript(p.name, p.colors));
+    _mutate(buildImportScript(p.name, p.colors, names: p.names));
     _toast(l10n.paletteImported(p.name, p.colors.length));
   }
 
@@ -697,7 +700,7 @@ class _PalettePageState extends State<PalettePage> {
 
   void _importPreset(PaletteInfo p) {
     if (!_belowCap()) return;
-    _mutate(buildImportScript(p.name, p.colors)); // NewPalette activates the import
+    _mutate(buildImportScript(p.name, p.colors, names: p.names)); // NewPalette activates the import
     if (!mounted) return;
     Navigator.of(context).pop();
   }

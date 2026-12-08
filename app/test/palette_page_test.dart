@@ -205,13 +205,14 @@ void main() {
   testWidgets('tapping a preset imports it as one batched script and returns', (t) async {
     final host = FakePaletteHost([const PaletteInfo('Mine', [_red])]);
     await pumpPalettePage(t, host, presets: [
-      const PaletteInfo('Fake Preset', [_red, _green]),
+      const PaletteInfo('Fake Preset', [_red, _green], names: [null, 'B7']),
     ]);
     expect(find.text('Presets'), findsOneWidget);
     await t.tap(find.text('Fake Preset'));
     await t.pumpAndSettle();
     expect(host.scripts, [
-      'NewPalette(Fake Preset)\nAddPaletteColor(#FF0000FF)\nAddPaletteColor(#00FF00FF)',
+      'NewPalette(Fake Preset)\nAddPaletteColor(#FF0000FF)\nAddPaletteColor(#00FF00FF)\n'
+          'NamePaletteColor(1, B7)',
     ]);
     expect(find.byType(PalettePage), findsNothing); // popped back
   });

@@ -66,7 +66,9 @@ String sanitizePaletteName(String raw, {String? fallback}) {
 
 /// Parses a palette file: a JSON array of hex strings, or a GIMP/Lospec .gpl. The name comes
 /// from a 'Name:' or '#Palette Name:' header when present, else [fallbackName] (the caller
-/// usually passes the filename stem). GPL rows are "R G B [hex [label]]"; alpha stays 255.
+/// usually passes the filename stem). GPL rows are "R G B [hex] [label]"; alpha stays 255.
+/// A label becomes the color's name (a bead code, a GIMP color name); the hex column Lospec
+/// and this app's own export write is not a label, nor is GIMP's placeholder "Untitled".
 PaletteInfo parsePaletteFile(String text, {required String fallbackName}) {
   final t = text.trim();
   if (t.startsWith('[')) {
@@ -78,6 +80,8 @@ PaletteInfo parsePaletteFile(String text, {required String fallbackName}) {
   var name = fallbackName;
   final lospecName = RegExp(r'^#\s*Palette\s+Name:\s*(.+)$', caseSensitive: false);
   final out = <Color>[];
+  final names = <String?>[];
+  final hexColumn = RegExp(r'^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$');
   for (final line in text.split('\n')) {
     final l = line.trim();
     if (l.isEmpty) continue;
@@ -98,10 +102,12 @@ PaletteInfo parsePaletteFile(String text, {required String fallbackName}) {
       final r = int.tryParse(parts[0]), g = int.tryParse(parts[1]), b = int.tryParse(parts[2]);
       if (r != null && g != null && b != null) {
         out.add(Color.fromARGB(255, r.clamp(0, 255), g.clamp(0, 255), b.clamp(0, 255)));
+        final rest = parts.sublist(parts.length > 3 && hexColumn.hasMatch(parts[3]) ? 4 : 3).join(' ');
+        names.add(rest.isEmpty || rest == 'Untitled' ? null : rest); // l10n-ignore: .gpl file format
       }
     }
   }
-  return PaletteInfo(name, out);
+  return PaletteInfo(name, out, names: names.any((n) => n != null) ? names : const []);
 }
 
 /// GIMP .gpl text for [colors] (alpha is kept in a 4th hex column, ignored on re-import).

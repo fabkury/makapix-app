@@ -28,6 +28,18 @@ void main() {
     }
   });
 
+  test('MARD 221 has 221 distinct colors, each named by its bead code in code order', () {
+    final p = parsePaletteFile(File('assets/palettes/mard-221.gpl').readAsStringSync(), fallbackName: '');
+    expect(p.name, 'MARD 221');
+    expect(p.colors.length, 221);
+    expect(p.colors.map((c) => c.toARGB32()).toSet().length, 221);
+    const series = {'A': 26, 'B': 32, 'C': 29, 'D': 26, 'E': 24, 'F': 25, 'G': 21, 'H': 23, 'M': 15};
+    expect(p.names, [
+      for (final e in series.entries)
+        for (var i = 1; i <= e.value; i++) '${e.key}$i',
+    ]);
+  });
+
   test('every .gpl in assets/palettes is listed', () {
     final onDisk = Directory('assets/palettes')
         .listSync()
