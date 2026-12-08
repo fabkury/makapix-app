@@ -189,7 +189,8 @@ the Constrain pill: **Free** (no constraint), **Straight** (horizontal or vertic
 **Diagonal** (horizontal, vertical, or a 45° diagonal), and **Isometric** (vertical, or a **2:1
 slope**: two pixels across for each pixel up or down, the line of isometric pixel art). A moving drag is held along its travel
 from where it started; a Line, Gradient, or Ruler endpoint is held around the opposite
-endpoint. On a keyboard, holding Shift constrains for as long as it is held.
+endpoint; a freehand stroke (ADR 0083) is held to one line through where it began, in the
+direction it first traveled. On a keyboard, holding Shift constrains for as long as it is held.
 _Avoid_: lock (that word belongs to layers and to Lock Ratio), angle snap, 90-degree lock,
 45-degree lock, ortho
 
