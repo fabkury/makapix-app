@@ -790,6 +790,15 @@ extension _EditorEngine on _EditorPageState {
   ///    one on screen. Transport and pure-view verbs are the only exemptions.
   ///
   /// Gesture traffic itself uses [_send] directly and so never re-enters this gate.
+  /// Select layer pixels (ADR 0081): the row-1 button of Select by color. The active layer's
+  /// pixels more opaque than the row's Threshold become the selection, combined by the row's
+  /// mode. Threshold is a color tolerance up to 255; as an alpha cutoff 255 would select
+  /// nothing, so it reads as 254 (fully opaque pixels only).
+  void _selectLayerPixels() {
+    _send('SetAlphaCutoff(${_threshold.clamp(0, 254)})');
+    _act('SelectByAlpha($_selMode)');
+  }
+
   void _act(String dsl) {
     _finishInteraction();
     if (_isContextChangeVerb(dsl)) {
@@ -1089,9 +1098,6 @@ extension _EditorEngine on _EditorPageState {
   }
 
   void _selectTool(String t) {
-    // Select Layer paints a live cyan alpha overlay into the composited image while it is the active
-    // engine tool; leaving it must drop the engine off Select Layer and redraw so the shading clears.
-    final leavingSelectLayer = _tool == 'SelectLayer' && t != 'SelectLayer';
     if (_playing) _pause(); // selecting another tool stops the animation preview
     _abortPixelTap(); // a press still deciding never spans a tool switch (ADR 0067)
     _axisDrag = null; // an axis drag never spans a tool switch
@@ -1137,12 +1143,7 @@ extension _EditorEngine on _EditorPageState {
     });
     if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror' || t == 'Wrap') {
       // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
-      // engine has no such ToolKind and the canvas is inert. But if we left Select Layer, move the
-      // engine off it (any non-preview tool) and redraw so its cyan overlay clears.
-      if (leavingSelectLayer) {
-        _send('SelectTool(Move)');
-        _redraw();
-      }
+      // engine has no such ToolKind and the canvas is inert.
       return;
     }
     if (t == 'Shape') {
@@ -1155,8 +1156,6 @@ extension _EditorEngine on _EditorPageState {
       _send('SelectTool(${selectShapeEngineTool(_selShapeKind)})');
     } else if (t != 'Ruler' && t != 'Text' && t != 'Emoji') {
       _send('SelectTool($t)'); // Ruler, Text and Emoji have no engine draw tool (the last two stamp)
-    } else if (leavingSelectLayer) {
-      _send('SelectTool(Move)'); // Ruler sends no draw tool — clear the Select Layer overlay
     }
     // Entering a tool that remembers precision-on keeps the reticle where it is while it is on
     // screen, and brings it into view otherwise.
@@ -1170,8 +1169,6 @@ extension _EditorEngine on _EditorPageState {
       _send('SetGradientSmoothstep($_gradSmooth)');
       _send(_gradStopsDsl());
     }
-    // Show Select Layer's overlay immediately on entry; clear it (redraw) when leaving it.
-    if (t == 'SelectLayer' || leavingSelectLayer) _redraw();
     // Picking the tool of the active Live layer opens that layer for editing (ADR 0064).
     if (liveLayersOn && !_liveReopening && (t == 'Shape' || t == 'Line' || t == 'Text' || t == 'Emoji' || t == 'Gradient')) {
       _reopenActiveLive();
@@ -1182,7 +1179,7 @@ extension _EditorEngine on _EditorPageState {
   // the Journal's replay baseline (_emitReplayBaseline) so the two can never drift. [replay]
   void _pushToolSettings() {
     _send('SetBrushSize($_brushSize); SetBrushShape(${_round ? 'Round' : 'Square'})');
-    _send('SetThreshold($_threshold); SetContiguous($_contiguous); SetAlphaCutoff($_alphaCutoff)');
+    _send('SetThreshold($_threshold); SetContiguous($_contiguous)');
     _send('SetDiagonal($_diagonal)'); // own line: an old app's replay drops only this verb
     _send('SetIntensity($_intensity); SetShapeFill($_shapeFill); SetLineWidth($_lineWidth)');
     _send('SetFillAllLayers($_fillAllLayers)');

@@ -45,6 +45,11 @@ class _EditorKeyboardHost implements EditorAccess {
   @override
   void toggleOnion() => _s._doToolAction('Onion');
   @override
+  void selectLayerPixels() {
+    if (_s._tool != 'SelectByColor') _s._selectTool('SelectByColor'); // l10n-ignore: tool id
+    _s._selectLayerPixels();
+  }
+  @override
   void undo() => _s._doToolAction('Undo');
   @override
   void redo() => _s._doToolAction('Redo');

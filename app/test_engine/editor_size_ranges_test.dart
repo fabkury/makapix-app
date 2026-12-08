@@ -101,7 +101,7 @@ void main() {
   testWidgets('the Outline stepper walks 1 to 8 and its number types up to 64', (tester) async {
     // Outline is hidden by default; an explicit (non-empty) hidden list shows it.
     await pumpEditor(tester, const Locale('en'), prefs: {
-      'tool_hidden_v1': <String>['SelectLayer'],
+      'tool_hidden_v1': <String>['Invert'],
     });
     await _select(tester, 'Outline');
 
@@ -137,7 +137,7 @@ void main() {
 
   testWidgets('the Outline All layers chip changes the label and the verb Apply sends', (tester) async {
     final dir = await pumpEditor(tester, const Locale('en'), prefs: {
-      'tool_hidden_v1': <String>['SelectLayer'],
+      'tool_hidden_v1': <String>['Invert'],
     });
     await _select(tester, 'Outline');
 

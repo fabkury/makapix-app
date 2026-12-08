@@ -579,7 +579,7 @@ extension _EditorCanvas on _EditorPageState {
     final x = p.dx.toInt(), y = p.dy.toInt();
     if (x >= engine.width || y >= engine.height) return;
     // UI-only shell tools (transform groups, Play, Ruler) have no engine draw tool to restore;
-    // any non-preview tool serves (the Select Layer exit idiom) — their canvas is inert anyway.
+    // any tool serves — their canvas is inert anyway.
     final restore = _engineToolName ?? 'Move'; // l10n-ignore: tool id
     if (restore == 'Eyedropper') {
       _send('PointerDown($x,$y); PointerUp()');
@@ -588,9 +588,6 @@ extension _EditorCanvas on _EditorPageState {
       _send('SelectTool($restore)');
     }
     _syncPickedPrimary(); // mirror the pick into the swatch
-    // Select Layer is the one tool that paints tool-dependent content (its cyan overlay) into
-    // the composite; re-render so the momentary Eyedropper round-trip leaves it intact.
-    if (_tool == 'SelectLayer') _redraw();
   }
 
   // A finger left the canvas (lifted or canceled). End the pinch or the draw as appropriate; once

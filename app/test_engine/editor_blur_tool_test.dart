@@ -59,18 +59,18 @@ void main() {
 
   testWidgets('Blur arrives hidden on an install with its own saved hidden set, once', (tester) async {
     await pumpEditor(tester, const Locale('en'), prefs: {
-      'tool_hidden_v1': <String>['SelectLayer'],
+      'tool_hidden_v1': <String>['Invert'],
     });
     expect(_tile('Outline'), findsWidgets, reason: 'the saved set is otherwise respected');
     expect(_tile('Blur'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList('tool_hidden_v1'), unorderedEquals(['SelectLayer', 'Blur', 'Hand', 'Echo']));
+    expect(prefs.getStringList('tool_hidden_v1'), unorderedEquals(['Invert', 'Blur', 'Hand', 'Echo']));
     expect(prefs.getStringList('tool_hidden_arrived_v1'), unorderedEquals(['Blur', 'Hand', 'Echo']));
     await closeEditor(tester);
 
     // The user showed it afterwards: the next launch leaves that choice alone.
     await pumpEditor(tester, const Locale('en'), prefs: {
-      'tool_hidden_v1': <String>['SelectLayer'],
+      'tool_hidden_v1': <String>['Invert'],
       'tool_hidden_arrived_v1': <String>['Blur'],
     });
     expect(_tile('Blur'), findsWidgets);

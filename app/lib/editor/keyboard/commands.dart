@@ -86,7 +86,6 @@ const toolCommandIds = <String, String>{
   'CopyPaste': 'tool.copyPaste',
   'SelectShape': 'tool.select',
   'SelectByColor': 'tool.selectColor',
-  'SelectLayer': 'tool.selectLayer',
   'HsvShift': 'tool.hsv',
   'BrightnessContrast': 'tool.brightness',
   'Levels': 'tool.levels',
@@ -200,6 +199,16 @@ List<CommandDef> buildCommands() {
         enabled: _always,
         invoke: (a) => t.dsl == 'Onion' ? a.toggleOnion() : a.selectTool(t.dsl),
       ),
+    // Select layer pixels: once a row-3 tool, now a button on Select by color's row-1 (ADR
+    // 0081). The id is kept (ADR 0009), so a remapped key still works: it lands on Select by
+    // color and presses the button.
+    CommandDef(
+      id: 'tool.selectLayer',
+      label: (l) => l.toolSelectLayer,
+      category: CommandCategory.tools,
+      enabled: _always,
+      invoke: (a) => a.selectLayerPixels(),
+    ),
     // ---- Frames ----
     CommandDef(
       id: 'frame.prev',

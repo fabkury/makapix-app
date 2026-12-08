@@ -40,6 +40,7 @@ abstract class EditorAccess {
   // ---- tool / edit ----
   void selectTool(String dsl); // _selectTool: cancels drafts, pauses playback, etc.
   void toggleOnion();
+  void selectLayerPixels(); // Select by color's row-1 button, switching to that tool first (ADR 0081)
   void undo();
   void redo();
   void openHistory(); // the History list (ADR 0063), as holding the Undo tile does

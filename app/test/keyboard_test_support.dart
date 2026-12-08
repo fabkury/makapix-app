@@ -52,6 +52,8 @@ class FakeEditorAccess implements EditorAccess {
   @override
   void toggleOnion() => calls.add('toggleOnion');
   @override
+  void selectLayerPixels() => calls.add('selectLayerPixels');
+  @override
   void undo() => calls.add('undo');
   @override
   void redo() => calls.add('redo');

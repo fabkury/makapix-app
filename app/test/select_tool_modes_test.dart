@@ -25,5 +25,14 @@ void main() {
       expect(toolsWithTips.contains('SelectFree'), isFalse);
       expect(toolTip(appL10n, 'SelectShape'), contains('Lasso'));
     });
+
+    test('SelectLayer is no longer a tool: a row-1 button of Select by color (ADR 0081)', () {
+      expect(tools.any((t) => t.dsl == 'SelectLayer'), isFalse);
+      expect(toolsWithTips.contains('SelectLayer'), isFalse);
+      expect(kDefaultHiddenTools.contains('SelectLayer'), isFalse);
+      // A saved order, hidden set or pinned slot naming it heals against the catalog.
+      final all = [for (final t in tools) t.dsl];
+      expect(reconcileHiddenTools(['SelectLayer', 'Outline'], all), {'Outline'});
+    });
   });
 }

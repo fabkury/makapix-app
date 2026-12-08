@@ -116,6 +116,7 @@ void main() {
     byId['edit.undo']!.invoke(a);
     byId['tool.pencil']!.invoke(a);
     byId['tool.onion']!.invoke(a);
+    byId['tool.selectLayer']!.invoke(a); // a button of Select by color now (ADR 0081)
     byId['layer.up']!.invoke(a);
     byId['frame.next']!.invoke(a);
     byId['color.swap']!.invoke(a);
@@ -124,6 +125,7 @@ void main() {
       'undo',
       'selectTool:Pencil',
       'toggleOnion',
+      'selectLayerPixels',
       'moveLayer:1',
       'stepFrame:1',
       'swapWithPreviousColor',

@@ -492,7 +492,6 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // shared by both buttons). The shape is the engine token: 'Round' | 'Square' | 'Diamond'.
   int _selGrowBy = 1;
   String _selGrowShape = 'Round'; // l10n-ignore: engine token
-  int _alphaCutoff = 0; // Sel Lyr: alpha cutoff (0..254); pixels with alpha > this (opaque) are "selected"
   // Gradient: the first color is ALWAYS the primary color; the remaining (count-1) colors are
   // independent (_gradExtra). _gradCount is the total number of evenly-spaced colors, 2 up to
   // _gradMax (the engine's SetGradientStops has no cap of its own). These are the defaults;
@@ -942,12 +941,12 @@ class _EditorPageState extends ConsumerState<EditorPage>
   }
 
   // Tools whose canvas is inert (no drawing on tap/drag): the transform action groups, the Play
-  // group, and Sel Lyr (whose alpha→selection actions are triggered from row-1, not the canvas).
-  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _isWrapTool || _tool == 'SelectLayer';
+  // group, Echo and Wrap.
+  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _isWrapTool;
 
   // Freehand selection tools — their drag grows a live marquee preview, so the outline must be
   // re-pulled on every move (unlike paint tools). Excludes the inert SelectLayer. [audit F-9/F-11]
-  bool get _isSelectionTool => _tool.startsWith('Select') && _tool != 'SelectLayer';
+  bool get _isSelectionTool => _tool.startsWith('Select');
 
   // Off-finger "reticle" mode: dragging moves a cursor (drawn as a screen-space marching-ants
   // overlay) rather than the finger, and an action button effects one operation at a time. This

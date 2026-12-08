@@ -32,7 +32,6 @@ const Map<String, (_Msg short, _Msg name)> _names = {
   'CopyPaste': (_copyPasteShort, _copyPaste),
   'SelectShape': (_selectShort, _select),
   'SelectByColor': (_selectByColorShort, _selectByColor),
-  'SelectLayer': (_selectLayerShort, _selectLayer),
   'HsvShift': (_hsvShort, _hsv),
   'BrightnessContrast': (_brightnessShort, _brightness),
   'Levels': (_levelsShort, _levels),
@@ -77,7 +76,6 @@ const Map<String, _Msg> _tips = {
   'SelectCircle': _tipSelectCircle,
   'SelectPoly': _tipSelectPoly,
   'SelectByColor': _tipSelectByColor,
-  'SelectLayer': _tipSelectLayer,
   'HsvShift': _tipHsv,
   'BrightnessContrast': _tipBrightness,
   'Levels': _tipLevels,
@@ -114,7 +112,6 @@ String _tipSelectShape(AppLocalizations l) => l.tipSelectShape;
 String _tipSelectCircle(AppLocalizations l) => l.tipSelectCircle;
 String _tipSelectPoly(AppLocalizations l) => l.tipSelectPoly;
 String _tipSelectByColor(AppLocalizations l) => l.tipSelectByColor;
-String _tipSelectLayer(AppLocalizations l) => l.tipSelectLayer;
 String _tipHsv(AppLocalizations l) => l.tipHsv;
 String _tipBrightness(AppLocalizations l) => l.tipBrightness;
 String _tipLevels(AppLocalizations l) => l.tipLevels;
@@ -185,8 +182,6 @@ String _select(AppLocalizations l) => l.toolSelect;
 String _selectShort(AppLocalizations l) => l.toolSelectShort;
 String _selectByColor(AppLocalizations l) => l.toolSelectByColor;
 String _selectByColorShort(AppLocalizations l) => l.toolSelectByColorShort;
-String _selectLayer(AppLocalizations l) => l.toolSelectLayer;
-String _selectLayerShort(AppLocalizations l) => l.toolSelectLayerShort;
 String _hsv(AppLocalizations l) => l.toolHsv;
 String _hsvShort(AppLocalizations l) => l.toolHsvShort;
 String _brightness(AppLocalizations l) => l.toolBrightness;

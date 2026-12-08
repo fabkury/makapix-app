@@ -62,8 +62,10 @@ const tools = <ToolDef>[
   // (like the Shape tool groups Ellipse/Triangle/Rectangle). Rect/Oval draft the selection before
   // committing it; Lasso selects freeform immediately on release (the engine's SelectFree tool).
   ToolDef.custom('SelectShape', MpxIcons.select),
+  // Select by color also carries "Select layer pixels": a row-1 button (the former row-3
+  // Select Layer tool, folded in 2026-12-08, ADR 0081). The engine keeps its SelectLayer
+  // ToolKind for replay; the shell never selects it.
   ToolDef.custom('SelectByColor', MpxIcons.selColor),
-  ToolDef.custom('SelectLayer', MpxIcons.selLyr),
   ToolDef('HsvShift', Icons.palette),
   ToolDef('BrightnessContrast', Icons.brightness_6),
   ToolDef('Levels', Icons.tune),
@@ -156,7 +158,7 @@ List<String> restoreHiddenTool(List<String> visible, List<String> previousFull, 
 /// same rule); Onion 2026-12-06 (the same rule; the N key still toggles onion skinning while
 /// the tile is hidden).
 const Set<String> kDefaultHiddenTools = {
-  'Outline', 'SelectByColor', 'SelectLayer', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror', 'Wrap',
+  'Outline', 'SelectByColor', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror', 'Wrap',
   'Onion',
 };
 

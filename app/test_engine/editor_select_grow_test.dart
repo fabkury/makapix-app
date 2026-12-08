@@ -92,7 +92,7 @@ void main() {
 
   testWidgets('the other select tools do not carry the buttons', (tester) async {
     await pumpEditor(tester, const Locale('en'), prefs: const {'tool_hidden_v1': <String>[]});
-    for (final dsl in ['SelectByColor', 'SelectLayer']) {
+    for (final dsl in ['SelectByColor']) {
       await _tapInRow(tester, _tile(dsl));
       expect(find.byKey(const ValueKey('sel-expand')), findsNothing, reason: dsl);
       expect(find.byKey(const ValueKey('sel-contract')), findsNothing, reason: dsl);

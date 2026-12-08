@@ -171,6 +171,25 @@ extension _EditorControls on _EditorPageState {
         ),
       ));
     }
+    if (_tool == 'SelectByColor') {
+      // Select layer pixels (ADR 0081): the former row-3 Select Layer tool as one compact
+      // button, right after the Precision chip (user placement). One-shot, so no control tip.
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: Tooltip(
+          message: l10n.optSelectLayerTip,
+          child: ElevatedButton(
+            key: const ValueKey('select-layer-button'),
+            style: ElevatedButton.styleFrom(
+                minimumSize: const Size(40, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                backgroundColor: const Color(0xFF2E3237)),
+            onPressed: _selectLayerPixels,
+            child: Semantics(label: l10n.optSelectLayerTip, child: const MakapixIcon(MpxIcons.selLyr, size: 18)),
+          ),
+        ),
+      ));
+    }
     if (_isPrecision) {
       // off-finger reticle nudge pad (1px steps), shared by every precision tool
       children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeLeft, onPressed: () => _nudgeCursor(-1, 0), icon: const Icon(Icons.chevron_left)));
@@ -725,29 +744,6 @@ extension _EditorControls on _EditorPageState {
         ),
       ));
     }
-    if (_tool == 'SelectLayer') {
-      // Alpha cutoff: pixels with alpha > threshold (the opaque pixels) are "selected"
-      // (0 = all non-transparent; raise to keep only more-opaque pixels).
-      _labeledSlider(children, help: HelpTopic.alphaCutoff, l10n.optThreshold, _alphaCutoff.toDouble(), 0, 254, (v) {
-        setState(() => _alphaCutoff = v.round());
-        _send('SetAlphaCutoff($_alphaCutoff)');
-        _redraw(); // refresh the live preview overlay
-      });
-      // Replace/Add/Subtract/Intersect are one-off triggers (each applies the alpha→selection op
-      // against the current selection right now) — NOT a remembered/toggled mode.
-      // (label, engine mode) pairs: the engine's mode names are never shown.
-      for (final (name, mode) in [
-        (l10n.optReplace, 'Replace'), // l10n-ignore: engine mode
-        (l10n.optAdd, 'Add'), // l10n-ignore: engine mode
-        (l10n.optSubtract, 'Subtract'), // l10n-ignore: engine mode
-        (l10n.optIntersect, 'Intersect'), // l10n-ignore: engine mode
-      ]) {
-        children.add(_miniBtn(name, () => _act('SelectByAlpha($mode)')));
-      }
-      children.add(const SizedBox(width: 6));
-      children.add(_miniBtn(l10n.optAll, () => _act('SelectAll()')));
-      // Select None (and Invert) live on the Selection pill over the canvas.
-    }
     if (_tool == 'SelectShape') {
       // Which selection mode. Switching Rect↔Oval keeps any pending draft (re-previews it live)
       // and re-points the engine tool so Commit combines the right shape. Flipping to Lasso
@@ -767,7 +763,7 @@ extension _EditorControls on _EditorPageState {
         }
       }));
     }
-    if (_tool.startsWith('Select') && _tool != 'SelectLayer') {
+    if (_tool.startsWith('Select')) {
       const selModes = ['Replace', 'Add', 'Subtract', 'Intersect']; // l10n-ignore: engine modes
       children.add(_toggle([l10n.optReplace, l10n.optAdd, l10n.optSubtract, l10n.optIntersect],
           selModes.indexOf(_selMode),

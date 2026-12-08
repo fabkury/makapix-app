@@ -58,7 +58,6 @@ extension _EditorToolPrefs on _EditorPageState {
         'selMode': _selMode,
         'selGrowBy': _selGrowBy,
         'selGrowShape': _selGrowShape,
-        'alphaCutoff': _alphaCutoff,
         'gradKind': _gradKind,
         'gradSmooth': _gradSmooth,
         'flipFrame': _flipFrame,
@@ -140,7 +139,6 @@ extension _EditorToolPrefs on _EditorPageState {
     _selMode = r.oneOf('selMode', _selMode, _kSelModes);
     _selGrowBy = r.integer('selGrowBy', _selGrowBy, 1, kSelectionGrowMax);
     _selGrowShape = r.oneOf('selGrowShape', _selGrowShape, _kGrowShapes);
-    _alphaCutoff = r.integer('alphaCutoff', _alphaCutoff, 0, 254);
     _gradKind = r.oneOf('gradKind', _gradKind, _EditorPageState._gradKinds);
     _gradSmooth = r.boolean('gradSmooth', _gradSmooth);
     _flipFrame = r.boolean('flipFrame', _flipFrame);
