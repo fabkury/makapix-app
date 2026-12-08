@@ -21,7 +21,10 @@ Of **C6** (moderation & extras), **mod-hashtags shipped 2026-07-05**, and **in-a
 2026-08-06**: moderator post actions on the artwork kebab (hide/unhide · promote/demote · approve ·
 permanent delete), comment mod actions (delete/undelete · hide · purge), the User Management page
 (trust · hide · ban · reputation · email reveal), and the Moderation hub with the pending-approval
-queue; the reports queue, audit log, and pulse remain website-only. The
+queue. The **moderator queues** (messages/0020-mod-queue/, on `main` 2026-12-08, unreleased, aimed at
+1.28.0) add Decline for pending posts (with a Declined chip and an author's note), the **reports queue**,
+hub badges from `moderation-summary`, and the `post_pending` / `post_declined` notifications, all gated
+on the server's `moderation.mod_queue`; the audit log and pulse remain website-only. The
 two pillars sit under a neutral app shell
 (`lib/shell/app_shell.dart`): the app **opens on the Club pillar** (signed-out users get Club's welcome/sign-in
 funnel) and the editor is a co-equal feature reachable **without login** — the Club top bar's **Contribute**
@@ -298,8 +301,8 @@ store listings, slides and release notes in every language, and the flip (`kTran
     player registration & management (2026-07-17), and live notifications via SSE (2026-08-11, replacing
     the obsolete MQTT plan) shipped; the soft-player kiosk remains. **C6** moderation & extras — mod-hashtags shipped 2026-07-05; in-app moderation
     shipped 2026-08-06 (post kebab actions, comment mod menu, User Management incl. reputation +
-    email reveal, Moderation hub + pending-approval queue); still website-only: reports queue,
-    violations/badges panels, cross-user bulk PMD, recent-posts feed, pulse, audit log, metrics (see
+    email reveal, Moderation hub + pending-approval queue); the reports queue, Decline and hub badges
+    are on `main` (2026-12-08, gated on `mod_queue`); still website-only: violations/badges panels, cross-user bulk PMD, recent-posts feed, pulse, audit log, metrics (see
     `SPEC-CLUB.md` §28).
 12. **Mentions (`@handle` in comments and post descriptions)** — **server and website live on prod
     2026-09-22** (their PR #275); the **app side is built** and ships in the next store release.
