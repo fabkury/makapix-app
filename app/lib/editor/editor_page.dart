@@ -154,6 +154,7 @@ const _prefsClubBadgeKey = 'editor_club_badge_v1'; // ☰ → View → Notificat
 const _prefsPinnedThirdKey = 'toolbar_pinned3_v1'; // 3-row mode: which tool is pinned in the 3rd slot (long-press to change)
 const _prefsHiddenArrivedKey = 'tool_hidden_arrived_v1'; // hide-on-arrival tools already applied (ADR 0047)
 const _prefsHiddenKey = 'tool_hidden_v1'; // ☰ → View → Show/hide tools: dsl names hidden from the row-3 grid (ADR 0018)
+const _kFramesPreviewPref = 'editor.framesPreview_v1'; // the Frames page's preview, unfolded or not
 const _kFramesColumnsPref = 'editor.framesColumns_v1'; // the Frames page's grid density (ADR 0031), editor-wide
 const _kLayersRoomyRowsPref = 'editor.layersRoomyRows_v1'; // the Layers page's row density (ADR 0033), editor-wide
 const _kCurrentDrawing = 'editor.currentDrawingId'; // last-open library drawing (silent restore)
@@ -600,6 +601,13 @@ class _EditorPageState extends ConsumerState<EditorPage>
   Offset? _moveSelDragLast; // last canvas position while dragging the selection mask
   bool _onion = false;
   bool _grid = false;
+  // Division lines over the canvas (2026-12-08, asked for by Monster): 0 for none, else the
+  // canvas is cut into this many equal parts each way (2, 4, 8 or 16). A view choice like the
+  // pixel grid, and remembered with it.
+  int _gridDivisions = 0;
+  // Follow (2026-12-08, asked for by Monster): while the animation plays, the film strip marks
+  // the frame on screen and keeps it in view. A Play tool option, remembered (ADR 0068).
+  bool _playFollow = false;
   bool _overscan = false; // show the off-canvas gutter (dimmed) around the canvas
   bool _playing = false;
   // Vsync-driven playback preview (replaced the old Timer.periodic(33): late or lost timer
@@ -713,12 +721,22 @@ class _EditorPageState extends ConsumerState<EditorPage>
   ConstrainMode get _endpointConstrain => _constrainMode != ConstrainMode.free
       ? _constrainMode
       : (_constrainHeld ? ConstrainMode.diagonal : ConstrainMode.free);
-  // The pill shows exactly while the next canvas drag is one it constrains: Move, and Line /
-  // Gradient / Ruler, always (their first drag is already a positioning drag); the Paste, Text,
+  // A constrained freehand stroke (ADR 0083): where it began, the direction it latched once it
+  // had traveled far enough to tell (null until then), and the last cell of its line sent to
+  // the engine. All null / zero outside a stroke.
+  Offset? _strokeOrigin;
+  (int, int)? _strokeDir;
+  int _strokeN = 0;
+  // The brushes a finger drags freely, when it is the finger that paints (the off-finger
+  // reticle has its own arrows and is not constrained).
+  bool get _isFreehandStroke => _kBrushSizeTools.contains(_tool) && !_isPrecision;
+  // The pill shows exactly while the next canvas drag is one it constrains: Move, the freehand
+  // brushes (ADR 0083), and Line / Gradient / Ruler, always (their first drag is already a positioning drag); the Paste, Text,
   // Shape and Select Shape tools only while their Draft exists (only then is there something
   // to move).
   bool get _constrainPillVisible {
     return _tool == 'Move' ||
+        _isFreehandStroke ||
         _tool == 'Line' ||
         _tool == 'Gradient' ||
         _isRuler ||
@@ -811,6 +829,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The Frames page's column count (ADR 0031): 3–8, chosen by pinch or the page's menu, persisted
   // editor-wide (_kFramesColumnsPref).
   int _framesColumns = kFramesDefaultColumns;
+  bool _framesPreviewOpen = false; // the Frames page's preview section, as the artist left it
   // The Layers page's row density (ADR 0033): bigger rows on demand, persisted editor-wide.
   bool _layersRoomyRows = false;
   String? _dragTool; // tool dsl being long-press-dragged in row-3 (null = not dragging)
@@ -837,6 +856,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The frame tiles' scrolling list alone (not the menu button, not the Add / Duplicate pair):
   // the window an open layer sheet leaves in its barrier.
   final GlobalKey _filmStripKey = GlobalKey();
+  final GlobalKey _frameButtonsKey = GlobalKey();
   // Non-null while the layer sheet is open (see _LayerSheetLink).
   _LayerSheetLink? _layerSheetLink;
   // Controllers for the strips StripScroller's wheel remap drives (the film roll reuses

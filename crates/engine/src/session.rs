@@ -2485,8 +2485,25 @@ impl Session {
             self.note_live_skipped(live); // the erase goes ahead on the others, and says so
             true
         } else {
-            self.active_writable()
+            self.active_writable() && self.active_paints_where_shown()
         }
+    }
+
+    /// Whether a paint gesture on the active layer lands where the artist sees it. Under a
+    /// Transform that changes anything it does not: the tools write the layer's own pixels, and
+    /// the Effect then shows them turned, scaled or flipped, somewhere else (reported by the
+    /// user Monster, 2026-12-08: "most of the pixels become immune to the tools"). Such a
+    /// gesture is refused with the way out, Apply effects (user decision). A Transform that is
+    /// switched off, or changes nothing, is no obstacle. The Drafts that write through the
+    /// Transform on purpose (ADR 0076) do not come this way.
+    fn active_paints_where_shown(&mut self) -> bool {
+        let turned = self.doc.active_frame().active_layer().effects.iter().any(|e| {
+            e.on && matches!(&e.kind, crate::fx::EffectKind::Transform(t) if !t.is_identity())
+        });
+        if turned {
+            self.refuse("this layer has a transform, apply effects to paint on it");
+        }
+        !turned
     }
 
     /// The edge wrap a Move honors (ADR 0057): the Wrap tool's mode, or, when that is off, the

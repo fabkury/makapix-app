@@ -1044,6 +1044,41 @@ mod tests {
     }
 
     #[test]
+    fn painting_on_a_layer_shown_through_a_transform_is_refused() {
+        const WHY: &str = "this layer has a transform, apply effects to paint on it";
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ff0000); Stroke([(4,6),(11,9)])").unwrap();
+        // A quarter turn about the canvas center.
+        s.run_script("AddEffect(0,transform,8,8,0,0,1000,1000,1571,0,0,none,plain,1000)").unwrap();
+        let before = s.doc.content_hash();
+        let (seq0, _) = s.refusal_state();
+        let attempts = [
+            "SelectTool(Eraser); PointerDown(8,3); PointerMove(8,12); PointerUp()",
+            "SelectTool(Pencil); Tap(8,8)",
+            "SelectTool(Bucket); Tap(8,8)",
+            "SelectTool(Blur); BlurLayer()",
+        ];
+        for (i, a) in attempts.iter().enumerate() {
+            s.run_script(a).unwrap();
+            assert_eq!(s.doc.content_hash(), before, "{} changed nothing", a);
+            let (seq, why) = s.refusal_state();
+            assert!(seq > seq0 + i as u64, "{} was refused", a);
+            assert_eq!(why, Some(WHY), "{}", a);
+        }
+        // Switched off, the Transform shows the pixels where they are: painting is back.
+        s.run_script("SetEffectOn(0,0,false); SelectTool(Pencil); Tap(0,0)").unwrap();
+        assert_ne!(s.doc.content_hash(), before);
+        s.run_script("Undo(); SetEffectOn(0,0,true)").unwrap();
+        // Applied, the layer is plain pixels again.
+        s.run_script("ApplyEffects(0)").unwrap();
+        assert!(s.doc.active_frame().layers[0].effects.is_empty());
+        let (seq1, applied) = (s.refusal_state().0, s.doc.content_hash());
+        s.run_script("SelectTool(Pencil); Tap(0,0)").unwrap();
+        assert_eq!(s.refusal_state().0, seq1, "not refused");
+        assert_ne!(s.doc.content_hash(), applied);
+    }
+
+    #[test]
     fn a_rotate_or_scale_draft_kept_live_becomes_one_transform() {
         let mut s = Session::new(16, 16);
         s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(4,4,7,5); ShapeCommit()").unwrap();

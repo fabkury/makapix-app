@@ -215,4 +215,57 @@ void main() {
           const Offset(26, 19));
     });
   });
+
+  // Constrained freehand strokes (ADR 0083): the direction is asked once and latched.
+  group('strokeDirection', () {
+    test('Free never constrains, and a short travel cannot tell yet', () {
+      expect(strokeDirection(const Offset(30, 2), ConstrainMode.free), isNull);
+      expect(strokeDirection(const Offset(1, 1), ConstrainMode.straight), isNull);
+      expect(strokeDirection(const Offset(1, 0), ConstrainMode.diagonal), isNull);
+    });
+
+    test('Straight picks the dominant axis, with its sign', () {
+      expect(strokeDirection(const Offset(5, 2), ConstrainMode.straight), (1, 0));
+      expect(strokeDirection(const Offset(-5, 2), ConstrainMode.straight), (-1, 0));
+      expect(strokeDirection(const Offset(1, -4), ConstrainMode.straight), (0, -1));
+    });
+
+    test('Diagonal adds the 45 degree lines', () {
+      expect(strokeDirection(const Offset(4, 4), ConstrainMode.diagonal), (1, 1));
+      expect(strokeDirection(const Offset(-3, 4), ConstrainMode.diagonal), (-1, 1));
+      expect(strokeDirection(const Offset(6, 1), ConstrainMode.diagonal), (1, 0));
+    });
+
+    test('Isometric is the vertical or a 2:1 slope', () {
+      expect(strokeDirection(const Offset(0, 5), ConstrainMode.isometric), (0, 1));
+      expect(strokeDirection(const Offset(6, 3), ConstrainMode.isometric), (2, 1));
+      expect(strokeDirection(const Offset(-6, -3), ConstrainMode.isometric), (-2, -1));
+    });
+  });
+
+  group('strokeIndex and strokeCell', () {
+    test('a straight stroke projects the pointer onto its axis, both ways', () {
+      expect(strokeIndex((1, 0), const Offset(7, 5)), 7);
+      expect(strokeIndex((1, 0), const Offset(-3, 9)), -3);
+      expect(strokeCell((1, 0), 7), const Offset(7, 0));
+      expect(strokeCell((0, -1), 4), const Offset(0, -4));
+    });
+
+    test('a diagonal stroke lands on the nearest cell of the 45 degree line', () {
+      expect(strokeIndex((1, 1), const Offset(6, 4)), 5);
+      expect(strokeCell((1, 1), 5), const Offset(5, 5));
+      expect(strokeCell((-1, 1), 3), const Offset(-3, 3));
+    });
+
+    test('an isometric stroke is even pairs of pixels, every cell touching the last', () {
+      final cells = [for (var n = 0; n < 6; n++) strokeCell((2, 1), n)];
+      expect(cells, const [Offset(0, 0), Offset(1, 0), Offset(2, 1), Offset(3, 1), Offset(4, 2), Offset(5, 2)]);
+      // Behind the origin the pairs carry on unbroken.
+      expect(strokeCell((2, 1), -1), const Offset(-1, -1));
+      expect(strokeCell((2, 1), -2), const Offset(-2, -1));
+      expect(strokeCell((-2, 1), 3), const Offset(-3, 1));
+      // The pointer at (8, 4) is 8 cells along (two cells per step of the slope).
+      expect(strokeIndex((2, 1), const Offset(8, 4)), 8);
+    });
+  });
 }

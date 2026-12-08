@@ -50,6 +50,8 @@ final List<_Rule> _rules = [
   (RegExp(r'^this is an emoji layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveEmoji),
   (RegExp(r'^this is a gradient layer, rasterize it to paint on it$'), (l, m) => l.refuseLiveGradient),
   (RegExp(r'^effects: this layer already has a transform$'), (l, m) => l.refuseOneTransform),
+  // A stroke would land on the pixels as they are, not as the Transform shows them.
+  (RegExp(r'^this layer has a transform, apply effects to paint on it$'), (l, m) => l.refusePaintUnderTransform),
   (RegExp(r'^(\d+) live layers? left unchanged, rasterize to change$'),
       (l, m) => l.liveLayersSkipped(int.parse(m[1]!))),
   (RegExp(r'^(\d+) live layers? (?:was|were) rasterized by this change$'),

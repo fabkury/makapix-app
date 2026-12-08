@@ -297,7 +297,11 @@ class CropView {
 /// [nudgeKeyHandler]; the two share the owner's `onNudge`.
 class NudgeArrows extends StatefulWidget {
   final void Function(int dx, int dy) onNudge;
-  const NudgeArrows({super.key, required this.onNudge});
+
+  /// The editor's tool options row asks for full-size buttons (2026-12-08); the pages keep the
+  /// compact ones that fit their X/Y row.
+  final bool large;
+  const NudgeArrows({super.key, required this.onNudge, this.large = false});
   static const Duration repeatInterval = Duration(milliseconds: 66);
   @override
   State<NudgeArrows> createState() => _NudgeArrowsState();
@@ -329,8 +333,8 @@ class _NudgeArrowsState extends State<NudgeArrows> {
         onLongPressCancel: _stop,
         child: IconButton(
           tooltip: tip,
-          visualDensity: VisualDensity.compact,
-          icon: Icon(icon, size: 20),
+          visualDensity: widget.large ? VisualDensity.standard : VisualDensity.compact,
+          icon: Icon(icon, size: widget.large ? 26 : 20),
           onPressed: () => widget.onNudge(dx, dy),
         ),
       );

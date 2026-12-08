@@ -936,20 +936,22 @@ extension _EditorLive on _EditorPageState {
           }
         }
 
+        // What Add makes of [kind], and what Reset puts an Effect back to.
+        String fresh(String kind) => fxDefault(kind,
+            color: _hex(_primary),
+            w: _canvasW,
+            h: _canvasH,
+            gradient: _gradientSeed,
+            palette: (_state['active_palette'] as int?) ?? 0,
+            // A figure turns and scales about its own center, as under its own tools.
+            pivot2: figure == null ? null : (figure.ax + figure.bx + 1, figure.ay + figure.by + 1));
+
         Future<void> add() async {
           final hasTransform = list.any((e) => e.kind == 'transform');
           final kinds = [for (final k in kFxKinds) if (k != 'transform' || !hasTransform) k];
           final i = await _fxPickFromList(l.fxAdd, [for (final k in kinds) fxName(l, k)], -1);
           if (i == null) return;
-          final spec = fxDefault(kinds[i],
-              color: _hex(_primary),
-              w: _canvasW,
-              h: _canvasH,
-              gradient: _gradientSeed,
-              palette: (_state['active_palette'] as int?) ?? 0,
-              // A figure turns and scales about its own center, as under its own tools.
-              pivot2: figure == null ? null : (figure.ax + figure.bx + 1, figure.ay + figure.by + 1));
-          run('AddEffect($layer,$spec)');
+          run('AddEffect($layer,${fresh(kinds[i])})');
           final now = layerFx(_layerList()[layer]);
           if (kinds[i] == 'gradient' && now.length > list.length) {
             // A new Gradient overlay opens on the canvas to be placed (user decision, ADR
@@ -1045,6 +1047,18 @@ extension _EditorLive on _EditorPageState {
                             }
                           : null,
                       icon: const Icon(Icons.arrow_downward, size: 18),
+                    ),
+                    // Reset (2026-12-08, asked for by Monster): this Effect as Add would make
+                    // it now, in one undo step. It stays where it is in the list, and on or off.
+                    IconButton(
+                      key: ValueKey('fx-reset-$i'),
+                      tooltip: l.fxReset,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        drag.clear();
+                        run('SetEffect($layer,$i,${fresh(list[i].kind)})');
+                      },
+                      icon: const Icon(Icons.restart_alt, size: 18),
                     ),
                     IconButton(
                       key: ValueKey('fx-remove-$i'),

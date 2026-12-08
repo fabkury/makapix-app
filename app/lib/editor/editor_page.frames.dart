@@ -86,6 +86,11 @@ extension _EditorFrames on _EditorPageState {
           _framesColumns = c;
           _persistFramesColumns();
         },
+        previewOpen: _framesPreviewOpen,
+        onPreviewOpenChanged: (v) {
+          _framesPreviewOpen = v;
+          _persistFramesPreview();
+        },
       ),
     ));
     if (!mounted) return;
@@ -98,6 +103,13 @@ extension _EditorFrames on _EditorPageState {
       _redraw();
     }
     _revealActiveFrameAfterLayout();
+  }
+
+  Future<void> _persistFramesPreview() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kFramesPreviewPref, _framesPreviewOpen);
+    } catch (_) {}
   }
 
   Future<void> _persistFramesColumns() async {

@@ -15,6 +15,9 @@ const double kFrameTileLabelBand = 18;
 /// The active-frame marker: the film roll's blue, so "active" reads the same on both.
 const Color kFramesAccent = Color(0xFF4080C0);
 
+/// The preview's playhead marker: the film strip's Follow orange.
+const Color kFramesPlayhead = Color(0xFFE08A3C);
+
 /// The selection color (wash, border, check, rubber-band): amber, never the active blue, so a
 /// selected tile and the active tile stay distinguishable at a glance.
 const Color kFramesSelect = Color(0xFFFFC107);
@@ -35,6 +38,7 @@ class FrameTile extends StatelessWidget {
     required this.scale,
     this.blocked = false,
     this.hidden = false,
+    this.playhead = false,
   });
 
   final ui.Image? image;
@@ -55,6 +59,10 @@ class FrameTile extends StatelessWidget {
   /// hidden layer wears, in the corner the selection check does not use.
   final bool hidden;
 
+  /// The frame the page's preview is showing (2026-12-08): an orange border, over the active
+  /// blue and the selection amber, since it is where the eye is while the preview runs.
+  final bool playhead;
+
   @override
   Widget build(BuildContext context) {
     final img = image;
@@ -67,12 +75,12 @@ class FrameTile extends StatelessWidget {
         : const ColoredBox(color: _kThumbBg);
     // Active wins the border (it is the drawing target); a selected active tile still shows
     // the amber wash and check.
-    final border = active ? kFramesAccent : (selected ? kFramesSelect : Colors.black26);
+    final border = playhead ? kFramesPlayhead : (active ? kFramesAccent : (selected ? kFramesSelect : Colors.black26));
     return DecoratedBox(
       decoration: BoxDecoration(
         color: _kTileBg,
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: border, width: active || selected ? 2 : 1),
+        border: Border.all(color: border, width: active || selected || playhead ? 2 : 1),
       ),
       child: Column(children: [
         Expanded(

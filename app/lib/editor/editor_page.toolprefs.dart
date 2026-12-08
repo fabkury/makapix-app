@@ -89,6 +89,8 @@ extension _EditorToolPrefs on _EditorPageState {
         'echoAdvance': _echoAdvance,
         'constrain': _constrainMode.name,
         'grid': _grid,
+        'gridDivisions': _gridDivisions,
+        'playFollow': _playFollow,
       };
 
   /// Set the fields from [r]; a key that is missing or not acceptable keeps the field as it
@@ -173,6 +175,9 @@ extension _EditorToolPrefs on _EditorPageState {
     final constrain = r.oneOf('constrain', _constrainMode.name, [for (final m in ConstrainMode.values) m.name]);
     _constrainMode = ConstrainMode.values.firstWhere((m) => m.name == constrain);
     _grid = r.boolean('grid', _grid);
+    final div = r.integer('gridDivisions', _gridDivisions, 0, 16);
+    _gridDivisions = kGridDivisionChoices.contains(div) ? div : _gridDivisions;
+    _playFollow = r.boolean('playFollow', _playFollow);
   }
 
   /// The scope of the three adjustment tools. Their verbs are sent when the toggle changes and
@@ -264,10 +269,11 @@ extension _EditorToolPrefs on _EditorPageState {
     // Leaving for the default tool first ends every Draft and pending adjustment the usual way.
     if (_symOn) _setSymmetry(0, keepAxes: false);
     _selectTool('Pencil');
-    final grid = _grid;
+    final grid = _grid, gridDivisions = _gridDivisions;
     setState(() {
       _applyToolSettings(ToolSettingsReader.parse(_toolDefaultsJson));
       _grid = grid;
+      _gridDivisions = gridDivisions;
       _symAx = null;
       _symAy = null;
       // The older per-feature preferences.

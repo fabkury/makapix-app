@@ -196,12 +196,8 @@ extension _EditorControls on _EditorPageState {
     }
     if (_isPrecision) {
       // off-finger reticle nudge pad (1px steps), shared by every precision tool
-      children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeLeft, onPressed: () => _nudgeCursor(-1, 0), icon: const Icon(Icons.chevron_left)));
-      children.add(Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        InkWell(onTap: () => _nudgeCursor(0, -1), child: const Icon(Icons.keyboard_arrow_up, size: 18)),
-        InkWell(onTap: () => _nudgeCursor(0, 1), child: const Icon(Icons.keyboard_arrow_down, size: 18)),
-      ]));
-      children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeRight, onPressed: () => _nudgeCursor(1, 0), icon: const Icon(Icons.chevron_right)));
+      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster).
+      children.add(NudgeArrows(large: true, onNudge: _nudgeCursor));
       children.add(const SizedBox(width: 4));
       if (_tool == 'Eyedropper') {
         // PICK (one-time color pick at the reticle, off-finger). The eyedropper has no continuous
@@ -305,12 +301,8 @@ extension _EditorControls on _EditorPageState {
       label(_moveSelectionMode
           ? l10n.optMoveSelection
           : (hasSel ? l10n.optMovePixels : (_moveFrameMode ? l10n.optMoveFrame : l10n.optMoveLayer)));
-      children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeLeft, onPressed: () => _nudgeMove(-1, 0), icon: const Icon(Icons.chevron_left)));
-      children.add(Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        InkWell(onTap: () => _nudgeMove(0, -1), child: const Icon(Icons.keyboard_arrow_up, size: 18)),
-        InkWell(onTap: () => _nudgeMove(0, 1), child: const Icon(Icons.keyboard_arrow_down, size: 18)),
-      ]));
-      children.add(IconButton(iconSize: 20, tooltip: l10n.optNudgeRight, onPressed: () => _nudgeMove(1, 0), icon: const Icon(Icons.chevron_right)));
+      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster).
+      children.add(NudgeArrows(large: true, onNudge: _nudgeMove));
       // (Wrap was a chip here until ADR 0057; it is the Wrap tool's mode now.)
       children.add(_slowChip()); // at the END of row-1 by decision (ADR 0020)
     }
@@ -1315,6 +1307,22 @@ extension _EditorControls on _EditorPageState {
       children.add(const SizedBox(width: 6));
       // Go to… — type a frame number and jump to it (also auto-pauses playback first).
       children.add(_miniBtn(l10n.optGoTo, _gotoFrameDialog));
+      // Follow: the film strip marks the frame on screen while the animation plays.
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('play-follow-chip'),
+          selected: _playFollow,
+          label: Text(l10n.optFollow),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.playFollow),
+          selectedColor: const Color(0xFF30A050),
+          onSelected: (v) {
+            setState(() => _playFollow = v);
+            _showHelp(HelpTopic.playFollow);
+            if (v && _playing) _followPlayhead(_playheadVN.value);
+          },
+        ),
+      ));
     }
 
     return Container(

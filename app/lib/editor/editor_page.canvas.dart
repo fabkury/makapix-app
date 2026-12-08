@@ -427,6 +427,15 @@ extension _EditorCanvas on _EditorPageState {
                   size: Size.infinite,
                 ),
               ),
+            // The division lines: above the pixel grid, and shown at every zoom.
+            if (_gridDivisions > 0)
+              RepaintBoundary(
+                child: CustomPaint(
+                  key: const ValueKey('grid-divisions'),
+                  painter: DivisionGridPainter(engine.width, engine.height, vScale, vOff, _gridDivisions),
+                  size: Size.infinite,
+                ),
+              ),
             // The symmetry axis (ADR 0026): dashed magenta line(s), above the grid and the onion
             // skin, below the cursor and handles; hidden during playback and whenever the active
             // tool does not mirror (user decisions) — the setting stays on, only the lines go.
@@ -758,6 +767,11 @@ extension _EditorCanvas on _EditorPageState {
     final p = _toCanvas(pos, box);
     _paintLastCx = p.dx.toInt(); // seed the same-cell dedupe stamp [battery F4]
     _paintLastCy = p.dy.toInt();
+    // A freehand stroke is constrained from where it lands (ADR 0083); the mode is read again
+    // on every move until the direction latches, so a Shift pressed just after the press counts.
+    _strokeOrigin = _isFreehandStroke ? Offset(p.dx.toInt().toDouble(), p.dy.toInt().toDouble()) : null;
+    _strokeDir = null;
+    _strokeN = 0;
     if (_tool == 'Eraser') {
       _eraserX = p.dx.toInt();
       _eraserY = p.dy.toInt();
@@ -896,6 +910,7 @@ extension _EditorCanvas on _EditorPageState {
       _abortPixelTap();
       _send('PointerDown($_tapCx,$_tapCy)');
     }
+    if (_constrainStroke(cx, cy)) return;
     // Same-cell dedupe: a repeat of the last cell adds nothing for the stroke tools (the
     // engine interpolates between DISTINCT cells; an Eyedropper re-pick of the same cell is
     // the same color). The Airbrush is excluded — it sprays per EVENT (airbrush_active in
@@ -915,6 +930,61 @@ extension _EditorCanvas on _EditorPageState {
     // strips (each doing per-tile FFI hashes) must NOT rebuild on every move. Only selection
     // tools / Move re-pull the marquee; Eraser's footprint is recombined cheaply. [audit F-9/F-11]
     _redraw(full: false, refetchSelection: _isSelectionTool || _tool == 'Move');
+  }
+
+  // A freehand stroke under Constrain (ADR 0083). True when this move was dealt with here: the
+  // stroke is held to a line through where it began, in the direction it first traveled.
+  // Input-space only, like every other constraint: the engine and the Journal see ordinary
+  // PointerMove cells, every one of them on the line.
+  bool _constrainStroke(int cx, int cy) {
+    final origin = _strokeOrigin;
+    if (origin == null) return false;
+    final total = Offset(cx.toDouble(), cy.toDouble()) - origin;
+    var dir = _strokeDir;
+    if (dir == null) {
+      final mode = _moveConstrain;
+      if (mode == ConstrainMode.free) {
+        // Unconstrained so far. Once paint has left the origin the stroke stays free: a
+        // constraint switched on mid-stroke has no line to hold it to.
+        if (total != Offset.zero) _strokeOrigin = null;
+        return false;
+      }
+      dir = strokeDirection(total, mode);
+      if (dir == null) return true; // too short to tell the direction yet: paint nothing
+      _strokeDir = dir;
+    }
+    final n = strokeIndex(dir, total);
+    if (n == _strokeN && _tool != 'Airbrush') return true;
+    // An isometric line is sent cell by cell (the engine joins two cells with a plain line,
+    // which is not the even two-pixel step); the others are straight between any two cells.
+    final cells = <int>[];
+    if (dir.$1.abs() == 2 && n != _strokeN) {
+      for (var i = _strokeN; i != n;) {
+        i += n > i ? 1 : -1;
+        cells.add(i);
+      }
+    } else {
+      cells.add(n);
+    }
+    _strokeN = n;
+    final buf = StringBuffer();
+    var x = 0, y = 0;
+    for (final i in cells) {
+      final c = origin + strokeCell(dir, i);
+      x = c.dx.toInt();
+      y = c.dy.toInt();
+      if (buf.isNotEmpty) buf.write('; ');
+      buf.write('PointerMove($x,$y)');
+    }
+    _paintLastCx = x;
+    _paintLastCy = y;
+    if (_tool == 'Eraser') {
+      _eraserX = x;
+      _eraserY = y;
+    }
+    _send(buf.toString());
+    _redraw(full: false, refetchSelection: false);
+    return true;
   }
 
   void _endDraw() {
@@ -1004,6 +1074,8 @@ extension _EditorCanvas on _EditorPageState {
       _eraserY = null;
     }
     _paintLastCx = _paintLastCy = null; // stroke over — drop the dedupe stamp [battery F4]
+    _strokeOrigin = null;
+    _strokeDir = null;
     _send('PointerUp()');
     if (_tapDown != null) {
       // It was a tap: the one-pixel stroke stands (recorded by the send above), and the

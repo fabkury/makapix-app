@@ -51,11 +51,15 @@ class FrameGrid extends StatefulWidget {
     required this.onBand,
     required this.onColumnsChanged,
     this.blocked = const {},
+    this.playheadIndex,
   });
 
   final List<FrameInfo> frames;
   final FrameSelection selection;
   final int activeIndex;
+
+  /// The frame the page's preview shows, if it is unfolded.
+  final int? playheadIndex;
   final int columns;
   final double thumbAspect;
   final double scale;
@@ -382,6 +386,7 @@ class FrameGridState extends State<FrameGrid> {
               scale: widget.scale,
               blocked: widget.blocked.contains(f.id),
               hidden: f.hidden,
+              playhead: i == widget.playheadIndex,
             ),
           );
         },

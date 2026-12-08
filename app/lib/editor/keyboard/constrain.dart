@@ -102,3 +102,41 @@ Offset constrainTotal(Offset total, ConstrainMode mode, {bool pixelSpan = false}
 /// ([snapToIsometric]).
 Offset constrainEndpoint(Offset anchor, Offset moving, ConstrainMode mode, {bool pixelSpan = false}) =>
     anchor + constrainTotal(moving - anchor, mode, pixelSpan: pixelSpan);
+
+/// The direction a constrained freehand stroke is held to (ADR 0083), as a step on the pixel
+/// lattice: `(±1, 0)` / `(0, ±1)`, a 45° `(±1, ±1)`, or an isometric `(±2, ±1)`. Null while
+/// [total], the stroke's travel from where it began, is too short to tell, and under Free.
+///
+/// Unlike every other constrained drag, a stroke keeps the direction it started in: paint
+/// cannot be taken back, so swinging to another direction mid-stroke would leave the first one
+/// on the canvas. The caller asks once per stroke and latches the answer.
+(int, int)? strokeDirection(Offset total, ConstrainMode mode) {
+  if (mode == ConstrainMode.free) return null;
+  if (math.max(total.dx.abs(), total.dy.abs()) < 2) return null;
+  final r = constrainTotal(total, mode);
+  int sign(double v) => v < 0 ? -1 : 1;
+  if (r == Offset.zero) return null;
+  if (r.dx == 0) return (0, sign(r.dy));
+  if (r.dy == 0) return (sign(r.dx), 0);
+  if (r.dx.abs() == r.dy.abs()) return (sign(r.dx), sign(r.dy));
+  return (2 * sign(r.dx), sign(r.dy));
+}
+
+/// How far along [dir] the pointer has traveled, in cells of the stroke's line: the nearest
+/// cell to [total]'s projection. Negative behind the origin. For an isometric direction a cell
+/// is one pixel across (two of them per pixel up or down), see [strokeCell].
+int strokeIndex((int, int) dir, Offset total) {
+  final (a, b) = dir;
+  final along = (total.dx * a + total.dy * b) / (a * a + b * b);
+  return (a.abs() == 2 ? along * 2 : along).round();
+}
+
+/// Cell [n] of the stroke's line, as an offset from where the stroke began. Straight and
+/// diagonal lines step one whole [dir] per cell. An isometric line steps one pixel across per
+/// cell and one pixel up or down every second cell, so that consecutive cells always touch and
+/// the line is drawn as even pairs of pixels (the pixel-perfect 2:1 line of ADR 0055).
+Offset strokeCell((int, int) dir, int n) {
+  final (a, b) = dir;
+  if (a.abs() == 2) return Offset((a ~/ 2 * n).toDouble(), (b * (n >> 1)).toDouble());
+  return Offset((a * n).toDouble(), (b * n).toDouble());
+}

@@ -66,28 +66,11 @@ extension _EditorTimeline on _EditorPageState {
           if (cached == null || cached.hash != hash) _genFrameThumb(i, hash);
           final sel = i == active;
           final hidden = i < hiddenFrames.length && hiddenFrames[i];
-          return GestureDetector(
-            onTap: () {
-              // Under an open layer sheet (the strip shows through its barrier): the sheet moves
-              // to the tapped frame's layers and stays open. Nothing else a tile does applies.
-              final sheet = _layerSheetLink;
-              if (sheet != null) {
-                if (sheet.busy() || i == engine.activeFrame) return;
-                _clearLayerGroup(); // the group indexed the previous frame's layers
-                _act('SetActiveFrame($i)');
-                sheet.frameChanged();
-                return;
-              }
-              final second = _stripSecondTap(-1 - i);
-              if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
-              _act('SetActiveFrame($i)');
-              // Double-tap: the Frames page, which opens scrolled to the active frame (the page's
-              // own double-tap comes back here).
-              if (second && i == engine.activeFrame) _openFramesPage();
-            },
-            onLongPress: () => _frameMenuUnlessLayerSheet(i),
-            onSecondaryTap: () => _frameMenuUnlessLayerSheet(i),
-            child: Container(
+          // The tile, with [playhead] true when Follow marks it as the frame on screen: an
+          // orange border (the Pause button's color) over the Active frame's blue one, since
+          // the Playhead and the Active target are different things (ADR 0012).
+          Widget tile(bool playhead) => Container(
+              key: playhead ? const ValueKey('film-playhead') : null,
               width: vertical ? null : tileMain + 6,
               height: vertical ? tileMain + 6 : null,
               margin: vertical
@@ -96,7 +79,9 @@ extension _EditorTimeline on _EditorPageState {
               decoration: BoxDecoration(
                 color: const Color(0xFF101214),
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: sel ? const Color(0xFF4080C0) : Colors.black26, width: sel ? 2 : 1),
+                border: Border.all(
+                    color: playhead ? const Color(0xFFE08A3C) : (sel ? const Color(0xFF4080C0) : Colors.black26),
+                    width: (playhead || sel) ? 2 : 1),
               ),
               child: Column(children: [
                 Expanded(
@@ -128,10 +113,38 @@ extension _EditorTimeline on _EditorPageState {
                       padding: EdgeInsets.only(right: 2),
                       child: Icon(Icons.visibility_off, size: 9, color: Colors.white54),
                     ),
-                  Text('${i + 1}', style: TextStyle(fontSize: 9, color: sel ? Colors.white : (hidden ? Colors.white38 : Colors.white54))),
+                  Text('${i + 1}',
+                      style: TextStyle(
+                          fontSize: 9, color: (sel || playhead) ? Colors.white : (hidden ? Colors.white38 : Colors.white54))),
                 ]),
               ]),
-            ),
+            );
+          return GestureDetector(
+            onTap: () {
+              // Under an open layer sheet (the strip shows through its barrier): the sheet moves
+              // to the tapped frame's layers and stays open. Nothing else a tile does applies.
+              final sheet = _layerSheetLink;
+              if (sheet != null) {
+                if (sheet.busy() || i == engine.activeFrame) return;
+                _clearLayerGroup(); // the group indexed the previous frame's layers
+                _act('SetActiveFrame($i)');
+                sheet.frameChanged();
+                return;
+              }
+              final second = _stripSecondTap(-1 - i);
+              if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
+              _act('SetActiveFrame($i)');
+              // Double-tap: the Frames page, which opens scrolled to the active frame (the page's
+              // own double-tap comes back here).
+              if (second && i == engine.activeFrame) _openFramesPage();
+            },
+            onLongPress: () => _frameMenuUnlessLayerSheet(i),
+            onSecondaryTap: () => _frameMenuUnlessLayerSheet(i),
+            // While Follow plays, only the tile listens to the Playhead: the strip itself (and
+            // its per-tile hashes) is not rebuilt on a tick.
+            child: (_playing && _playFollow)
+                ? ValueListenableBuilder<int>(valueListenable: _playheadVN, builder: (_, at, _) => tile(at == i))
+                : tile(false),
           );
         },
       ),
@@ -144,12 +157,16 @@ extension _EditorTimeline on _EditorPageState {
       // Two one-tap buttons sharing the band's end: New frame, and Duplicate frame right below it
       // (side by side in the landscape column). Neither has a hold action.
       SizedBox(
+        key: _frameButtonsKey,
         width: vertical ? null : 48,
         height: vertical ? 48 : null,
         child: Flex(direction: vertical ? Axis.horizontal : Axis.vertical, children: [
-          Expanded(child: _frameStripButton(context.l10n.editorAddFrame, Icons.add_box, _addFrame)),
           Expanded(
-            child: _frameStripButton(context.l10n.cmdDuplicateFrame, Icons.control_point_duplicate, _duplicateFrame),
+            child: _frameStripButton(context.l10n.editorAddFrame, Icons.add_box, () => _frameButton(_addFrame)),
+          ),
+          Expanded(
+            child: _frameStripButton(
+                context.l10n.cmdDuplicateFrame, Icons.control_point_duplicate, () => _frameButton(_duplicateFrame)),
           ),
         ]),
       ),
@@ -170,14 +187,39 @@ extension _EditorTimeline on _EditorPageState {
     if (_layerSheetLink == null) _frameMenu(i);
   }
 
-  // Where the frame tiles' list sits in the navigator's overlay: the window an open layer sheet
-  // leaves in its barrier. Null when the strip is not on screen (the tight layout drops it).
+  // A tap on the strip's Add frame or Duplicate frame button. Under an open layer sheet (the
+  // buttons show through its barrier since 2026-12-08, asked for by Monster) the sheet stays
+  // open and moves to the new frame's layers, as it does for a tap on a frame tile.
+  void _frameButton(VoidCallback verb) {
+    final sheet = _layerSheetLink;
+    if (sheet == null) {
+      verb();
+      return;
+    }
+    if (sheet.busy()) return;
+    final count = engine.frameCount;
+    verb();
+    if (engine.frameCount != count) sheet.frameChanged(); // at the frame cap nothing happened
+  }
+
+  // Where the frame tiles' list and the two buttons that end it sit in the navigator's overlay:
+  // the window an open layer sheet leaves in its barrier. Null when the strip is not on screen
+  // (the tight layout drops it).
   Rect? _filmStripRect() {
     if (!mounted) return null;
-    final box = _filmStripKey.currentContext?.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     final overlay = Navigator.of(context).overlay?.context.findRenderObject();
-    return box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    Rect? of(GlobalKey key) {
+      final box = key.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+      return box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    }
+
+    final strip = of(_filmStripKey);
+    if (strip == null) return null;
+    // The buttons sit right after the list in the same band, so the two boxes' bounding
+    // rectangle is the band's end (and the hairline between them).
+    final buttons = of(_frameButtonsKey);
+    return buttons == null ? strip : strip.expandToInclude(buttons);
   }
 
   // Whether this tap on a strip tile is the second one on the same tile inside the double-tap
@@ -583,12 +625,56 @@ extension _EditorTimeline on _EditorPageState {
         _sheetItem(ctx, Icons.swap_vert, ctx.l10n.canvasFlipV, () => _act('FlipCanvasV()')),
       ]);
 
-  void _viewMenu() => _editorSubMenu(context.l10n.menuView, (ctx) => [
-        _sheetItem(ctx, _grid ? Icons.grid_on : Icons.grid_off,
-            _grid ? ctx.l10n.viewGridOn : ctx.l10n.viewGridOff, () {
-          setState(() => _grid = !_grid);
+  // View > Grid…: the pixel grid's switch and the Divisions picker. The sheet stays open and
+  // has no scrim, so each choice shows on the canvas behind it at once.
+  void _gridSheet() {
+    showAppSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFF1A1C1F),
+      barrierColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        final l = ctx.l10n;
+        void change(VoidCallback f) {
+          setState(f);
+          setS(() {});
           _redraw();
-        }),
+        }
+
+        return _sheetScaffold(ctx, [
+          Text(l.gridTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          SwitchListTile(
+            key: const ValueKey('grid-pixel'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.gridPixel),
+            subtitle: Text(l.gridPixelSub, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+            value: _grid,
+            onChanged: (v) => change(() => _grid = v),
+          ),
+          const SizedBox(height: 4),
+          Text(l.gridDivisions, style: const TextStyle(fontSize: 14)),
+          const SizedBox(height: 2),
+          Text(l.gridDivisionsSub, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final d in kGridDivisionChoices)
+              ChoiceChip(
+                key: ValueKey('grid-div-$d'),
+                selected: _gridDivisions == d,
+                showCheckmark: false,
+                selectedColor: const Color(0xFF30A050),
+                label: Text(d == 0 ? l.optOff : '$d × $d'),
+                onSelected: (_) => change(() => _gridDivisions = d),
+              ),
+          ]),
+          const SizedBox(height: 8),
+        ]);
+      }),
+    );
+  }
+
+  void _viewMenu() => _editorSubMenu(context.l10n.menuView, (ctx) => [
+        _sheetItem(ctx, (_grid || _gridDivisions > 0) ? Icons.grid_on : Icons.grid_off, ctx.l10n.viewGrid, _gridSheet),
         _sheetItem(
           ctx,
           _overscan ? Icons.crop_free : Icons.crop_din,
@@ -907,11 +993,23 @@ extension _EditorTimeline on _EditorPageState {
                         left: 0,
                         top: 0,
                         child: GestureDetector(
+                          key: ValueKey('layer-eye-$i'),
+                          behavior: HitTestBehavior.opaque,
                           onTap: () => _act('SetLayerVisible($i, ${!visible})'),
-                          child: Container(
-                            padding: const EdgeInsets.all(1),
-                            color: const Color(0xCC000000),
-                            child: Icon(visible ? Icons.visibility : Icons.visibility_off, size: 13, color: Colors.white70),
+                          // An 18 px eye in a 22 px box, inside a 28 px corner that takes the tap
+                          // (2026-12-08, asked for by Monster; it was a 13 px icon in a 15 px box).
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                color: const Color(0xCC000000),
+                                child:
+                                    Icon(visible ? Icons.visibility : Icons.visibility_off, size: 18, color: Colors.white70),
+                              ),
+                            ),
                           ),
                         ),
                       ),

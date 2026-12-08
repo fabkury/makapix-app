@@ -39,6 +39,7 @@ extension _EditorEngine on _EditorPageState {
       final patRecents = prefs.getStringList(_kPatternRecentsPref);
       final patColors = prefs.getStringList(_kPatternColorsPref);
       final framesColumns = prefs.getInt(_kFramesColumnsPref);
+      final framesPreview = prefs.getBool(_kFramesPreviewPref) ?? false;
       final layersRoomy = prefs.getBool(_kLayersRoomyRowsPref);
       final all = tools.map((t) => t.dsl).toList();
       List<String>? reconciled;
@@ -53,6 +54,7 @@ extension _EditorEngine on _EditorPageState {
         setState(() {
           if (reconciled != null) _toolOrder = reconciled;
           if (framesColumns != null) _framesColumns = framesColumns.clamp(kFramesMinColumns, kFramesMaxColumns);
+          _framesPreviewOpen = framesPreview;
           if (layersRoomy != null) _layersRoomyRows = layersRoomy;
           _threeRowPref = threeRow;
           _clubBadge = clubBadge;
@@ -1807,9 +1809,29 @@ extension _EditorEngine on _EditorPageState {
   void _showPlayFrame(int frame) {
     _playShownFrame = frame;
     _playheadVN.value = frame; // row-1's live frame counter (no full-tree rebuild)
+    if (_playFollow) _followPlayhead(frame);
     // Route through the presenter (single _imageVN publisher; no full-tree setState, so the
     // row-3 tiles stay stable and tappable during playback). [battery R1]
     _redraw(full: false, refetchSelection: false);
+  }
+
+  // Follow: keep the Playhead's tile in view on the film strip. A jump, never an animated
+  // scroll: at playback speed the next tick would land in the middle of the last one's ease.
+  void _followPlayhead(int frame) {
+    if (!_filmCtrl.hasClients || _filmTileExtent <= 0) return;
+    final pos = _filmCtrl.position;
+    final start = 4 + frame * _filmTileExtent; // 4 = the strip's leading padding
+    final end = start + _filmTileExtent;
+    double target;
+    if (start < pos.pixels) {
+      target = start;
+    } else if (end > pos.pixels + pos.viewportDimension) {
+      target = end - pos.viewportDimension;
+    } else {
+      return;
+    }
+    final maxExtent = math.max(0.0, engine.frameCount * _filmTileExtent + 8 - pos.viewportDimension);
+    _filmCtrl.jumpTo(target.clamp(0.0, maxExtent).toDouble());
   }
 
   void _maybeParkOnTimer(int nextUs) {

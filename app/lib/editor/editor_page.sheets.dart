@@ -696,6 +696,22 @@ extension _EditorSheets on _EditorPageState {
           const SizedBox(height: 8),
           const Divider(height: 1),
           const SizedBox(height: 4),
+          // Clear (2026-12-08, asked for by Monster): the Layers page's Clear for this one layer.
+          // One tap by decision: it is one undo step and the sheet stays open. A Live layer
+          // draws itself and has no pixels of its own to clear, and a locked one refuses.
+          KeyedSubtree(
+            key: const ValueKey('layer-clear'),
+            child: _sheetBtn(
+                Icons.layers_clear,
+                ctx.l10n.layerClear,
+                (locked || layerLive(l) != null)
+                    ? null
+                    : () {
+                        _act(layerSetDsl('ClearLayers', [cur])); // l10n-ignore: engine verb
+                        if (ctx.mounted) setS(() {});
+                      }),
+          ),
+          const SizedBox(height: 6),
           _sheetDelete(ctx.l10n.layerDelete, count > 1
               ? () {
                   _remapLayerGroupRemoved(cur); // matches the engine's own remap

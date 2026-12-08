@@ -26,6 +26,7 @@ import 'frame_duration_page.dart';
 import 'frame_grid.dart';
 import 'frame_grid_geometry.dart';
 import 'frame_model.dart';
+import 'frame_preview.dart';
 import 'frame_selection.dart';
 import 'frame_set.dart';
 import 'frame_thumb_cache.dart';
@@ -43,11 +44,22 @@ const int _kThumbMaxSide = 96;
 enum _BatchKind { structural, duplicate, repeat, content, durations }
 
 class FramesPage extends StatefulWidget {
-  const FramesPage({super.key, required this.host, this.columns = kFramesDefaultColumns, this.onColumnsChanged});
+  const FramesPage({
+    super.key,
+    required this.host,
+    this.columns = kFramesDefaultColumns,
+    this.onColumnsChanged,
+    this.previewOpen = false,
+    this.onPreviewOpenChanged,
+  });
 
   final FramesHost host;
   final int columns;
   final ValueChanged<int>? onColumnsChanged;
+
+  /// Whether the animation preview starts unfolded; the editor remembers the last choice.
+  final bool previewOpen;
+  final ValueChanged<bool>? onPreviewOpenChanged;
 
   @override
   State<FramesPage> createState() => _FramesPageState();
@@ -61,6 +73,8 @@ class _FramesPageState extends State<FramesPage> {
   Map<int, int> _indexOf = const {};
   FrameSelection _sel = FrameSelection.empty;
   late int _columns = widget.columns.clamp(kFramesMinColumns, kFramesMaxColumns);
+  late bool _previewOpen = widget.previewOpen;
+  int? _playhead; // the frame the preview shows, while it is unfolded
 
   final ScrollController _scroll = ScrollController();
   final GlobalKey<FrameGridState> _gridKey = GlobalKey<FrameGridState>();
@@ -557,12 +571,30 @@ class _FramesPageState extends State<FramesPage> {
           autofocus: true,
           onKeyEvent: _onKey,
           child: Column(children: [
+            FramePreview(
+              host: host,
+              frames: _frames,
+              open: _previewOpen,
+              onOpenChanged: (v) {
+                setState(() => _previewOpen = v);
+                widget.onPreviewOpenChanged?.call(v);
+              },
+              onPlayhead: (i) {
+                if (i == _playhead) return;
+                setState(() => _playhead = i);
+                // The grid keeps the frame on show in view, as the film strip does under Follow.
+                if (i != null) _gridKey.currentState?.revealIndex(i);
+              },
+              // A third of the page at most, so the grid keeps most of it.
+              viewHeight: (MediaQuery.sizeOf(context).height * 0.3).clamp(120.0, 320.0),
+            ),
             Expanded(
               child: FrameGrid(
                 key: _gridKey,
                 frames: _frames,
                 selection: _sel,
                 activeIndex: host.activeFrameIndex,
+                playheadIndex: _playhead,
                 columns: _columns,
                 thumbAspect: _thumbAspect,
                 scale: scale,

@@ -927,6 +927,94 @@ class GridPainter extends CustomPainter {
       o.cols != cols || o.rows != rows || o.scale != scale || o.off != off;
 }
 
+/// The choices of the View menu's Divisions picker: none, or the canvas cut into this many equal
+/// parts each way.
+const List<int> kGridDivisionChoices = [0, 2, 4, 8, 16];
+
+/// Where the lines that cut [extent] pixels into [divisions] equal parts fall, as
+/// `(pixel boundary, level)` pairs, edges left out. Level 1 is the half, 2 the quarters, 3 the
+/// eighths, 4 the sixteenths: the coarser the cut, the heavier its line. A boundary is a whole
+/// pixel (the nearest one when the extent does not divide evenly), and a canvas too small for
+/// the count keeps one line per boundary, the coarsest that lands there.
+List<(int, int)> gridDivisionLines(int extent, int divisions) {
+  if (divisions < 2 || extent < 2) return const [];
+  final byPos = <int, int>{};
+  for (var k = 1; k < divisions; k++) {
+    final pos = (k * extent / divisions).round();
+    if (pos <= 0 || pos >= extent) continue;
+    // k / divisions in lowest terms has a power-of-two denominator; its exponent is the level.
+    var level = 0;
+    for (var d = divisions, n = k; d > 1; d ~/= 2) {
+      if (n.isOdd) {
+        for (var e = d; e > 1; e ~/= 2) {
+          level++;
+        }
+        break;
+      }
+      n ~/= 2;
+    }
+    final had = byPos[pos];
+    if (had == null || level < had) byPos[pos] = level;
+  }
+  final out = [for (final e in byPos.entries) (e.key, e.value)]..sort((a, b) => a.$1.compareTo(b.$1));
+  return out;
+}
+
+/// The division lines (2026-12-08): the canvas cut into halves, quarters, eighths or sixteenths,
+/// drawn in SCREEN space like the pixel grid but at every zoom, since they are few. The weight
+/// of a line says how coarse its cut is. Light blue over a dark edge, so a line reads on light
+/// and on dark artwork alike.
+class DivisionGridPainter extends CustomPainter {
+  final int cols, rows; // canvas size in pixels
+  final double scale; // screen px per canvas px
+  final Offset off; // canvas top-left in screen px
+  final int divisions;
+  const DivisionGridPainter(this.cols, this.rows, this.scale, this.off, this.divisions);
+
+  // Line width in logical px for levels 1..4.
+  static const List<double> widths = [2.5, 1.75, 1.0, 0.0];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (divisions < 2 || cols <= 0 || rows <= 0) return;
+    final x0 = off.dx, y0 = off.dy;
+    final right = x0 + cols * scale, bottom = y0 + rows * scale;
+    final xs = gridDivisionLines(cols, divisions), ys = gridDivisionLines(rows, divisions);
+    // Finest first, so that a heavier line is never crossed over by a lighter one.
+    for (var level = 4; level >= 1; level--) {
+      final w = widths[level - 1];
+      final lines = <Offset>[];
+      for (final (x, l) in xs) {
+        if (l == level) lines..add(Offset(x0 + x * scale, y0))..add(Offset(x0 + x * scale, bottom));
+      }
+      for (final (y, l) in ys) {
+        if (l == level) lines..add(Offset(x0, y0 + y * scale))..add(Offset(right, y0 + y * scale));
+      }
+      if (lines.isEmpty) continue;
+      if (w > 0) {
+        canvas.drawPoints(
+            ui.PointMode.lines,
+            lines,
+            Paint()
+              ..color = const Color(0x99000000)
+              ..strokeWidth = w + 1.5
+              ..isAntiAlias = false);
+      }
+      canvas.drawPoints(
+          ui.PointMode.lines,
+          lines,
+          Paint()
+            ..color = Color.fromARGB(level == 4 ? 0xB0 : 0xE6, 0x6C, 0xD4, 0xFF)
+            ..strokeWidth = w
+            ..isAntiAlias = false);
+    }
+  }
+
+  @override
+  bool shouldRepaint(DivisionGridPainter o) =>
+      o.cols != cols || o.rows != rows || o.scale != scale || o.off != off || o.divisions != divisions;
+}
+
 /// The wash over the thumbnail of a hidden frame (ADR 0082): the artwork stays readable but
 /// reads as set aside. A flat fill, so no layer is saved for it.
 class HiddenFrameWash extends CustomPainter {

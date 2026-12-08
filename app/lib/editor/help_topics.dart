@@ -59,6 +59,8 @@ enum HelpTopic {
   // Color picker, Pencil.
   pickReturn,
   perfect,
+  // Play.
+  playFollow,
   // Fill and Select by color.
   contiguous,
   global,
@@ -153,6 +155,7 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.airSoft => l.optSoft,
       HelpTopic.airMist => l.optMist,
       HelpTopic.pickReturn => l.optPickReturn,
+      HelpTopic.playFollow => l.optFollow,
       HelpTopic.perfect => l.optPerfect,
       HelpTopic.contiguous => l.optContiguous,
       HelpTopic.global => l.optGlobal,
@@ -237,6 +240,7 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.airSoft => l.helpAirSoft,
       HelpTopic.airMist => l.helpAirMist,
       HelpTopic.pickReturn => l.helpPickReturn,
+      HelpTopic.playFollow => l.helpPlayFollow,
       HelpTopic.perfect => l.helpPerfect,
       HelpTopic.contiguous => l.helpContiguous,
       HelpTopic.global => l.helpGlobal,
