@@ -43,6 +43,16 @@ const List<String> kPresetPaletteAssets = [
   'assets/palettes/resurrect-64.gpl',
   'assets/palettes/nintendo-entertainment-system.gpl',
   'assets/palettes/comfort44s.gpl',
+  'assets/palettes/sweetie-16.gpl',
+  'assets/palettes/dawnbringer-16.gpl',
+  'assets/palettes/dawnbringer-32.gpl',
+  'assets/palettes/aap-64.gpl',
+  'assets/palettes/apollo.gpl',
+  'assets/palettes/lost-century.gpl',
+  'assets/palettes/vinik24.gpl',
+  'assets/palettes/slso8.gpl',
+  'assets/palettes/oil-6.gpl',
+  'assets/palettes/nintendo-gameboy-bgb.gpl',
 ];
 
 Future<List<PaletteInfo>> loadPresetPalettes({AssetBundle? bundle}) async {
