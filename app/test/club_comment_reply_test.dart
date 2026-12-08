@@ -1,6 +1,7 @@
 // Replying to comments (messages/0012-comment-sibling-reply/): a reply to a comment at the
 // deepest level is posted next to it, under the same parent, and opens with a mention of its
-// author. No engine, no network — a fake backend answers underneath the real API client.
+// author. The one composer opens right under the comment being answered. No engine, no
+// network — a fake backend answers underneath the real API client.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,5 +164,78 @@ void main() {
     expect(composerText(tester), isEmpty);
     await send(tester, 'hi');
     expect(sent.single, {'body': 'hi', 'parent_id': 'a'});
+  });
+
+  // The one composer moves: under the thread by default, right under the comment being
+  // answered while a reply is open.
+  double top(WidgetTester tester, Finder f) => tester.getTopLeft(f).dy;
+  double left(WidgetTester tester, Finder f) => tester.getTopLeft(f).dx;
+  bool focused(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+
+  testWidgets('Reply opens the composer right under the comment, indented, and focused',
+      (tester) async {
+    await pumpThread(tester);
+    expect(top(tester, find.byType(TextField)), greaterThan(top(tester, find.text('anon'))));
+    expect(focused(tester), isFalse);
+
+    await tapReply(tester, 1); // "middle"
+    await settle(tester);
+    expect(find.byType(TextField), findsOneWidget);
+    final field = top(tester, find.byType(TextField));
+    expect(field, greaterThan(top(tester, find.text('middle'))));
+    expect(field, lessThan(top(tester, find.text('deep'))));
+    expect(left(tester, find.byType(TextField)),
+        greaterThan(left(tester, find.text('middle'))));
+    expect(focused(tester), isTrue);
+  });
+
+  testWidgets('a reply at the deepest level opens the composer under that comment, level with it',
+      (tester) async {
+    await pumpThread(tester);
+    await tapReply(tester, 2); // "deep"
+    await settle(tester);
+    final field = top(tester, find.byType(TextField));
+    expect(field, greaterThan(top(tester, find.text('deep'))));
+    expect(field, lessThan(top(tester, find.text('mine'))));
+    expect(left(tester, find.byType(TextField)), lessThan(left(tester, find.text('deep'))));
+  });
+
+  testWidgets('Reply again closes the reply and the composer goes back under the thread',
+      (tester) async {
+    await pumpThread(tester);
+    await tapReply(tester, 2);
+    await settle(tester);
+    await tapReply(tester, 2);
+    await settle(tester);
+    expect(find.text('Replying to @pixel_bob'), findsNothing);
+    expect(composerText(tester), isEmpty); // the untouched mention went with it
+    expect(top(tester, find.byType(TextField)), greaterThan(top(tester, find.text('anon'))));
+    expect(focused(tester), isFalse);
+  });
+
+  testWidgets('a sent reply puts the composer back under the thread, unfocused', (tester) async {
+    await pumpThread(tester);
+    await tapReply(tester, 0);
+    await settle(tester);
+    await send(tester, 'hi');
+    expect(sent.single, {'body': 'hi', 'parent_id': 'a'});
+    expect(top(tester, find.byType(TextField)), greaterThan(top(tester, find.text('anon'))));
+    expect(focused(tester), isFalse);
+  });
+
+  testWidgets('moving the reply to another comment moves the composer and keeps the text',
+      (tester) async {
+    await pumpThread(tester);
+    await tapReply(tester, 0);
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'draft');
+    await tapReply(tester, 3); // "mine"
+    await settle(tester);
+    expect(composerText(tester), 'draft');
+    final field = top(tester, find.byType(TextField));
+    expect(field, greaterThan(top(tester, find.text('mine'))));
+    expect(field, lessThan(top(tester, find.text('anon'))));
+    expect(focused(tester), isTrue);
   });
 }

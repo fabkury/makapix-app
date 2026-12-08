@@ -20,6 +20,8 @@ import 'mention_field.dart';
 import 'mention_text.dart';
 
 /// Threaded comments (comment → reply → reply, depth 0–2) with a composer, likes, and reply.
+/// There is one composer: it sits under the thread, and Reply moves it right under the comment
+/// being answered, focused; sending or canceling the reply puts it back under the thread.
 /// Tap-and-hold (or a right click) on a comment opens its sheet: who liked it, and the
 /// comment's actions (messages/0013-comment-actions/).
 class CommentsSection extends ConsumerStatefulWidget {
@@ -40,6 +42,13 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
   final _fieldFocus = FocusNode();
   String? _replyTo;
   String? _replyToHandle;
+
+  /// The comment whose Reply was tapped: the composer opens right under it. Not always
+  /// [_replyTo]: a reply at the deepest level goes to the comment's parent.
+  String? _replyAnchor;
+
+  /// Keeps the one composer's state (and the keyboard) as it moves between its places.
+  final _composerKey = GlobalKey();
   bool _sending = false;
 
   /// The `@handle ` the app wrote into the composer for a sibling reply, while it may still
@@ -73,6 +82,11 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
   /// of its author (messages/0012-comment-sibling-reply/). No mention when the member answers
   /// their own comment, when the author has no account, or when mentions are off.
   void _startReply(Comment c, {required bool isOwn}) {
+    // Reply again on the comment being answered closes the reply.
+    if (_replyAnchor == c.id) {
+      _cancelReply();
+      return;
+    }
     final sibling = c.depth >= Comment.maxDepth && c.parentId != null;
     final author = c.author;
     final sqid = author?.sqid;
@@ -80,6 +94,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
     setState(() {
       _dropUntouchedPrefill(); // from a sibling reply the member moved on from
       _replyTo = sibling ? c.parentId : c.id;
+      _replyAnchor = c.id;
       _replyToHandle = author?.handle ?? context.l10n.commentsGuest;
       final mention = sibling && !isOwn && mentionsOn && sqid != null && sqid.isNotEmpty;
       // Text the member already typed is theirs: the mention never goes on top of it.
@@ -90,7 +105,35 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         _field.selection = TextSelection.collapsed(offset: _field.text.length);
       }
     });
+    // Once the composer stands under the comment: the cursor in it, the keyboard up, and the
+    // composer brought into sight if it opened below the screen's edge.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _fieldFocus.requestFocus();
+      final box = _composerKey.currentContext;
+      if (box != null) {
+        Scrollable.ensureVisible(box,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      }
+    });
   }
+
+  /// Ends the reply: the composer goes back under the thread. The keyboard closes, so the page
+  /// does not follow the composer down and the reader stays at the comment.
+  void _cancelReply() {
+    _fieldFocus.unfocus();
+    setState(() {
+      _dropUntouchedPrefill();
+      _replyTo = null;
+      _replyToHandle = null;
+      _replyAnchor = null;
+    });
+  }
+
+  static bool _inTree(List<Comment> tree, String id) =>
+      tree.any((c) => c.id == id || _inTree(c.replies, id));
 
   void _dropUntouchedPrefill() {
     final prefill = _replyPrefill;
@@ -116,6 +159,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
     final body = _mentions.serialized(maxMentions: maxMentions).trim();
     if (body.isEmpty) return;
     setState(() => _sending = true);
+    final wasInline = _replyAnchor != null;
     final picked = [
       for (final p in _mentions.picked) MentionRef(sqid: p.sqid, handle: p.handle),
     ];
@@ -131,8 +175,12 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         _replyTo = null;
         _replyToHandle = null;
         _replyPrefill = null;
+        _replyAnchor = null;
       }
     });
+    // A sent reply stays in sight: the composer goes back under the thread without the page
+    // following it.
+    if (err == null && wasInline) _fieldFocus.unfocus();
     if (err != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: ClubMessageText(err)));
   }
 
@@ -148,6 +196,14 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
     final canReport = ref.watch(serverConfigProvider).valueOrNull?.moderationEnabled ?? false;
     final canModerate = ref.watch(isModeratorProvider);
     final l10n = context.l10n;
+    // The composer opens under the comment being answered while that comment is on screen;
+    // if a reload took it away, the reply goes on from under the thread.
+    final anchor = _replyAnchor;
+    final inlineAt = auth.isSignedIn &&
+            anchor != null &&
+            _inTree(async.valueOrNull ?? const [], anchor)
+        ? anchor
+        : null;
     if (!_focusHandled && widget.focusCommentId != null && async.hasValue) {
       _focusHandled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _revealFocus());
@@ -170,11 +226,15 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                 padding: const EdgeInsets.all(12),
                 child: Text(l10n.commentsEmpty, style: const TextStyle(color: Colors.white38)))
             : Column(children: [
-                for (final c in tree) _tile(c, myHandle, canReport, canModerate, depth: 0)
+                for (final c in tree)
+                  _tile(c, myHandle, canReport, canModerate, depth: 0, composerAt: inlineAt)
               ]),
       ),
       const SizedBox(height: 8),
-      if (auth.isSignedIn) _composer() else _signInRow(),
+      if (!auth.isSignedIn)
+        _signInRow()
+      else if (inlineAt == null)
+        _composer(),
     ]);
   }
 
@@ -187,7 +247,9 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
         ),
       );
 
-  Widget _composer() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _composer() => KeyedSubtree(
+      key: _composerKey,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (_replyToHandle != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -197,11 +259,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
               const Spacer(),
               IconButton(
                 iconSize: 16,
-                onPressed: () => setState(() {
-                  _dropUntouchedPrefill();
-                  _replyTo = null;
-                  _replyToHandle = null;
-                }),
+                onPressed: _cancelReply,
                 icon: const Icon(Icons.close),
               ),
             ]),
@@ -233,7 +291,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
               ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
               : IconButton(onPressed: _send, icon: const Icon(Icons.send)),
         ]),
-      ]);
+      ]));
 
   // Open a comment author's profile (no-op for anonymous authors, whose
   // `author_public_sqid` is null).
@@ -244,7 +302,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
   }
 
   Widget _tile(Comment c, String? myHandle, bool canReport, bool canModerate,
-      {required int depth}) {
+      {required int depth, String? composerAt}) {
     final isOwn = myHandle != null && c.author?.handle == myHandle;
     final notifier = ref.read(commentsProvider(widget.postId).notifier);
     final l10n = context.l10n;
@@ -324,7 +382,15 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
             ]),
           ),
         ]))),
-        for (final r in c.replies) _tile(r, myHandle, canReport, canModerate, depth: depth + 1),
+        // The composer, when this is the comment being answered: indented where the reply
+        // will stand, or level with the comment for a sibling reply at the deepest level.
+        if (composerAt == c.id)
+          Padding(
+            padding: EdgeInsets.only(left: _replyTo == c.id ? (depth + 1) * 20.0 : 0, top: 6),
+            child: _composer(),
+          ),
+        for (final r in c.replies)
+          _tile(r, myHandle, canReport, canModerate, depth: depth + 1, composerAt: composerAt),
       ]),
     );
   }
