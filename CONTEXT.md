@@ -222,7 +222,7 @@ _Avoid_: skipped frame, disabled frame, muted frame; locked (a hidden frame is e
 
 **Frames page**:
 The grid of every frame reached from the frame sheet's "Frames…" button, ☰ → Frames…, or Shift+T: select
-any set of frames, then delete, duplicate, repeat, insert, shift, reverse, retime, flip, rotate,
+any set of frames, then delete, duplicate, repeat, insert, shift, reverse, retime, hide, show, flip, rotate,
 invert, or touch a layer by name across them at once. Its selection is transient like the Move
 group — discarded when the page closes — and a double-tap on a tile goes to that frame.
 _Avoid_: timeline (the Animator's tracks-and-keys view, and the Replay timeline), contact sheet

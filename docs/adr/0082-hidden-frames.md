@@ -1,8 +1,11 @@
 # A hidden frame stays in the roll and leaves every output
 
-**Decided 2026-12-08, not implemented** (user request, with a design interview; every choice
-below is the user's). Nothing in the engine, the file format or the shell has changed yet. The
-term is in `CONTEXT.md` ("Hidden frame").
+**Decided and implemented 2026-12-08** (user request, with a design interview; every choice
+below is the user's). Engine: `Frame::hidden`, the verb `SetFramesHidden(set, bool)` in
+`crates/engine/src/session/frames.rs`, the `FHID` chunk in `io.rs`
+(`docs/mkpx-format/mkpx-format-spec-v10.md` §8.1). Shell: the frame sheet and the Frames page's
+More sheet, `HiddenFrameWash` on the tiles, `frame_model.dart`. The term is in `CONTEXT.md`
+("Hidden frame").
 
 **What.** A frame can be **hidden**: it stays in the roll, under its own number, and is left out
 of the animation. It serves two uses with one flag: trying the animation without a frame, and
@@ -59,6 +62,25 @@ the second, long-lived use, so the flag is saved with the drawing and travels wi
   (every new file refused everywhere).
 - **A keyboard Command, unbound by default**, hides or shows the active frame. Declined: a
   default key, and no Command.
+
+**As built.**
+
+- The Frames page's two rows, Hide frames and Show frames, sit under Timing in the More sheet,
+  below the rows that were there, so the sheet's first screenful on a phone did not change. A
+  row that cannot work is off and says why (every selected frame already hidden; none hidden;
+  hiding the set would leave nothing to play).
+- In the frame sheet the button is always on. Hiding the last frame that plays, or deleting it
+  while hidden frames remain, goes to the engine, which refuses; the reason shows as a toast.
+- The keyboard Command is `frame.toggleHidden`, with an empty default binding. The app has no
+  screen for assigning keys yet (the bindings file is read, nothing writes it), so until that
+  screen exists the Command cannot be reached from the keyboard, and the shortcuts list does not
+  show it.
+- Play started on a hidden frame that has no later frame to play wraps to the first one, in
+  Ping-pong mode too.
+- A file whose `FHID` chunk is malformed (an index twice, past the roll, every frame hidden) is
+  refused as corrupt, not repaired.
+- The gallery's frame count and the options row's "3 of 8" count the roll. Export messages,
+  the publish draft and the still-or-animated choices count the frames that play.
 
 **Consequences.**
 
