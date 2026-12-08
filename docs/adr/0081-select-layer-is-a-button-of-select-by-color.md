@@ -45,4 +45,5 @@ tooltip is `optSelectLayerTip`.
   per-tool settings.
 - Strings removed in all eight languages: `toolSelectLayerShort`, `tipSelectLayer`,
   `helpAlphaCutoff` (and the `alphaCutoff` help topic). `optSelectLayerTip` is new; its seven
-  translations were drafted with the change and not yet reviewed.
+  translations were reviewed by one independent reviewer per language the same day (all kept
+  except Spanish, reworded to a regionally neutral form).

@@ -1114,7 +1114,7 @@
   "helpScaleX": "Estira o encoge el boceto a lo ancho. Con 1 conserva su ancho.",
   "helpScaleY": "Estira o encoge el boceto a lo alto. Con 1 conserva su alto.",
   "optBlurLayerTip": "Desenfocar toda la capa",
-  "optSelectLayerTip": "Seleccionar los píxeles de la capa. Umbral fija qué tan opaco debe ser un píxel.",
+  "optSelectLayerTip": "Seleccionar los píxeles de la capa. Umbral fija la opacidad mínima de un píxel.",
   "optLength": "Longitud",
   "optAngle": "Ángulo",
   "optPin": "Fijar",
