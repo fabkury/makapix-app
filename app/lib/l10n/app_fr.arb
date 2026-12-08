@@ -2194,5 +2194,6 @@
   "framesPreview": "Aperçu",
   "optFollow": "Suivre",
   "helpPlayFollow": "Pendant la lecture, les vignettes marquent l'image affichée et la gardent visible.",
-  "refusePaintUnderTransform": "Ce calque a une Transformation. Appliquez les effets pour peindre dessus."
+  "refusePaintUnderTransform": "Ce calque a une Transformation. Appliquez les effets pour peindre dessus.",
+  "layersSkippedTurned": "{count, plural, one{{count} calque inchangé. Pixellisez-le ou appliquez ses effets pour le modifier.} other{{count} calques inchangés. Pixellisez-les ou appliquez leurs effets pour les modifier.}}"
 }

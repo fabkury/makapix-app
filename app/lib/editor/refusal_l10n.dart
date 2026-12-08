@@ -54,6 +54,9 @@ final List<_Rule> _rules = [
   (RegExp(r'^this layer has a transform, apply effects to paint on it$'), (l, m) => l.refusePaintUnderTransform),
   (RegExp(r'^(\d+) live layers? left unchanged, rasterize to change$'),
       (l, m) => l.liveLayersSkipped(int.parse(m[1]!))),
+  // A frame-scope erase that also left Pixel layers shown through a Transform: one count.
+  (RegExp(r'^(\d+) layers? left unchanged, rasterize or apply effects to change$'),
+      (l, m) => l.layersSkippedTurned(int.parse(m[1]!))),
   (RegExp(r'^(\d+) live layers? (?:was|were) rasterized by this change$'),
       (l, m) => l.liveLayersRasterized(int.parse(m[1]!))),
   (RegExp(r'^effects: this layer already has (\d+) effects$'),

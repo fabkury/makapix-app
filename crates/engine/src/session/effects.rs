@@ -1079,6 +1079,34 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_scope_erase_skips_a_layer_shown_through_a_transform() {
+        let mut s = Session::new(16, 16);
+        // Layer 0: a red block, turned a quarter. Layer 1: a plain blue block.
+        s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ff0000); Stroke([(4,6),(11,9)])").unwrap();
+        s.run_script("AddEffect(0,transform,8,8,0,0,1000,1000,1571,0,0,none,plain,1000)").unwrap();
+        s.run_script("AddLayer(); SetPrimaryColor(#0000ff); Stroke([(0,0),(15,3)])").unwrap();
+        let turned = s.doc.active_frame().layers[0].content_hash();
+        let plain = s.doc.active_frame().layers[1].content_hash();
+        s.run_script("SelectTool(Eraser); SetEraseScope(Frame); PointerDown(8,0); PointerMove(8,15); PointerUp()").unwrap();
+        let f = s.doc.active_frame();
+        assert_eq!(f.layers[0].content_hash(), turned, "the transformed layer is left alone");
+        assert_ne!(f.layers[1].content_hash(), plain, "the plain layer is erased");
+        assert_eq!(s.refusal_state().1, Some("1 layer left unchanged, rasterize or apply effects to change"));
+        // Repeat takes the same layers.
+        let again = s.doc.active_frame().layers[1].content_hash();
+        s.run_script("Undo(); Repeat()").unwrap();
+        assert_eq!(s.doc.active_frame().layers[0].content_hash(), turned);
+        assert_eq!(s.doc.active_frame().layers[1].content_hash(), again);
+        // With nothing else to erase, the stroke does nothing and says the same.
+        s.run_script("SetLayerLocked(1,true)").unwrap();
+        let (seq0, before) = (s.refusal_state().0, s.doc.content_hash());
+        s.run_script("PointerDown(8,0); PointerMove(8,15); PointerUp()").unwrap();
+        assert_eq!(s.doc.content_hash(), before);
+        assert!(s.refusal_state().0 > seq0);
+        assert_eq!(s.refusal_state().1, Some("1 layer left unchanged, rasterize or apply effects to change"));
+    }
+
+    #[test]
     fn a_rotate_or_scale_draft_kept_live_becomes_one_transform() {
         let mut s = Session::new(16, 16);
         s.run_script("SelectTool(Rectangle); SetShapeFill(true); SetPrimaryColor(#ffffff); ShapeSet(4,4,7,5); ShapeCommit()").unwrap();

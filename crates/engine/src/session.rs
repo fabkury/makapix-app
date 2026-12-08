@@ -2160,13 +2160,45 @@ impl Session {
     /// ones, by id. Hidden layers are left alone (nothing of theirs is on screen to aim at) and
     /// a lock guards pixels (ADR 0043).
     fn erase_frame_lids(&self) -> Vec<u32> {
-        // Live layers are skipped too: their pixels are not paint (ADR 0064).
-        self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked && l.live.is_none()).map(|l| l.id).collect()
+        // Live layers are skipped too: their pixels are not paint (ADR 0064). So are the layers
+        // shown through a Transform (2026-12-08, user decision): the erase would cut their own
+        // pixels, not the ones on screen (`shown_turned`).
+        self.doc
+            .active_frame()
+            .layers
+            .iter()
+            .filter(|l| l.visible && !l.locked && l.live.is_none() && !Session::shown_turned(l))
+            .map(|l| l.id)
+            .collect()
     }
 
-    /// How many layers a frame-scope erase starting now leaves alone because they are Live.
-    fn erase_frame_live_skipped(&self) -> usize {
-        self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked && l.live.is_some()).count()
+    /// How many layers a frame-scope erase starting now leaves alone: because they are Live,
+    /// and because they are Pixel layers shown through a Transform.
+    fn erase_frame_skipped(&self) -> (usize, usize) {
+        let open = || self.doc.active_frame().layers.iter().filter(|l| l.visible && !l.locked);
+        (open().filter(|l| l.live.is_some()).count(), open().filter(|l| l.live.is_none() && Session::shown_turned(l)).count())
+    }
+
+    /// Whether the layer is drawn through a Transform that is switched on and changes
+    /// something: what a tool writes on its pixels is then not what shows where it wrote.
+    fn shown_turned(l: &crate::document::Layer) -> bool {
+        l.effects.iter().any(|e| e.on && matches!(&e.kind, crate::fx::EffectKind::Transform(t) if !t.is_identity()))
+    }
+
+    /// Say which layers a frame-scope erase left alone. With a transformed layer among them the
+    /// one message counts both kinds and names both ways out (user decision); with Live layers
+    /// only it is the Live message every batch verb gives.
+    fn note_erase_skipped(&mut self, (live, turned): (usize, usize)) {
+        if turned == 0 {
+            self.note_live_skipped(live);
+        } else {
+            let n = live + turned;
+            self.refuse(&format!(
+                "{} layer{} left unchanged, rasterize or apply effects to change",
+                n,
+                if n == 1 { "" } else { "s" }
+            ));
+        }
     }
 
     /// Whether a paint gesture starting now has anything to write on: the active layer, or —
@@ -2473,16 +2505,16 @@ impl Session {
     /// layer: it is refused only when the frame has nothing it could erase.
     fn paint_start_writable(&mut self) -> bool {
         if self.erase_frame_active() {
-            let live = self.erase_frame_live_skipped();
+            let skipped = self.erase_frame_skipped();
             if self.erase_frame_lids().is_empty() {
-                if live > 0 {
-                    self.note_live_skipped(live);
+                if skipped != (0, 0) {
+                    self.note_erase_skipped(skipped);
                 } else {
                     self.refuse("every layer of this frame is hidden or locked");
                 }
                 return false;
             }
-            self.note_live_skipped(live); // the erase goes ahead on the others, and says so
+            self.note_erase_skipped(skipped); // the erase goes ahead on the others, and says so
             true
         } else {
             self.active_writable() && self.active_paints_where_shown()
@@ -2497,9 +2529,7 @@ impl Session {
     /// switched off, or changes nothing, is no obstacle. The Drafts that write through the
     /// Transform on purpose (ADR 0076) do not come this way.
     fn active_paints_where_shown(&mut self) -> bool {
-        let turned = self.doc.active_frame().active_layer().effects.iter().any(|e| {
-            e.on && matches!(&e.kind, crate::fx::EffectKind::Transform(t) if !t.is_identity())
-        });
+        let turned = Session::shown_turned(self.doc.active_frame().active_layer());
         if turned {
             self.refuse("this layer has a transform, apply effects to paint on it");
         }

@@ -62,7 +62,8 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Paint tool on a Live layer | Refused, with a message naming the layer's kind and Rasterize |
 | Figure, text or emoji Draft drawn fresh over a Live layer (ADR 0073) | Commit: a new Pixel layer above. Keep live: a new Live layer above. The new layer becomes active |
 | Paint tool on a locked layer | Refused, with a message (new) |
-| Paint tool (stroke, Fill, Blur layer) on a Pixel layer shown through a Transform that is on and changes something | Refused, with a message naming Apply effects (2026-12-08, user decision after a report by Monster: the stroke lands on the layer's own pixels and shows up turned somewhere else). The Drafts of ADR 0076 still write through the Transform. A frame-scope erase is not covered |
+| Paint tool (stroke, Fill, Blur layer) on a Pixel layer shown through a Transform that is on and changes something | Refused, with a message naming Apply effects (2026-12-08, user decision after a report by Monster: the stroke lands on the layer's own pixels and shows up turned somewhere else). The Drafts of ADR 0076 still write through the Transform |
+| Frame-scope Eraser over such a layer | Skipped like a Live layer; one message counts both kinds and names Rasterize and Apply effects (2026-12-08, user decision). Its Repeat and Echo skip it too |
 | Move on a Live layer | Works |
 | Picking the matching tool on an active Live layer, or its Edit button | Reopens it as a Draft; only that Draft edits the layer (ADR 0073) |
 | Change Effects or Live settings on a locked layer | Refused |
