@@ -12,6 +12,9 @@ import 'chords.dart';
 /// (most Commands have one; a second entry is an alias, e.g. Redo's Primary+Y).
 typedef BindingTable = Map<String, List<Chord>>;
 
+/// Commands that ship without a key, by decision. Every other Command has a default Chord.
+const Set<String> kUnboundByDefault = {'frame.toggleHidden'};
+
 BindingTable defaultBindings() {
   Chord c(LogicalKeyboardKey key) => Chord(key);
   Chord s(LogicalKeyboardKey key) => Chord(key, shift: true);
@@ -76,6 +79,9 @@ BindingTable defaultBindings() {
     'frame.add': [s(LogicalKeyboardKey.keyN)],
     'frame.duplicate': [s(LogicalKeyboardKey.keyD)],
     'frame.delete': [p(LogicalKeyboardKey.backspace)],
+    // Hide or show the frame (ADR 0082): no key by decision, so nobody hides a frame by
+    // accident. Listed so a stored bindings file can give it one.
+    'frame.toggleHidden': [],
     // Layers
     'layer.up': [a(LogicalKeyboardKey.bracketRight)],
     'layer.down': [a(LogicalKeyboardKey.bracketLeft)],

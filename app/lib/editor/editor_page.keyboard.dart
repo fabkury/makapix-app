@@ -75,6 +75,12 @@ class _EditorKeyboardHost implements EditorAccess {
 
   @override
   void stepFrame(int delta) => _s._stepFrame(delta);
+
+  @override
+  int get shownFrameCount => _s.engine.shownFrameCount;
+
+  @override
+  void toggleFrameHidden() => _s._toggleFrameHidden(_s.engine.activeFrame);
   @override
   void addFrame() {
     _s._clearLayerGroup();
@@ -202,7 +208,7 @@ class _EditorKeyboardHost implements EditorAccess {
 extension _EditorKeyboardOps on _EditorPageState {
   // The play/pause toggle (the row-1 button's closure, editor_page.controls.dart).
   void _togglePlay() {
-    if (engine.frameCount <= 1) return;
+    if (engine.shownFrameCount <= 1) return;
     _playing ? _pause() : _play();
   }
 

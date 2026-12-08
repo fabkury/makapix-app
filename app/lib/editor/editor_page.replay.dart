@@ -247,6 +247,7 @@ extension _EditorReplay on _EditorPageState {
       seconds: seconds,
       frameDurationsUs: durations,
       fullCycleFinale: fullCycle,
+      frameIndices: host.endFrameIndices,
     );
 
     // The finale wordmark: baked asset, centered in the bottom letterbox band — skipped

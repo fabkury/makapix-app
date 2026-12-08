@@ -128,7 +128,7 @@ List<CommandDef> buildCommands() {
       id: 'playback.toggle',
       label: (l) => l.cmdPlayPause,
       category: CommandCategory.playback,
-      enabled: (a) => a.frameCount > 1 && !a.hasAnyDraft,
+      enabled: (a) => a.shownFrameCount > 1 && !a.hasAnyDraft,
       invoke: (a) => a.togglePlayback(),
     ),
     CommandDef(
@@ -246,6 +246,14 @@ List<CommandDef> buildCommands() {
       category: CommandCategory.frames,
       enabled: (a) => a.frameCount > 1,
       invoke: (a) => a.deleteFrame(),
+    ),
+    // Hidden frames (ADR 0082). No default key, by decision: nobody hides a frame by accident.
+    CommandDef(
+      id: 'frame.toggleHidden',
+      label: (l) => l.cmdToggleFrameHidden,
+      category: CommandCategory.frames,
+      enabled: _always,
+      invoke: (a) => a.toggleFrameHidden(),
     ),
     // ---- Layers ----
     CommandDef(

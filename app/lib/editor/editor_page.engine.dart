@@ -889,6 +889,7 @@ extension _EditorEngine on _EditorPageState {
     'SetFrameDurations',
     'SetFrameDurationsUs',
     'ScaleFrameDurations',
+    'SetFramesHidden', // ADR 0082
     'FlipFramesH',
     'FlipFramesV',
     'RotateFrames',
@@ -1835,7 +1836,7 @@ extension _EditorEngine on _EditorPageState {
   }
 
   void _play() {
-    if (engine.frameCount <= 1) return;
+    if (engine.shownFrameCount <= 1) return; // hidden frames do not play (ADR 0082)
     setState(() => _playing = true);
     _send('Play()', activity: false);
     _playClock.reset();

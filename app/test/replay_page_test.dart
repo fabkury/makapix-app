@@ -43,6 +43,8 @@ class FakeReplayHost implements ReplayHost {
   @override
   List<int> get endFrameDurationsUs => const [100000];
   @override
+  List<int> get endFrameIndices => const [0];
+  @override
   (int, int) get endSize => (4, 4);
 
   @override

@@ -381,6 +381,7 @@ class FrameGridState extends State<FrameGrid> {
               selected: widget.selection.contains(f.id),
               scale: widget.scale,
               blocked: widget.blocked.contains(f.id),
+              hidden: f.hidden,
             ),
           );
         },

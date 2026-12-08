@@ -34,6 +34,7 @@ class FrameTile extends StatelessWidget {
     required this.selected,
     required this.scale,
     this.blocked = false,
+    this.hidden = false,
   });
 
   final ui.Image? image;
@@ -49,6 +50,10 @@ class FrameTile extends StatelessWidget {
   /// A frame that cannot be chosen (the page that picks the frames a layer is copied to):
   /// drawn under a dark wash.
   final bool blocked;
+
+  /// A hidden frame (ADR 0082): left out of the animation. Dimmed, with the crossed eye a
+  /// hidden layer wears, in the corner the selection check does not use.
+  final bool hidden;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +81,19 @@ class FrameTile extends StatelessWidget {
               padding: const EdgeInsets.all(2),
               child: Center(child: AspectRatio(aspectRatio: imgAspect, child: thumb)),
             ),
+            if (hidden && !blocked) const CustomPaint(painter: HiddenFrameWash()),
             if (blocked) const ColoredBox(color: _kBlockedWash),
+            if (hidden)
+              Positioned(
+                right: 4,
+                top: 4,
+                child: Icon(
+                  Icons.visibility_off,
+                  size: 16 * scale,
+                  color: Colors.white70,
+                  shadows: const [Shadow(color: Colors.black87, blurRadius: 3)],
+                ),
+              ),
             if (selected) ...[
               const ColoredBox(color: _kSelectedWash),
               Positioned(
@@ -104,7 +121,7 @@ class FrameTile extends StatelessWidget {
                 child: Text('$number',
                     maxLines: 1,
                     softWrap: false,
-                    style: TextStyle(fontSize: 10 * scale, color: blocked ? Colors.white38 : (active ? Colors.white : Colors.white70), fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 10 * scale, color: blocked || hidden ? Colors.white38 : (active ? Colors.white : Colors.white70), fontWeight: FontWeight.w600)),
               ),
               const SizedBox(width: 4),
               Expanded(

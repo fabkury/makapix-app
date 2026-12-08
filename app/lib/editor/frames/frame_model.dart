@@ -41,17 +41,38 @@ bool canMergeVisibleLayers(List<LayerInfo> layers) => layers.where((l) => l.visi
 /// One frame, as `frame_detail` reports it. The [id] is the engine's stable frame identity:
 /// the page's selection is held by id, never by index (ADR 0013 / 0031).
 class FrameInfo {
-  const FrameInfo({required this.id, this.durationUs = kDefaultDurationUs, this.activeLayer = 0, this.layers = const []});
+  const FrameInfo({required this.id, this.durationUs = kDefaultDurationUs, this.activeLayer = 0, this.layers = const [], this.hidden = false});
 
   final int id;
   final int durationUs;
   final int activeLayer;
   final List<LayerInfo> layers;
 
+  /// A hidden frame stays in the roll and is left out of the animation (ADR 0082).
+  final bool hidden;
+
   double get durationMs => durationUs / 1000.0;
 
   /// Bytes the frame's layers hold (present tiles × 4096).
   int get payloadBytes => layers.fold(0, (a, l) => a + l.presentTiles * kTileBytes);
+}
+
+/// Which frames of a raw `frame_detail` list are hidden (ADR 0082), one flag per frame.
+List<bool> hiddenFlags(List<dynamic>? raw) => [for (final f in raw ?? const []) f is Map && f['hidden'] == true];
+
+/// The frames that play, in order: the indices that are not hidden.
+List<int> shownIndices(List<bool> hidden) => [
+      for (var i = 0; i < hidden.length; i++)
+        if (!hidden[i]) i,
+    ];
+
+/// Whether hiding the frames at [indices] would leave no frame to play (the engine refuses it).
+bool hidesEveryFrame(List<FrameInfo> frames, Iterable<int> indices) {
+  final set = indices.toSet();
+  for (var i = 0; i < frames.length; i++) {
+    if (!frames[i].hidden && !set.contains(i)) return false;
+  }
+  return true;
 }
 
 /// Parse the engine's `frame_detail` array. Tolerant: a missing or malformed entry falls back
@@ -83,6 +104,7 @@ List<FrameInfo> parseFrameDetail(List<dynamic>? raw) {
       durationUs: ((f['duration_us'] as num?) ?? kDefaultDurationUs).toInt(),
       activeLayer: ((f['active_layer'] as num?) ?? 0).toInt(),
       layers: layers,
+      hidden: f['hidden'] == true,
     ));
   }
   return out;

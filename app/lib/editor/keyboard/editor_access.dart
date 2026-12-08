@@ -8,6 +8,7 @@ abstract class EditorAccess {
   bool get hasAnyDraft;
   bool get isPlaying;
   int get frameCount;
+  int get shownFrameCount; // frames that are not hidden: the ones that play (ADR 0082)
   bool get canUndo;
   bool get canRedo;
   bool get hasSelection;
@@ -56,6 +57,7 @@ abstract class EditorAccess {
   void addFrame();
   void duplicateFrame();
   void deleteFrame();
+  void toggleFrameHidden(); // hide the active frame, or show it again (ADR 0082)
   void addLayer();
   void moveLayer(int delta); // reorder the active layer up (+1) / down (-1) the stack
 

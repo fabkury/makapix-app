@@ -34,6 +34,11 @@ class PublishDraft {
   /// (equal loops stay frame-locked on feeds). Null when unknown or static.
   final int? totalDurationMs;
 
+  /// How many frames of the document are hidden: left out of [bytes], kept in [mkpxBytes].
+  /// The publish page says so beside the layers switch, so nobody shares a hidden sketch or
+  /// reference without knowing.
+  final int hiddenFrameCount;
+
   const PublishDraft({
     required this.bytes,
     required this.format,
@@ -45,6 +50,7 @@ class PublishDraft {
     this.provenance,
     this.mkpxBytes,
     this.totalDurationMs,
+    this.hiddenFrameCount = 0,
   });
 
   bool get isAnimated => frameCount > 1;

@@ -2134,5 +2134,20 @@
   "fxOn": "Afficher cet effet",
   "fxFull": "Un calque peut avoir jusqu'à {max} effets.",
   "fxPasteSub": "Les effets copiés remplacent ceux des calques sélectionnés",
-  "fxClearSub": "Retirer tous les effets des calques sélectionnés"
+  "fxClearSub": "Retirer tous les effets des calques sélectionnés",
+  "frameHide": "Masquer l'image",
+  "frameShow": "Afficher l'image",
+  "frameHiddenTag": "Masquée",
+  "framesHide": "Masquer les images",
+  "framesHideSub": "Conservées dans le dessin, hors de l'animation",
+  "framesShow": "Afficher les images",
+  "framesNoneHidden": "Aucune image sélectionnée n'est masquée",
+  "framesAllHidden": "Toutes les images sélectionnées sont masquées",
+  "framesHiddenCount": "{count, plural, one{{count} image masquée} other{{count} images masquées}}",
+  "framesShownCount": "{count, plural, one{{count} image affichée} other{{count} images affichées}}",
+  "refuseHideAllFrames": "Une animation garde au moins une image non masquée.",
+  "refuseDeleteLastShownFrame": "C'est la seule image non masquée. Affichez d'abord une autre image.",
+  "historyOpFrameVisibility": "Masquer ou afficher des images",
+  "cmdToggleFrameHidden": "Masquer ou afficher l'image",
+  "publishHiddenFrames": "{count, plural, one{Le fichier avec calques contient {count} image masquée.} other{Le fichier avec calques contient {count} images masquées.}}"
 }

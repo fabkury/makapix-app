@@ -38,6 +38,7 @@ extension _EditorTimeline on _EditorPageState {
     final vertical = axis == Axis.vertical;
     final count = engine.frameCount;
     final active = engine.activeFrame;
+    final hiddenFrames = hiddenFlags(_state['frame_detail'] as List?); // ADR 0082
     final (tw, th) = _thumbSize();
     // Main-axis tile extent follows the artwork's aspect; the cross axis fills the band.
     // Vertical tiles get extra room for the frame-number line under the thumb.
@@ -64,6 +65,7 @@ extension _EditorTimeline on _EditorPageState {
           final cached = _frameThumbs[i];
           if (cached == null || cached.hash != hash) _genFrameThumb(i, hash);
           final sel = i == active;
+          final hidden = i < hiddenFrames.length && hiddenFrames[i];
           return GestureDetector(
             onTap: () {
               // Under an open layer sheet (the strip shows through its barrier): the sheet moves
@@ -111,13 +113,23 @@ extension _EditorTimeline on _EditorPageState {
                             aspectRatio: cached.img.width / cached.img.height,
                             child: CustomPaint(
                               painter: const CheckerPainter(),
+                              // A hidden frame (ADR 0082) is dimmed under a wash and wears the
+                              // crossed eye of a hidden layer beside its number.
+                              foregroundPainter: hidden ? const HiddenFrameWash() : null,
                               child: RawImage(image: cached.img, fit: BoxFit.fill, filterQuality: FilterQuality.none),
                             ),
                           )
                         : const SizedBox.shrink(),
                   ),
                 ),
-                Text('${i + 1}', style: TextStyle(fontSize: 9, color: sel ? Colors.white : Colors.white54)),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (hidden)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 2),
+                      child: Icon(Icons.visibility_off, size: 9, color: Colors.white54),
+                    ),
+                  Text('${i + 1}', style: TextStyle(fontSize: 9, color: sel ? Colors.white : (hidden ? Colors.white38 : Colors.white54))),
+                ]),
               ]),
             ),
           );

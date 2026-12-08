@@ -2134,5 +2134,20 @@
   "fxOn": "Mostrar este efeito",
   "fxFull": "Uma camada pode ter até {max} efeitos.",
   "fxPasteSub": "Substituir os efeitos das camadas selecionadas pelos copiados",
-  "fxClearSub": "Remover todos os efeitos das camadas selecionadas"
+  "fxClearSub": "Remover todos os efeitos das camadas selecionadas",
+  "frameHide": "Ocultar quadro",
+  "frameShow": "Mostrar quadro",
+  "frameHiddenTag": "Oculto",
+  "framesHide": "Ocultar quadros",
+  "framesHideSub": "Ficam no desenho, fora da animação",
+  "framesShow": "Mostrar quadros",
+  "framesNoneHidden": "Nenhum quadro selecionado está oculto",
+  "framesAllHidden": "Todos os quadros selecionados estão ocultos",
+  "framesHiddenCount": "{count, plural, one{{count} quadro oculto} other{{count} quadros ocultos}}",
+  "framesShownCount": "{count, plural, one{{count} quadro mostrado} other{{count} quadros mostrados}}",
+  "refuseHideAllFrames": "Uma animação mantém pelo menos um quadro que não esteja oculto.",
+  "refuseDeleteLastShownFrame": "Este é o único quadro que não está oculto. Mostre outro quadro primeiro.",
+  "historyOpFrameVisibility": "Ocultar ou mostrar quadros",
+  "cmdToggleFrameHidden": "Ocultar ou mostrar quadro",
+  "publishHiddenFrames": "{count, plural, one{O arquivo com camadas inclui {count} quadro oculto.} other{O arquivo com camadas inclui {count} quadros ocultos.}}"
 }

@@ -927,6 +927,18 @@ class GridPainter extends CustomPainter {
       o.cols != cols || o.rows != rows || o.scale != scale || o.off != off;
 }
 
+/// The wash over the thumbnail of a hidden frame (ADR 0082): the artwork stays readable but
+/// reads as set aside. A flat fill, so no layer is saved for it.
+class HiddenFrameWash extends CustomPainter {
+  const HiddenFrameWash();
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0x9E101214));
+
+  @override
+  bool shouldRepaint(HiddenFrameWash oldDelegate) => false;
+}
+
 /// A small two-tone checkerboard, used behind layer and frame thumbnails so transparent areas read as
 /// transparent (the layer and frame film-strips show their thumbnails against a transparent background).
 class CheckerPainter extends CustomPainter {

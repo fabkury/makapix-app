@@ -39,6 +39,10 @@ const _engineSentences = [
   '3 live layers left unchanged, rasterize to change',
   '1 live layer was rasterized by this change',
   '2 live layers were rasterized by this change',
+  // Hidden frames (ADR 0082).
+  'RemoveFrame: cannot delete the only frame that is not hidden',
+  'RemoveFrames: cannot delete every frame that is not hidden',
+  'SetFramesHidden: cannot hide every frame',
 ];
 
 void main() {

@@ -230,16 +230,21 @@ int excerptFrameCount(List<int> frameDurationsUs) {
 
 /// Build the finale entries. [fullCycle] = false means the excerpt choice (only offered
 /// when `cycleUs > 60 s`); a static drawing ignores both and holds.
-List<TimelapseEntry> planFinale(List<int> frameDurationsUs, {bool fullCycle = true}) {
+///
+/// [frameDurationsUs] lists the frames that play, in order. [frameIndices] says which frame of
+/// the finished document each one is; it differs from 0, 1, 2… only when the document has
+/// hidden frames, which the animation leaves out (ADR 0082).
+List<TimelapseEntry> planFinale(List<int> frameDurationsUs, {bool fullCycle = true, List<int>? frameIndices}) {
+  int doc(int i) => frameIndices != null && i < frameIndices.length ? frameIndices[i] : i;
   if (frameDurationsUs.length <= 1) {
-    return const [TimelapseEntry.finale(0, kStaticHoldUs)];
+    return [TimelapseEntry.finale(doc(0), kStaticHoldUs)];
   }
   final frames = fullCycle ? frameDurationsUs.length : excerptFrameCount(frameDurationsUs);
   final durations = frameDurationsUs.sublist(0, frames);
   final loops = fullCycle ? finaleLoopCount(cycleUs(frameDurationsUs)) : 1;
   return [
     for (var l = 0; l < loops; l++)
-      for (var i = 0; i < frames; i++) TimelapseEntry.finale(i, durations[i]),
+      for (var i = 0; i < frames; i++) TimelapseEntry.finale(doc(i), durations[i]),
   ];
 }
 
@@ -249,12 +254,13 @@ List<TimelapseEntry> planTimelapse({
   required int seconds,
   required List<int> frameDurationsUs,
   bool fullCycleFinale = true,
+  List<int>? frameIndices,
 }) {
   final cum = paceTimeline(timeline, seconds);
   return [
     for (final p in samplePositions(timeline.positions, cum, seconds * 30))
       TimelapseEntry.progress(p, kProgressFrameUs),
-    ...planFinale(frameDurationsUs, fullCycle: fullCycleFinale),
+    ...planFinale(frameDurationsUs, fullCycle: fullCycleFinale, frameIndices: frameIndices),
   ];
 }
 

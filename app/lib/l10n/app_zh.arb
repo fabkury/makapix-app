@@ -2134,5 +2134,20 @@
   "fxOn": "显示此效果",
   "fxFull": "一个图层最多可有 {max} 个效果。",
   "fxPasteSub": "用复制的效果替换所选图层的效果",
-  "fxClearSub": "移除所选图层的全部效果"
+  "fxClearSub": "移除所选图层的全部效果",
+  "frameHide": "隐藏帧",
+  "frameShow": "显示帧",
+  "frameHiddenTag": "已隐藏",
+  "framesHide": "隐藏帧",
+  "framesHideSub": "保留在作品中，但不计入动画",
+  "framesShow": "显示帧",
+  "framesNoneHidden": "所选帧中没有隐藏的帧",
+  "framesAllHidden": "所选帧均已隐藏",
+  "framesHiddenCount": "{count, plural, other{已隐藏 {count} 帧}}",
+  "framesShownCount": "{count, plural, other{已显示 {count} 帧}}",
+  "refuseHideAllFrames": "动画至少要保留一帧未隐藏的帧。",
+  "refuseDeleteLastShownFrame": "这是唯一未隐藏的帧，请先显示另一帧。",
+  "historyOpFrameVisibility": "隐藏或显示帧",
+  "cmdToggleFrameHidden": "隐藏或显示帧",
+  "publishHiddenFrames": "{count, plural, other{图层文件包含 {count} 个隐藏的帧。}}"
 }

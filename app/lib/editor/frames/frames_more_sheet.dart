@@ -87,6 +87,13 @@ class SetLayersVisibleOp extends FramesOp {
   final bool visible;
 }
 
+/// Hide the members, or show them again (ADR 0082): a hidden frame stays in the roll and is
+/// left out of the animation.
+class SetHiddenOp extends FramesOp {
+  const SetHiddenOp({required this.hidden});
+  final bool hidden;
+}
+
 class SetLayersLockedOp extends FramesOp {
   const SetLayersLockedOp({required this.locked});
   final bool locked;
@@ -101,6 +108,7 @@ String dslForOp(FramesOp op, List<int> indices, {String? layerName, int? delta, 
     RepeatAfterOp() => frameSetDsl('RepeatFramesAfter', indices),
     InsertBlankOp(:final before) => frameSetDsl('InsertBlankFrames', indices, [before ? 'before' : 'after']),
     ReverseOp() => frameSetDsl('ReverseFrames', indices),
+    SetHiddenOp(:final hidden) => frameSetDsl('SetFramesHidden', indices, [hidden ? '1' : '0']),
     ShiftByOp() => frameSetDsl('ShiftFrames', indices, ['${delta ?? 0}']),
     SetDurationOp() => frameSetDsl('SetFrameDurations', indices, [(ms ?? 100).toStringAsFixed(2)]),
     ScaleOp(permille: final p) => frameSetDsl('ScaleFrameDurations', indices, ['${permille ?? p ?? 1000}']),
@@ -141,6 +149,9 @@ Future<FramesOp?> showFramesMoreSheet(
   required bool hasLayerNames,
   required bool canFlatten,
   required bool canMergeVisible,
+  required bool anyShown,
+  required bool anyHidden,
+  required bool hidesEveryFrame,
 }) {
   final n = selectedCount;
   return showAppSheet<FramesOp>(
@@ -172,6 +183,15 @@ Future<FramesOp?> showFramesMoreSheet(
                 ('× 2', () => pick(const ScaleOp(2000))),
                 ('× …', () => pick(const ScaleOp(null))),
               ]),
+              // Hidden frames (ADR 0082). Hiding every frame that plays is refused by the engine;
+              // the row says so here instead of sending a verb that cannot work.
+              _row(
+                  Icons.visibility_off,
+                  l.framesHide,
+                  !anyShown ? l.framesAllHidden : (hidesEveryFrame ? l.refuseHideAllFrames : l.framesHideSub),
+                  anyShown && !hidesEveryFrame ? () => pick(const SetHiddenOp(hidden: true)) : null),
+              _row(Icons.visibility, l.framesShow, anyHidden ? null : l.framesNoneHidden,
+                  anyHidden ? () => pick(const SetHiddenOp(hidden: false)) : null),
               _section(l.sectionTransform),
               _slot(
                 retainedBytes > kRetainedWarnBytes

@@ -106,7 +106,8 @@ class _DrawingLibraryGridState extends State<DrawingLibraryGrid> {
           final scale = w >= h ? maxDim / w : maxDim / h;
           final tw = (w * scale).round().clamp(1, maxDim);
           final th = (h * scale).round().clamp(1, maxDim);
-          final rgba = eng.frameThumb(0, tw, th);
+          // The first frame the animation has: a hidden frame is not the drawing's face (ADR 0082).
+          final rgba = eng.frameThumb(eng.firstShownFrame, tw, th);
           return rgba.isEmpty ? null : (rgba: rgba, tw: tw, th: th);
         } finally {
           eng.dispose();

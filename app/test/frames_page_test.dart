@@ -24,6 +24,8 @@ void main() {
       expect(dslForOp(const InsertBlankOp(before: true), idx), 'InsertBlankFrames(0-2 5, before)');
       expect(dslForOp(const InsertBlankOp(before: false), idx), 'InsertBlankFrames(0-2 5, after)');
       expect(dslForOp(const ReverseOp(), idx), 'ReverseFrames(0-2 5)');
+      expect(dslForOp(const SetHiddenOp(hidden: true), idx), 'SetFramesHidden(0-2 5, 1)');
+      expect(dslForOp(const SetHiddenOp(hidden: false), idx), 'SetFramesHidden(0-2 5, 0)');
       expect(dslForOp(const ShiftByOp(), idx, delta: -2), 'ShiftFrames(0-2 5, -2)');
       expect(dslForOp(const SetDurationOp(), idx, ms: 16.6), 'SetFrameDurations(0-2 5, 16.60)');
       expect(dslForOp(const ScaleOp(500), idx), 'ScaleFrameDurations(0-2 5, 500)');

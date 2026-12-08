@@ -113,6 +113,7 @@ const Set<String> _kAlwaysEvent = {
   'FlipFramesV',
   'RotateFrames', 'InvertFrames', 'CopyLayerToFrames', 'RemoveLayersNamed',
   'SetLayersVisibleNamed', 'SetLayersLockedNamed',
+  'SetFramesHidden', // ADR 0082: no pixel changes, but a batch on the roll is a beat like a retiming
   // Collapsing a frame's stack (ADR 0038): the look does not change, but the stack the
   // viewer's layer strip shows does, so each is a beat.
   'FlattenFrames', 'MergeVisible',

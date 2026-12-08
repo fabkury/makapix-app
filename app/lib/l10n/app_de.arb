@@ -2134,5 +2134,20 @@
   "fxOn": "Diesen Effekt einblenden",
   "fxFull": "Eine Ebene kann bis zu {max} Effekte haben.",
   "fxPasteSub": "Effekte der gewählten Ebenen durch die kopierten ersetzen",
-  "fxClearSub": "Alle Effekte der gewählten Ebenen entfernen"
+  "fxClearSub": "Alle Effekte der gewählten Ebenen entfernen",
+  "frameHide": "Frame ausblenden",
+  "frameShow": "Frame einblenden",
+  "frameHiddenTag": "Ausgeblendet",
+  "framesHide": "Frames ausblenden",
+  "framesHideSub": "Bleiben in der Zeichnung, fehlen in der Animation",
+  "framesShow": "Frames einblenden",
+  "framesNoneHidden": "Kein gewählter Frame ist ausgeblendet",
+  "framesAllHidden": "Alle gewählten Frames sind ausgeblendet",
+  "framesHiddenCount": "{count, plural, one{{count} Frame ausgeblendet} other{{count} Frames ausgeblendet}}",
+  "framesShownCount": "{count, plural, one{{count} Frame eingeblendet} other{{count} Frames eingeblendet}}",
+  "refuseHideAllFrames": "Eine Animation behält mindestens einen eingeblendeten Frame.",
+  "refuseDeleteLastShownFrame": "Das ist der einzige eingeblendete Frame. Blende zuerst einen anderen ein.",
+  "historyOpFrameVisibility": "Frames aus- oder einblenden",
+  "cmdToggleFrameHidden": "Frame aus-/einblenden",
+  "publishHiddenFrames": "{count, plural, one{Die Ebenendatei enthält {count} ausgeblendeten Frame.} other{Die Ebenendatei enthält {count} ausgeblendete Frames.}}"
 }

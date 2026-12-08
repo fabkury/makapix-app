@@ -253,6 +253,18 @@ void main() {
       }
     });
 
+    test('hidden frames: the ending names the frames that play by their place in the drawing', () {
+      // Frames 1, 3 and 4 of a five-frame drawing play; 0 and 2 are hidden (ADR 0082).
+      final f = planFinale([100000, 200000, 300000], frameIndices: [1, 3, 4]);
+      expect(f.length, 15);
+      expect([for (final e in f.take(3)) e.frameIndex], [1, 3, 4]);
+      expect([for (final e in f.take(3)) e.durationUs], [100000, 200000, 300000]);
+      // One frame left to play: a still of that frame, not of frame 1.
+      final still = planFinale([100000], frameIndices: [2]);
+      expect(still.single.frameIndex, 2);
+      expect(still.single.durationUs, kStaticHoldUs);
+    });
+
     test('excerpt: whole frames until ~60 s, one play', () {
       final durations = List.filled(120, 1_000_000); // 2-minute cycle
       expect(excerptFrameCount(durations), 60);

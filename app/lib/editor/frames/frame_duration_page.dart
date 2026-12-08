@@ -270,10 +270,16 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
       setState(() => _playing = false); // the viewport returns to the first selected frame
       return;
     }
-    if (_count < 2) return;
+    // Hidden frames do not play (ADR 0082): the preview walks the frames the animation has,
+    // starting at the first selected one or the next that plays.
+    if (_frames.where((f) => !f.hidden).length < 2) return;
+    var start = _first;
+    for (var k = 0; k < _count && _frames[start].hidden; k++) {
+      start = (start + 1) % _count;
+    }
     setState(() {
       _playing = true;
-      _playFrame = _first;
+      _playFrame = start;
       _playRemainUs = _dur[_playFrame];
       _lastElapsedUs = 0;
     });
@@ -291,6 +297,7 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
     var guard = _count * 2;
     while (_playRemainUs <= 0 && guard-- > 0) {
       f = (f + 1) % _count;
+      if (_frames[f].hidden) continue; // takes no time
       _playRemainUs += _dur[f];
     }
     if (f != _playFrame) setState(() => _playFrame = f);
@@ -581,6 +588,7 @@ class _FrameDurationPageState extends State<FrameDurationPage> with SingleTicker
                 active: _playing && i == _playFrame, // the playhead, in the roll's blue
                 selected: _sel.contains(i),
                 scale: 1,
+                hidden: _frames[i].hidden,
               ),
             ),
           );

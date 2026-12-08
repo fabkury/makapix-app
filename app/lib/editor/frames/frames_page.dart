@@ -276,6 +276,9 @@ class _FramesPageState extends State<FramesPage> {
       hasLayerNames: layerNameHits(_frames, idx).isNotEmpty,
       canFlatten: idx.any((i) => canFlattenLayers(_frames[i].layers)),
       canMergeVisible: idx.any((i) => canMergeVisibleLayers(_frames[i].layers)),
+      anyShown: idx.any((i) => !_frames[i].hidden),
+      anyHidden: idx.any((i) => _frames[i].hidden),
+      hidesEveryFrame: hidesEveryFrame(_frames, idx),
     );
     if (op == null || !mounted) return;
     await _applyOp(op, idx);
@@ -305,6 +308,11 @@ class _FramesPageState extends State<FramesPage> {
         _runBatch(dslForOp(op, idx), _BatchKind.repeat);
       case InsertBlankOp() || ReverseOp():
         _runBatch(dslForOp(op, idx), _BatchKind.structural);
+      case SetHiddenOp(:final hidden):
+        // The frames whose state changes; the rest of the set already is as asked (ADR 0082).
+        final n = idx.where((i) => _frames[i].hidden != hidden).length;
+        _runBatch(dslForOp(op, idx), _BatchKind.durations,
+            report: hidden ? context.l10n.framesHiddenCount(n) : context.l10n.framesShownCount(n));
       case FlipOp() || RotateOp() || InvertOp():
         _runBatch(dslForOp(op, idx), _BatchKind.content);
       case CopyLayerOp():

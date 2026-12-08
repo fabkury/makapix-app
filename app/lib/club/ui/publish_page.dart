@@ -489,17 +489,31 @@ class _PublishPageState extends ConsumerState<PublishPage> {
     final tooLarge = mkpx.length > rules.maxFileBytes;
     if (tooLarge && _shareLayers) _shareLayers = false;
     final kib = (mkpx.length / 1024).toStringAsFixed(0);
+    // Hidden frames are not in the artwork, but the layers file is the whole document: say so,
+    // so a hidden sketch or reference is never shared without the artist knowing.
+    final hiddenFrames = _draft.hiddenFrameCount;
     return [
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(context.l10n.publishShareLayers),
-        subtitle: Text(
-          tooLarge
-              ? context.l10n.publishLayersTooLarge(
-                  kib, (rules.maxFileBytes / (1024 * 1024)).toStringAsFixed(0))
-              : context.l10n.publishShareLayersBody(kib),
-          style: TextStyle(fontSize: 12, color: tooLarge ? Colors.amberAccent : null),
-        ),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(
+            tooLarge
+                ? context.l10n.publishLayersTooLarge(
+                    kib, (rules.maxFileBytes / (1024 * 1024)).toStringAsFixed(0))
+                : context.l10n.publishShareLayersBody(kib),
+            style: TextStyle(fontSize: 12, color: tooLarge ? Colors.amberAccent : null),
+          ),
+          if (hiddenFrames > 0 && !tooLarge)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                context.l10n.publishHiddenFrames(hiddenFrames),
+                key: const ValueKey('publish-hidden-frames'),
+                style: const TextStyle(fontSize: 12, color: Colors.amberAccent),
+              ),
+            ),
+        ]),
         value: _shareLayers,
         onChanged: (uploading || tooLarge) ? null : (v) => setState(() => _shareLayers = v),
       ),

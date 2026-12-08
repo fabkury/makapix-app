@@ -2134,5 +2134,20 @@
   "fxOn": "Показывать этот эффект",
   "fxFull": "У слоя может быть не больше {max} эффектов.",
   "fxPasteSub": "Заменить эффекты выделенных слоёв скопированными",
-  "fxClearSub": "Убрать все эффекты у выделенных слоёв"
+  "fxClearSub": "Убрать все эффекты у выделенных слоёв",
+  "frameHide": "Скрыть кадр",
+  "frameShow": "Показать кадр",
+  "frameHiddenTag": "Скрыт",
+  "framesHide": "Скрыть кадры",
+  "framesHideSub": "Остаются в рисунке, но не входят в анимацию",
+  "framesShow": "Показать кадры",
+  "framesNoneHidden": "Среди выбранных кадров нет скрытых",
+  "framesAllHidden": "Все выбранные кадры уже скрыты",
+  "framesHiddenCount": "{count, plural, one{Скрыт {count} кадр} few{Скрыто {count} кадра} many{Скрыто {count} кадров} other{Скрыто {count} кадра}}",
+  "framesShownCount": "{count, plural, one{Показан {count} кадр} few{Показано {count} кадра} many{Показано {count} кадров} other{Показано {count} кадра}}",
+  "refuseHideAllFrames": "В анимации должен остаться хотя бы один нескрытый кадр.",
+  "refuseDeleteLastShownFrame": "Это единственный нескрытый кадр. Сначала покажите другой кадр.",
+  "historyOpFrameVisibility": "Скрыть или показать кадры",
+  "cmdToggleFrameHidden": "Скрыть или показать кадр",
+  "publishHiddenFrames": "{count, plural, one{Файл со слоями содержит {count} скрытый кадр.} few{Файл со слоями содержит {count} скрытых кадра.} many{Файл со слоями содержит {count} скрытых кадров.} other{Файл со слоями содержит {count} скрытого кадра.}}"
 }

@@ -36,7 +36,8 @@ void main() {
   test('every Command has a default Binding and every Binding a Command', () {
     for (final c in commands) {
       expect(defaults[c.id], isNotNull, reason: '${c.id} has no default chord');
-      expect(defaults[c.id], isNotEmpty);
+      // A Command that ships without a key says so by name (ADR 0082's hide/show frame).
+      expect(defaults[c.id]!.isEmpty, kUnboundByDefault.contains(c.id), reason: c.id);
     }
     for (final id in defaults.keys) {
       expect(byId.containsKey(id), isTrue, reason: 'binding for unknown command $id');

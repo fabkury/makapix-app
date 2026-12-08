@@ -1278,8 +1278,8 @@ extension _EditorControls on _EditorPageState {
     if (_tool == 'PlayPause') {
       final n = engine.frameCount;
       final active = engine.activeFrame;
-      // Play / pause toggle — the playback control formerly on the row-3 tile. A single-frame
-      // document can't animate, so the button is disabled then.
+      // Play / pause toggle — the playback control formerly on the row-3 tile. A document with
+      // a single frame to play can't animate, so the button is disabled then.
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: ElevatedButton.icon(
@@ -1287,7 +1287,8 @@ extension _EditorControls on _EditorPageState {
             minimumSize: const Size(0, 34),
             backgroundColor: _playing ? const Color(0xFFB0703A) : const Color(0xFF4080C0),
           ),
-          onPressed: n > 1 ? () => _playing ? _pause() : _play() : null,
+          // Hidden frames do not play (ADR 0082): with one frame left there is nothing to animate.
+          onPressed: engine.shownFrameCount > 1 ? () => _playing ? _pause() : _play() : null,
           icon: Icon(_playing ? Icons.pause : Icons.play_arrow, size: 16),
           label: Text(_playing ? l10n.playbackPause : l10n.playbackPlay),
         ),

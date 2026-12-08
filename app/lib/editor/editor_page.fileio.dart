@@ -479,7 +479,10 @@ extension _EditorFileIo on _EditorPageState {
   // stays here; lib/club gets only bytes.
   Future<void> _postToClub() async {
     if (!_engineReady) return;
-    final w = engine.width, h = engine.height, fc = engine.frameCount;
+    // The artwork is the animation: hidden frames are left out of it, and of its frame count
+    // and loop duration (ADR 0082). The layers file keeps them.
+    final w = engine.width, h = engine.height, fc = engine.shownFrameCount;
+    final hiddenCount = engine.frameCount - fc;
     // [G-40] Every part of the draft is read from ONE document state. The pieces that used to be
     // gathered AFTER the encode's await are snapshotted here, before it, and the encode itself
     // now runs behind the same modal progress dialog the other exports use — so the document
@@ -493,8 +496,9 @@ extension _EditorFileIo on _EditorPageState {
         final st = json.decode(engine.stateJson()) as Map<String, dynamic>;
         final frames = st['frame_detail'] as List?;
         if (frames != null && frames.isNotEmpty) {
-          totalDurationMs = AnimationTimeline.computeTotalDurationMs(
-              frames.map((f) => (((f['duration_us'] as num?) ?? 100000).toInt()) ~/ 1000));
+          totalDurationMs = AnimationTimeline.computeTotalDurationMs(frames
+              .where((f) => f['hidden'] != true)
+              .map((f) => (((f['duration_us'] as num?) ?? 100000).toInt()) ~/ 1000));
         }
       } catch (_) {/* metadata only — never blocks posting */}
     }
@@ -525,6 +529,7 @@ extension _EditorFileIo on _EditorPageState {
       // it is actually sent.
       mkpxBytes: mkpxBytes,
       totalDurationMs: totalDurationMs,
+      hiddenFrameCount: hiddenCount,
     );
     if (!mounted) return;
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => PublishPage(draft: draft)));
@@ -726,7 +731,7 @@ extension _EditorFileIo on _EditorPageState {
   Future<void> _exportLayer() => _exportStill(layerOnly: true);
 
   Future<void> _exportGif() async {
-    final fc = engine.frameCount;
+    final fc = engine.shownFrameCount; // hidden frames are left out (ADR 0082)
     final choice = await _exportScaleDialog(frames: fc);
     if (choice == null) return;
     final (scale, _) = choice;
@@ -755,7 +760,7 @@ extension _EditorFileIo on _EditorPageState {
   // Lossless animated WebP (static WebP for a single-frame document) — same engine export the
   // Club publish flow uses (that path stays at 1×), saved to a user-chosen file instead.
   Future<void> _exportWebp() async {
-    final fc = engine.frameCount;
+    final fc = engine.shownFrameCount; // hidden frames are left out (ADR 0082)
     final choice = await _exportScaleDialog(frames: fc);
     if (choice == null) return;
     final (scale, _) = choice;
@@ -783,7 +788,7 @@ extension _EditorFileIo on _EditorPageState {
   // bytes go to a temp file in the app's cache dir (no storage permission needed; share_plus
   // serves it to the receiver through its FileProvider).
   Future<void> _share() async {
-    final fc = engine.frameCount;
+    final fc = engine.shownFrameCount; // hidden frames are left out (ADR 0082)
     final animated = fc > 1;
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     final remembered = prefs.getString(_kShareFormatPref) ?? 'GIF'; // l10n-ignore: format name
@@ -852,8 +857,15 @@ extension _EditorFileIo on _EditorPageState {
     final n = engine.frameCount;
     // `frame_detail` is the per-frame list (`frames` is the count) — the frame sheet reads the same.
     final frames = (_state['frame_detail'] as List?) ?? const [];
-    final durationsUs = [
+    // The preview plays the animation, so hidden frames are left out of it (ADR 0082). The crop
+    // itself applies to every frame.
+    final hiddenFrames = hiddenFlags(frames);
+    final shown = [
       for (var i = 0; i < n; i++)
+        if (!(i < hiddenFrames.length && hiddenFrames[i])) i,
+    ];
+    final durationsUs = [
+      for (final i in shown)
         i < frames.length ? (((frames[i] as Map)['duration_us'] as num?) ?? 100000).toInt() : 100000,
     ];
     final sel = engine.selectionBounds();
@@ -865,9 +877,9 @@ extension _EditorFileIo on _EditorPageState {
     final preview = CanvasPreview(
       srcW: w,
       srcH: h,
-      totalFrames: n,
+      totalFrames: shown.length,
       durationsUs: durationsUs,
-      composite: (f) => _decode(Uint8List.fromList(engine.compositeFrame(f)), w, h),
+      composite: (f) => _decode(Uint8List.fromList(engine.compositeFrame(shown[f])), w, h),
     );
     unawaited(preview.load());
     try {

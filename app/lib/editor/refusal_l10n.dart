@@ -18,6 +18,10 @@ final List<_Rule> _rules = [
   (RegExp(r'^\w+: \d+ \+ \d+ frames would exceed the (\d+)-frame cap$'),
       (l, m) => l.refuseFrameCap(int.parse(m[1]!))),
   (RegExp(r'^RemoveFrames: cannot delete every frame$'), (l, m) => l.refuseDeleteAllFrames),
+  // Hidden frames (ADR 0082): a roll always keeps one frame that is not hidden.
+  (RegExp(r'^RemoveFrame: cannot delete the only frame that is not hidden$'), (l, m) => l.refuseDeleteLastShownFrame),
+  (RegExp(r'^RemoveFrames: cannot delete every frame that is not hidden$'), (l, m) => l.refuseDeleteLastShownFrame),
+  (RegExp(r'^SetFramesHidden: cannot hide every frame$'), (l, m) => l.refuseHideAllFrames),
   (RegExp(r'^CopyLayerToFrames: frame \d+ already has (\d+) layers$'),
       (l, m) => l.framesAtLayerCap(int.parse(m[1]!))),
   (RegExp(r'^CopyLayersToFrames: frame \d+ would exceed the (\d+)-layer cap \(\d+ \+ \d+ layers\)$'),

@@ -2134,5 +2134,20 @@
   "fxOn": "このエフェクトを表示",
   "fxFull": "エフェクトは1レイヤーにつき{max}個までです。",
   "fxPasteSub": "選択したレイヤーのエフェクトをコピーしたものに置き換えます",
-  "fxClearSub": "選択したレイヤーからすべてのエフェクトを取り除きます"
+  "fxClearSub": "選択したレイヤーからすべてのエフェクトを取り除きます",
+  "frameHide": "フレームを非表示",
+  "frameShow": "フレームを表示",
+  "frameHiddenTag": "非表示",
+  "framesHide": "フレームを非表示",
+  "framesHideSub": "作品には残り、アニメーションには含まれません",
+  "framesShow": "フレームを表示",
+  "framesNoneHidden": "選択中に非表示のフレームはありません",
+  "framesAllHidden": "選択したフレームはすべて非表示です",
+  "framesHiddenCount": "{count, plural, other{{count}フレームを非表示にしました}}",
+  "framesShownCount": "{count, plural, other{{count}フレームを表示しました}}",
+  "refuseHideAllFrames": "アニメーションには非表示でないフレームが少なくとも1つ必要です。",
+  "refuseDeleteLastShownFrame": "非表示でないフレームはこれだけです。先に別のフレームを表示してください。",
+  "historyOpFrameVisibility": "フレームの表示切り替え",
+  "cmdToggleFrameHidden": "フレームの表示切り替え",
+  "publishHiddenFrames": "{count, plural, other{レイヤーファイルには非表示のフレームが{count}個含まれます。}}"
 }

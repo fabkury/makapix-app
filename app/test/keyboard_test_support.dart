@@ -26,6 +26,11 @@ class FakeEditorAccess implements EditorAccess {
   bool get isPlaying => isPlayingV;
   @override
   int get frameCount => frameCountV;
+
+  /// Frames that are not hidden; follows [frameCountV] unless a test sets it.
+  int? shownFrameCountV;
+  @override
+  int get shownFrameCount => shownFrameCountV ?? frameCountV;
   @override
   bool get canUndo => canUndoV;
   @override
@@ -79,6 +84,8 @@ class FakeEditorAccess implements EditorAccess {
   void duplicateFrame() => calls.add('duplicateFrame');
   @override
   void deleteFrame() => calls.add('deleteFrame');
+  @override
+  void toggleFrameHidden() => calls.add('toggleFrameHidden');
   @override
   void addLayer() => calls.add('addLayer');
   @override

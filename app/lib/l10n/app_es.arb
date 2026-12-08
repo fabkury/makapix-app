@@ -2134,5 +2134,20 @@
   "fxOn": "Mostrar este efecto",
   "fxFull": "Una capa puede tener hasta {max} efectos.",
   "fxPasteSub": "Reemplaza los efectos de las capas seleccionadas por los copiados",
-  "fxClearSub": "Quita todos los efectos de las capas seleccionadas"
+  "fxClearSub": "Quita todos los efectos de las capas seleccionadas",
+  "frameHide": "Ocultar fotograma",
+  "frameShow": "Mostrar fotograma",
+  "frameHiddenTag": "Oculto",
+  "framesHide": "Ocultar fotogramas",
+  "framesHideSub": "Siguen en el dibujo, fuera de la animación",
+  "framesShow": "Mostrar fotogramas",
+  "framesNoneHidden": "Ningún fotograma seleccionado está oculto",
+  "framesAllHidden": "Todos los fotogramas seleccionados están ocultos",
+  "framesHiddenCount": "{count, plural, one{{count} fotograma oculto} other{{count} fotogramas ocultos}}",
+  "framesShownCount": "{count, plural, one{{count} fotograma mostrado} other{{count} fotogramas mostrados}}",
+  "refuseHideAllFrames": "Una animación conserva al menos un fotograma sin ocultar.",
+  "refuseDeleteLastShownFrame": "Es el único fotograma sin ocultar. Muestra otro fotograma primero.",
+  "historyOpFrameVisibility": "Ocultar o mostrar fotogramas",
+  "cmdToggleFrameHidden": "Ocultar o mostrar fotograma",
+  "publishHiddenFrames": "{count, plural, one{El archivo con capas incluye {count} fotograma oculto.} other{El archivo con capas incluye {count} fotogramas ocultos.}}"
 }

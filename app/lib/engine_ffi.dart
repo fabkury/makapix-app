@@ -271,6 +271,8 @@ class Engine {
   late final _U32D _displayWidth = _lib.lookupFunction<_U32C, _U32D>('mkpx_display_width');
   late final _U32D _displayHeight = _lib.lookupFunction<_U32C, _U32D>('mkpx_display_height');
   late final _U32D _frameCount = _lib.lookupFunction<_U32C, _U32D>('mkpx_frame_count');
+  late final _U32D _shownFrameCount = _lib.lookupFunction<_U32C, _U32D>('mkpx_shown_frame_count');
+  late final _U32D _firstShownFrame = _lib.lookupFunction<_U32C, _U32D>('mkpx_first_shown_frame');
   late final _U32D _activeFrame = _lib.lookupFunction<_U32C, _U32D>('mkpx_active_frame');
   late final _U32D _playFrame = _lib.lookupFunction<_U32C, _U32D>('mkpx_play_frame');
   late final _U32D _primary = _lib.lookupFunction<_U32C, _U32D>('mkpx_primary_color');
@@ -355,6 +357,12 @@ class Engine {
   int get storageWidth => _storageWidth(_s);
   int get storageHeight => _storageHeight(_s);
   int get frameCount => _frameCount(_s);
+
+  /// How many frames are not hidden: the frames of the animation (ADR 0082). At least 1.
+  int get shownFrameCount => _shownFrameCount(_s);
+
+  /// The first frame that is not hidden: the one a still of the animation shows.
+  int get firstShownFrame => _firstShownFrame(_s);
   int get activeFrame => _activeFrame(_s);
   int get playFrame => _playFrame(_s);
 

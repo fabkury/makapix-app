@@ -783,6 +783,7 @@ extension _EditorSheets on _EditorPageState {
         final us = cur < frames.length ? (((frames[cur]['duration_us'] as num?) ?? 100000).toInt()) : 100000;
         final ms = us / 1000.0;
         final frameLayers = cur < frames.length ? ((frames[cur]['layers'] as List?) ?? const []) : const [];
+        final hidden = cur < frames.length && frames[cur]['hidden'] == true; // ADR 0082
 
         final hash = engine.frameHash(cur);
         final cached = _frameThumbs[cur];
@@ -796,7 +797,7 @@ extension _EditorSheets on _EditorPageState {
           _sheetHeader(
             thumb: cached, // stale-while-revalidate: old thumb beats a checkerboard flash
             title: ctx.l10n.frameOfCount(cur + 1, count),
-            subtitle: '${fmtFixed(ms, 1)} ms · ${fmtFixed(1000 / ms, 1)} fps', // l10n-ignore: units
+            subtitle: '${fmtFixed(ms, 1)} ms · ${fmtFixed(1000 / ms, 1)} fps${hidden ? ' · ${ctx.l10n.frameHiddenTag}' : ''}', // l10n-ignore: units
           ),
           const SizedBox(height: 12),
           // The Frames page (ADR 0031): every frame as a grid, multi-select, batch operations.
@@ -811,6 +812,13 @@ extension _EditorSheets on _EditorPageState {
             // [G-36] Act on the named frame; no activation, so cancelling costs nothing and the
             // artist's drawing target never moves behind a dialog (ADR 0013).
             _editDuration(frame: cur);
+          }),
+          const SizedBox(height: 8),
+          // Hidden frames (ADR 0082): kept in the roll, left out of Play and of every output. The
+          // engine refuses to hide the last frame that plays and says why (the refusal toast).
+          _sheetBtn(hidden ? Icons.visibility : Icons.visibility_off, hidden ? ctx.l10n.frameShow : ctx.l10n.frameHide, () {
+            _toggleFrameHidden(cur);
+            setS(() {});
           }),
           _sheetSection(ctx.l10n.sheetArrange),
           _sheetBtnRow([
@@ -877,6 +885,15 @@ extension _EditorSheets on _EditorPageState {
         ]);
       }),
     );
+  }
+
+  // Hide frame [i], or show it again when it is hidden (ADR 0082). One undo step; not a change
+  // of the active target.
+  void _toggleFrameHidden(int i) {
+    final frames = (_state['frame_detail'] as List?) ?? const [];
+    if (i < 0 || i >= frames.length) return;
+    final hidden = (frames[i] as Map)['hidden'] == true;
+    _act('SetFramesHidden($i, ${hidden ? 0 : 1})');
   }
 
   // Prompt for a new layer name and apply it. Canceling (or an empty name) leaves the layer as-is.

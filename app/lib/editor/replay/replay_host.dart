@@ -53,9 +53,12 @@ abstract class ReplayHost {
   /// `Engine.compositeFrame`: consume synchronously, never store or await first.
   (Uint8List rgba, int w, int h) currentFrame();
 
-  /// Authored per-frame durations (µs) of the FINISHED document — the timelapse finale's
-  /// cycle math. Valid once [ready].
+  /// Authored durations (µs) of the frames the FINISHED document plays, in order — the
+  /// timelapse finale's cycle math. Hidden frames are left out (ADR 0082). Valid once [ready].
   List<int> get endFrameDurationsUs;
+
+  /// Which frame of the finished document each entry of [endFrameDurationsUs] is.
+  List<int> get endFrameIndices;
 
   /// Canvas size of the FINISHED document (the timelapse letterbox math). Valid once [ready].
   (int, int) get endSize;
@@ -79,6 +82,7 @@ class EngineReplayHost implements ReplayHost {
   vi.ReplayTimeline _timeline = vi.ReplayTimeline.empty;
   final List<(int pos, int id)> _checkpoints = []; // ascending by pos
   List<int> _endDurations = const [];
+  List<int> _endIndices = const [];
   (int, int) _endSize = (64, 64);
   int _pos = 0;
   bool _ready = false;
@@ -104,6 +108,8 @@ class EngineReplayHost implements ReplayHost {
   int get journalEpoch => _journalEpoch;
   @override
   List<int> get endFrameDurationsUs => _endDurations;
+  @override
+  List<int> get endFrameIndices => _endIndices;
   @override
   (int, int) get endSize => _endSize;
 
@@ -139,7 +145,7 @@ class EngineReplayHost implements ReplayHost {
       _takeCheckpoint();
       final stride = _strideFor(_actions.length);
       await _advance(_actions.length, checkpointStride: stride);
-      _endDurations = _readDurations();
+      _readEndFrames();
       _endSize = (_engine!.width, _engine!.height);
       _ready = true;
     } catch (e) {
@@ -151,14 +157,29 @@ class EngineReplayHost implements ReplayHost {
 
   static int _strideFor(int actions) => (actions / 300).ceil().clamp(100, 1 << 30);
 
-  List<int> _readDurations() {
+  // The frames the finished document plays: every frame that is not hidden (ADR 0082).
+  void _readEndFrames() {
+    final durations = <int>[];
+    final indices = <int>[];
     try {
       final st = json.decode(_engine!.stateJson()) as Map<String, dynamic>;
       final frames = st['frame_detail'] as List? ?? const [];
-      return [for (final f in frames) (((f as Map)['duration_us'] as num?) ?? 100000).toInt()];
+      for (var i = 0; i < frames.length; i++) {
+        final f = frames[i] as Map;
+        if (f['hidden'] == true) continue;
+        durations.add(((f['duration_us'] as num?) ?? 100000).toInt());
+        indices.add(i);
+      }
     } catch (_) {
-      return const [100000];
+      durations.clear();
+      indices.clear();
     }
+    if (durations.isEmpty) {
+      durations.add(100000);
+      indices.add(0);
+    }
+    _endDurations = durations;
+    _endIndices = indices;
   }
 
   /// Run actions forward from [_pos] to [target], loading chapter bases at their

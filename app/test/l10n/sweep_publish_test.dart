@@ -41,6 +41,7 @@ PublishDraft _draft({
   int height = 64,
   int frames = 12,
   bool layers = true,
+  int hiddenFrames = 0,
   ClubEditSource? source,
 }) =>
     PublishDraft(
@@ -53,6 +54,7 @@ PublishDraft _draft({
       source: source,
       mkpxBytes: layers ? Uint8List(2048) : null,
       totalDurationMs: frames > 1 ? 1500 : null,
+      hiddenFrameCount: hiddenFrames,
     );
 
 String _ago(Duration d) => DateTime.now().toUtc().subtract(d).toIso8601String();
@@ -134,6 +136,23 @@ void main() {
     prefs: _rulesAccepted,
     overrides: (b) => clubOverrides(backend: b),
     allowLatin: _fixture,
+  );
+
+  // Hidden frames (ADR 0082) are not in the artwork but are in the layers file: the page says so.
+  sweepScreen(
+    'Publish, drawing with hidden frames',
+    build: () => PublishPage(draft: _draft(hiddenFrames: 3)),
+    backend: _backend,
+    prefs: _rulesAccepted,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _fixture,
+    act: (tester) async {
+      // The switch sits below the fold of the page's lazy list on a phone.
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('publish-hidden-frames')), 120,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('publish-hidden-frames')), findsOneWidget);
+    },
   );
 
   sweepScreen(
