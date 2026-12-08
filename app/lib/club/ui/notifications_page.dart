@@ -8,9 +8,12 @@ import '../models/club_notification.dart';
 import '../models/safety_copy.dart';
 import '../models/server_config.dart';
 import '../state/api_providers.dart';
+import '../state/auth_controller.dart' show isModeratorProvider;
+import '../state/moderation_providers.dart' show modQueueEnabledProvider;
 import '../state/notifications_providers.dart';
 import '../state/publish_providers.dart';
 import 'artwork_detail_page.dart';
+import 'mod_queue_routes.dart';
 import 'notification_settings_page.dart' show maybeAskForPush;
 import 'profile_page.dart';
 import 'widgets/common.dart';
@@ -103,6 +106,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     'new_report',
     'report_resolved',
     'post_approved',
+    'post_declined',
   };
 
   static const _reportTypes = {'new_report', 'report_resolved'};
@@ -114,6 +118,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     // post sqid or null, a reported user rides in target_user_*), else inert
     // (a report whose target vanished, trust_granted, legacy rows).
     final link = x.link;
+    // Moderator queue items open their queue (messages/0020-mod-queue/0001 §6.5).
+    final queue = modQueueDestination(x.type,
+        isModerator: ref.watch(isModeratorProvider),
+        modQueue: ref.watch(modQueueEnabledProvider));
     // Actor avatar → profile (actor_public_sqid, nullable: anonymous/deleted
     // actors get an inert avatar and the whole-tile post link keeps working).
     final actorSqid = x.actorPublicSqid;
@@ -150,7 +158,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
           maxLines: _reportTypes.contains(x.type) ? 3 : 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(timeAgo(x.createdAt), style: const TextStyle(fontSize: 11)),
       trailing: trailing,
-      onTap: link == null
+      onTap: queue != null
+          ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => queue))
+          : link == null
           ? null
           : () => Navigator.push(
               context,
@@ -222,6 +232,13 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         return withPreview(l10n.notifPromoted, title);
       case 'post_approved':
         return title != null ? l10n.notifApprovedTitled(title) : l10n.notifApproved;
+      case 'post_declined':
+        // No reason by contract (messages/0020-mod-queue/0001 §2.4); never names the moderator.
+        return title != null ? l10n.notifDeclinedTitled(title) : l10n.notifDeclined;
+      case 'post_pending':
+        // To moderators; the actor is the author, the count their posts awaiting approval.
+        final count = x.contentCount ?? 1;
+        return count > 1 ? l10n.notifPostPendingMany(count, who) : l10n.notifPostPending(who);
       case 'trust_granted':
         // No tap target by contract (post_id and content_* are null); the
         // avatar still links to the granting moderator's profile.
@@ -240,7 +257,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       case 'new_report':
         // Composed from reason_code + the reported post/comment/user
         // (report-artwork message 0001); legacy rows keep their pre-formatted
-        // summary. The reports queue itself stays web-only.
+        // summary. With the server's mod queue the tile opens the reports queue.
         return newReportText(x, reasons: reasons);
       case 'report_resolved':
         return reportResolvedText(x);

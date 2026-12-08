@@ -12,6 +12,7 @@ import 'package:makapix_club/club/ui/mentions_settings_page.dart';
 import 'package:makapix_club/club/ui/moderation_hub_page.dart';
 import 'package:makapix_club/club/ui/monitored_hashtags_page.dart';
 import 'package:makapix_club/club/ui/report_page.dart';
+import 'package:makapix_club/club/ui/reports_queue_page.dart';
 import 'package:makapix_club/club/ui/user_management_page.dart';
 
 import 'club_fixtures.dart';
@@ -43,7 +44,45 @@ FakeBackend _backend({bool banned = false, bool hidden = false}) => fixtureBacke
         'next_cursor': null,
       })
   ..on('POST', r'/report', (_) => const <String, dynamic>{})
-  ..on('GET', r'/admin/user/b7/manage', (_) => _umd(banned: banned, hidden: hidden));
+  ..on('GET', r'/admin/user/b7/manage', (_) => _umd(banned: banned, hidden: hidden))
+  ..on('GET', r'/admin/moderation-summary', (_) => {'pending_posts': 3, 'open_reports': 12})
+  ..on('GET', r'/report', (_) => {
+        'items': [
+          _modReport('r1', 'post', '3591', 'copyright', notes: 'Copied sprite',
+              target: {
+                'post_public_sqid': 'eDfc',
+                'post_title': 'Sunset Tower',
+                'post_owner_handle': 'pixel_bob',
+                'post_owner_public_sqid': 'b7',
+              }),
+          _modReport('r2', 'comment', 'c-uuid', 'harassment', target: {
+            'post_public_sqid': 'eDfc',
+            'post_title': 'Desk Matrix',
+            'post_owner_handle': 'pixel_bob',
+            'comment_body': 'Rude words',
+          }),
+          _modReport('r3', 'user', 'b7', 'spam', reporter: null, target: {
+            'user_handle': 'pixel_bob',
+            'user_public_sqid': 'b7',
+          }),
+          _modReport('r4', 'post', '12', 'other'),
+        ],
+        'next_cursor': null,
+      });
+
+Map<String, dynamic> _modReport(String id, String type, String targetId, String reason,
+        {String? notes, String? reporter = 'pixel_ada', Map<String, dynamic>? target}) =>
+    {
+      'id': id,
+      'target_type': type,
+      'target_id': targetId,
+      'reason_code': reason,
+      'notes': notes,
+      'status': 'open',
+      'reporter_handle': reporter,
+      'target': target,
+      'created_at': _ago(const Duration(hours: 2)),
+    };
 
 void main() {
   group('report notifications are composed in the language', () {
@@ -140,6 +179,13 @@ void main() {
   sweepScreen(
     'Moderation hub',
     build: () => const ModerationHubPage(),
+    backend: _backend,
+    overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
+  );
+
+  sweepScreen(
+    'Reports queue',
+    build: () => const ReportsQueuePage(),
     backend: _backend,
     overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
   );

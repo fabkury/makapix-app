@@ -1,3 +1,4 @@
+import '../models/mod_report.dart';
 import '../models/page.dart';
 import '../models/post.dart';
 import '../models/umd.dart';
@@ -56,6 +57,39 @@ class ModerationApi {
   Future<void> setPublicVisibility(int postId, bool approved) => client.guard(() => approved
       ? client.dio.post('/post/$postId/approve-public')
       : client.dio.delete('/post/$postId/approve-public'));
+
+  /// `POST /post/{id}/decline-public` — decline a post awaiting approval
+  /// (messages/0020-mod-queue/0001 §2.2): it leaves the queue, stays off feeds and
+  /// search, and the author is told once. 409 `post_already_public` = already approved;
+  /// callers treat that and 404 as "already handled". Only with `mod_queue`.
+  Future<void> declinePublic(int postId) =>
+      client.guard(() => client.dio.post('/post/$postId/decline-public'));
+
+  /// `GET /admin/moderation-summary` — the counts behind the hub's badges.
+  Future<ModerationSummary> moderationSummary() => client.guard(() async {
+        final resp = await client.dio.get('/admin/moderation-summary');
+        return ModerationSummary.fromJson((resp.data as Map).cast<String, dynamic>());
+      });
+
+  /// `GET /report?status=open` — the reports queue, newest first (§3.1).
+  Future<Page<ModReport>> openReports({int limit = 50, String? cursor}) =>
+      client.guard(() async {
+        final resp = await client.dio.get('/report', queryParameters: {
+          'status': 'open',
+          'limit': limit,
+          'cursor': ?cursor,
+        });
+        return Page.fromJson((resp.data as Map).cast<String, dynamic>(), ModReport.fromJson);
+      });
+
+  /// `PATCH /report/{id}` — resolve a report; the server applies [action] itself (§3.2).
+  /// 409 `report_already_resolved` = another moderator was first.
+  Future<void> resolveReport(String reportId, ReportAction action, {String? note}) =>
+      client.guard(() => client.dio.patch('/report/${Uri.encodeComponent(reportId)}', data: {
+            'status': 'resolved',
+            'action_taken': action.wire,
+            'notes': ?note,
+          }));
 
   /// `DELETE /post/{id}/permanent` — irreversibly delete the post AND its
   /// vault artwork. Callers must put a two-step confirmation in front.

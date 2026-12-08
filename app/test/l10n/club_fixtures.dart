@@ -36,6 +36,9 @@ const List<Pattern> kFixtureText = [
   'explicit',
   '13plus',
   'wip',
+  // A reporter's note and a reported comment (the reports queue sweep).
+  'Copied sprite',
+  'Rude words',
 ];
 
 /// A device with OS push, scripted: the token it hands out, what the OS says about the
@@ -158,6 +161,8 @@ ClubServerConfig fixtureServerConfig() => ClubServerConfig.fromJson({
         'terms_url': 'https://makapix.club/terms',
         'moderation_policy_url': 'https://makapix.club/about?tab=moderation',
         'max_blocks_per_user': 1000,
+        // The moderator queues (messages/0020-mod-queue/0001): Decline, badges, reports.
+        'mod_queue': true,
       },
     });
 

@@ -72,6 +72,10 @@ class Post {
   // Approved for Recent Artworks / search. The server serializes it for every
   // viewer, but only moderator UI acts on it (pending-approval queue, approve).
   final bool publicVisibility;
+  // A moderator declined it for the public feeds (messages/0020-mod-queue/0001 §2.1): off
+  // feeds and search like a pending post, but out of the queue. Shown to moderators and the
+  // author only. False from a server before mod_queue.
+  final bool publicDeclined;
   // ---- public lineage (artwork-provenance 0002) ----
   // Whether the owner allows remixes. Gates the remix/edit-in-editor path for
   // non-owners (owners may always remix their own work). Default true: a server
@@ -120,6 +124,7 @@ class Post {
     this.hiddenByUser = false,
     this.hiddenByMod = false,
     this.publicVisibility = false,
+    this.publicDeclined = false,
     this.remixable = true,
     this.parentCount = 0,
     this.childCount = 0,
@@ -200,6 +205,7 @@ class Post {
         hiddenByUser: j['hidden_by_user'] == true,
         hiddenByMod: j['hidden_by_mod'] == true,
         publicVisibility: j['public_visibility'] == true,
+        publicDeclined: j['public_declined'] == true,
         // Absent (older server) → true, so nothing gets locked down spuriously.
         remixable: j['remixable'] != false,
         parentCount: (j['parent_count'] as num?)?.toInt() ?? 0,

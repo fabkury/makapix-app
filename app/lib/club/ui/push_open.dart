@@ -5,8 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../push/push_messaging.dart';
 import '../state/api_providers.dart';
+import '../state/auth_controller.dart' show isModeratorProvider;
+import '../state/moderation_providers.dart' show modQueueEnabledProvider;
 import '../state/notifications_providers.dart';
 import 'artwork_detail_page.dart';
+import 'mod_queue_routes.dart';
 import 'notifications_page.dart';
 import 'profile_page.dart';
 
@@ -25,14 +28,17 @@ void openPush(BuildContext context, PushOpen open) {
       await container.read(unreadCountProvider.notifier).refresh();
     }());
   }
+  final queue = modQueueDestination(open.type,
+      isModerator: container.read(isModeratorProvider),
+      modQueue: container.read(modQueueEnabledProvider));
   final link = open.link;
   Navigator.push(
     context,
     MaterialPageRoute(
-        builder: (_) => link == null
+        builder: (_) => queue ?? (link == null
             ? const NotificationsPage()
             : link.isPost
                 ? ArtworkDetailPage(sqid: link.sqid, focusCommentId: open.commentId)
-                : ProfilePage(sqid: link.sqid)),
+                : ProfilePage(sqid: link.sqid))),
   );
 }

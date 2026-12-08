@@ -70,6 +70,12 @@ class ModerationRules {
   final String moderationPolicyUrl;
   final int maxBlocksPerUser;
 
+  /// `moderation.mod_queue` (messages/0020-mod-queue/0001): present and true means the
+  /// server has the moderator queues in the app — Decline, `public_declined`,
+  /// `moderation-summary`, the reports queue's 409/422 codes, and the `post_pending` /
+  /// `post_declined` notifications. False (or absent) keeps all of that hidden.
+  final bool modQueue;
+
   const ModerationRules({
     required this.reportReasons,
     this.contactEmail = 'acme@makapix.club',
@@ -77,6 +83,7 @@ class ModerationRules {
     this.termsUrl = '',
     this.moderationPolicyUrl = '',
     this.maxBlocksPerUser = 1000,
+    this.modQueue = false,
   });
 
   /// Parse the `moderation` block, or return `null` when the feature is
@@ -98,6 +105,7 @@ class ModerationRules {
       termsUrl: (j['terms_url'] ?? '').toString(),
       moderationPolicyUrl: (j['moderation_policy_url'] ?? '').toString(),
       maxBlocksPerUser: (j['max_blocks_per_user'] as num?)?.toInt() ?? 1000,
+      modQueue: j['mod_queue'] == true,
     );
   }
 }
@@ -150,6 +158,9 @@ class ClubServerConfig {
 
   bool get modHashtagsEnabled => maxModHashtagsPerPost != null;
   bool get moderationEnabled => moderation != null;
+
+  /// Whether the server has the moderator queues (messages/0020-mod-queue/0001).
+  bool get modQueueEnabled => moderation?.modQueue ?? false;
 
   /// Whether the `@` composer may be offered. Rendering is never gated on this.
   bool get mentionsEnabled =>

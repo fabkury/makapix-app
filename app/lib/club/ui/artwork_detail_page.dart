@@ -21,6 +21,7 @@ import '../state/auth_controller.dart';
 import '../state/edit_bridge.dart';
 import '../state/feed_providers.dart';
 import '../state/live_hints.dart';
+import '../state/moderation_providers.dart' show modQueueEnabledProvider;
 import '../state/paged.dart';
 import '../state/player_providers.dart';
 import '../state/pmd_providers.dart';
@@ -303,6 +304,23 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(context.l10n.artworkHiddenByYou,
+                        style: const TextStyle(fontSize: 12, color: Colors.amber)),
+                  ),
+                ]),
+              ),
+            // The author's own declined artwork (messages/0020-mod-queue/0001 §6.6). Only the
+            // author and moderators are ever sent `public_declined: true` as a state to show.
+            if (_isOwner(post) && post.publicDeclined)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(Icons.public_off_outlined, size: 14, color: Colors.amber),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(context.l10n.artworkDeclinedForYou,
                         style: const TextStyle(fontSize: 12, color: Colors.amber)),
                   ),
                 ]),
@@ -679,6 +697,11 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     // the role alone — they predate the moderation config key, like the
     // website's `p/{sqid}` moderator block.
     final showModTools = canModerate;
+    // Decline needs the server's mod queue (messages/0020-mod-queue/0001 §6.2).
+    final showDecline = showModTools &&
+        ref.watch(modQueueEnabledProvider) &&
+        !post.publicVisibility &&
+        !post.publicDeclined;
     // Report is visible to everyone (incl. signed-out) once the moderation key
     // is live, except on your own post (D6/A14).
     final showReport = cfg?.moderationEnabled == true && !_isOwner(post);
@@ -714,6 +737,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
           if (v == 'mod_promote') _modPromote(context, post);
           if (v == 'mod_demote') _modDemote(context, post);
           if (v == 'mod_approve') _modApprovePublic(context, post);
+          if (v == 'mod_decline') _modDeclinePublic(context, post);
           if (v == 'mod_delete') _modDeletePermanently(context, post);
           if (v == 'use_avatar') _useAsProfilePhoto(context, post);
           if (v == 'use_banner') _useAsProfileBanner(context, post);
@@ -828,6 +852,15 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                   const Icon(Icons.check_circle_outline, size: 16),
                   const SizedBox(width: 8),
                   Flexible(child: Text(l10n.artworkMenuApprove)),
+                ]),
+              ),
+            if (showDecline)
+              PopupMenuItem(
+                value: 'mod_decline',
+                child: Row(children: [
+                  const Icon(Icons.public_off_outlined, size: 16),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(l10n.artworkMenuDecline)),
                 ]),
               ),
             // Same gate as the website: permanent delete only once the post is
@@ -1002,7 +1035,10 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
     final l10n = context.l10n;
     final chips = <Widget>[
       if (post.hiddenByMod) chip(Icons.visibility_off, l10n.modChipHidden, Colors.redAccent),
-      if (!post.publicVisibility) chip(Icons.hourglass_empty, l10n.modChipAwaiting, Colors.amber),
+      if (!post.publicVisibility && post.publicDeclined)
+        chip(Icons.public_off_outlined, l10n.modChipDeclined, Colors.deepOrangeAccent)
+      else if (!post.publicVisibility)
+        chip(Icons.hourglass_empty, l10n.modChipAwaiting, Colors.amber),
       if (post.promoted)
         chip(
             Icons.star,
@@ -1136,6 +1172,25 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
           SnackBar(content: ClubMessageText(e.describe(l10n.modApproveFailed))));
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.modApproveFailed)));
+    }
+  }
+
+  /// Decline for the public feeds (messages/0020-mod-queue/0001 §2.2). Not destructive (the
+  /// post stays on the author's profile and can still be approved), so no confirmation.
+  Future<void> _modDeclinePublic(BuildContext context, Post post) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
+    try {
+      await ref.read(moderationApiProvider).declinePublic(post.id);
+      _refreshAfterModAction();
+      messenger.showSnackBar(SnackBar(content: Text(l10n.modDeclinedToast)));
+    } on ClubError catch (e) {
+      // Already approved by another moderator: the refetch shows what happened.
+      if (e.status == 409 || e.code == 'post_already_public') _refreshAfterModAction();
+      messenger.showSnackBar(
+          SnackBar(content: ClubMessageText(e.describe(l10n.modDeclineFailed))));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.modDeclineFailed)));
     }
   }
 

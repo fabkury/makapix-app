@@ -10,6 +10,7 @@ import '../models/club_notification.dart';
 import 'auth_controller.dart'
     show authControllerProvider, clubApiClientProvider, currentUserSubProvider;
 import 'live_hints.dart';
+import 'moderation_providers.dart' show moderationSummaryProvider;
 import 'notifications_providers.dart';
 
 /// The live notification channel: holds `GET /realtime/notifications` (SSE)
@@ -145,6 +146,10 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
           // Bump even if the list already held it — over-count self-corrects at
           // the next greeting, whereas a missed bump would sit stale for ~5 min.
           if (!item.isRead) ref.read(unreadCountProvider.notifier).bump();
+          // New moderation work: the hub's badges are stale (messages/0020-mod-queue/0001 §4).
+          if (item.type == 'post_pending' || item.type == 'new_report') {
+            ref.invalidate(moderationSummaryProvider);
+          }
         // 'timeout' is handled by the connect loop.
       }
     } catch (_) {/* drop malformed event */}
