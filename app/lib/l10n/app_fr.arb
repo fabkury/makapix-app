@@ -1693,6 +1693,8 @@
   "paletteEmptyTag": "vide",
   "palettePresets": "Préréglages",
   "paletteNoPresets": "Aucun préréglage fourni",
+  "palettePresetBy": "par {author}",
+  "palettePresetNesHardware": "Matériel de la NES",
   "paletteMine": "Mes palettes",
   "paletteMineEmpty": "Rien d'enregistré pour l'instant. Pour réutiliser une palette dans n'importe quel dessin, ouvrez son menu et choisissez « Enregistrer dans mes palettes ».",
   "paletteSaveToMine": "Enregistrer dans mes palettes",

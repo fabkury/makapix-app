@@ -55,6 +55,29 @@ const List<String> kPresetPaletteAssets = [
   'assets/palettes/nintendo-gameboy-bgb.gpl',
 ];
 
+/// Who made each bundled preset, by asset path; shown on the preset's card. The names are
+/// the author field of the palette's Lospec record, or, where that is empty, the creator its
+/// .gpl description names (sources: requests/13-lospec-palettes/SOURCES.md).
+// l10n-ignore-start: names of people and products, the same in every language
+const Map<String, String> kPresetPaletteCredits = {
+  'assets/palettes/pico-8.gpl': 'Lexaloffle Games',
+  'assets/palettes/endesga-32.gpl': 'ENDESGA',
+  'assets/palettes/resurrect-64.gpl': 'Kerrie Lake',
+  'assets/palettes/nintendo-entertainment-system.gpl': kPresetCreditNesHardware,
+  'assets/palettes/comfort44s.gpl': 'AndréM. | Palm',
+  'assets/palettes/sweetie-16.gpl': 'GrafxKid',
+  'assets/palettes/dawnbringer-16.gpl': 'DawnBringer',
+  'assets/palettes/dawnbringer-32.gpl': 'DawnBringer',
+  'assets/palettes/aap-64.gpl': 'Adigun A. Polack',
+  'assets/palettes/apollo.gpl': 'AdamCYounis',
+  'assets/palettes/lost-century.gpl': 'SurrealEmber',
+  'assets/palettes/vinik24.gpl': 'Vinik',
+  'assets/palettes/slso8.gpl': 'Luis Miguel Maldonado',
+  'assets/palettes/oil-6.gpl': 'GrafxKid',
+  'assets/palettes/nintendo-gameboy-bgb.gpl': 'bgb emulator',
+};
+// l10n-ignore-end
+
 Future<List<PaletteInfo>> loadPresetPalettes({AssetBundle? bundle}) async {
   final b = bundle ?? rootBundle;
   final out = <PaletteInfo>[];
@@ -62,7 +85,9 @@ Future<List<PaletteInfo>> loadPresetPalettes({AssetBundle? bundle}) async {
     try {
       final stem = path.split('/').last.split('.').first;
       final p = parsePaletteFile(await b.loadString(path), fallbackName: stem);
-      if (p.colors.isNotEmpty) out.add(p);
+      if (p.colors.isNotEmpty) {
+        out.add(PaletteInfo(p.name, p.colors, names: p.names, credit: kPresetPaletteCredits[path]));
+      }
     } catch (_) {} // a missing/corrupt asset must not take down the page
   }
   return out;
@@ -801,6 +826,17 @@ class _PalettePageState extends State<PalettePage> {
                 onPressed: onActions,
               ),
             ]),
+            if (p.credit != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 8, bottom: 8),
+                child: Text(
+                  p.credit == kPresetCreditNesHardware
+                      ? context.l10n.palettePresetNesHardware
+                      : context.l10n.palettePresetBy(p.credit!),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ),
             _swatchGrid(p),
           ]),
         ),

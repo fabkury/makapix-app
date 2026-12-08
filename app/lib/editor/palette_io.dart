@@ -9,11 +9,19 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 /// One palette as shown on the palette page: a name plus its swatch colors, with optional
 /// per-entry display names ([names] is aligned with [colors] when non-empty; null = unnamed).
+/// The [PaletteInfo.credit] of the preset that is a console's colors, not someone's palette:
+/// its card reads "NES hardware" in the current language, where the others read "by" and the author's name.
+const String kPresetCreditNesHardware = '@nes-hardware'; // l10n-ignore: marker, never shown
+
 class PaletteInfo {
-  const PaletteInfo(this.name, this.colors, {this.names = const []});
+  const PaletteInfo(this.name, this.colors, {this.names = const [], this.credit});
   final String name;
   final List<Color> colors;
   final List<String?> names;
+
+  /// Who made a bundled preset: an author's name, or [kPresetCreditNesHardware]. Null for every
+  /// other palette; it is shown on the preset's card only and does not travel with a copy.
+  final String? credit;
 
   /// The name to show. Every new drawing starts with a palette the engine names "Default",
   /// in English, inside the document; that one reads in the current language. A name the

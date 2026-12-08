@@ -1693,6 +1693,8 @@
   "paletteEmptyTag": "пусто",
   "palettePresets": "Готовые палитры",
   "paletteNoPresets": "Готовых палитр нет",
+  "palettePresetBy": "Автор: {author}",
+  "palettePresetNesHardware": "Аппаратная палитра NES",
   "paletteMine": "Мои палитры",
   "paletteMineEmpty": "Пока ничего не сохранено. Чтобы использовать палитру в любом рисунке, откройте её меню и выберите «Сохранить в мои палитры».",
   "paletteSaveToMine": "Сохранить в мои палитры",

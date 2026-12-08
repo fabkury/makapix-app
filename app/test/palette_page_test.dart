@@ -216,6 +216,19 @@ void main() {
     expect(find.byType(PalettePage), findsNothing); // popped back
   });
 
+  testWidgets('a preset card credits its author; the NES one names the hardware', (t) async {
+    final host = FakePaletteHost([const PaletteInfo('Mine', [_red])]);
+    await pumpPalettePage(t, host, presets: const [
+      PaletteInfo('Sweetie 16', [_red, _green], credit: 'GrafxKid'),
+      PaletteInfo('Nintendo Entertainment System', [_red], credit: kPresetCreditNesHardware),
+      PaletteInfo('Uncredited', [_green]),
+    ]);
+    expect(find.text('by GrafxKid'), findsOneWidget);
+    expect(find.text('NES hardware'), findsOneWidget);
+    expect(find.textContaining('by '), findsOneWidget, reason: 'a palette with no credit has no line');
+    expect(find.textContaining(kPresetCreditNesHardware), findsNothing);
+  });
+
   // The Artwork colors page's own behavior is covered in artwork_colors_page_test.dart; these
   // two pin the palette page's side of the flow: it opens the page, sends nothing itself, and
   // toasts the count only when the page pops one (Accept).

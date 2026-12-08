@@ -1693,6 +1693,8 @@
   "paletteEmptyTag": "空",
   "palettePresets": "プリセット",
   "paletteNoPresets": "プリセットはありません",
+  "palettePresetBy": "作者：{author}",
+  "palettePresetNesHardware": "NES 本体",
   "paletteMine": "マイパレット",
   "paletteMineEmpty": "まだ保存されていません。どのイラストでも同じパレットを使うには、パレットのメニューを開いて「マイパレットに保存」を選んでください。",
   "paletteSaveToMine": "マイパレットに保存",

@@ -1693,6 +1693,8 @@
   "paletteEmptyTag": "leer",
   "palettePresets": "Vorlagen",
   "paletteNoPresets": "Keine Vorlagen enthalten",
+  "palettePresetBy": "von {author}",
+  "palettePresetNesHardware": "NES-Hardware",
   "paletteMine": "Meine Paletten",
   "paletteMineEmpty": "Noch nichts gespeichert. Um eine Palette in jeder Zeichnung zu verwenden, öffne ihr Menü und wähle „In meinen Paletten speichern“.",
   "paletteSaveToMine": "In meinen Paletten speichern",

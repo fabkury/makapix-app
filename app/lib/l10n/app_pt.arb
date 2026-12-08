@@ -1693,6 +1693,8 @@
   "paletteEmptyTag": "vazia",
   "palettePresets": "Predefinidas",
   "paletteNoPresets": "Não há paletas predefinidas",
+  "palettePresetBy": "por {author}",
+  "palettePresetNesHardware": "Hardware do NES",
   "paletteMine": "Minhas paletas",
   "paletteMineEmpty": "Nada salvo ainda. Para reutilizar uma paleta em qualquer desenho, abra o menu dela e escolha \"Salvar em minhas paletas\".",
   "paletteSaveToMine": "Salvar em minhas paletas",

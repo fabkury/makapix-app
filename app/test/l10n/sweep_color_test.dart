@@ -23,7 +23,9 @@ const _green = Color(0xFF00FF00);
 const _blue = Color(0x800000FF);
 
 /// Names an artist (or a palette file) carries: shown as they are in every language.
-const _fixture = ['Skin tones', 'PICO', 'Endesga'];
+// Names that stay in Latin script on every screen: the fixture palettes, a preset author, and NES
+// (the console's name inside the translated "NES hardware" credit).
+const _fixture = ['Skin tones', 'PICO', 'Endesga', 'Lexaloffle Games', 'NES'];
 
 /// The engine's own palette (translated on screen), one the artist named, and an empty one.
 FakePaletteHost _host({String used = '{"colors":["#FF0000FF","#00FF00FF","#0000FF80"]}', bool pending = false}) =>
@@ -40,8 +42,8 @@ FakePaletteHost _host({String used = '{"colors":["#FF0000FF","#00FF00FF","#0000F
 Widget _palettes() => PalettePage(
       host: _host(),
       presetLoader: () async => const [
-        PaletteInfo('PICO-8', [_red, _green]),
-        PaletteInfo('Endesga 32', [_blue, _red, _green]),
+        PaletteInfo('PICO-8', [_red, _green], credit: 'Lexaloffle Games'),
+        PaletteInfo('Endesga 32', [_blue, _red, _green], credit: kPresetCreditNesHardware),
       ],
     );
 

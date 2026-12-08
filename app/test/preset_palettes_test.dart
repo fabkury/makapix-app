@@ -21,6 +21,13 @@ void main() {
     }
   });
 
+  test('every bundled preset has a credit, and no credit names a missing preset', () {
+    expect(kPresetPaletteCredits.keys.toSet(), kPresetPaletteAssets.toSet());
+    for (final c in kPresetPaletteCredits.values) {
+      expect(c.trim(), isNotEmpty);
+    }
+  });
+
   test('every .gpl in assets/palettes is listed', () {
     final onDisk = Directory('assets/palettes')
         .listSync()

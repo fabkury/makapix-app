@@ -1693,6 +1693,8 @@
   "paletteEmptyTag": "空白",
   "palettePresets": "预设",
   "paletteNoPresets": "没有预设调色板",
+  "palettePresetBy": "作者：{author}",
+  "palettePresetNesHardware": "NES 主机",
   "paletteMine": "我的调色板",
   "paletteMineEmpty": "还没有保存任何调色板。要在任意画作中重复使用某个调色板，请打开它的菜单并选择“保存到我的调色板”。",
   "paletteSaveToMine": "保存到我的调色板",
