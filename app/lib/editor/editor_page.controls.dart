@@ -173,19 +173,23 @@ extension _EditorControls on _EditorPageState {
     }
     if (_tool == 'SelectByColor') {
       // Select layer pixels (ADR 0081): the former row-3 Select Layer tool as one compact
-      // button, right after the Precision chip (user placement). One-shot, so no control tip.
+      // button, right after the Precision chip (user placement). Every tap also shows its
+      // control tip (user decision 2026-12-08), though one-shot actions otherwise have none.
       children.add(Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: Tooltip(
-          message: l10n.optSelectLayerTip,
+          message: helpTopicTooltip(l10n, HelpTopic.selectLayer),
           child: ElevatedButton(
             key: const ValueKey('select-layer-button'),
             style: ElevatedButton.styleFrom(
                 minimumSize: const Size(40, 34),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 backgroundColor: const Color(0xFF2E3237)),
-            onPressed: _selectLayerPixels,
-            child: Semantics(label: l10n.optSelectLayerTip, child: const MakapixIcon(MpxIcons.selLyr, size: 18)),
+            onPressed: () {
+              _selectLayerPixels();
+              _showHelp(HelpTopic.selectLayer);
+            },
+            child: Semantics(label: l10n.toolSelectLayer, child: const MakapixIcon(MpxIcons.selLyr, size: 18)),
           ),
         ),
       ));

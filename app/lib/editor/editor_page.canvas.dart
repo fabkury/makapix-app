@@ -88,6 +88,7 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.constrainStraight => constrain(ConstrainMode.straight),
       HelpTopic.constrainDiagonal => constrain(ConstrainMode.diagonal),
       HelpTopic.constrainIsometric => constrain(ConstrainMode.isometric),
+      HelpTopic.selectLayer => const MakapixIcon(MpxIcons.selLyr, size: size, color: color),
       HelpTopic.echoAdvance => const Icon(Icons.skip_next, size: size, color: color),
       _ => toolIcon(),
     };

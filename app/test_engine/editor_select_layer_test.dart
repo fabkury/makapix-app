@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:makapix_club/editor/help_topics.dart';
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
 import 'editor_harness.dart';
@@ -36,6 +37,10 @@ void main() {
     await _tapInRow(tester, _tile('SelectByColor'));
     expect(find.descendant(of: _row, matching: _button), findsOneWidget);
     await _tapInRow(tester, _button);
+    // Every tap shows the button's control tip in the help band (user decision 2026-12-08).
+    final rich = find.descendant(of: find.byKey(const ValueKey('editor-help-band')), matching: find.byType(RichText));
+    expect((rich.evaluate().last.widget as RichText).text.toPlainText(),
+        helpTopicTooltip(l10nFor(const Locale('en')), HelpTopic.selectLayer));
 
     // The row's mode decides how it combines with the selection.
     await _tapInRow(tester, find.descendant(of: _row, matching: find.text('Add')));

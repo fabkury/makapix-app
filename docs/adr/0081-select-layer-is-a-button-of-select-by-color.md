@@ -9,8 +9,12 @@ below are the user's). Shell only: `_selectLayerPixels` in
 canvas mode for one operation. **Select by color** now carries it as one compact, symbol-only
 button on row-1, right after the Precision chip, wearing the old tile's glyph
 (`MpxIcons.selLyr`). One tap turns the active layer's pixels into a selection. The name the
-artist reads is unchanged: "Select layer pixels" (History list, shortcut list); the button's
-tooltip is `optSelectLayerTip`.
+artist reads is unchanged: "Select layer pixels" (History list, shortcut list).
+
+The button has a control tip (ADR 0056, `HelpTopic.selectLayer`, `helpSelectLayer`): every tap
+shows it in the Help band, and the long-press tooltip carries the same words. This is the one
+one-shot action with a control tip (user decision, the same day): its Threshold reading is not
+something the symbol can say.
 
 **Decisions.**
 
@@ -44,6 +48,6 @@ tooltip is `optSelectLayerTip`.
   no new verb and no Journal epoch bump. The shell no longer pushes `SetAlphaCutoff` with the
   per-tool settings.
 - Strings removed in all eight languages: `toolSelectLayerShort`, `tipSelectLayer`,
-  `helpAlphaCutoff` (and the `alphaCutoff` help topic). `optSelectLayerTip` is new; its seven
-  translations were reviewed by one independent reviewer per language the same day (all kept
-  except Spanish, reworded to a regionally neutral form).
+  `helpAlphaCutoff` (and the `alphaCutoff` help topic). `helpSelectLayer` is new; the English
+  wording is the user's pick, and its seven translations were reviewed by one independent
+  reviewer per language (French and Portuguese reworded, the rest kept).

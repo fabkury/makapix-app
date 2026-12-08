@@ -64,6 +64,7 @@ enum HelpTopic {
   global,
   diagonal,
   fillAllLayers,
+  selectLayer,
   // Shape and selection drafts.
   lockRatio,
   // Gradient.
@@ -157,6 +158,7 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.global => l.optGlobal,
       HelpTopic.diagonal => l.optDiagonal,
       HelpTopic.fillAllLayers => l.optAllLayers,
+      HelpTopic.selectLayer => l.toolSelectLayer,
       HelpTopic.lockRatio => l.optLockRatio,
       HelpTopic.gradLinear => l.optLinear,
       HelpTopic.gradReflected => l.optReflected,
@@ -240,6 +242,7 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.global => l.helpGlobal,
       HelpTopic.diagonal => l.helpDiagonal,
       HelpTopic.fillAllLayers => l.helpFillAllLayers,
+      HelpTopic.selectLayer => l.helpSelectLayer,
       HelpTopic.lockRatio => l.helpLockRatio,
       HelpTopic.gradLinear => l.helpGradLinear,
       HelpTopic.gradReflected => l.helpGradReflected,
