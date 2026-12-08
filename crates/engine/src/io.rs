@@ -788,6 +788,12 @@ pub fn save_to_bytes_as(doc: &Document, version: u16) -> Vec<u8> {
             write_chunk(&mut w, b"LYRX", true, &lyrx);
         }
     }
+    // FHID: the hidden frames (ADR 0082). Critical, so a reader that does not know it refuses
+    // the file rather than play, export or post frames the artist took out of the animation.
+    // Absent when no frame is hidden, so every other file is byte-identical to what it was.
+    if let Some(fhid) = encode_fhid(doc) {
+        write_chunk(&mut w, b"FHID", true, &fhid);
+    }
 
     if !doc.palettes.is_empty() {
         let mut upal = Writer::new();
@@ -985,11 +991,51 @@ struct Chunks<'a> {
     upcn: Option<&'a [u8]>,
     selc: Option<&'a [u8]>,
     lyrx: Option<&'a [u8]>,
+    fhid: Option<&'a [u8]>,
+}
+
+/// The `FHID` payload: a varint count, then that many frame indices as varints, strictly
+/// ascending. `None` when no frame is hidden (the chunk is then not written at all).
+fn encode_fhid(doc: &Document) -> Option<Vec<u8>> {
+    let hidden: Vec<usize> = doc.frames.iter().enumerate().filter(|(_, f)| f.hidden).map(|(i, _)| i).collect();
+    if hidden.is_empty() {
+        return None;
+    }
+    let mut w = Writer::new();
+    w.varint(hidden.len() as u32);
+    for i in hidden {
+        w.varint(i as u32);
+    }
+    Some(w.buf)
+}
+
+/// Read `FHID` onto the frames. One canonical form: at least one index, strictly ascending,
+/// every index a frame of the roll, at least one frame left that is not hidden, nothing after.
+fn decode_fhid(payload: &[u8], frames: &mut [Frame]) -> Result<(), IoError> {
+    const BAD: IoError = IoError::Corrupt("hidden frames");
+    let mut r = Reader::new(payload);
+    let count = r.varint()? as usize;
+    if count == 0 || count >= frames.len() {
+        return Err(BAD);
+    }
+    let mut prev: Option<usize> = None;
+    for _ in 0..count {
+        let i = r.varint()? as usize;
+        if i >= frames.len() || prev.is_some_and(|p| i <= p) {
+            return Err(BAD);
+        }
+        frames[i].hidden = true;
+        prev = Some(i);
+    }
+    if r.remaining() != 0 {
+        return Err(BAD);
+    }
+    Ok(())
 }
 
 /// Single forward walk of `[8 .. body_end]`; enforces `HEAD` first + one-of each critical.
 fn walk_chunks<'a>(data: &'a [u8], body_end: usize) -> Result<Chunks<'a>, IoError> {
-    let mut c = Chunks { head: None, tile: None, frms: None, upal: None, upcn: None, selc: None, lyrx: None };
+    let mut c = Chunks { head: None, tile: None, frms: None, upal: None, upcn: None, selc: None, lyrx: None, fhid: None };
     let mut pos = 8usize;
     let mut first = true;
     while pos < body_end {
@@ -1020,6 +1066,7 @@ fn walk_chunks<'a>(data: &'a [u8], body_end: usize) -> Result<Chunks<'a>, IoErro
             b"UPCN" => &mut c.upcn,
             b"SELC" => &mut c.selc,
             b"LYRX" => &mut c.lyrx,
+            b"FHID" => &mut c.fhid,
             b"THMB" | b"META" => {
                 pos = end;
                 continue; // ancillary, not used by the engine core
@@ -1260,7 +1307,12 @@ pub fn load_from_bytes_tolerant_as(data: &[u8], hard_budget: usize, accept_live:
             });
         }
         let active_layer = active_layer.min(layers.len() - 1);
-        frames.push(Frame { id, duration_us, layers, active_layer });
+        frames.push(Frame { id, duration_us, layers, active_layer, hidden: false });
+    }
+
+    // --- FHID: which frames are hidden (ADR 0082). ---
+    if let Some(pl) = chunks.fhid {
+        decode_fhid(pl, &mut frames)?;
     }
 
     // --- LYRX (v11): per-layer Effects. Their looks are derived tiles the session bills, so
@@ -1519,6 +1571,7 @@ mod tests {
             duration_us: 50_000,
             layers: vec![doc.new_layer("f2")],
             active_layer: 0,
+            hidden: false,
         };
         doc.frames.push(f2);
 
@@ -1852,6 +1905,59 @@ mod tests {
     }
 
     #[test]
+    fn hidden_frames_round_trip_in_a_critical_chunk() {
+        let mut doc = Document::new(16, 16);
+        for _ in 0..3 {
+            let f = Frame {
+                id: doc.new_frame_id(),
+                duration_us: 100_000,
+                layers: vec![doc.new_layer("l")],
+                active_layer: 0,
+                hidden: false,
+            };
+            doc.frames.push(f);
+        }
+        // No hidden frame: no chunk, and the bytes are what they were before the flag existed.
+        let plain = save_to_bytes(&doc);
+        assert!(!plain.windows(4).any(|w| w == b"FHID"));
+        doc.frames[1].hidden = true;
+        doc.frames[3].hidden = true;
+        assert_ne!(doc.content_hash(), load_from_bytes(&plain).unwrap().content_hash());
+        let bytes = save_to_bytes(&doc);
+        let at = bytes.windows(4).position(|w| w == b"FHID").expect("FHID written");
+        assert_eq!(bytes[at + 4] & 1, 1, "critical: a reader that does not know it refuses the file");
+        let back = load_from_bytes(&bytes).unwrap();
+        let hidden: Vec<bool> = back.frames.iter().map(|f| f.hidden).collect();
+        assert_eq!(hidden, [false, true, false, true]);
+        assert_eq!(back.content_hash(), doc.content_hash());
+        assert_eq!(save_to_bytes(&back), bytes, "byte-deterministic");
+    }
+
+    #[test]
+    fn malformed_hidden_frame_lists_are_refused() {
+        let frames = |n: usize| -> Vec<Frame> {
+            let mut doc = Document::new(8, 8);
+            (0..n)
+                .map(|_| Frame {
+                    id: doc.new_frame_id(),
+                    duration_us: 100_000,
+                    layers: vec![doc.new_layer("l")],
+                    active_layer: 0,
+                    hidden: false,
+                })
+                .collect()
+        };
+        assert!(decode_fhid(&[1, 1], &mut frames(3)).is_ok());
+        assert!(decode_fhid(&[0], &mut frames(3)).is_err(), "an empty list is not written");
+        assert!(decode_fhid(&[1, 3], &mut frames(3)).is_err(), "past the roll");
+        assert!(decode_fhid(&[2, 1, 1], &mut frames(3)).is_err(), "repeated");
+        assert!(decode_fhid(&[2, 2, 1], &mut frames(3)).is_err(), "descending");
+        assert!(decode_fhid(&[3, 0, 1, 2], &mut frames(3)).is_err(), "every frame hidden");
+        assert!(decode_fhid(&[1, 1, 0], &mut frames(3)).is_err(), "trailing bytes");
+        assert!(decode_fhid(&[2, 1], &mut frames(3)).is_err(), "short");
+    }
+
+    #[test]
     fn dedup_shares_tiles_across_frames() {
         // A background layer identical across two frames dedups to one dictionary tile.
         let mut doc = Document::new(64, 64);
@@ -1865,6 +1971,7 @@ mod tests {
                 l
             }],
             active_layer: 0,
+            hidden: false,
         };
         doc.frames.push(f2);
         let bytes = save_to_bytes(&doc);

@@ -120,8 +120,13 @@ pub fn state_json(doc: &Document) -> String {
             s.push(',');
         }
         s.push_str(&format!(
-            "{{\"i\":{},\"id\":{},\"duration_us\":{},\"active_layer\":{},\"layers\":[",
-            i, f.id, f.duration_us, f.active_layer
+            "{{\"i\":{},\"id\":{},\"duration_us\":{},\"active_layer\":{}{},\"layers\":[",
+            i,
+            f.id,
+            f.duration_us,
+            f.active_layer,
+            // Only on a hidden frame (ADR 0082), which keeps the common shape as it was.
+            if f.hidden { ",\"hidden\":true" } else { "" }
         ));
         for (j, l) in f.layers.iter().enumerate() {
             if j > 0 {

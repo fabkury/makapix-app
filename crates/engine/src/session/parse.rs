@@ -54,6 +54,8 @@ pub enum Action {
     SetFrameDurations(FrameSet, f32),
     SetFrameDurationsUs(FrameSet, Vec<u32>),
     ScaleFrameDurations(FrameSet, u32),
+    /// Hide (`true`) or show the members (ADR 0082): a hidden frame is left out of the animation.
+    SetFramesHidden(FrameSet, bool),
     FlipFramesH(FrameSet),
     FlipFramesV(FrameSet),
     RotateFrames(FrameSet, u8),
@@ -434,6 +436,7 @@ impl Session {
             ReorderFrame(..) | ShiftFrames(..) | ReverseFrames(_) => Op::ReorderFrames,
             SetFrameDuration(..) | SetAllDurations(_) | SetFrameDurations(..)
             | SetFrameDurationsUs(..) | ScaleFrameDurations(..) => Op::FrameDuration,
+            SetFramesHidden(..) => Op::FrameVisibility,
             // Everything below records nothing of its own (settings, previews, the palette,
             // navigation, playback), or is named by `run_op` (Repeat, Echo).
             NewDocument(..) | SetActiveFrame(_) | SetLoopMode(_) | SetActiveLayer(_)
@@ -575,6 +578,7 @@ impl Session {
             SetAllDurations(ms) => vec![Some(format!("ms:{}", ms)), Some(k("all_frames"))],
             SetFrameDurations(s, ms) => vec![Some(format!("ms:{}", ms)), frames(s)],
             SetFrameDurationsUs(s, _) => vec![frames(s)],
+            SetFramesHidden(s, hide) => vec![Some(shown(!*hide)), frames(s)],
             ScaleFrameDurations(s, permille) => vec![Some(format!("pct:{}", permille.saturating_add(5) / 10)), frames(s)],
             _ => vec![],
         };
@@ -662,6 +666,7 @@ impl Session {
             ReverseFrames(s) => self.reverse_frames(&s),
             SetFrameDurations(s, ms) => self.set_frame_durations(&s, ms_to_us(ms)),
             SetFrameDurationsUs(s, us) => self.set_frame_durations_us(&s, &us),
+            SetFramesHidden(s, hide) => self.set_frames_hidden(&s, hide),
             ScaleFrameDurations(s, p) => self.scale_frame_durations(&s, p),
             FlipFramesH(s) => self.flip_frames(&s, true),
             FlipFramesV(s) => self.flip_frames(&s, false),
@@ -1223,6 +1228,7 @@ fn parse_line(line: &str) -> Result<Action, String> {
             SetFrameDurationsUs(set, us)
         }
         "ScaleFrameDurations" => ScaleFrameDurations(seta(0)?, u32a(1)?),
+        "SetFramesHidden" => SetFramesHidden(seta(0)?, boola(1)?),
         "FlipFramesH" => FlipFramesH(seta(0)?),
         "FlipFramesV" => FlipFramesV(seta(0)?),
         "RotateFrames" => RotateFrames(seta(0)?, u8a(1)?),

@@ -120,6 +120,8 @@ pub enum Op {
     DuplicateFrame,
     ReorderFrames,
     FrameDuration,
+    /// A frame hidden or shown (ADR 0082).
+    FrameVisibility,
     /// A change to a layer's list of Effects (ADR 0064).
     Effects,
     ApplyEffects,
@@ -129,7 +131,7 @@ pub enum Op {
 
 impl Op {
     /// Every value, for tests that check the shell names each one.
-    pub const ALL: [Op; 50] = [
+    pub const ALL: [Op; 51] = [
         Op::Edit,
         Op::Pencil,
         Op::Brush,
@@ -177,6 +179,7 @@ impl Op {
         Op::DuplicateFrame,
         Op::ReorderFrames,
         Op::FrameDuration,
+        Op::FrameVisibility,
         Op::Effects,
         Op::ApplyEffects,
         Op::Rasterize,
@@ -265,6 +268,7 @@ impl Op {
             Op::DuplicateFrame => "duplicate_frame",
             Op::ReorderFrames => "reorder_frames",
             Op::FrameDuration => "frame_duration",
+            Op::FrameVisibility => "frame_visibility",
             Op::Effects => "effects",
             Op::ApplyEffects => "apply_effects",
             Op::Rasterize => "rasterize",

@@ -353,6 +353,10 @@ pub struct Frame {
     pub duration_us: u32,
     pub layers: Vec<Layer>,
     pub active_layer: usize,
+    /// A hidden frame stays in the roll and is left out of the animation: playback, onion skin
+    /// and every animated output skip it (ADR 0082). It is edited like any other frame. A roll
+    /// always keeps at least one frame that is not hidden.
+    pub hidden: bool,
 }
 
 impl Frame {
@@ -362,7 +366,19 @@ impl Frame {
         for l in &self.layers {
             h.write(&l.content_hash().to_le_bytes());
         }
+        // Joins the hash only when set, so a roll without hidden frames hashes as it always did.
+        if self.hidden {
+            h.write(&[0xFC]);
+        }
         h.finish()
+    }
+    /// The time this frame takes in the animation: its duration, or nothing when it is hidden.
+    pub fn play_us(&self) -> u64 {
+        if self.hidden {
+            0
+        } else {
+            self.duration_us as u64
+        }
     }
     pub fn active_layer(&self) -> &Layer {
         &self.layers[self.active_layer]
@@ -573,6 +589,7 @@ impl Document {
             duration_us: DEFAULT_DURATION_US,
             layers: vec![l0],
             active_layer: 0,
+            hidden: false,
         };
         Document {
             size,
@@ -674,6 +691,19 @@ impl Document {
     }
     pub fn frame_index_by_id(&self, id: u32) -> Option<usize> {
         self.frames.iter().position(|f| f.id == id)
+    }
+    /// How many frames are not hidden, which is how many the animation has (ADR 0082). Never
+    /// zero in a document the session made; a hand-built one may hold only hidden frames.
+    pub fn shown_frames(&self) -> usize {
+        self.frames.iter().filter(|f| !f.hidden).count()
+    }
+    /// The first frame that is not hidden (frame 0 when every frame is).
+    pub fn first_shown_frame(&self) -> usize {
+        self.frames.iter().position(|f| !f.hidden).unwrap_or(0)
+    }
+    /// The last frame that is not hidden (the last frame when every frame is).
+    pub fn last_shown_frame(&self) -> usize {
+        self.frames.iter().rposition(|f| !f.hidden).unwrap_or(self.frames.len().saturating_sub(1))
     }
     pub fn palette(&self) -> &Palette {
         &self.palettes[self.active_palette]

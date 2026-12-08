@@ -129,6 +129,16 @@ pub extern "C" fn mkpx_display_height(ptr: *mut Session) -> u32 {
 pub extern "C" fn mkpx_frame_count(ptr: *mut Session) -> u32 {
     session(ptr).map(|s| s.doc.frames.len() as u32).unwrap_or(0)
 }
+/// How many frames are not hidden: the frames of the animation (ADR 0082). At least 1.
+#[no_mangle]
+pub extern "C" fn mkpx_shown_frame_count(ptr: *mut Session) -> u32 {
+    session(ptr).map(|s| s.doc.shown_frames() as u32).unwrap_or(0)
+}
+/// The first frame that is not hidden: the one a still of the animation shows (ADR 0082).
+#[no_mangle]
+pub extern "C" fn mkpx_first_shown_frame(ptr: *mut Session) -> u32 {
+    session(ptr).map(|s| s.doc.first_shown_frame() as u32).unwrap_or(0)
+}
 #[no_mangle]
 pub extern "C" fn mkpx_active_frame(ptr: *mut Session) -> u32 {
     session(ptr).map(|s| s.doc.active_frame as u32).unwrap_or(0)
@@ -945,6 +955,11 @@ fn export_flatten_ok(s: &Session) -> bool {
     s.doc.frames.len().saturating_mul(w as usize * h as usize * 4) <= EXPORT_FLATTEN_CAP
 }
 
+/// The frames an animated export holds, in order: every frame that is not hidden (ADR 0082).
+fn shown_frames(s: &Session) -> Vec<usize> {
+    (0..s.doc.frames.len()).filter(|&i| !s.doc.frames[i].hidden).collect()
+}
+
 /// Export all frames as an animated GIF, upscaled ×`scale` (nearest-neighbor, clamped 1..=32,
 /// applied one frame at a time). Frames are composited **on demand** and fed to the encoder one at
 /// a time, so no all-frames RGBA flatten is ever resident (audit #10). Returns a malloc'd buffer;
@@ -970,7 +985,9 @@ pub extern "C" fn mkpx_export_gif(
         return std::ptr::null_mut();
     }
     let (w, h) = s.size();
-    let n = s.doc.frames.len();
+    // Hidden frames are left out of the animation (ADR 0082).
+    let order = shown_frames(s);
+    let n = order.len();
     EXPORT_CANCEL.store(false, Ordering::Relaxed);
     export_progress_set(0, 2 * n as u32);
     let s_ref: &Session = s;
@@ -979,7 +996,8 @@ pub extern "C" fn mkpx_export_gif(
         if i >= n {
             return None;
         }
-        let frame = (s_ref.composite_frame_bytes(i), s_ref.doc.frames[i].duration_us);
+        let fi = order[i];
+        let frame = (s_ref.composite_frame_bytes(fi), s_ref.doc.frames[fi].duration_us);
         i += 1;
         export_progress_inc(); // one composite step done
         Some(frame)
@@ -1010,7 +1028,9 @@ pub extern "C" fn mkpx_export_webp(ptr: *mut Session, scale: u32, out_len: *mut 
         return std::ptr::null_mut();
     }
     let (w, h) = s.size();
-    let n = s.doc.frames.len();
+    // Hidden frames are left out of the animation (ADR 0082).
+    let order = shown_frames(s);
+    let n = order.len();
     EXPORT_CANCEL.store(false, Ordering::Relaxed);
     export_progress_set(0, 2 * n as u32);
     let s_ref: &Session = s;
@@ -1019,7 +1039,8 @@ pub extern "C" fn mkpx_export_webp(ptr: *mut Session, scale: u32, out_len: *mut 
         if i >= n {
             return None;
         }
-        let frame = (s_ref.composite_frame_bytes(i), s_ref.doc.frames[i].duration_us);
+        let fi = order[i];
+        let frame = (s_ref.composite_frame_bytes(fi), s_ref.doc.frames[fi].duration_us);
         i += 1;
         export_progress_inc();
         Some(frame)
@@ -1448,6 +1469,42 @@ mod tests {
         mkpx_free_bytes(out, len);
         // 2 frames → 2 composite steps + 2 encode steps: done == total == 4.
         assert_eq!(mkpx_export_progress(), (4u64 << 32) | 4, "export ends at done == total");
+        mkpx_free(p);
+    }
+
+    #[test]
+    fn ffi_animated_exports_leave_hidden_frames_out() {
+        let _guard = EXPORT_TEST_LOCK.lock().unwrap();
+        let p = mkpx_new(8, 8);
+        let script = b"SelectTool(Pencil); Tap(1,1); AddFrame(); Tap(2,2); AddFrame(); Tap(3,3); AddFrame(); Tap(4,4); SetFramesHidden(0 2, 1)";
+        let _ = mkpx_run(p, script.as_ptr(), script.len());
+        assert_eq!(mkpx_frame_count(p), 4);
+        assert_eq!(mkpx_shown_frame_count(p), 2);
+        assert_eq!(mkpx_first_shown_frame(p), 1);
+        let mut len: u64 = 0;
+        let out = mkpx_export_gif(p, 1, &mut len, std::ptr::null_mut());
+        assert!(!out.is_null() && len > 0);
+        let gif = unsafe { slice::from_raw_parts(out, len as usize) }.to_vec();
+        mkpx_free_bytes(out, len);
+        assert_eq!(makapix_codec::decode(&gif).unwrap().len(), 2);
+        assert_eq!(mkpx_export_progress(), (4u64 << 32) | 4, "progress counts the frames that play");
+        let out = mkpx_export_webp(p, 1, &mut len);
+        assert!(!out.is_null() && len > 0);
+        let webp = unsafe { slice::from_raw_parts(out, len as usize) }.to_vec();
+        mkpx_free_bytes(out, len);
+        let frames = makapix_codec::decode(&webp).unwrap();
+        assert_eq!(frames.len(), 2);
+        // The first frame of the file is roll frame 1 (the pixel tapped at 2,2), not frame 0.
+        let px = |f: &makapix_engine::import::DecodedFrame, x: usize, y: usize| f.rgba[(y * 8 + x) * 4 + 3];
+        assert_eq!((px(&frames[0], 2, 2), px(&frames[0], 1, 1)), (255, 0));
+        assert_eq!(px(&frames[1], 4, 4), 255);
+        // One frame left: a still.
+        let script = b"SetFramesHidden(1, 1)";
+        let _ = mkpx_run(p, script.as_ptr(), script.len());
+        let out = mkpx_export_webp(p, 1, &mut len);
+        let webp = unsafe { slice::from_raw_parts(out, len as usize) }.to_vec();
+        mkpx_free_bytes(out, len);
+        assert_eq!(makapix_codec::decode(&webp).unwrap().len(), 1);
         mkpx_free(p);
     }
 

@@ -903,6 +903,10 @@ pub struct Session {
     /// polled every vsync during playback. [battery F15/R3]
     play_prefix: Vec<u64>,
     play_total: u64,
+    /// How many frames play, and the first and last of them (ADR 0082); cached with the prefix.
+    play_shown: usize,
+    play_first: usize,
+    play_last: usize,
     play_cache_dirty: bool,
     stroke: Option<Stroke>,
     /// The open Stroke Draft's coat while no stroke is in flight (ADR 0046): several strokes
@@ -1044,6 +1048,9 @@ impl Session {
             playing: false,
             play_prefix: Vec::new(),
             play_total: 0,
+            play_shown: 0,
+            play_first: 0,
+            play_last: 0,
             play_cache_dirty: true,
             stroke: None,
             coat_draft: None,
@@ -1329,15 +1336,15 @@ impl Session {
     }
 
     pub fn display_bytes(&self, onion: bool, grid: bool, checker: bool) -> Vec<u8> {
-        let af = self.doc.active_frame;
-        let n = self.doc.frames.len();
+        // Onion neighbors wrap around the ends — all animations are loops, so frame 0's
+        // "previous" is the last frame and the last frame's "next" is frame 0. They are the
+        // nearest frames that play: hidden frames are stepped over (ADR 0082). No other frame
+        // playing means no neighbor; when prev and next are the same frame it is shown once
+        // (as prev) rather than blitted twice with both tints.
+        let (prev, next) = if onion { self.onion_neighbors() } else { (None, None) };
         let ov = render::Overlays {
-            // Onion neighbors wrap around the ends — all animations are loops, so frame 0's
-            // "previous" is the last frame and the last frame's "next" is frame 0. A single frame
-            // has no neighbor; with two frames prev and next are the same frame, which is shown
-            // once (as prev) rather than blitted twice with both tints.
-            onion_prev: if onion && n > 1 { Some(&self.doc.frames[(af + n - 1) % n]) } else { None },
-            onion_next: if onion && n > 2 { Some(&self.doc.frames[(af + 1) % n]) } else { None },
+            onion_prev: prev.map(|i| &self.doc.frames[i]),
+            onion_next: next.map(|i| &self.doc.frames[i]),
             grid,
             checker_bg: checker,
             // The reticle is now drawn by the UI as a thin, screen-space, marching-ants overlay
@@ -1952,10 +1959,11 @@ impl Session {
     }
 
     pub fn current_play_frame(&self) -> usize {
-        if self.doc.frames.len() <= 1 {
-            return 0;
+        // Hidden frames take no time, so the walk below never lands on one (ADR 0082).
+        if self.doc.shown_frames() <= 1 {
+            return self.doc.first_shown_frame();
         }
-        let total: u64 = self.doc.frames.iter().map(|f| f.duration_us as u64).sum();
+        let total: u64 = self.doc.frames.iter().map(|f| f.play_us()).sum();
         if total == 0 {
             return self.doc.active_frame;
         }
@@ -1970,22 +1978,27 @@ impl Session {
         }
         let mut acc = 0u64;
         for (i, f) in self.doc.frames.iter().enumerate() {
-            acc += f.duration_us as u64;
+            acc += f.play_us();
             if t < acc {
                 return i;
             }
         }
-        self.doc.frames.len() - 1
+        self.doc.last_shown_frame()
     }
 
     fn rebuild_play_cache(&mut self) {
         self.play_prefix.clear();
         let mut acc = 0u64;
+        // A hidden frame adds nothing, so its prefix equals its predecessor's and the
+        // `p <= t` search in `play_status` steps over it (ADR 0082).
         for f in &self.doc.frames {
-            acc += f.duration_us as u64;
+            acc += f.play_us();
             self.play_prefix.push(acc);
         }
         self.play_total = acc;
+        self.play_shown = self.doc.shown_frames();
+        self.play_first = self.doc.first_shown_frame();
+        self.play_last = self.doc.last_shown_frame();
         self.play_cache_dirty = false;
     }
 
@@ -2005,14 +2018,17 @@ impl Session {
             self.rebuild_play_cache();
         }
         let n = self.doc.frames.len();
-        if n <= 1 || self.play_total == 0 {
-            let f = if self.play_total == 0 { self.doc.active_frame } else { 0 };
+        if self.play_shown <= 1 || self.play_total == 0 {
+            let f = if self.play_total == 0 { self.doc.active_frame } else { self.play_first };
             return (f.min(n.saturating_sub(1)), IDLE_WAIT_US);
         }
         let total = self.play_total;
+        // Past the end of the timeline the answer is the last frame that plays, which is not
+        // the last of the roll when hidden frames trail it (ADR 0082).
+        let last = self.play_last;
         if self.doc.anim.loop_mode != LoopMode::PingPong {
             let t = self.clock.now_us % total;
-            let i = self.play_prefix.partition_point(|&p| p <= t).min(n - 1);
+            let i = self.play_prefix.partition_point(|&p| p <= t).min(last);
             return (i, (self.play_prefix[i] - t).max(MIN_WAIT_US));
         }
         let cycle = total * 2;
@@ -2020,12 +2036,12 @@ impl Session {
         if t2 < total {
             // Forward half; the wait is additionally capped by the apex (where the visible
             // frame merely reflects — conservative, at worst one extra wake).
-            let i = self.play_prefix.partition_point(|&p| p <= t2).min(n - 1);
+            let i = self.play_prefix.partition_point(|&p| p <= t2).min(last);
             (i, (self.play_prefix[i] - t2).min(total - t2).max(MIN_WAIT_US))
         } else {
             // Reverse half: position walks DOWN from total as the clock grows.
             let t_rev = cycle - t2; // in (0, total]
-            let i = self.play_prefix.partition_point(|&p| p <= t_rev).min(n - 1);
+            let i = self.play_prefix.partition_point(|&p| p <= t_rev).min(last);
             let prev = if i == 0 { 0 } else { self.play_prefix[i - 1] };
             (i, (t_rev - prev).max(MIN_WAIT_US))
         }
@@ -5280,7 +5296,7 @@ impl Session {
             let id = s.doc.new_frame_id();
             let layers = vec![s.doc.new_layer("Layer 1")];
             let dur = crate::document::DEFAULT_DURATION_US;
-            s.doc.frames.push(Frame { id, duration_us: dur, layers, active_layer: 0 });
+            s.doc.frames.push(Frame { id, duration_us: dur, layers, active_layer: 0, hidden: false });
             s.doc.active_frame = s.doc.frames.len() - 1;
         });
         self.clear_move_group(); // a new frame is active; the group does not follow
@@ -5313,7 +5329,7 @@ impl Session {
             let id = s.doc.new_frame_id();
             let layers = vec![s.doc.new_layer("Layer 1")];
             let dur = crate::document::DEFAULT_DURATION_US;
-            s.doc.frames.insert(at, Frame { id, duration_us: dur, layers, active_layer: 0 });
+            s.doc.frames.insert(at, Frame { id, duration_us: dur, layers, active_layer: 0, hidden: false });
             s.doc.active_frame = at;
         });
         self.clear_move_group();
@@ -5321,6 +5337,11 @@ impl Session {
 
     pub fn remove_frame(&mut self, i: usize) {
         if self.doc.frames.len() <= 1 || i >= self.doc.frames.len() {
+            return;
+        }
+        // A roll always keeps one frame that is not hidden (ADR 0082).
+        if !self.doc.frames[i].hidden && self.doc.shown_frames() == 1 {
+            self.refuse("RemoveFrame: cannot delete the only frame that is not hidden");
             return;
         }
         let before = self.doc.active_frame().id;
@@ -6204,13 +6225,31 @@ impl Session {
         // Begin playback from the CURRENT active frame (the one being edited), not always frame 0:
         // align the virtual clock to that frame's start offset in the timeline. Because playback
         // loops, every frame is still shown once the animation wraps around.
-        self.clock.now_us = self.frame_start_us(self.doc.active_frame);
+        // Pressed on a hidden frame, it begins at the next frame that plays, wrapping to the
+        // first (ADR 0082).
+        let n = self.doc.frames.len();
+        let af = self.doc.active_frame;
+        let start = (0..n).map(|d| (af + d) % n).find(|&i| !self.doc.frames[i].hidden).unwrap_or(af);
+        self.clock.now_us = self.frame_start_us(start);
         self.playing = true;
     }
     /// Start time (µs) of frame `index` in the linear timeline — the sum of all earlier frames'
     /// durations (an out-of-range index simply sums them all). Used to seed the play clock.
+    /// A hidden frame takes no time (ADR 0082).
     fn frame_start_us(&self, index: usize) -> u64 {
-        self.doc.frames.iter().take(index).map(|f| f.duration_us as u64).sum()
+        self.doc.frames.iter().take(index).map(|f| f.play_us()).sum()
+    }
+
+    /// The frames onion skin shows around the active one: the nearest frame that is not hidden
+    /// before it and after it, wrapping around the roll. `next` is `None` when it would be the
+    /// same frame as `prev`.
+    pub fn onion_neighbors(&self) -> (Option<usize>, Option<usize>) {
+        let af = self.doc.active_frame;
+        let n = self.doc.frames.len();
+        let shown = |i: &usize| !self.doc.frames[*i].hidden;
+        let prev = (1..n).map(|d| (af + n - d) % n).find(shown);
+        let next = (1..n).map(|d| (af + d) % n).find(shown);
+        (prev, if next == prev { None } else { next })
     }
     pub fn pause(&mut self) {
         self.playing = false;

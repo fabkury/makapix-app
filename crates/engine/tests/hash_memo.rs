@@ -100,6 +100,7 @@ fn random_line(rng: &mut Lcg) -> String {
         42 => format!("FlipLayersH({})", set),
         43 => format!("RotateLayers({}, {})", set, 1 + rng.below(3)),
         44 => format!("InvertLayers({})", set),
+        45 => format!("SetFramesHidden({}, {})", set, flag),
         _ => format!("ClearLayers({})", set),
     }
 }

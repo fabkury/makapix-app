@@ -269,7 +269,7 @@ impl Session {
                         let fid = s.doc.frame_ids.alloc();
                         let lid = s.doc.layer_ids.alloc();
                         let layer = crate::document::Layer::new(lid, storage, "Layer 1");
-                        s.doc.frames.push(Frame { id: fid, duration_us: dur, layers: vec![layer], active_layer: 0 });
+                        s.doc.frames.push(Frame { id: fid, duration_us: dur, layers: vec![layer], active_layer: 0, hidden: false });
                     }
                     if target < s.doc.frames.len() {
                         let f = &mut s.doc.frames[target];

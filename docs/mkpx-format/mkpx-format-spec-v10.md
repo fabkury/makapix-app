@@ -122,6 +122,7 @@ fixed order below (part of byte-determinism, §14).
 | `HEAD` | ✔ | 1, first | 5 |
 | `TILE` | ✔ | 1 | 7 |
 | `FRMS` | ✔ | 1 | 8 |
+| `FHID` | ✔ | 0–1 | 8.1 |
 | `UPAL` | – | 0–1 | 9 |
 | `UPCN` | – | 0–1 | 9.1 |
 | `SELC` | – | 0–1 | 10 |
@@ -129,7 +130,7 @@ fixed order below (part of byte-determinism, §14).
 | `META` | – | 0–1 | 11 |
 | `INTG` | ✔ | 1, last | 12 |
 
-Canonical writer order: `HEAD, TILE, FRMS[, UPAL[, UPCN]][, SELC][, THMB][, META], INTG`. The engine core
+Canonical writer order: `HEAD, TILE, FRMS[, FHID][, UPAL[, UPCN]][, SELC][, THMB][, META], INTG`. The engine core
 never emits `THMB`/`META` (those are shell/periphery additions, §11/§14).
 
 ---
@@ -254,6 +255,22 @@ its own grid. The canonical form uses **maximal runs** (greedy). Reader validate
 `frame_id`/`layer_id` are persisted; on load the id generators are seeded to `max_seen_id + 1`
 **directly** (`IdGen::starting_at`), never by a warm-up loop — a crafted `0xFFFFFFFF` can't spin the
 loader. Ids do not participate in `content_hash`.
+
+### 8.1 `FHID` — hidden frames (critical, post-v10, ADR 0082)
+
+A hidden frame stays in the roll and is left out of the animation. The frame record has no spare
+bits, so the flags live in their own chunk: `count:varint`, then `count` frame indices as varints.
+
+- **Written only when at least one frame is hidden.** A document without hidden frames has no
+  `FHID`, and its bytes are what they were before the chunk existed.
+- **Critical.** A reader that does not know `FHID` refuses the file (`UnsupportedChunk`) rather
+  than play, export or post frames the artist took out. That is the point of the chunk; it is not
+  made ancillary and it needs no version bump (§20).
+- **One canonical form.** `1 ≤ count < frame_count` (a roll always keeps one frame that is not
+  hidden), indices strictly ascending, each `< frame_count`, no bytes after the last. Anything
+  else ⇒ `Corrupt`.
+- **Content hash.** A hidden frame appends the byte `0xFC` after its layer hashes (§12.2,
+  conditional inclusion), so a frame that is not hidden hashes as it always did.
 
 ---
 
@@ -600,6 +617,7 @@ FRMS: frame_count:varint
         { frame_id:u32 duration_us:u32 active_layer:u16 layer_count:u16
           { layer_id:u32 name:str flags:u8 opacity:u8 blend:u8
             { run_len:varint tile_index:varint }×  (Σrun_len==cells) }× }×
+FHID?: count:varint { frame_index:varint }×count          # strictly ascending; count < frame_count
 UPAL?: palette_count:varint { name:str color_count:u16 rgba×color_count }×
 UPCN?: palette_count:varint { color_count:u16 name:str×color_count }×   # "" = unnamed
 SELC?: tag:u8 [ bbox_x:u16 bbox_y:u16 bbox_w:u16 bbox_h:u16 [packed bits LSB-first] ]

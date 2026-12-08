@@ -109,7 +109,7 @@ fn random_dsl_never_panics() {
         // ADR 0031 frame-set batch verbs (random args rarely form a valid set — the point).
         "RemoveFrames", "DuplicateFrames", "RepeatFramesAfter", "InsertBlankFrames", "ShiftFrames",
         "ReverseFrames", "SetFrameDurations", "SetFrameDurationsUs", "ScaleFrameDurations", "FlipFramesH",
-        "FlipFramesV",
+        "FlipFramesV", "SetFramesHidden",
         "RotateFrames", "InvertFrames", "CopyLayerToFrames", "RemoveLayersNamed",
         "SetLayersVisibleNamed", "SetLayersLockedNamed", "FlattenFrames", "MergeVisible",
         // ADR 0033 layer-set batch verbs.

@@ -272,6 +272,8 @@ enum FrameAct {
     SetFrameDurations(Set, u16),
     SetFrameDurationsUs(Set, [u32; 5]),
     ScaleFrameDurations(Set, u16),
+    // Hidden frames (ADR 0082).
+    SetFramesHidden(Set, bool),
     FlipFramesH(Set),
     FlipFramesV(Set),
     RotateFrames(Set, u8),
@@ -792,6 +794,9 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             }
             FrameAct::ScaleFrameDurations(s, p) => {
                 l(format!("ScaleFrameDurations({},{})", set(*s, frames), p))
+            }
+            FrameAct::SetFramesHidden(s, h) => {
+                l(format!("SetFramesHidden({},{})", set(*s, frames), h))
             }
             FrameAct::FlipFramesH(s) => l(format!("FlipFramesH({})", set(*s, frames))),
             FrameAct::FlipFramesV(s) => l(format!("FlipFramesV({})", set(*s, frames))),

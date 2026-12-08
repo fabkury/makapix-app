@@ -134,7 +134,7 @@ fn freshen(doc: &mut Document, mut f: Frame) -> Frame {
 /// A blank frame exactly as `AddFrame` makes one: the default duration, one "Layer 1".
 fn blank_frame(doc: &mut Document) -> Frame {
     let layers = vec![doc.new_layer("Layer 1")];
-    Frame { id: doc.new_frame_id(), duration_us: DEFAULT_DURATION_US, layers, active_layer: 0 }
+    Frame { id: doc.new_frame_id(), duration_us: DEFAULT_DURATION_US, layers, active_layer: 0, hidden: false }
 }
 
 /// The TOPMOST layer named `name` (highest stack index), exact and case-sensitive.
@@ -195,6 +195,11 @@ impl Session {
         }
         if set.count() >= self.doc.frames.len() {
             self.refuse("RemoveFrames: cannot delete every frame");
+            return;
+        }
+        // A roll always keeps one frame that is not hidden (ADR 0082).
+        if !self.doc.frames.iter().enumerate().any(|(j, f)| !f.hidden && !set.contains(j)) {
+            self.refuse("RemoveFrames: cannot delete every frame that is not hidden");
             return;
         }
         let active_before = self.doc.active_frame().id;
@@ -392,6 +397,29 @@ impl Session {
             for &j in set.indices() {
                 let f = &mut s.doc.frames[j];
                 f.duration_us = scaled(f.duration_us);
+            }
+        });
+    }
+
+    // ---- hidden frames (ADR 0082) ----
+
+    /// Hide or show every member. A hidden frame stays in the roll and is left out of the
+    /// animation. Refused as a whole when it would leave no frame to play; no-op when every
+    /// member already is as asked.
+    pub fn set_frames_hidden(&mut self, set: &FrameSet, hide: bool) {
+        if !self.frame_set_ok("SetFramesHidden", set) {
+            return;
+        }
+        if set.indices().iter().all(|&j| self.doc.frames[j].hidden == hide) {
+            return;
+        }
+        if hide && !self.doc.frames.iter().enumerate().any(|(j, f)| !f.hidden && !set.contains(j)) {
+            self.refuse("SetFramesHidden: cannot hide every frame");
+            return;
+        }
+        self.edit_doc("set_frames_hidden", |s| {
+            for &j in set.indices() {
+                s.doc.frames[j].hidden = hide;
             }
         });
     }
@@ -759,6 +787,123 @@ mod tests {
         assert_eq!(s.doc.frames.len(), MAX_FRAMES);
         assert_eq!(s.refusal_state().0, seq0 + 1);
         assert!(s.refusal_state().1.unwrap().contains("1024-frame cap"));
+    }
+
+    // ---- hidden frames (ADR 0082) ----
+
+    fn hidden(s: &Session) -> Vec<bool> {
+        s.doc.frames.iter().map(|f| f.hidden).collect()
+    }
+
+    #[test]
+    fn set_frames_hidden_is_one_record_and_undoes() {
+        let mut s = roll(5);
+        let records = undo_len(&s);
+        s.run_script("SetFramesHidden(1 3-4, 1)").unwrap();
+        assert_eq!(hidden(&s), [false, true, false, true, true]);
+        assert_eq!(undo_len(&s), records + 1);
+        s.run_script("SetFramesHidden(1 3, 1)").unwrap(); // already hidden: nothing recorded
+        assert_eq!(undo_len(&s), records + 1);
+        s.run_script("SetFramesHidden(3, 0)").unwrap();
+        assert_eq!(hidden(&s), [false, true, false, false, true]);
+        s.run_script("Undo(); Undo()").unwrap();
+        assert_eq!(hidden(&s), [false; 5]);
+        s.run_script("Redo()").unwrap();
+        assert_eq!(hidden(&s), [false, true, false, true, true]);
+    }
+
+    #[test]
+    fn a_roll_always_keeps_one_frame_that_is_not_hidden() {
+        let mut s = roll(4);
+        let (seq0, _) = s.refusal_state();
+        s.run_script("SetFramesHidden(0-3, 1)").unwrap();
+        assert_eq!(hidden(&s), [false; 4], "refused whole");
+        assert_eq!(s.refusal_state().0, seq0 + 1);
+        s.run_script("SetFramesHidden(0-2, 1)").unwrap();
+        assert_eq!(hidden(&s), [true, true, true, false]);
+        s.run_script("SetFramesHidden(3, 1)").unwrap();
+        assert!(!s.doc.frames[3].hidden, "the last one stays");
+        // Deleting it is refused too, by either verb, while hidden frames remain.
+        s.run_script("RemoveFrame(3)").unwrap();
+        s.run_script("RemoveFrames(3)").unwrap();
+        s.run_script("RemoveFrames(0 3)").unwrap();
+        assert_eq!(s.doc.frames.len(), 4);
+        assert!(s.refusal_state().1.unwrap().contains("not hidden"));
+        // A hidden frame can go.
+        s.run_script("RemoveFrame(0); RemoveFrames(0)").unwrap();
+        assert_eq!(hidden(&s), [true, false]);
+    }
+
+    #[test]
+    fn a_copy_of_a_hidden_frame_is_hidden_and_a_new_frame_is_not() {
+        let mut s = roll(3);
+        s.run_script("SetFramesHidden(1, 1); DuplicateFrame(1)").unwrap();
+        assert_eq!(hidden(&s), [false, true, true, false]);
+        s.run_script("DuplicateFrames(1); RepeatFramesAfter(0-1)").unwrap();
+        assert_eq!(hidden(&s), [false, true, false, true, true, true, false]);
+        s.run_script("InsertBlankFrames(1, after); AddFrame(); AddFrameAt(2)").unwrap();
+        assert_eq!(hidden(&s), [false, true, false, false, false, true, true, true, false, false]);
+    }
+
+    #[test]
+    fn playback_steps_over_hidden_frames() {
+        for mode in ["Loop", "PingPong"] {
+            let mut s = roll(6);
+            s.run_script(&format!("SetLoopMode({}); SetAllDurations(100); SetFramesHidden(0 2 5, 1)", mode)).unwrap();
+            // Play pressed on a hidden frame starts at the next one that plays, wrapping.
+            for (active, first) in [(0, 1), (1, 1), (2, 3), (4, 4), (5, 1)] {
+                s.run_script(&format!("SetActiveFrame({}); Play()", active)).unwrap();
+                assert_eq!(s.play_status().0, first, "{mode}: Play on frame {active}");
+                assert_eq!(s.current_play_frame(), first);
+                s.run_script("Pause()").unwrap();
+            }
+            s.run_script("SetActiveFrame(1); Play()").unwrap();
+            let mut seen = Vec::new();
+            for _ in 0..400 {
+                let (f, wait) = s.play_status();
+                assert_eq!(f, s.current_play_frame(), "{mode}");
+                assert!(!s.doc.frames[f].hidden, "{mode}: frame {f} is hidden");
+                assert!(wait >= 1_000);
+                if seen.last() != Some(&f) {
+                    seen.push(f);
+                }
+                s.run_script("AdvanceClock(7)").unwrap();
+            }
+            let want: &[usize] = if mode == "Loop" { &[1, 3, 4, 1, 3, 4] } else { &[1, 3, 4, 3, 1, 3] };
+            assert_eq!(&seen[..6], want, "{mode}");
+            // One frame left to play: nothing moves.
+            s.run_script("Pause(); SetFramesHidden(1 3, 1); Play()").unwrap();
+            assert_eq!(s.play_status().0, 4);
+            assert_eq!(s.current_play_frame(), 4);
+        }
+    }
+
+    #[test]
+    fn onion_skin_shows_the_nearest_frames_that_play() {
+        let mut s = roll(6);
+        assert_eq!(s.onion_neighbors(), (Some(5), Some(1)));
+        s.run_script("SetFramesHidden(0-1 5, 1)").unwrap(); // shown: 2 3 4
+        assert_eq!(s.onion_neighbors(), (Some(4), Some(2)), "from hidden frame 0");
+        s.run_script("SetActiveFrame(3)").unwrap();
+        assert_eq!(s.onion_neighbors(), (Some(2), Some(4)));
+        s.run_script("SetActiveFrame(2)").unwrap();
+        assert_eq!(s.onion_neighbors(), (Some(4), Some(3)), "wraps over the hidden ones");
+        s.run_script("SetFramesHidden(4, 1)").unwrap(); // shown: 2 3
+        assert_eq!(s.onion_neighbors(), (Some(3), None), "one neighbor is shown once");
+        s.run_script("SetFramesHidden(3, 1)").unwrap(); // shown: 2
+        assert_eq!(s.onion_neighbors(), (None, None));
+        s.run_script("SetActiveFrame(0)").unwrap();
+        assert_eq!(s.onion_neighbors(), (Some(2), None), "a hidden frame still sees the one that plays");
+    }
+
+    #[test]
+    fn hidden_frames_survive_save_and_load() {
+        let mut s = roll(4);
+        s.run_script("SetFramesHidden(1 3, 1)").unwrap();
+        let bytes = crate::io::save_to_bytes(&s.doc);
+        let back = crate::io::load_from_bytes(&bytes).unwrap();
+        assert_eq!(back.frames.iter().map(|f| f.hidden).collect::<Vec<_>>(), [false, true, false, true]);
+        assert!(s.state_json().contains("\"hidden\":true"));
     }
 
     // ---- remove ----

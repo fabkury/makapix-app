@@ -501,7 +501,7 @@ fn gen_noise_doc(w: u16, h: u16, frames: usize, layers: usize, seed0: u64, out: 
                 look: None,
             });
         }
-        fs.push(Frame { id: (fi + 1) as u32, duration_us: 100_000, layers: ls, active_layer: 0 });
+        fs.push(Frame { id: (fi + 1) as u32, duration_us: 100_000, layers: ls, active_layer: 0, hidden: false });
     }
     session.doc.frames = fs;
     let build_ms = t0.elapsed().as_secs_f64() * 1000.0;
