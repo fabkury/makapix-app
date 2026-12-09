@@ -122,6 +122,32 @@ void main() {
     expect(find.byKey(const ValueKey('font-section-cjk')), findsNothing); // far below, not built yet
   });
 
+  test('the missing count counts different characters, not occurrences', () async {
+    final font = (await _library().load('vexed.everyday_standard'))!;
+    expect(font.missingIn('あああ'), 3);
+    expect(font.missingDistinctIn('あああ'), 1);
+    expect(font.missingDistinctIn('あいう\nあ'), 3);
+    expect(font.missingDistinctIn('Hello'), 0);
+  });
+
+  testWidgets('a font that cannot draw the text says how much it lacks, the closest first', (tester) async {
+    // On the Latin chip, "Жあ" splits the fonts: Minipixel and Cozette draw both; the Fonts with
+    // Cyrillic lack one character, the rest lack two.
+    await _pump(tester, text: 'Жあ', currentId: 'latin.cozette');
+    await tester.tap(find.byKey(const ValueKey('font-filter-latin')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('font-missing-latin.cozette')), findsNothing);
+    final labels = [
+      for (final t in tester.widgetList<Text>(find.byWidgetPredicate(
+          (w) => w is Text && w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('font-missing-'))))
+        t.data!,
+    ];
+    expect(labels, isNotEmpty);
+    expect(labels.first, '1 character missing');
+    // Fewest first: no "1" label below a "2" label among the rows built so far.
+    expect(labels.skipWhile((l) => l.startsWith('1 ')).every((l) => !l.startsWith('1 ')), isTrue);
+  });
+
   testWidgets('Japanese text over a Latin font opens on the CJK fonts', (tester) async {
     await _pump(tester, text: 'こんにちは', currentId: 'vexed.everyday_standard');
     expect(_selectedChip(tester), 'cjk');

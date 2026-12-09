@@ -1994,6 +1994,7 @@
   "fontFilterCyrillic": "西里尔文",
   "fontFilterCjk": "中日韩",
   "fontPickerCannotDraw": "无法显示这段文字的字体",
+  "fontPickerMissingCount": "{count, plural, other{缺少{count}个字符}}",
   "fontPickerLoadFailed": "无法加载字体。",
   "fontPickerPreviewSize": "预览大小",
   "optPickReturn": "自动返回",

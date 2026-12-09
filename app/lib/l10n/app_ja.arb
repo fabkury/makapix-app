@@ -1994,6 +1994,7 @@
   "fontFilterCyrillic": "キリル文字",
   "fontFilterCjk": "日中韓",
   "fontPickerCannotDraw": "このテキストを表示できないフォント",
+  "fontPickerMissingCount": "{count, plural, other{{count}文字なし}}",
   "fontPickerLoadFailed": "フォントを読み込めませんでした。",
   "fontPickerPreviewSize": "プレビューサイズ",
   "optPickReturn": "自動で戻る",

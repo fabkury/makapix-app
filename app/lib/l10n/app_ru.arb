@@ -1994,6 +1994,7 @@
   "fontFilterCyrillic": "Кириллица",
   "fontFilterCjk": "CJK",
   "fontPickerCannotDraw": "Не подходят для этого текста",
+  "fontPickerMissingCount": "{count, plural, one{не хватает {count} символа} few{не хватает {count} символов} many{не хватает {count} символов} other{не хватает {count} символа}}",
   "fontPickerLoadFailed": "Не удалось загрузить шрифты.",
   "fontPickerPreviewSize": "Размер образца",
   "optPickReturn": "Возврат",

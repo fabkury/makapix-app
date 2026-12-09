@@ -145,7 +145,8 @@ class TextBoxDragPainter extends CustomPainter {
 }
 
 /// A laid-out text drawn at [scale] logical pixels per font pixel, hard-edged: the font
-/// picker's row sample. Sized by [sizeFor]; ink outside the layout box is clipped.
+/// picker's row sample. Sized by [sizeFor]; ink outside the layout box is clipped. Characters
+/// the Font lacks show the Text Draft's amber Missing-glyph marker, so a row never hides a gap.
 class TextSamplePainter extends CustomPainter {
   const TextSamplePainter(this.layout, {required this.scale, required this.color});
   final TextLayout layout;
@@ -157,9 +158,10 @@ class TextSamplePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    _paintMarkers(canvas);
     final m = layout.mask;
     if (m == null) return;
-    canvas.clipRect(Offset.zero & size);
     final paint = Paint()
       ..color = color
       ..isAntiAlias = false;
@@ -177,6 +179,24 @@ class TextSamplePainter extends CustomPainter {
         canvas.drawRect(
             Rect.fromLTWH((layout.maskX + start) * scale, (layout.maskY + y) * scale, (x - start) * scale, scale), paint);
       }
+    }
+  }
+
+  /// The same amber hollow box, dark halo underneath, that [TextDraftPainter] draws.
+  void _paintMarkers(Canvas canvas) {
+    if (layout.missing.isEmpty) return;
+    final halo = Paint()
+      ..color = Colors.black87
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    final amber = Paint()
+      ..color = const Color(0xFFFFB300)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final r in layout.missing) {
+      final mr = Rect.fromLTWH(r.x * scale, r.y * scale, r.w * scale, r.h * scale).deflate(0.75);
+      canvas.drawRect(mr, halo);
+      canvas.drawRect(mr, amber);
     }
   }
 

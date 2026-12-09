@@ -115,6 +115,12 @@ to the user as a question; each is flagged so it can be reversed.
 - Each row is drawn in the Font's own glyphs and shows the artist's current text (the Font's name
   when the field is empty), with its height in px.
 - A strip of recently used Fonts on top; filter chips for Latin, Cyrillic and CJK.
+- **Missing characters show in the samples** (2026-12-09, user decisions): each row draws the
+  Draft's amber Missing-glyph marker where its Font lacks a character, instead of a blank gap.
+  Rows in the "cannot draw" section say how many different characters of the text the Font lacks
+  ("2 characters missing"), counted over the whole text even though the sample shows only the
+  first 32 characters of the first line, and that section lists the closest Fonts first (fewest
+  missing, then by size). The section stays dimmed, markers included.
 - **The chips mean "made for", not "contains"** (2026-11-28). Every CJK Font also carries Latin
   letters, and most carry Cyrillic, but those are not what one picks it for. Latin lists the Fonts
   that are not CJK, Cyrillic the ones among them with Cyrillic letters, CJK the CJK Fonts.

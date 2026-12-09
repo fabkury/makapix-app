@@ -193,6 +193,13 @@ class PixelFont {
     }
     return n;
   }
+
+  /// How many DIFFERENT characters of [text] this Font cannot draw: what the font picker shows
+  /// and sorts by ("ааа" lacking one letter is one character, not three).
+  int missingDistinctIn(String text) => {
+        for (final cp in text.runes)
+          if (!isLayoutControl(cp) && glyph(cp) == null) cp,
+      }.length;
 }
 
 /// Code points the layout consumes itself or draws as nothing: line breaks, tabs (a space),

@@ -1,14 +1,15 @@
 // The font picker (ADR 0039; docs/text-tool/DESIGN.md "The font picker"): every bundled Font,
 // smallest native size first, each row drawn in its own glyphs and showing the artist's current
 // text. Recently used Fonts ride on top, and the Fonts that cannot draw the current text sink to
-// the bottom, dimmed. Three chips narrow the list by what a Font is MADE FOR, not by what it
-// happens to contain: every CJK Font also carries Latin letters, but they are not what one picks
-// it for, so "Latin" lists only the Fonts that are not CJK. The page opens on the chip that suits
-// the text and the current Font; "All" lists the two families apart, the suited one first.
-// A pinned "Preview size" ticker above the list sets the whole-number magnification every sample
-// is drawn at (1x to 6x); a sample wider than its row scrolls sideways.
-// The page owns no editor state: it takes
-// plain values and pops the chosen Font's id, so a widget test drives it without the engine.
+// the bottom, dimmed, closest first, each saying how many characters it lacks; every sample shows
+// the Draft's amber Missing-glyph marker where its Font lacks a character. Three chips narrow the
+// list by what a Font is MADE FOR, not by what it happens to contain: every CJK Font also carries
+// Latin letters, but they are not what one picks it for, so "Latin" lists only the Fonts that are
+// not CJK. The page opens on the chip that suits the text and the current Font; "All" lists the two
+// families apart, the suited one first. A pinned "Preview size" ticker above the list sets the
+// whole-number magnification every sample is drawn at (1x to 6x); a sample wider than its row
+// scrolls sideways. The page owns no editor state: it takes plain values and pops the chosen Font's
+// id, so a widget test drives it without the engine.
 import 'package:flutter/material.dart';
 
 import 'package:makapix_club/l10n/l10n.dart';
@@ -209,6 +210,10 @@ class _FontPickerPageState extends State<FontPickerPage> {
       if (f == null) continue;
       (f.missingIn(widget.text) == 0 ? can : cannot).add(e);
     }
+    // The closest Fonts first: fewest characters missing, then the list's own order.
+    final missing = {for (final e in cannot) e.id: lib.peek(e.id)!.missingDistinctIn(widget.text)};
+    final order = {for (final (i, e) in cannot.indexed) e.id: i};
+    cannot.sort((a, b) => missing[a.id] != missing[b.id] ? missing[a.id]! - missing[b.id]! : order[a.id]! - order[b.id]!);
     final recents = [
       for (final id in widget.recents)
         if (lib.entry(id) != null && lib.peek(id) != null) lib.entry(id)!,
@@ -262,7 +267,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
         for (final e in can) _row(context, e, dimmed: false),
       if (cannot.isNotEmpty) ...[
         _sectionLabel(l10n.fontPickerCannotDraw),
-        for (final e in cannot) _row(context, e, dimmed: true),
+        for (final e in cannot) _row(context, e, dimmed: true, missing: missing[e.id]!),
       ],
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -281,7 +286,7 @@ class _FontPickerPageState extends State<FontPickerPage> {
         child: Text(s, style: const TextStyle(fontSize: 12, color: Colors.white60, fontWeight: FontWeight.w600)),
       );
 
-  Widget _row(BuildContext context, PixelFontEntry e, {required bool dimmed}) {
+  Widget _row(BuildContext context, PixelFontEntry e, {required bool dimmed, int missing = 0}) {
     final font = widget.library.peek(e.id)!;
     final layout = layoutText(fontSampleText(widget.text, e), font);
     // Every row is drawn at the same whole-number magnification, so the list shows the fonts'
@@ -309,6 +314,13 @@ class _FontPickerPageState extends State<FontPickerPage> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: Colors.white70)),
                 ),
+                if (missing > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(context.l10n.fontPickerMissingCount(missing),
+                        key: ValueKey('font-missing-${e.id}'),
+                        style: const TextStyle(fontSize: 11, color: Color(0xFFFFB300))),
+                  ),
                 if (selected) const Icon(Icons.check, size: 16, color: Color(0xFF6DAA2C)),
               ]),
               const SizedBox(height: 6),

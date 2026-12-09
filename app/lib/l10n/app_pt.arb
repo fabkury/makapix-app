@@ -1994,6 +1994,7 @@
   "fontFilterCyrillic": "Cirílico",
   "fontFilterCjk": "CJK",
   "fontPickerCannotDraw": "Não conseguem desenhar este texto",
+  "fontPickerMissingCount": "{count, plural, one{falta {count} caractere} other{faltam {count} caracteres}}",
   "fontPickerLoadFailed": "Não foi possível carregar as fontes.",
   "fontPickerPreviewSize": "Tamanho da prévia",
   "optPickReturn": "Voltar",

@@ -4001,6 +4001,8 @@
   "@fontFilterCjk": {"description": "Font picker filter chip, and the heading of the same group in the full list: fonts made for Chinese, Japanese and Korean."},
   "fontPickerCannotDraw": "Cannot draw this text",
   "@fontPickerCannotDraw": {"description": "Font picker: heading above the fonts that lack some character of the text the artist typed. Describes the fonts listed under it."},
+  "fontPickerMissingCount": "{count, plural, one{{count} character missing} other{{count} characters missing}}",
+  "@fontPickerMissingCount": {"description": "Font picker: on a row in the cannot-draw section, how many different characters of the artist's text the font lacks (each shows as an amber box in the sample).", "placeholders": {"count": {"type": "int"}}},
   "fontPickerLoadFailed": "The fonts could not be loaded.",
   "@fontPickerLoadFailed": {"description": "Font picker: shown in place of the list when the bundled fonts cannot be read."},
   "fontPickerPreviewSize": "Preview size",
