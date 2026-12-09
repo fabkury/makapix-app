@@ -10,7 +10,7 @@ const int kMaxLayers = 128;
 
 /// The engine's duration range in microseconds (`MIN_DURATION_US` … `MAX_DURATION_US`).
 const int kMinDurationUs = 16667;
-const int kMaxDurationUs = 1000000;
+const int kMaxDurationUs = 4000000; // 1 s until 2026-12-09 (ADR 0085)
 
 /// The duration a blank frame is born with (`DEFAULT_DURATION_US`).
 const int kDefaultDurationUs = 100000;

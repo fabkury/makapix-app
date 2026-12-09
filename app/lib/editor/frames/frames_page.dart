@@ -264,7 +264,7 @@ class _FramesPageState extends State<FramesPage> {
   }
 
   /// The shortest or the longest duration a frame can have, as the status line shows it.
-  String _pinLimit({required bool floor}) => floor ? '16.7 ms' : '1000 ms'; // l10n-ignore: a duration
+  String _pinLimit({required bool floor}) => floor ? '16.7 ms' : '${kMaxDurationUs ~/ 1000} ms'; // l10n-ignore: a duration
 
   void _nudge(int delta) {
     final idx = _indices;

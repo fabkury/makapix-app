@@ -66,6 +66,17 @@ void main() {
       expect(durationUsFromFps(8), 125000);
       expect(durationUsFromFps(240), kMinDurationUs);
       expect(durationUsFromFps(0.2), kMaxDurationUs);
+      expect(kMaxDurationUs, 4000000, reason: 'the engine MAX_DURATION_US (ADR 0085)');
+      expect(durationUsFromMs(2500), 2500000);
+      expect(durationUsFromFps(0.25), 4000000);
+      expect(durationUsFromFps(0.5), 2000000);
+    });
+
+    test('a typed rate below 1 fps that reads as a whole number of seconds lands on it', () {
+      expect(durationUsFromFps(0.33), 3000000, reason: 'what the field shows for 3 s can be typed back');
+      expect(durationUsFromFps(0.3), 3333333, reason: '0.3 is not how 3 s reads');
+      expect(durationUsFromFps(0.8), 1250000);
+      expect(durationUsFromFps(0.26), 3846154);
     });
 
     test('each field shows a whole number when the value is one, else one decimal', () {
@@ -75,6 +86,12 @@ void main() {
       expect(durationFpsText(100000), '10');
       expect(durationFpsText(120000), '8.3');
       expect(durationFpsText(80000), '12.5');
+      expect(durationFpsText(1000000), '1');
+      expect(durationFpsText(2000000), '0.5');
+      expect(durationFpsText(3000000), '0.33', reason: 'below 1 fps one decimal cannot tell 3 s from 4 s');
+      expect(durationFpsText(4000000), '0.25');
+      expect(durationFpsText(1250000), '0.8');
+      expect(durationMsText(4000000), '4000');
     });
 
     test('the steppers move to the next whole millisecond or whole rate and stop at the range', () {
@@ -88,8 +105,21 @@ void main() {
       expect(stepDurationFps(33333, -1), durationUsFromFps(29));
       expect(stepDurationFps(120000, 1), durationUsFromFps(9), reason: '8.3 fps steps up to 9');
       expect(stepDurationFps(120000, -1), durationUsFromFps(8));
-      expect(stepDurationFps(kMaxDurationUs, -1), kMaxDurationUs, reason: '1 fps is the slowest');
+      expect(stepDurationFps(kMaxDurationUs, -1), kMaxDurationUs, reason: '0.25 fps is the slowest');
       expect(stepDurationFps(kMinDurationUs, 1), kMinDurationUs, reason: '60 fps is the fastest');
+    });
+
+    test('below 1 fps the fps stepper moves by whole seconds', () {
+      expect(stepDurationFps(1000000, -1), 2000000);
+      expect(stepDurationFps(2000000, -1), 3000000);
+      expect(stepDurationFps(3000000, -1), 4000000);
+      expect(stepDurationFps(4000000, 1), 3000000);
+      expect(stepDurationFps(2000000, 1), 1000000);
+      expect(stepDurationFps(1000000, 1), 500000, reason: 'from 1 fps up it is whole rates again');
+      expect(stepDurationFps(1500000, -1), 2000000);
+      expect(stepDurationFps(1500000, 1), 1000000);
+      expect(stepDurationFps(700000, -1), 1000000, reason: '1.4 fps steps down to 1 fps');
+      expect(stepDurationFps(999000, -1), 1000000, reason: 'just under 1 s stops at 1 s first');
     });
 
     test('the verb names only the frames that change, each with its own duration', () {
@@ -172,6 +202,34 @@ void main() {
     await tester.pump();
     expect(_field(tester, 'fps'), '9');
     expect(_field(tester, 'ms'), '111.1');
+  });
+
+  testWidgets('a frame can be staged up to 4 seconds, from either field (ADR 0085)', (tester) async {
+    final host = FakeFramesHost(fakeFrames(3));
+    final popped = await _open(tester, host, selection: [1]);
+    await tester.enterText(find.byKey(_k('duration-ms-field')), '2500');
+    await tester.pump();
+    expect(_field(tester, 'fps'), '0.4');
+    await tester.enterText(find.byKey(_k('duration-ms-field')), '9000');
+    await tester.pump();
+    expect(_field(tester, 'fps'), '0.25', reason: 'clamped to the slowest rate');
+    await tester.tap(find.byKey(_k('duration-fps-plus')));
+    await tester.pump();
+    expect(_field(tester, 'ms'), '3000');
+    expect(_field(tester, 'fps'), '0.33');
+    await tester.tap(find.byKey(_k('duration-fps-minus')));
+    await tester.pump();
+    expect(_field(tester, 'ms'), '4000');
+    await tester.tap(find.byKey(_k('duration-fps-minus')));
+    await tester.pump();
+    expect(_field(tester, 'ms'), '4000', reason: 'the stepper stops at the ceiling');
+    await tester.enterText(find.byKey(_k('duration-fps-field')), '0.5');
+    await tester.pump();
+    expect(_field(tester, 'ms'), '2000');
+    await tester.tap(find.byKey(_k('duration-done')));
+    await _settle(tester);
+    expect(popped.single, [100000, 2000000, 100000]);
+    expect(frameDurationsDsl(host.frames, popped.single!), 'SetFrameDurationsUs(1, 2000000)');
   });
 
   testWidgets('a tap toggles a frame, the last one cannot be dropped, and an edit lands on every selected frame',

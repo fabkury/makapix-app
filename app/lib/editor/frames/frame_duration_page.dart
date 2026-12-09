@@ -32,13 +32,21 @@ import 'frames_host.dart';
 const List<int> kDurationMsPresets = [50, 80, 120, 250];
 const List<int> kDurationFpsPresets = [30, 15, 10, 8];
 
-/// The slowest and fastest rates the engine's duration range allows.
-const double kMinFps = 1;
+/// The slowest and fastest rates the engine's duration range allows (a 4 s frame is 0.25 fps;
+/// ADR 0085).
+const double kMinFps = 0.25;
 const double kMaxFps = 60;
 
 int durationUsFromMs(double ms) => clampDurationUs((ms * 1000).round());
 
-int durationUsFromFps(double fps) => clampDurationUs((1000000 / fps.clamp(kMinFps, kMaxFps)).round());
+/// A rate below 1 fps that is a whole number of seconds as the field would show it (0.33 is
+/// 3 s, not 3030.3 ms) lands on that second, so what the stepper shows can be typed back.
+int durationUsFromFps(double fps) {
+  final us = clampDurationUs((1000000 / fps.clamp(kMinFps, kMaxFps)).round());
+  if (fps >= 1) return us;
+  final whole = clampDurationUs((us / 1000000).round() * 1000000);
+  return (fps - 1000000 / whole).abs() < 0.005 ? whole : us;
+}
 
 /// One step of the milliseconds stepper: the next whole millisecond in [dir]'s direction.
 int stepDurationMs(int us, int dir) {
@@ -49,19 +57,30 @@ int stepDurationMs(int us, int dir) {
 
 /// One step of the fps stepper: the next whole rate in [dir]'s direction. A rate the
 /// microsecond grid only approximates (30 fps is 33 333 µs) counts as that whole rate.
+///
+/// There is no whole rate below 1 fps, so from there down the steps are whole seconds
+/// instead: 1, 0.5, 0.33, 0.25 fps (ADR 0085).
 int stepDurationFps(int us, int dir) {
+  const second = 1000000;
+  if (dir < 0 && us >= second) return clampDurationUs((us ~/ second + 1) * second);
+  if (dir > 0 && us > second) return clampDurationUs((us - 1) ~/ second * second);
   final fps = 1000000 / us;
   final next = dir > 0 ? (fps + 0.005).floor() + 1 : (fps - 0.005).ceil() - 1;
-  return durationUsFromFps(next.toDouble());
+  return durationUsFromFps(next < 1 ? 1 : next.toDouble()); // just under 1 s steps to 1 s first
 }
 
 /// The duration as the milliseconds field shows it: whole when it is, else one decimal.
 String durationMsText(int us) => fmtFixed(us / 1000, us % 1000 == 0 ? 0 : 1);
 
 /// The duration as the fps field shows it: whole when it is within the grid's rounding of a
-/// whole rate, else one decimal.
+/// whole rate, else one decimal. Below 1 fps one decimal cannot tell 3 s from 4 s, so those
+/// show two (0.33, 0.25), or one when that is exact (0.5).
 String durationFpsText(int us) {
   final fps = 1000000 / us;
+  if (fps < 0.995) {
+    final tenths = (fps * 10).roundToDouble() / 10;
+    return fmtFixed(fps, (fps - tenths).abs() < 0.0005 ? 1 : 2);
+  }
   return fmtFixed(fps, (fps - fps.roundToDouble()).abs() < 0.005 ? 0 : 1);
 }
 

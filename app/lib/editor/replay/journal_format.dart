@@ -48,10 +48,13 @@ import 'dart:typed_data';
 /// Epoch 10 (ADR 0079): with no selection, the Rotate, Resize and Flip verbs do nothing on an
 /// empty layer (Frame scope: a frame of empty layers) where they used to record a step and arm
 /// the Repeat record, so an older journal's `Undo()` or `Repeat()` after one of them replays to a
-/// different result.
+/// different result. Epoch 11 (ADR 0085): a frame may last up to 4 s where the ceiling was 1 s,
+/// so an older journal's `SetFrameDurations` / `ScaleFrameDurations` (the Frames page sends what
+/// was asked and lets the engine pin it) that was pinned at 1 s replays to the longer duration.
+/// Only timing differs, never pixels.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 10;
+const int kJournalEpoch = 11;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.

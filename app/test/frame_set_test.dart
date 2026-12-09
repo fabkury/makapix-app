@@ -92,7 +92,10 @@ void main() {
       expect(pinnedCountForSet([0, 1, 2], 16600), 3, reason: '16.6 ms pins at the 16.667 ms floor');
       expect(pinnedCountForSet([0, 1, 2], 100000), 0);
       expect(pinnedCountForScale(frames, [0, 1, 2], 500), 1, reason: '20 ms × 0.5 pins; the others do not');
-      expect(pinnedCountForScale(frames, [0, 1, 2], 2000), 1, reason: '900 ms × 2 pins at the ceiling');
+      expect(pinnedCountForScale(frames, [0, 1, 2], 2000), 0, reason: '900 ms × 2 is 1.8 s, under the 4 s ceiling');
+      expect(pinnedCountForScale(frames, [0, 1, 2], 5000), 1, reason: '900 ms × 5 pins at the ceiling');
+      expect(pinnedCountForSet([0, 1, 2], 4000000), 0);
+      expect(pinnedCountForSet([0, 1, 2], 4000001), 3);
       expect(pinnedCountForScale(frames, [1], 1000), 0);
     });
 
