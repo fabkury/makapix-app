@@ -961,9 +961,9 @@ List<(int, int)> gridDivisionLines(int extent, int divisions) {
 }
 
 /// The division lines (2026-12-08): the canvas cut into halves, quarters, eighths or sixteenths,
-/// drawn in SCREEN space like the pixel grid but at every zoom, since they are few. The weight
-/// of a line says how coarse its cut is. Light blue over a dark edge, so a line reads on light
-/// and on dark artwork alike.
+/// drawn in SCREEN space like the pixel grid but at every zoom, since they are few. They are the
+/// pixel grid's own translucent black, only bolder (2026-12-09; they were light blue over a dark
+/// edge, which was too loud): the weight of a line says how coarse its cut is, and no color does.
 class DivisionGridPainter extends CustomPainter {
   final int cols, rows; // canvas size in pixels
   final double scale; // screen px per canvas px
@@ -971,8 +971,12 @@ class DivisionGridPainter extends CustomPainter {
   final int divisions;
   const DivisionGridPainter(this.cols, this.rows, this.scale, this.off, this.divisions);
 
-  // Line width in logical px for levels 1..4.
-  static const List<double> widths = [2.5, 1.75, 1.0, 0.0];
+  // Line width in logical px for levels 1..4. The finest is still wider than the pixel grid's
+  // 1-device-pixel hairline, so a division reads as an emboldened grid line.
+  static const List<double> widths = [2.0, 1.5, 1.0, 0.75];
+
+  // The pixel grid's color (GridPainter), so the two grids read as one.
+  static const Color color = Color(0x55000000);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -980,9 +984,11 @@ class DivisionGridPainter extends CustomPainter {
     final x0 = off.dx, y0 = off.dy;
     final right = x0 + cols * scale, bottom = y0 + rows * scale;
     final xs = gridDivisionLines(cols, divisions), ys = gridDivisionLines(rows, divisions);
-    // Finest first, so that a heavier line is never crossed over by a lighter one.
+    // The lines are drawn opaque into one layer that is then laid down at the grid's opacity:
+    // drawn translucent one by one, every crossing would show as a darker square.
+    final pad = widths[0];
+    canvas.saveLayer(Rect.fromLTRB(x0 - pad, y0 - pad, right + pad, bottom + pad), Paint()..color = color);
     for (var level = 4; level >= 1; level--) {
-      final w = widths[level - 1];
       final lines = <Offset>[];
       for (final (x, l) in xs) {
         if (l == level) lines..add(Offset(x0 + x * scale, y0))..add(Offset(x0 + x * scale, bottom));
@@ -991,23 +997,15 @@ class DivisionGridPainter extends CustomPainter {
         if (l == level) lines..add(Offset(x0, y0 + y * scale))..add(Offset(right, y0 + y * scale));
       }
       if (lines.isEmpty) continue;
-      if (w > 0) {
-        canvas.drawPoints(
-            ui.PointMode.lines,
-            lines,
-            Paint()
-              ..color = const Color(0x99000000)
-              ..strokeWidth = w + 1.5
-              ..isAntiAlias = false);
-      }
       canvas.drawPoints(
           ui.PointMode.lines,
           lines,
           Paint()
-            ..color = Color.fromARGB(level == 4 ? 0xB0 : 0xE6, 0x6C, 0xD4, 0xFF)
-            ..strokeWidth = w
+            ..color = const Color(0xFF000000)
+            ..strokeWidth = widths[level - 1]
             ..isAntiAlias = false);
     }
+    canvas.restore();
   }
 
   @override
