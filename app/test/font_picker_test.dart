@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:makapix_club/editor/text/font_picker_page.dart';
 import 'package:makapix_club/editor/text/pixel_font.dart';
+import 'package:makapix_club/editor/text/text_draft_painter.dart';
+import 'package:makapix_club/editor/text/text_layout.dart';
 import 'package:makapix_club/l10n/app_localizations.dart';
 
 const _dir = 'assets/pixel_fonts';
@@ -223,6 +225,36 @@ void main() {
     await tester.drag(sample, const Offset(-120, 0));
     await tester.pump();
     expect(position.pixels, greaterThan(0));
+  });
+
+  test('a sample makes room for ink and markers that stick out of the line box', () async {
+    // Nothing a row draws may be cut: a descender below the box the Font's metrics declare
+    // (the p of Company Contract), or a Missing-glyph marker taller than the ascent.
+    final lib = _library();
+    await lib.loadAll();
+    var inkOut = 0, markerOut = 0;
+    for (final e in lib.entries) {
+      final font = lib.peek(e.id)!;
+      for (final text in [e.name, 'Gyp \u{10FFFD}\u{10FFFD}']) {
+        final layout = layoutText(fontSampleText(text, e), font);
+        final (l, t, r, b) = TextSamplePainter.extentOf(layout);
+        expect(l <= 0 && t <= 0 && r >= layout.boxWidth && b >= layout.boxHeight, isTrue, reason: e.id);
+        final m = layout.mask;
+        if (m != null) {
+          expect(layout.maskX >= l && layout.maskY >= t, isTrue, reason: e.id);
+          expect(layout.maskX + m.width <= r && layout.maskY + m.height <= b, isTrue, reason: e.id);
+          if (layout.maskY < 0 || layout.maskY + m.height > layout.boxHeight) inkOut++;
+        }
+        for (final k in layout.missing) {
+          expect(k.x >= l && k.y >= t && k.x + k.w <= r && k.y + k.h <= b, isTrue, reason: e.id);
+          if (k.y < 0) markerOut++;
+        }
+        expect(TextSamplePainter.sizeFor(layout, 3), Size((r - l) * 3.0, (b - t) * 3.0), reason: e.id);
+      }
+    }
+    // Both cases exist in the bundled fonts, so the room is really needed.
+    expect(inkOut, greaterThan(0));
+    expect(markerOut, greaterThan(0));
   });
 
   testWidgets('a tap on a sample still picks its font', (tester) async {

@@ -145,20 +145,45 @@ class TextBoxDragPainter extends CustomPainter {
 }
 
 /// A laid-out text drawn at [scale] logical pixels per font pixel, hard-edged: the font
-/// picker's row sample. Sized by [sizeFor]; ink outside the layout box is clipped. Characters
-/// the Font lacks show the Text Draft's amber Missing-glyph marker, so a row never hides a gap.
+/// picker's row sample. Sized by [sizeFor], which covers the layout box and everything that
+/// sticks out of it: a Font's ink may reach past the line box its metrics declare (a descender
+/// below it), and a Missing-glyph marker is as tall as the Font's nominal size, which can be
+/// more than its ascent. Nothing is cut. Characters the Font lacks show the Text Draft's amber
+/// Missing-glyph marker, so a row never hides a gap.
 class TextSamplePainter extends CustomPainter {
   const TextSamplePainter(this.layout, {required this.scale, required this.color});
   final TextLayout layout;
   final double scale;
   final Color color;
 
-  static Size sizeFor(TextLayout layout, double scale) =>
-      Size(layout.boxWidth * scale, layout.boxHeight * scale);
+  /// What the sample draws, in font pixels relative to the layout box's top-left: the box, the
+  /// ink and the Missing-glyph markers together.
+  static (int left, int top, int right, int bottom) extentOf(TextLayout layout) {
+    var l = 0, t = 0, r = layout.boxWidth, b = layout.boxHeight;
+    void add(int x, int y, int w, int h) {
+      if (x < l) l = x;
+      if (y < t) t = y;
+      if (x + w > r) r = x + w;
+      if (y + h > b) b = y + h;
+    }
+
+    final m = layout.mask;
+    if (m != null) add(layout.maskX, layout.maskY, m.width, m.height);
+    for (final k in layout.missing) {
+      add(k.x, k.y, k.w, k.h);
+    }
+    return (l, t, r, b);
+  }
+
+  static Size sizeFor(TextLayout layout, double scale) {
+    final (l, t, r, b) = extentOf(layout);
+    return Size((r - l) * scale, (b - t) * scale);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.clipRect(Offset.zero & size);
+    final (left, top, _, _) = extentOf(layout);
+    canvas.translate(-left * scale, -top * scale);
     _paintMarkers(canvas);
     final m = layout.mask;
     if (m == null) return;
