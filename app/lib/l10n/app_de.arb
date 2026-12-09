@@ -2194,6 +2194,8 @@
   "framesPreview": "Vorschau",
   "optFollow": "Folgen",
   "helpPlayFollow": "Beim Abspielen markieren die Miniaturen den gezeigten Frame und halten ihn im Blick.",
+  "optFramePill": "Frame-Steuerung",
+  "helpFramePill": "Schwebende Tasten: Frames blättern und abspielen, mit jedem Werkzeug. Ziehen verschiebt sie.",
   "refusePaintUnderTransform": "Diese Ebene hat eine Transformation. Zum Bemalen Effekte anwenden.",
   "layersSkippedTurned": "{count, plural, one{{count} Ebene blieb unverändert. Zum Ändern rastern oder Effekte anwenden.} other{{count} Ebenen blieben unverändert. Zum Ändern rastern oder Effekte anwenden.}}"
 }

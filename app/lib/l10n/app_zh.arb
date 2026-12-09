@@ -2194,6 +2194,8 @@
   "framesPreview": "预览",
   "optFollow": "跟随",
   "helpPlayFollow": "播放时，缩略图会标出屏幕上的帧，并让它保持可见。",
+  "optFramePill": "帧控制",
+  "helpFramePill": "画布上的悬浮按钮可在任何工具下切换帧和播放，并可拖到任意位置。",
   "refusePaintUnderTransform": "此图层带有变换，请先应用效果再绘制。",
   "layersSkippedTurned": "{count, plural, other{已跳过 {count} 个图层，请先栅格化或应用效果再修改。}}"
 }

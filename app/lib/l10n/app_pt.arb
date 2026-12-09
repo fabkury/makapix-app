@@ -2194,6 +2194,8 @@
   "framesPreview": "Prévia",
   "optFollow": "Seguir",
   "helpPlayFollow": "Ao reproduzir, as miniaturas marcam o quadro na tela e o mantêm à vista.",
+  "optFramePill": "Controles de quadro",
+  "helpFramePill": "Botões flutuantes para trocar de quadro e reproduzir com qualquer ferramenta. Arraste-os.",
   "refusePaintUnderTransform": "Esta camada tem uma Transformação. Aplique os efeitos para pintar nela.",
   "layersSkippedTurned": "{count, plural, one{{count} camada ficou inalterada. Rasterize-a ou aplique os efeitos para alterá-la.} other{{count} camadas ficaram inalteradas. Rasterize-as ou aplique os efeitos para alterá-las.}}"
 }

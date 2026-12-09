@@ -266,7 +266,14 @@ extension _EditorEngine on _EditorPageState {
       if (_wrapOn) _setWrapMode(0);
       if (_isWrapTool) _selectTool(_lastPaintTool);
     }
+    // ADR 0084: the same rule for the Frame pill and the Play tool's tile, whose row holds the
+    // only switch that turns the pill off.
+    if (!_playToolShown && _framePill) setState(() => _framePill = false);
   }
+
+  // Whether the Play tool is on screen in row-3 (grid or pinned third slot), like Mirror.
+  bool get _playToolShown =>
+      !_hiddenTools.contains('PlayPause') || (_threeRowToolbar && _pinnedThirdTool == 'PlayPause');
 
   // Whether the Wrap tool is on screen in row-3 (grid or pinned third slot), like Mirror.
   bool get _wrapToolShown =>

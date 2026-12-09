@@ -2194,6 +2194,8 @@
   "framesPreview": "Vista previa",
   "optFollow": "Seguir",
   "helpPlayFollow": "Al reproducir, las miniaturas marcan el fotograma en pantalla y lo mantienen a la vista.",
+  "optFramePill": "Controles de fotograma",
+  "helpFramePill": "Botones flotantes para pasar fotogramas y reproducir. Se pueden arrastrar.",
   "refusePaintUnderTransform": "Esta capa tiene una Transformación. Aplica los efectos para pintar en ella.",
   "layersSkippedTurned": "{count, plural, one{{count} capa quedó sin cambios. Rasterízala o aplica sus efectos para cambiarla.} other{{count} capas quedaron sin cambios. Rasterízalas o aplica sus efectos para cambiarlas.}}"
 }

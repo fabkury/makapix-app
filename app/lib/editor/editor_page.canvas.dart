@@ -82,6 +82,7 @@ extension _EditorCanvas on _EditorPageState {
     return switch (topic) {
       HelpTopic.slow => const SlowSymbol(size: size, color: color),
       HelpTopic.draft => const FittedBox(child: _DraftSymbol(color: color)),
+      HelpTopic.framePill => const FittedBox(child: FramePillSymbol(color: color)),
       HelpTopic.pixelTap => const PixelTapSymbol(size: size, color: color),
       HelpTopic.precision || HelpTopic.hold => const Icon(Icons.gps_fixed, size: size, color: color),
       HelpTopic.constrainFree => constrain(ConstrainMode.free),
@@ -166,6 +167,29 @@ extension _EditorCanvas on _EditorPageState {
     HapticFeedback.selectionClick();
     setState(() => _constrainMode = _constrainMode.next);
     _showHelp(_constrainTopic(_constrainMode)); // the mode just entered
+  }
+
+  // ---- Frame pill (ADR 0084): Previous, Play / Pause, Next; wherever the artist put it ----
+
+  // The buttons are the Play tool's own (`_stepFrame`, `_togglePlay`), so they keep its
+  // contract: a step pauses first and wraps at the ends, and pausing returns to the Active
+  // frame. With one frame the pill is dimmed and dead; with one frame left to PLAY (the others
+  // hidden, ADR 0082) only its middle button is.
+  Widget _framePillLayer() {
+    final l10n = context.l10n;
+    return FramePill(
+      position: _framePillPos,
+      playing: _playing,
+      canStep: engine.frameCount > 1,
+      canPlay: engine.shownFrameCount > 1,
+      onStep: _stepFrame,
+      onPlayPause: _togglePlay,
+      onMoved: (p) => setState(() => _framePillPos = p),
+      previousTooltip: l10n.optPrevFrame,
+      playTooltip: l10n.playbackPlay,
+      pauseTooltip: l10n.playbackPause,
+      nextTooltip: l10n.optNextFrame,
+    );
   }
 
   // ---- Selection pill: over the canvas's bottom-right corner ----

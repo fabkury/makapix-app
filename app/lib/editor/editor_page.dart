@@ -100,6 +100,7 @@ import 'tool_l10n.dart';
 import 'tool_settings_store.dart';
 import 'tools.dart';
 import 'thumbnail.dart';
+import 'widgets/frame_pill.dart';
 import 'widgets/geared_slider.dart';
 import 'widgets/help_band.dart';
 import 'widgets/painters.dart';
@@ -608,6 +609,15 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // Follow (2026-12-08, asked for by Monster): while the animation plays, the film strip marks
   // the frame on screen and keeps it in view. A Play tool option, remembered (ADR 0068).
   bool _playFollow = false;
+  // The Frame pill (ADR 0084, asked for by Monster): Previous, Play and Next floating over the
+  // canvas under every tool. A Play tool option, default off; the artist drags it anywhere, and
+  // where it sits is a fraction of the canvas area (FramePill.position). Both remembered
+  // (ADR 0068). Shell only: it calls what the Play tool's row calls, so nothing new is journaled.
+  bool _framePill = false;
+  Offset _framePillPos = kFramePillDefaultPosition;
+  // The pill steps aside while a Draft is open: a frame change cancels every Draft (ADR 0011),
+  // and that must stay a deliberate reach for the film strip, not a slip beside the work.
+  bool get _framePillVisible => _framePill && !_hasAnyDraft;
   bool _overscan = false; // show the off-canvas gutter (dimmed) around the canvas
   bool _playing = false;
   // Vsync-driven playback preview (replaced the old Timer.periodic(33): late or lost timer
@@ -1427,11 +1437,14 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The canvas pills (CONTEXT.md) float over the canvas area, ABOVE the canvas Listener, so
   // their taps never fall through and start a draw gesture beneath them: the Selection pill on
   // the bottom-right, the Commit pill (cancel/commit of the pending draft) on the bottom-left,
-  // and the Constrain pill (ADR 0050) on the top-left.
+  // and the Constrain pill (ADR 0050) on the top-left. The Frame pill (ADR 0084) goes wherever
+  // the artist drags it, so it sits UNDER the three fixed ones: dropped onto a corner, it never
+  // covers the pill that belongs there.
   Widget _buildCanvasStack() {
     return ClipRect(
       child: Stack(fit: StackFit.expand, children: [
         _buildCanvas(),
+        if (_framePillVisible) Positioned.fill(child: _framePillLayer()),
         if (_selectionEdges.isNotEmpty) Positioned(right: 10, bottom: 10, child: _selectionPill()),
         if (_hasAnyDraft) Positioned(left: 10, bottom: 10, child: _commitPill()),
         if (_constrainPillVisible) Positioned(left: 10, top: 10, child: _constrainPill()),

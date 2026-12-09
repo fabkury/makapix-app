@@ -91,6 +91,9 @@ extension _EditorToolPrefs on _EditorPageState {
         'grid': _grid,
         'gridDivisions': _gridDivisions,
         'playFollow': _playFollow,
+        'framePill': _framePill,
+        'framePillX': _framePillPos.dx,
+        'framePillY': _framePillPos.dy,
       };
 
   /// Set the fields from [r]; a key that is missing or not acceptable keeps the field as it
@@ -178,6 +181,11 @@ extension _EditorToolPrefs on _EditorPageState {
     final div = r.integer('gridDivisions', _gridDivisions, 0, 16);
     _gridDivisions = kGridDivisionChoices.contains(div) ? div : _gridDivisions;
     _playFollow = r.boolean('playFollow', _playFollow);
+    _framePill = r.boolean('framePill', _framePill);
+    _framePillPos = Offset(
+      r.number('framePillX', _framePillPos.dx, 0, 1),
+      r.number('framePillY', _framePillPos.dy, 0, 1),
+    );
   }
 
   /// The scope of the three adjustment tools. Their verbs are sent when the toggle changes and

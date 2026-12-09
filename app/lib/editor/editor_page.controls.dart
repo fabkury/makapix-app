@@ -1323,6 +1323,27 @@ extension _EditorControls on _EditorPageState {
           },
         ),
       ));
+      // The Frame pill (ADR 0084): the chip shows the pill itself, in one color, in place of
+      // words (like the Draft chip), dimmed while the pill is off.
+      children.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('frame-pill-chip'),
+          selected: _framePill,
+          label: Semantics(
+            label: l10n.optFramePill,
+            child: Opacity(opacity: _framePill ? 1.0 : 0.45, child: const FramePillSymbol()),
+          ),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.framePill),
+          showCheckmark: false,
+          selectedColor: const Color(0xFF4A4F58),
+          side: BorderSide(color: _framePill ? Colors.white70 : Colors.white24),
+          onSelected: (v) {
+            setState(() => _framePill = v);
+            _showHelp(HelpTopic.framePill);
+          },
+        ),
+      ));
     }
 
     return Container(
