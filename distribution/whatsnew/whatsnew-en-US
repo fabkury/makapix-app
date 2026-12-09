@@ -1,4 +1,8 @@
 New:
-• Hide a frame to leave it out of the animation.
-• Eleven more preset palettes.
-Plus fixes.
+• Frame controls: floating buttons to step through frames and play, with any tool. Turn them on in the Play tool.
+• A frame can last up to 4 seconds.
+• 14 more fonts, Latin and Cyrillic.
+• Grid divisions: View > Grid cuts the canvas into 2, 4, 8 or 16 parts.
+• Constrain now holds freehand strokes to a line.
+• A preview on the Frames page.
+Plus polishes.
