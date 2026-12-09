@@ -11,7 +11,16 @@
   "zlabs": "RoundPix 12 is converted from ZLabs RoundPix 12px by Astro_2539 (github.com/Astro-2539), SIL OFL 1.1",
   "boutique": "BoutiqueBitmap9x9 and FashionBitmap16 by Luke Liu (github.com/scott0107000), SIL OFL 1.1, converted to bitmap data",
   "galmuri": "Galmuri by Lee Minseo (github.com/quiple/galmuri), SIL OFL 1.1, converted to bitmap data",
-  "neodgm": "Dunggeun 16 is converted from NeoDunggeunmo by Eunbin Jeong (github.com/neodgm/neodgm), SIL OFL 1.1"
+  "neodgm": "Dunggeun 16 is converted from NeoDunggeunmo by Eunbin Jeong (github.com/neodgm/neodgm), SIL OFL 1.1",
+  "pixoid": "Pixoid Sans, Sans Bold and Mono are converted from Pixeloid by GGBotNet (ggbot.net/fonts), SIL OFL 1.1",
+  "monogram": "monogram by Vinícius Menézio (datagoblin.itch.io/monogram), CC0, converted to bitmap data",
+  "minipixel": "Minipixel Font by Douglas Vautour (Burpy Fresh, burpyfresh.itch.io), CC BY 4.0, converted to bitmap data",
+  "tiny5": "Tiny5 by Stefan Schmidt (github.com/Gissio/font_tiny5), SIL OFL 1.1, converted to bitmap data",
+  "startscreen": "Start Screen 8 is converted from Press Start 2P by CodeMan38 (zone38.net), SIL OFL 1.1",
+  "pixellari": "Pixellari by Zacchary Dempsey-Plante, Cyrillic by YuRaNnNzZZ (github.com/YuRaNnNzZZ/PixellariCyrillic), SIL OFL 1.1, converted to bitmap data",
+  "cozette": "Cozette by Samhain and contributors (github.com/the-moonwitch/Cozette), MIT, converted to bitmap data",
+  "kirsch": "kirsch by molarmanful (github.com/molarmanful/kirsch), SIL OFL 1.1, converted to bitmap data",
+  "terminal": "Terminal 12, 16 and 22 are converted from Terminus Font by Dimitar Zhekov (terminus-font.sourceforge.net), SIL OFL 1.1"
  },
  "fonts": [
   {
@@ -378,6 +387,19 @@
    "source": "fusion"
   },
   {
+   "id": "latin.startscreen.8",
+   "name": "Start Screen 8",
+   "px": 8,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_startscreen_8.mkf"
+   ],
+   "source": "startscreen"
+  },
+  {
    "id": "vexed.everyday_ample",
    "name": "Everyday Ample",
    "px": 9,
@@ -425,6 +447,58 @@
     "vexed_outward_bound.mkf"
    ],
    "source": "vexed"
+  },
+  {
+   "id": "latin.pixoid.mono",
+   "name": "Pixoid Mono",
+   "px": 9,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_pixoid_mono.mkf"
+   ],
+   "source": "pixoid"
+  },
+  {
+   "id": "latin.pixoid.sans",
+   "name": "Pixoid Sans",
+   "px": 9,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_pixoid_sans.mkf"
+   ],
+   "source": "pixoid"
+  },
+  {
+   "id": "latin.pixoid.bold",
+   "name": "Pixoid Sans Bold",
+   "px": 9,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_pixoid_bold.mkf"
+   ],
+   "source": "pixoid"
+  },
+  {
+   "id": "latin.tiny5",
+   "name": "Tiny5",
+   "px": 9,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_tiny5.mkf"
+   ],
+   "source": "tiny5"
   },
   {
    "id": "vexed.fabled_font",
@@ -541,6 +615,19 @@
     "fusion_10_base.mkf"
    ],
    "source": "fusion"
+  },
+  {
+   "id": "latin.minipixel",
+   "name": "Minipixel",
+   "px": 10,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_minipixel.mkf"
+   ],
+   "source": "minipixel"
   },
   {
    "id": "vexed.cyber_time",
@@ -751,6 +838,19 @@
    "source": "jfdot"
   },
   {
+   "id": "latin.terminal.12",
+   "name": "Terminal 12",
+   "px": 12,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_terminal_12.mkf"
+   ],
+   "source": "terminal"
+  },
+  {
    "id": "cjk.k8x12",
    "name": "k8x12",
    "px": 12,
@@ -776,6 +876,19 @@
     "vexed_logic_loop.mkf"
    ],
    "source": "vexed"
+  },
+  {
+   "id": "latin.cozette",
+   "name": "Cozette",
+   "px": 13,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_cozette.mkf"
+   ],
+   "source": "cozette"
   },
   {
    "id": "vexed.scrambled_eggs",
@@ -1088,6 +1201,19 @@
    "source": "khdot"
   },
   {
+   "id": "latin.pixellari",
+   "name": "Pixellari",
+   "px": 16,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_pixellari.mkf"
+   ],
+   "source": "pixellari"
+  },
+  {
    "id": "cjk.qiuye.16",
    "name": "QiuYeYuanTi 16",
    "px": 16,
@@ -1146,6 +1272,58 @@
     "cjk_shinonome_gothic16.mkf"
    ],
    "source": "jfdot"
+  },
+  {
+   "id": "latin.terminal.16",
+   "name": "Terminal 16",
+   "px": 16,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_terminal_16.mkf"
+   ],
+   "source": "terminal"
+  },
+  {
+   "id": "latin.kirsch",
+   "name": "kirsch",
+   "px": 16,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_kirsch.mkf"
+   ],
+   "source": "kirsch"
+  },
+  {
+   "id": "latin.monogram",
+   "name": "monogram",
+   "px": 16,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_monogram.mkf"
+   ],
+   "source": "monogram"
+  },
+  {
+   "id": "latin.monogram.italic",
+   "name": "monogram Italic",
+   "px": 16,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_monogram_italic.mkf"
+   ],
+   "source": "monogram"
   },
   {
    "id": "vexed.bubbly_bold",
@@ -1249,6 +1427,19 @@
     "vexed_party_pack.mkf"
    ],
    "source": "vexed"
+  },
+  {
+   "id": "latin.terminal.22",
+   "name": "Terminal 22",
+   "px": 22,
+   "scripts": [
+    "latin",
+    "cyrillic"
+   ],
+   "files": [
+    "latin_terminal_22.mkf"
+   ],
+   "source": "terminal"
   },
   {
    "id": "vexed.retro_future",

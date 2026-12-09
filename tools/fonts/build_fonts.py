@@ -2,7 +2,7 @@
 """Convert the Text tool's source fonts into the app's bitmap font assets (ADR 0039).
 
 Usage:
-    python tools/fonts/build_fonts.py --vexed <dir> --fusion <dir> --cjk <dir> [--out app/assets/pixel_fonts]
+    python tools/fonts/build_fonts.py --vexed <dir> --fusion <dir> --cjk <dir> --latin <dir> [--out app/assets/pixel_fonts]
 
 Sources (NOT in this repository; only the converted data is committed):
   --vexed   the VEXED pixel-font pack: one "<Family>-All" folder per family, each holding the
@@ -12,6 +12,9 @@ Sources (NOT in this repository; only the converted data is committed):
   --cjk     the CJK pixel font library: the folder holding ja/, zh/ and ko/, each font as its
             author distributes it (CJK_FONTS below lists the files; tools/fonts/README.md says
             where each comes from).
+  --latin   the Latin and Cyrillic pixel font library: one folder per family, each font as its
+            author distributes it (LATIN_FONTS below lists the files). Only the Unicode ranges in
+            LATIN_KEEP are kept.
 
 Output: one .mkf file per font (or font layer), fonts.json (the manifest the app reads), and
 the license texts under licenses/. Everything is deterministic: the same sources always give
@@ -54,6 +57,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from fractions import Fraction
 import struct
 import sys
 from collections import Counter
@@ -208,6 +212,128 @@ CJK_LICENSES = {
         "reserved. Changes: the outlines, which sit on the pixel grid, were converted to 1-bit bitmap\n"
         "glyph data for the Makapix Club app. The designs are unchanged.\n",
         (("License", "ko/neodgm/LICENSE.txt"),)),
+}
+
+# ---- the Latin and Cyrillic library (--latin) ---------------------------------------------------
+# One row per picker entry: id, name, native px, source group, reader, file. Readers as for the CJK
+# library. Three fonts reserve their names (SIL OFL 1.1), so they are listed under names of our own:
+# Pixoid (Pixeloid), Start Screen 8 (Press Start 2P), Terminal (Terminus Font).
+LATIN_FONTS = (
+    ("pixoid.sans", "Pixoid Sans", 9, "pixoid", "outline", "pixeloid/unpacked/TrueType (.ttf)/PixeloidSans.ttf"),
+    ("pixoid.bold", "Pixoid Sans Bold", 9, "pixoid", "outline", "pixeloid/unpacked/TrueType (.ttf)/PixeloidSans-Bold.ttf"),
+    ("pixoid.mono", "Pixoid Mono", 9, "pixoid", "outline", "pixeloid/unpacked/TrueType (.ttf)/PixeloidMono.ttf"),
+    ("monogram", "monogram", 16, "monogram", "outline", "monogram/monogram-extended.ttf"),
+    ("monogram.italic", "monogram Italic", 16, "monogram", "outline", "monogram/monogram-extended-italic.ttf"),
+    ("minipixel", "Minipixel", 10, "minipixel", "outline", "minipixel/unpacked/Minipixel-Regular.ttf"),
+    ("tiny5", "Tiny5", 9, "tiny5", "bdf", "tiny5/Tiny5.bdf"),
+    ("startscreen.8", "Start Screen 8", 8, "startscreen", "outline", "press-start-2p/PressStart2P-Regular.ttf"),
+    ("pixellari", "Pixellari", 16, "pixellari", "outline", "pixellari-cyrillic/Pixellari.ttf"),
+    ("cozette", "Cozette", 13, "cozette", "bdf", "cozette/cozette.bdf"),
+    ("kirsch", "kirsch", 16, "kirsch", "bdf", "kirsch/kirsch.bdf"),
+    ("terminal.12", "Terminal 12", 12, "terminal", "bdf", "terminus/unpacked/terminus-font-4.49.1/ter-u12n.bdf"),
+    ("terminal.16", "Terminal 16", 16, "terminal", "bdf", "terminus/unpacked/terminus-font-4.49.1/ter-u16n.bdf"),
+    ("terminal.22", "Terminal 22", 22, "terminal", "bdf", "terminus/unpacked/terminus-font-4.49.1/ter-u22n.bdf"),
+)
+
+# The trim (user decision, 2026-12-08): these fonts carry thousands of glyphs the Text tool has no
+# use for (terminal icons, mosaic graphics, styled math letters). Only these Unicode ranges are kept.
+LATIN_KEEP = (
+    (0x0020, 0x036F),  # Basic Latin to Combining Diacritical Marks (incl. IPA, modifier letters)
+    (0x0370, 0x03FF),  # Greek and Coptic
+    (0x0400, 0x05FF),  # Cyrillic, Cyrillic Supplement, Armenian, Hebrew
+    (0x1E00, 0x1FFF),  # Latin Extended Additional, Greek Extended
+    (0x2000, 0x206F),  # General Punctuation
+    (0x2070, 0x209F),  # Superscripts and Subscripts
+    (0x20A0, 0x20CF),  # Currency Symbols
+    (0x2100, 0x214F),  # Letterlike Symbols (No, TM)
+    (0x2150, 0x218F),  # Number Forms
+    (0x2190, 0x21FF),  # Arrows
+    (0x2200, 0x22FF),  # Mathematical Operators
+    (0x2500, 0x25FF),  # Box Drawing, Block Elements, Geometric Shapes
+    (0x2600, 0x27BF),  # Miscellaneous Symbols, Dingbats
+    (0x2800, 0x28FF),  # Braille Patterns
+    (0x2E00, 0x2E7F),  # Supplemental Punctuation
+    (0x3040, 0x30FF),  # Hiragana, Katakana
+    (0x3300, 0x33FF),  # CJK Compatibility
+    (0x4E00, 0x9FFF),  # CJK Unified Ideographs
+    (0xA720, 0xA7FF),  # Latin Extended-D
+    (0xFB00, 0xFB4F),  # Alphabetic Presentation Forms
+)
+
+LATIN_CREDITS = {
+    "pixoid": "Pixoid Sans, Sans Bold and Mono are converted from Pixeloid by GGBotNet (ggbot.net/fonts), SIL OFL 1.1",
+    "monogram": "monogram by Vinícius Menézio (datagoblin.itch.io/monogram), CC0, converted to bitmap data",
+    "minipixel": "Minipixel Font by Douglas Vautour (Burpy Fresh, burpyfresh.itch.io), CC BY 4.0, "
+                 "converted to bitmap data",
+    "tiny5": "Tiny5 by Stefan Schmidt (github.com/Gissio/font_tiny5), SIL OFL 1.1, converted to bitmap data",
+    "startscreen": "Start Screen 8 is converted from Press Start 2P by CodeMan38 (zone38.net), SIL OFL 1.1",
+    "pixellari": "Pixellari by Zacchary Dempsey-Plante, Cyrillic by YuRaNnNzZZ "
+                 "(github.com/YuRaNnNzZZ/PixellariCyrillic), SIL OFL 1.1, converted to bitmap data",
+    "cozette": "Cozette by Samhain and contributors (github.com/the-moonwitch/Cozette), MIT, converted to bitmap data",
+    "kirsch": "kirsch by molarmanful (github.com/molarmanful/kirsch), SIL OFL 1.1, converted to bitmap data",
+    "terminal": "Terminal 12, 16 and 22 are converted from Terminus Font by Dimitar Zhekov "
+                "(terminus-font.sourceforge.net), SIL OFL 1.1",
+}
+
+_TRIM_NOTE = ("Only the glyphs of the Latin, Greek, Cyrillic, Armenian, Hebrew and kana blocks and of the\n"
+              "common symbol blocks were kept; icons, mosaic graphics and rare blocks were left out.\n")
+
+LATIN_LICENSES = {
+    "pixoid.txt": (
+        "Pixoid Sans, Pixoid Sans Bold, Pixoid Mono (from Pixeloid)",
+        "\"Pixoid Sans\", \"Pixoid Sans Bold\" and \"Pixoid Mono\" are Modified Versions of Pixeloid Sans,\n"
+        "Pixeloid Sans Bold and Pixeloid Mono by GGBotNet (https://ggbot.itch.io/pixeloid-font), listed\n"
+        "under different names because \"Pixeloid\" is a Reserved Font Name. Changes: the outlines, which\n"
+        "sit on the pixel grid, were converted to 1-bit bitmap glyph data for the Makapix Club app.\n"
+        + _TRIM_NOTE, (("License", "pixeloid/unpacked/License.txt"),)),
+    "monogram.txt": (
+        "monogram",
+        "monogram and monogram Italic are the Extended editions of monogram by Vinícius Menézio\n"
+        "(https://datagoblin.itch.io/monogram), dedicated to the public domain under CC0 1.0. Changes:\n"
+        "converted from outlines on the pixel grid to 1-bit bitmap glyph data for the Makapix Club app.\n"
+        + _TRIM_NOTE, (("Credits", "monogram/unpacked/monogram/credits.txt"),)),
+    "minipixel.txt": (
+        "Minipixel",
+        "\"Minipixel Font\" by Douglas Vautour (Burpy Fresh, https://burpyfresh.itch.io/minipixel) is\n"
+        "licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):\n"
+        "https://creativecommons.org/licenses/by/4.0/\n\n"
+        "Changes: converted from outlines on the pixel grid to 1-bit bitmap glyph data for the Makapix\n"
+        "Club app. " + _TRIM_NOTE, ()),
+    "tiny5.txt": (
+        "Tiny5",
+        "Tiny5 by Stefan Schmidt (https://github.com/Gissio/font_tiny5). Changes: the BDF bitmaps were\n"
+        "converted to the Makapix Club app's glyph data. " + _TRIM_NOTE,
+        (("License", "tiny5/OFL.txt"),)),
+    "startscreen.txt": (
+        "Start Screen 8 (from Press Start 2P)",
+        "\"Start Screen 8\" is a Modified Version of Press Start 2P by CodeMan38\n"
+        "(https://fonts.google.com/specimen/Press+Start+2P), listed under a different name because the\n"
+        "original name is reserved. Changes: the outlines, which sit on the pixel grid, were converted to\n"
+        "1-bit bitmap glyph data for the Makapix Club app. " + _TRIM_NOTE,
+        (("License", "press-start-2p/OFL.txt"),)),
+    "pixellari.txt": (
+        "Pixellari",
+        "Pixellari by Zacchary Dempsey-Plante (https://github.com/zedseven/Pixellari), with Cyrillic\n"
+        "added by YuRaNnNzZZ (https://github.com/YuRaNnNzZZ/PixellariCyrillic). Changes: converted from\n"
+        "outlines on the pixel grid to 1-bit bitmap glyph data for the Makapix Club app.\n",
+        (("License", "pixellari-cyrillic/LICENSE"),)),
+    "cozette.txt": (
+        "Cozette",
+        "Cozette (https://github.com/the-moonwitch/Cozette). Changes: the BDF bitmaps were converted to\n"
+        "the Makapix Club app's glyph data. " + _TRIM_NOTE,
+        (("License", "cozette/LICENSE"),)),
+    "kirsch.txt": (
+        "kirsch",
+        "kirsch by molarmanful (https://github.com/molarmanful/kirsch). Changes: the BDF bitmaps were\n"
+        "converted to the Makapix Club app's glyph data. " + _TRIM_NOTE,
+        (("License", "kirsch/LICENSE"),)),
+    "terminal.txt": (
+        "Terminal 12, 16 and 22 (from Terminus Font)",
+        "\"Terminal 12\", \"Terminal 16\" and \"Terminal 22\" are Modified Versions of the 12, 16 and 22 px\n"
+        "normal-weight sizes of Terminus Font by Dimitar Toshkov Zhekov (https://terminus-font.sourceforge.net/),\n"
+        "listed under different names because \"Terminus Font\" is a Reserved Font Name. Changes: the BDF\n"
+        "bitmaps were converted to the Makapix Club app's glyph data. " + _TRIM_NOTE,
+        (("License", "terminus/unpacked/terminus-font-4.49.1/OFL.TXT"),)),
 }
 
 VEXED_CREDIT = "VEXED (v3x3d.itch.io), CC BY 4.0, converted to bitmap data"
@@ -542,10 +668,11 @@ def read_outline(path: Path, px: int) -> tuple[int, int, int, dict[int, Glyph]]:
     from fontTools.ttLib import TTFont
 
     font = TTFont(str(path))
-    upp = font["head"].unitsPerEm / px  # font units per pixel
-    if upp != int(upp):
-        raise SystemExit(f"{path.name}: {font['head'].unitsPerEm} units per em is not a whole number of units per pixel")
-    upp = int(upp)
+    # Font units per pixel: a whole number for most fonts; an exact fraction for a few (Minipixel's
+    # 2048-unit em over 10 px), whose integer coordinates then sit within half a unit of the grid.
+    upp = Fraction(font["head"].unitsPerEm, px)
+    if upp.denominator == 1:
+        upp = int(upp)  # the integer path, unchanged for every font that has one
     cmap, glyph_set, hmtx, hhea = font.getBestCmap(), font.getGlyphSet(), font["hmtx"], font["hhea"]
 
     off_grid: list[str] = []
@@ -701,10 +828,38 @@ def convert_cjk(root: Path, out: Path) -> list[dict]:
     return entries
 
 
-def write_cjk_licenses(root: Path, out: Path) -> None:
+def _latin_kept(cp: int) -> bool:
+    return any(lo <= cp <= hi for lo, hi in LATIN_KEEP)
+
+
+def convert_latin(root: Path, out: Path) -> list[dict]:
+    entries = []
+    for fid, name, px, group, reader, src in LATIN_FONTS:
+        path = root / src
+        if not path.exists():
+            raise SystemExit(f"missing {path}")
+        _, ascent, descent, glyphs = CJK_READERS[reader](path, px)
+        glyphs.pop(65534, None)
+        whole = len(glyphs)
+        glyphs = {cp: g for cp, g in glyphs.items() if _latin_kept(cp)}
+        missing = [c for c in name if c != " " and ord(c) not in glyphs]
+        if missing:
+            raise SystemExit(f"{fid}: the font cannot draw its own name ({missing})")
+        file = f"latin_{fid.replace('.', '_')}.mkf"
+        size = write_mkf(out / file, px, ascent, descent, 0, glyphs, {}, delta=False)
+        print(f"  {file:42s} {px:3d} px  {len(glyphs):5d} of {whole:5d} glyphs  {size:8d} bytes")
+        scripts = ["latin"]
+        if sum(1 for cp in glyphs if 0x400 <= cp <= 0x4FF) >= 60:
+            scripts.append("cyrillic")
+        entries.append({"id": f"latin.{fid}", "name": name, "px": px, "scripts": scripts,
+                        "files": [file], "source": group})
+    return entries
+
+
+def write_text_licenses(root: Path, out: Path, licenses: dict) -> None:
     lic = out / "licenses"
     lic.mkdir(exist_ok=True)
-    for file, (heading, note, texts) in CJK_LICENSES.items():
+    for file, (heading, note, texts) in licenses.items():
         parts = [f"{heading}\n\n{note}"]
         for title, rel in texts:
             raw = (root / rel).read_bytes()
@@ -750,10 +905,11 @@ def main() -> None:
     ap.add_argument("--vexed", type=Path, help="the VEXED pack folder")
     ap.add_argument("--fusion", type=Path, help="the folder holding 8px/ 10px/ 12px/ BDF releases")
     ap.add_argument("--cjk", type=Path, help="the CJK pixel font library (the folder holding ja/, zh/, ko/)")
+    ap.add_argument("--latin", type=Path, help="the Latin and Cyrillic pixel font library (one folder per family)")
     ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[2] / "app" / "assets" / "pixel_fonts")
     args = ap.parse_args()
-    if not args.vexed and not args.fusion and not args.cjk:
-        ap.error("give --vexed, --fusion and/or --cjk")
+    if not args.vexed and not args.fusion and not args.cjk and not args.latin:
+        ap.error("give --vexed, --fusion, --cjk and/or --latin")
     args.out.mkdir(parents=True, exist_ok=True)
     manifest_path = args.out / "fonts.json"
     old = json.loads(manifest_path.read_text(encoding="utf-8"))["fonts"] if manifest_path.exists() else []
@@ -782,12 +938,21 @@ def main() -> None:
             stale.unlink()
         for e in convert_cjk(args.cjk, args.out):
             fonts[e["id"]] = e
-        write_cjk_licenses(args.cjk, args.out)
+        write_text_licenses(args.cjk, args.out, CJK_LICENSES)
+    if args.latin:
+        print("Latin and Cyrillic library:")
+        for stale in [k for k, e in fonts.items() if e["source"] in LATIN_CREDITS]:
+            del fonts[stale]
+        for stale in args.out.glob("latin_*.mkf"):
+            stale.unlink()
+        for e in convert_latin(args.latin, args.out):
+            fonts[e["id"]] = e
+        write_text_licenses(args.latin, args.out, LATIN_LICENSES)
     write_licenses(args.fusion, args.out)
     ordered = sorted(fonts.values(), key=lambda e: (e["px"], e["source"] != "vexed", e["name"]))
     manifest = {
         "version": 1,
-        "credits": {"vexed": VEXED_CREDIT, "fusion": FUSION_CREDIT, **CJK_CREDITS},
+        "credits": {"vexed": VEXED_CREDIT, "fusion": FUSION_CREDIT, **CJK_CREDITS, **LATIN_CREDITS},
         "fonts": ordered,
     }
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

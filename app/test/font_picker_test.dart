@@ -62,14 +62,29 @@ String _selectedChip(WidgetTester tester) {
 }
 
 void main() {
+  test('every Latin and Cyrillic library font draws Russian, accents, № and ™ after the trim', () async {
+    // The trim (tools/fonts/build_fonts.py LATIN_KEEP) keeps Letterlike Symbols and IPA
+    // Extensions on purpose: № is everyday Russian, and ə pairs with the kept capital Ə.
+    final lib = _library();
+    final ids = [for (final e in lib.entries) if (e.id.startsWith('latin.')) e.id];
+    expect(ids, hasLength(14));
+    // Minipixel and Pixellari never had № or ™, before or after the trim.
+    const neverHadSigns = {'latin.minipixel', 'latin.pixellari'};
+    for (final id in ids) {
+      final font = (await lib.load(id))!;
+      expect(font.missingIn('Съешь ещё этих булок · Größe ¿Qué? Ação'), 0, reason: id);
+      expect(font.missingIn('№ 5 ™'), neverHadSigns.contains(id) ? 2 : 0, reason: id);
+    }
+  });
+
   test('a chip lists the fonts made for a script, not the ones that contain it', () {
     final lib = _library();
     int count(String f) => lib.entries.where((e) => fontMatchesFilter(e, f)).length;
     expect(count('all'), lib.entries.length);
     expect(count('latin') + count('cjk'), lib.entries.length);
     expect(count('cjk'), lib.entries.where((e) => e.isCjk).length);
-    expect(count('latin'), 59);
-    expect(count('cyrillic'), 25);
+    expect(count('latin'), 73); // 59 VEXED + 14 from the Latin and Cyrillic library
+    expect(count('cyrillic'), 39); // 25 VEXED + all 14 of the library
     // Every CJK font carries Latin letters; none is a Latin or Cyrillic font.
     for (final e in lib.entries.where((e) => e.isCjk)) {
       expect(e.scripts, contains('latin'), reason: e.id);

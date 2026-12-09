@@ -59,6 +59,16 @@ to the user as a question; each is flagged so it can be reversed.
 - **Western: the VEXED pack, regular fonts only.** 59 Fonts, 4 to 28 px tall. Extras (Cutout,
   Monospaced, Bold, More Letter Gap and so on) are not shipped. `Party_Pack_Normal` stands for
   Party Pack; Enter Input (keycap pictures) is left out.
+- **Latin and Cyrillic, added 2026-12-08 (unreleased): 14 Fonts from the Latin and Cyrillic
+  library**, picked by the user from a measured comparison of 32 candidates with clear licenses:
+  Pixoid Sans, Pixoid Sans Bold, Pixoid Mono (from Pixeloid), monogram and monogram Italic,
+  Minipixel, Tiny5, Start Screen 8 (from Press Start 2P), Pixellari, Cozette, kirsch, and
+  Terminal 12, 16, 22 (from Terminus Font); 8 to 22 px, all with the full Russian alphabet. Three
+  reserve their names under the OFL, hence our own names. The fonts are **trimmed** to a list of
+  Unicode ranges (`LATIN_KEEP` in `tools/fonts/build_fonts.py`, the user's rule): Latin, Greek,
+  Cyrillic, Armenian, Hebrew, kana and the common symbol blocks stay; terminal icons, mosaic
+  graphics, styled math letters and rare blocks go (9,185 glyphs, about 69 KB of APK). The 14
+  add 131 KB of glyph data and 14 KB of license text to the APK.
 - **CJK: Fusion Pixel Font at 8, 10 and 12 px.** Each size appears as four Fonts, one per language
   form: 日本語, 简体中文, 繁體中文, 한국어. Hong Kong and Taiwan forms collapse into Traditional.
   Named in the picker and the credits as "Fusion Pixel 12 · 日本語".
