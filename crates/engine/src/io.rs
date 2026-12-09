@@ -1583,6 +1583,31 @@ mod tests {
         assert_eq!(back.frames[1].duration_us, 50_000);
     }
 
+    // ADR 0085: a frame may last up to 4 s. A longer one in a file is pinned on load, as before.
+    #[test]
+    fn roundtrips_a_four_second_frame_and_pins_a_longer_one() {
+        let mut doc = Document::new(8, 8);
+        doc.active_frame_mut().duration_us = 2_500_000;
+        let mut f2 = doc.frames[0].clone();
+        f2.id = doc.new_frame_id();
+        f2.duration_us = crate::document::MAX_DURATION_US;
+        doc.frames.push(f2);
+        let back = load_from_bytes(&save_to_bytes(&doc)).unwrap();
+        let got: Vec<u32> = back.frames.iter().map(|f| f.duration_us).collect();
+        assert_eq!(got, [2_500_000, 4_000_000]);
+        assert_eq!(back.content_hash(), doc.content_hash());
+
+        // Only a foreign writer produces a longer one. The pin changes what the stored content
+        // hash covered, so the strict loader refuses and the production loader warns and loads.
+        // (This is also what a build from before ADR 0085 does with a frame over 1 s.)
+        doc.frames[1].duration_us = 9_000_000;
+        let bytes = save_to_bytes(&doc);
+        assert!(matches!(load_from_bytes(&bytes), Err(IoError::Corrupt("content hash mismatch"))));
+        let loaded = load_from_bytes_tolerant_budgeted(&bytes, crate::document::MEM_HARD_BUDGET).unwrap();
+        assert_eq!(loaded.warnings.len(), 1);
+        assert_eq!(loaded.doc.frames[1].duration_us, 4_000_000);
+    }
+
     #[test]
     fn roundtrips_palette_color_names() {
         let mut doc = Document::new(16, 16);

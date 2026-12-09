@@ -75,7 +75,7 @@ TILE_SIZE = 32     TILE_AREA = 1024     TILE_BYTES = 4096
 Canvas          8..=512 per axis   (256 until 2026-09-03 — ADR 0021; see §20)
 Frames/doc      1..=1024
 Layers/frame    1..=128            (64 until 2026-09-14 — ADR 0032; see §20)
-Frame duration  16_667..=1_000_000 µs
+Frame duration  16_667..=4_000_000 µs (1_000_000 until 2026-12-09, ADR 0085)
 Pixels          8-bit STRAIGHT (non-premultiplied) RGBA, sRGB, byte order R,G,B,A
 Integers        little-endian, fixed width, EXCEPT varint = unsigned LEB128 (canonical, minimal)
 Tile-local pixel index   i = y*32 + x,   x,y ∈ 0..31
@@ -230,7 +230,7 @@ full byte compare avoids any collision hazard). See §15 for the incremental/can
 varint frame_count                        (== HEAD.frame_count)
 repeat frame_count:
     u32     frame_id                      (opaque, preserved across save/load)
-    u32     duration_us                   (clamped 16_667..=1_000_000 on load)
+    u32     duration_us                   (clamped 16_667..=4_000_000 on load)
     u16     active_layer                  (clamped to layer_count-1 on load)
     u16     layer_count                   (1..=128)
     repeat layer_count:

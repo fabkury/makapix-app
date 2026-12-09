@@ -30,7 +30,7 @@ pub const MEM_SOFT_BUDGET: usize = 256 * 1024 * 1024;
 /// device can open.
 pub const MEM_HARD_BUDGET: usize = 320 * 1024 * 1024;
 pub const MIN_DURATION_US: u32 = 16_667; // ≈ 1/60 s
-pub const MAX_DURATION_US: u32 = 1_000_000; // 1000 ms
+pub const MAX_DURATION_US: u32 = 4_000_000; // 4000 ms (1000 ms until 2026-12-09, ADR 0085)
 pub const DEFAULT_DURATION_US: u32 = 100_000; // 100 ms
 
 /// Per-layer blend mode. The explicit discriminants ARE the `.mkpx` wire bytes (format spec

@@ -4,7 +4,7 @@
 //! the roll, the 1024-frame cap, the 128-layer cap, or a delete that would empty the roll
 //! **refuses** through [`Session::refuse`] and changes nothing. Three decided exceptions clamp
 //! instead: a rigid shift clamps its delta to the room, a duration scale clamps into the
-//! 16.6–1000 ms range, and a remove-by-name that would leave a frame empty substitutes a blank
+//! 16.6–4000 ms range, and a remove-by-name that would leave a frame empty substitutes a blank
 //! layer.
 //!
 //! Policies shared by every verb:
@@ -1074,6 +1074,8 @@ mod tests {
         s.run_script("ScaleFrameDurations(0-1, 100)").unwrap();
         assert_eq!(s.doc.frames[0].duration_us, crate::document::MIN_DURATION_US, "pinned at the floor");
         assert_eq!(s.doc.frames[2].duration_us, 50_000);
+        s.run_script("SetFrameDurations(3, 2500)").unwrap();
+        assert_eq!(s.doc.frames[3].duration_us, 2_500_000, "above the old 1000 ms ceiling (ADR 0085)");
         s.run_script("SetFrameDurations(3, 5000)").unwrap();
         assert_eq!(s.doc.frames[3].duration_us, crate::document::MAX_DURATION_US);
         let n = undo_len(&s);
@@ -1086,7 +1088,7 @@ mod tests {
     fn set_frame_durations_us_retimes_each_member_in_one_record() {
         let mut s = roll(5);
         let n = undo_len(&s);
-        s.run_script("SetFrameDurationsUs(0-1 3-4, 33333 50000 1 4000000)").unwrap();
+        s.run_script("SetFrameDurationsUs(0-1 3-4, 33333 50000 1 9000000)").unwrap();
         let got: Vec<u32> = s.doc.frames.iter().map(|f| f.duration_us).collect();
         let d = crate::document::DEFAULT_DURATION_US;
         assert_eq!(got, [33_333, 50_000, d, crate::document::MIN_DURATION_US, crate::document::MAX_DURATION_US]);

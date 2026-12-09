@@ -9952,6 +9952,23 @@ AddLayer()")).unwrap();
         }
     }
 
+    // ADR 0085: playback holds a 4 s frame for all of its 4 s, and reports the whole wait.
+    #[test]
+    fn playback_holds_a_four_second_frame() {
+        let mut s = Session::new(8, 8);
+        s.run_script("AddFrame()\nSetFrameDuration(0, 4000)\nSetFrameDuration(1, 100)").unwrap();
+        assert_eq!(s.doc.frames[0].duration_us, 4_000_000);
+        s.run_script("SetActiveFrame(0)\nPlay()").unwrap();
+        let (frame, wait_us) = s.play_status();
+        assert_eq!((frame, wait_us), (0, 4_000_000));
+        s.run_script("AdvanceClock(3999)").unwrap();
+        assert_eq!(s.current_play_frame(), 0);
+        s.run_script("AdvanceClock(1)").unwrap();
+        assert_eq!(s.current_play_frame(), 1);
+        s.run_script("AdvanceClock(100)").unwrap();
+        assert_eq!(s.current_play_frame(), 0, "the loop wraps");
+    }
+
     #[test]
     fn add_layer_at_inserts_at_the_given_index() {
         let mut s = Session::new(8, 8);
