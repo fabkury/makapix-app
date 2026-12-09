@@ -105,7 +105,7 @@ Workflows the page exists for:
 | Selection identity | The page holds the selection as a **set of frame ids**, never indices, so it survives reorders, undo, and redo (restored frames keep their ids). **Discarded when the page closes** — a transient selection, like the Move group |
 | Pixel-selection mask | Batch verbs **never touch the marquee**; content transforms are **whole-frame, every layer, mask ignored** — exactly the single-frame `FlipFrame*` / `RotateFrame` / `InvertFrame` semantics |
 | Rigid shift | Discontiguous sets move **as a rigid body** (gaps kept, unselected frames flow around). The delta is **clamped to the room**; a clamp to zero is a **no-op with no undo record**. Gather-to-a-target is *out of scope* (see below) |
-| Durations that clamp | **Apply and report:** the batch lands with the engine's 16.6–1000 ms clamp; a toast says "N frames pinned at 16.7 ms" (or 1000 ms). A scale still means a scale |
+| Durations that clamp | **Apply and report:** the batch lands with the engine's 16.6–4000 ms clamp (1000 ms until 2026-12-09, ADR 0085); a toast says "N frames pinned at 16.7 ms" (or 4000 ms). A scale still means a scale |
 | Layer identity across frames | **Match by name**, exact and case-sensitive, **topmost hit per frame**; the sheet shows the hit count ("14 of 20 selected frames have a layer named Shading") before the tap. Frames without a hit are skipped by the verb (the artist saw the count) |
 | A remove-by-name that empties a frame | **A blank layer replaces it** instead of blocking the batch: fresh id, the default new-layer name, visible, unlocked, opacity 255, Normal blend; it becomes that frame's active layer |
 | Layer cap on copy-to-frames | **A new strict verb, `CopyLayerToFrames(S)`, refuses** when any target already holds 128 layers (64 until ADR 0032). The shipped `DuplicateLayerToFrames` (skips such targets) keeps parsing forever and stays behind the layer sheet's "Copy to all frames" (since 2026-12-03 the sheet's button is a "Copy to other frames" section, Before / All / After, on the strict `CopyLayerToFrames`; the old verb only parses; since 2026-12-04 All is Choose…, a page that picks the target frames) |
@@ -179,7 +179,7 @@ RepeatFramesAfter(S)                    block copy after max(S);            refu
 InsertBlankFrames(S, before|after)      one blank per member;               refuse: n+|S| > 1024
 ShiftFrames(S, delta)                   rigid; clamped to the room; 0 → no-op, no record
 ReverseFrames(S)                        |S| < 2 → no-op, no record
-SetFrameDurations(S, ms)                clamped 16.6–1000 ms
+SetFrameDurations(S, ms)                clamped 16.6–4000 ms
 SetFrameDurationsUs(S, us us …)         one whole-µs duration per member, ascending; each clamped
                                         (the Frame duration page's Done, 2026-11-28)
 ScaleFrameDurations(S, permille)        us' = (us·permille + 500) / 1000, clamped
@@ -357,6 +357,10 @@ More → Set duration… (the selection carried over). Decisions, all the user's
   0022's arm and its 3 s window, without the red): the first tap relabels the button "Tap again
   to confirm"; the window's end, or a change of the value, resets it.
 - The page never changes which frame is active (ADR 0013).
+- **Up to 4 s (2026-12-09, ADR 0085).** The slowest rate is 0.25 fps. Below 1 fps the fps
+  stepper moves by whole seconds (1, 0.5, 0.33, 0.25 fps), the field shows two decimals where
+  one is not enough, and a typed 0.33 lands on 3000 ms. The chips and the ms stepper did not
+  change (the user's choice).
 
 Not built: a "mixed durations" hint for a selection whose frames differ; the document's loop
 mode in the preview (it always loops); scale or ramp on the page (Scale × stays in More).
