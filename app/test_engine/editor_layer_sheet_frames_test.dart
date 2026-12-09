@@ -85,22 +85,15 @@ void main() {
       expect(sheet, findsOneWidget);
       expect(inSheet(l.layerOfCount(1, 1)), findsOneWidget);
 
-      // The strip's Add frame button is outside the window: a tap there closes the sheet, like
-      // any tap outside it, and adds nothing.
+      // The strip's Add frame button shows through the window too (2026-12-08, Monster's list):
+      // a tap there adds a frame after the active one, and the sheet stays and follows it.
       await tester.tapAt(tester.getCenter(addFrame));
       await settleReal(tester, rounds: 12);
-      expect(sheet, findsNothing, reason: 'a tap outside the window still closes the sheet');
-      expect(frame(13), findsNothing);
+      expect(sheet, findsOneWidget, reason: 'the Add frame button works under the sheet');
       ctrl.jumpTo(ctrl.position.maxScrollExtent);
       await tester.pump();
-      expect(frame(12), findsOneWidget);
-      expect(frame(13), findsNothing, reason: 'the closing tap did not add a frame');
-
-      // With the sheet gone the strip is the plain strip again: a hold opens the frame sheet.
-      await tester.longPressAt(tester.getCenter(frame(12)));
-      await settleReal(tester, rounds: 9);
-      expect(sheet, findsOneWidget);
-      expect(inSheet(l.frameOfCount(12, 12)), findsOneWidget);
+      expect(frame(13), findsOneWidget, reason: 'the tap added a frame');
+      expect(inSheet(l.layerOfCount(1, 1)), findsOneWidget, reason: 'the sheet follows the new frame');
 
       await closeEditor(tester);
     });

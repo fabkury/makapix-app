@@ -68,7 +68,9 @@ List<List<int>> _calls(Directory dir, String verb) => [
 void main() {
   testWidgets('the pill shows only while the next drag is one it constrains', (tester) async {
     await pumpEditor(tester, const Locale('en'));
-    expect(_pill, findsNothing, reason: 'a paint tool positions nothing');
+    expect(_pill, findsOneWidget, reason: 'a freehand stroke is held to a line too (ADR 0083)');
+    await _select(tester, 'Bucket');
+    expect(_pill, findsNothing, reason: 'a fill is a tap, not a drag');
 
     await _select(tester, 'Move');
     expect(_pill, findsOneWidget);
@@ -92,7 +94,7 @@ void main() {
     expect(_pill, findsOneWidget);
 
     await _select(tester, 'Brush');
-    expect(_pill, findsNothing);
+    expect(_pill, findsOneWidget, reason: 'the brushes are constrained since ADR 0083');
     await closeEditor(tester);
   });
 

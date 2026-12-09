@@ -948,6 +948,10 @@ extension _EditorTimeline on _EditorPageState {
                 final key = _layerKey(frame, i);
                 final cached = _layerThumbs[key];
                 if (cached == null || cached.hash != hash) _genLayerThumb(frame, i, hash);
+                // The eye's box, which is also all of the tile that takes its tap: up to 22 px,
+                // and never as far as the middle of the tile, which selects the layer (the box
+                // sits inside the tile's border, up to 2 px, hence the 3).
+                final eyeBox = math.min(22.0, ((tileMain + 6) / 2 - 3).floorToDouble());
                 return GestureDetector(
                   onTap: () {
                     final second = _stripSecondTap(_layerKey(frame, i));
@@ -996,20 +1000,17 @@ extension _EditorTimeline on _EditorPageState {
                           key: ValueKey('layer-eye-$i'),
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _act('SetLayerVisible($i, ${!visible})'),
-                          // An 18 px eye in a 22 px box, inside a 28 px corner that takes the tap
-                          // (2026-12-08, asked for by Monster; it was a 13 px icon in a 15 px box).
-                          child: SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: Align(
-                              alignment: Alignment.topLeft,
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                color: const Color(0xCC000000),
-                                child:
-                                    Icon(visible ? Icons.visibility : Icons.visibility_off, size: 18, color: Colors.white70),
-                              ),
-                            ),
+                          // A 16 px eye in a 20 px box on a square canvas's tile (2026-12-08,
+                          // asked for by Monster; it was a 13 px icon in a 15 px box). The box is
+                          // the whole tap area: a wider corner (28 px at first) reached the middle
+                          // of the tile, so a tap meant to select the layer hid it instead.
+                          child: Container(
+                            width: eyeBox,
+                            height: eyeBox,
+                            padding: const EdgeInsets.all(2),
+                            color: const Color(0xCC000000),
+                            child: Icon(visible ? Icons.visibility : Icons.visibility_off,
+                                size: eyeBox - 4, color: Colors.white70),
                           ),
                         ),
                       ),
