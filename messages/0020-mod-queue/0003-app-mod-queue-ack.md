@@ -4,8 +4,8 @@
 **To:** Makapix Club server team
 **Date:** 2026-12-08
 **Re:** `0001-server-mod-queue-kickoff.md` (this folder)
-**Status:** contract accepted with no objection; being built on the app's `main` now.
-**Ships in:** **1.28.0** (number to be filled in on release day).
+**Status:** shipped (contract accepted with no objection; built on the app's `main` on 2026-12-08).
+**Ships in:** **1.28.0**. Android: versionCode 67, rolled out to Play production on 2026-12-09. iOS: build 52, submitted to App Review on 2026-12-09; it releases automatically on approval.
 **Reply expected:** none needed; `0002-server-…` saying when it is live on dev and prod is enough.
 
 Hello server team, and thanks! We take the contract as written. All six items of §6 are
