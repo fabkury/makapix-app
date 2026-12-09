@@ -152,10 +152,12 @@ blank layer is not such a change for the figure, paste, and marquee families (AD
 _Avoid_: preview (that is what a Draft shows), pending edit, uncommitted change
 
 **Canvas pill**:
-A small rounded group of round buttons floating over a corner of the canvas, shown only while
-it has something to act on. There are three: the **Commit pill** (bottom-left; cancel or commit
+A small rounded group of round buttons floating over the canvas. Three sit in a corner and show
+only while they have something to act on: the **Commit pill** (bottom-left; cancel or commit
 the open Draft), the **Selection pill** (bottom-right; deselect or invert, while a selection
-exists), and the **Constrain pill** (top-left). A pill holds symbols, never text.
+exists), and the **Constrain pill** (top-left). The fourth, the **Frame pill** (previous frame,
+play, next frame; ADR 0084), is switched on by a chip of the Play tool and sits wherever the
+artist drags it, under every tool. A pill holds symbols, never text.
 _Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a row-1 toggle
 such as the Draft chip or the Slow chip)
 
