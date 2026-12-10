@@ -784,15 +784,33 @@ extension _EditorSheets on _EditorPageState {
   // clamp catches it after a delete. Duration lives in the state zone (tap opens the existing
   // duration dialog for this frame). Completes when the sheet closes, so a caller that lent
   // the frame to it (the Frames page) can re-sync afterwards.
+  //
+  // Over the editor the frame strip stays live under the sheet, as it does under the layer sheet
+  // (2026-12-10, asked for by Monster): the barrier has a window over the strip's tiles and its
+  // Add frame / Duplicate frame buttons. A tap on a tile makes that frame active and moves the
+  // sheet to it; a button adds or duplicates at the active frame and the sheet follows the new
+  // frame. Opened from the Frames page the sheet covers that page, the strip is not on screen,
+  // and the barrier is whole.
   Future<void> _frameMenu(int initial) async {
     if (_playing) _pause();
     int cur = initial;
+    final overEditor = ModalRoute.of(context)?.isCurrent ?? false;
+    BuildContext? sheetCtx;
+    StateSetter? sheetSetState;
+    final link = _FrameSheetLink(show: (frame) {
+      if (!(sheetCtx?.mounted ?? false)) return;
+      sheetSetState!(() => cur = frame);
+    });
+    if (overEditor) _frameSheetLink = link;
     await showAppSheet<void>(
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
       barrierColor: Colors.transparent, // no scrim, like the layer sheet: the canvas stays readable
+      barrierHole: overEditor ? _filmStripRect : null,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        sheetCtx = ctx;
+        sheetSetState = setS;
         final count = engine.frameCount;
         if (cur >= count) cur = count - 1;
         final frames = (_state['frame_detail'] as List?) ?? [];
@@ -900,7 +918,10 @@ extension _EditorSheets on _EditorPageState {
               : null, armKey: (cur, _sendSeq)),
         ]);
       }),
-    );
+    ).whenComplete(() {
+      // From here on (the sheet's exit animation included) the strip is the plain strip again.
+      if (identical(_frameSheetLink, link)) _frameSheetLink = null;
+    });
   }
 
   // Hide frame [i], or show it again when it is hidden (ADR 0082). One undo step; not a change
@@ -950,4 +971,13 @@ class _LayerSheetLink {
 
   /// The strip made another frame active: show that frame's layers.
   final VoidCallback frameChanged;
+}
+
+// What the frame strip needs from an open frame sheet, whose barrier has the same window over
+// the strip: the strip's tiles and its two buttons act, then hand the sheet its frame here.
+class _FrameSheetLink {
+  const _FrameSheetLink({required this.show});
+
+  /// Show this frame in the sheet.
+  final void Function(int frame) show;
 }

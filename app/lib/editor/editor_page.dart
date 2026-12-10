@@ -874,6 +874,8 @@ class _EditorPageState extends ConsumerState<EditorPage>
   final GlobalKey _frameButtonsKey = GlobalKey();
   // Non-null while the layer sheet is open (see _LayerSheetLink).
   _LayerSheetLink? _layerSheetLink;
+  // Non-null while the frame sheet is open over the editor (see _FrameSheetLink).
+  _FrameSheetLink? _frameSheetLink;
   // Controllers for the strips StripScroller's wheel remap drives (the film roll reuses
   // _filmCtrl above; the layer-sheet mini-stack owns its controller in the sheet). Like
   // _filmCtrl, each serves both orientations — only one instance is ever mounted.

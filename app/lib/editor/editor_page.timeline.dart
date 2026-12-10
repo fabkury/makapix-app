@@ -131,6 +131,18 @@ extension _EditorTimeline on _EditorPageState {
                 sheet.frameChanged();
                 return;
               }
+              // Under an open frame sheet (same window): the tapped frame becomes the active
+              // one and the sheet moves to it. The sheet may be showing a frame that is not the
+              // active one, so a tap on the active tile moves it too.
+              final frameSheet = _frameSheetLink;
+              if (frameSheet != null) {
+                if (i != engine.activeFrame) {
+                  _clearLayerGroup(); // the group indexed the previous frame's layers
+                  _act('SetActiveFrame($i)');
+                }
+                frameSheet.show(engine.activeFrame);
+                return;
+              }
               final second = _stripSecondTap(-1 - i);
               if (i != active) _clearLayerGroup(); // the group indexed the previous frame's layers
               _act('SetActiveFrame($i)');
@@ -138,8 +150,8 @@ extension _EditorTimeline on _EditorPageState {
               // own double-tap comes back here).
               if (second && i == engine.activeFrame) _openFramesPage();
             },
-            onLongPress: () => _frameMenuUnlessLayerSheet(i),
-            onSecondaryTap: () => _frameMenuUnlessLayerSheet(i),
+            onLongPress: () => _frameMenuUnlessSheet(i),
+            onSecondaryTap: () => _frameMenuUnlessSheet(i),
             // While Follow plays, only the tile listens to the Playhead: the strip itself (and
             // its per-tile hashes) is not rebuilt on a tick.
             child: (_playing && _playFollow)
@@ -182,15 +194,24 @@ extension _EditorTimeline on _EditorPageState {
   }
 
   // A hold (or right-click) on a frame tile opens the frame sheet, except through the barrier
-  // window of an open layer sheet, where only a tap and a scroll do anything.
-  void _frameMenuUnlessLayerSheet(int i) {
-    if (_layerSheetLink == null) _frameMenu(i);
+  // window of an open layer sheet or frame sheet, where only a tap and a scroll do anything.
+  void _frameMenuUnlessSheet(int i) {
+    if (_layerSheetLink == null && _frameSheetLink == null) _frameMenu(i);
   }
 
   // A tap on the strip's Add frame or Duplicate frame button. Under an open layer sheet (the
   // buttons show through its barrier since 2026-12-08, asked for by Monster) the sheet stays
-  // open and moves to the new frame's layers, as it does for a tap on a frame tile.
+  // open and moves to the new frame's layers, as it does for a tap on a frame tile. Under an
+  // open frame sheet (2026-12-10, Monster again) that sheet stays open and moves to the new
+  // frame, whichever frame it was showing: the buttons act on the active frame.
   void _frameButton(VoidCallback verb) {
+    final frameSheet = _frameSheetLink;
+    if (frameSheet != null) {
+      final count = engine.frameCount;
+      verb();
+      if (engine.frameCount != count) frameSheet.show(engine.activeFrame); // not at the frame cap
+      return;
+    }
     final sheet = _layerSheetLink;
     if (sheet == null) {
       verb();
