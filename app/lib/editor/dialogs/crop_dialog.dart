@@ -317,7 +317,7 @@ class NudgeArrows extends StatefulWidget {
   const NudgeArrows({super.key, required this.onNudge, this.large = false, this.onHoldStart, this.onHoldEnd});
   static const Duration repeatInterval = Duration(milliseconds: 66);
   static const Duration fastInterval = Duration(milliseconds: 33);
-  static const Duration fastAfter = Duration(seconds: 1);
+  static const Duration fastAfter = Duration(seconds: 2);
   @override
   State<NudgeArrows> createState() => _NudgeArrowsState();
 }

@@ -1,5 +1,5 @@
 // NudgeArrows: the four ±1 px arrows of the Crop and Place pages and of the editor's tool
-// options row. A tap nudges once; a held arrow repeats, speeds up after a second, and is
+// options row. A tap nudges once; a held arrow repeats, speeds up after two seconds, and is
 // bracketed by onHoldStart/onHoldEnd so the owner can make the run one undo step (2026-12-10).
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -56,7 +56,7 @@ void main() {
     expect(log.length, n);
   });
 
-  testWidgets('the repeat speeds up after a second of holding', (tester) async {
+  testWidgets('the repeat speeds up after two seconds of holding', (tester) async {
     await pumpLocalized(tester, const Locale('en'), arrows(brackets: false));
     final g = await tester.startGesture(tester.getCenter(right));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 10));
@@ -71,7 +71,7 @@ void main() {
 
     final slow = await stepsIn(const Duration(milliseconds: 660)); // ~10 at 66 ms
     expect(slow, inInclusiveRange(9, 11));
-    await stepsIn(const Duration(milliseconds: 500)); // past NudgeArrows.fastAfter
+    await stepsIn(const Duration(milliseconds: 1500)); // past NudgeArrows.fastAfter
     final fast = await stepsIn(const Duration(milliseconds: 660)); // ~20 at 33 ms
     expect(fast, inInclusiveRange(18, 21));
     await g.up();
