@@ -654,6 +654,11 @@ class _EditorPageState extends ConsumerState<EditorPage>
   final Set<String> _precisionOn = {};
   // precision off-finger cursor (shared by whichever paint tool is in precision mode)
   bool _penDown = false;
+  // A held row-1 nudge arrow is ONE undo step (2026-12-10). Set while the hold has an engine
+  // grouping open: a pen segment (precision tool with Hold on) or a selection-mask drag
+  // session (Move in Selection mode). Pixel/layer moves need neither, the move draft groups them.
+  bool _nudgeHoldStroke = false;
+  bool _nudgeHoldSel = false;
   Offset? _lastTouch;
   double _accX = 0, _accY = 0;
   int _cursorX = 0, _cursorY = 0; // reticle position (canvas px), mirrored from the engine

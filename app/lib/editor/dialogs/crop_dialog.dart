@@ -291,51 +291,93 @@ class CropView {
   }
 }
 
-/// The four ±1 px arrows both the Crop and the Place pages put at the end of their X/Y row
-/// (2026-09-15; the Place page had them first). A tap nudges once; holding an arrow repeats it
-/// after the long-press delay at [repeatInterval]. Keyboard arrows do the same through
+/// The four ±1 px arrows the Crop and Place pages put at the end of their X/Y row (2026-09-15)
+/// and the editor's tool options row shows for Move and the precision tools. A tap nudges once.
+/// A held arrow nudges once when the long press is recognized, then repeats every
+/// [repeatInterval], and every [fastInterval] once [fastAfter] has passed (2026-12-10: a long
+/// trip across the canvas should not take half a minute). Keyboard arrows do the same through
 /// [nudgeKeyHandler]; the two share the owner's `onNudge`.
+///
+/// The tooltip is hover-only ([TooltipTriggerMode.manual]). `IconButton.tooltip` installs its
+/// own long-press recognizer below ours, which won the gesture arena: on a phone a held arrow
+/// showed the tooltip and never repeated (found on device 2026-12-10).
 class NudgeArrows extends StatefulWidget {
   final void Function(int dx, int dy) onNudge;
 
   /// The editor's tool options row asks for full-size buttons (2026-12-08); the pages keep the
   /// compact ones that fit their X/Y row.
   final bool large;
-  const NudgeArrows({super.key, required this.onNudge, this.large = false});
+
+  /// Bracket one hold, so the owner can make the whole run a single undo step. [onHoldStart]
+  /// runs before the hold's first nudge; [onHoldEnd] after its last, exactly once per start.
+  /// When the arrows leave the tree mid-hold, [onHoldEnd] runs in a microtask (the tree is
+  /// locked during unmount), so the owner must check that it is still mounted.
+  final VoidCallback? onHoldStart;
+  final VoidCallback? onHoldEnd;
+  const NudgeArrows({super.key, required this.onNudge, this.large = false, this.onHoldStart, this.onHoldEnd});
   static const Duration repeatInterval = Duration(milliseconds: 66);
+  static const Duration fastInterval = Duration(milliseconds: 33);
+  static const Duration fastAfter = Duration(seconds: 1);
   @override
   State<NudgeArrows> createState() => _NudgeArrowsState();
 }
 
 class _NudgeArrowsState extends State<NudgeArrows> {
   Timer? _repeat;
+  bool _holding = false;
+  Duration _held = Duration.zero; // repeat time spent in this hold, for the speed-up
+
+  void _start(int dx, int dy) {
+    _stop();
+    _holding = true;
+    _held = Duration.zero;
+    widget.onHoldStart?.call();
+    widget.onNudge(dx, dy);
+    _arm(dx, dy);
+  }
+
+  void _arm(int dx, int dy) {
+    final wait = _held >= NudgeArrows.fastAfter ? NudgeArrows.fastInterval : NudgeArrows.repeatInterval;
+    _repeat = Timer(wait, () {
+      _held += wait;
+      widget.onNudge(dx, dy);
+      if (_holding) _arm(dx, dy); // the owner may have ended the hold from inside onNudge
+    });
+  }
 
   void _stop() {
     _repeat?.cancel();
     _repeat = null;
+    if (!_holding) return;
+    _holding = false;
+    widget.onHoldEnd?.call();
   }
 
   @override
   void dispose() {
-    _stop();
+    _repeat?.cancel();
+    if (_holding) {
+      _holding = false;
+      final end = widget.onHoldEnd;
+      if (end != null) scheduleMicrotask(end);
+    }
     super.dispose();
   }
 
   Widget _btn(IconData icon, int dx, int dy, String tip) => GestureDetector(
         // The long-press recognizer here beats the IconButton's tap once the finger has stayed
         // down past the long-press timeout, so a held arrow never also fires the tap on release.
-        onLongPressStart: (_) {
-          _stop();
-          widget.onNudge(dx, dy);
-          _repeat = Timer.periodic(NudgeArrows.repeatInterval, (_) => widget.onNudge(dx, dy));
-        },
+        onLongPressStart: (_) => _start(dx, dy),
         onLongPressEnd: (_) => _stop(),
         onLongPressCancel: _stop,
-        child: IconButton(
-          tooltip: tip,
-          visualDensity: widget.large ? VisualDensity.standard : VisualDensity.compact,
-          icon: Icon(icon, size: widget.large ? 26 : 20),
-          onPressed: () => widget.onNudge(dx, dy),
+        child: Tooltip(
+          message: tip,
+          triggerMode: TooltipTriggerMode.manual,
+          child: IconButton(
+            visualDensity: widget.large ? VisualDensity.standard : VisualDensity.compact,
+            icon: Icon(icon, size: widget.large ? 26 : 20),
+            onPressed: () => widget.onNudge(dx, dy),
+          ),
         ),
       );
 

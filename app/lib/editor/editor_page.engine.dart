@@ -1597,9 +1597,27 @@ extension _EditorEngine on _EditorPageState {
     _send('MoveCursor($dx,$dy)');
   }
 
+  // A held arrow with Hold on paints ONE stroke: the same pen segment a reticle drag opens,
+  // so the whole run is one undo step. A tap stays its own step (see _nudgeCursor).
+  void _nudgeCursorHoldStart() {
+    if (!_penDown || _nudgeHoldStroke) return;
+    _send('CursorStrokeBegin()');
+    _nudgeHoldStroke = true;
+  }
+
+  // Runs in a microtask when the arrows left the tree mid-hold (a tool switch), hence `mounted`.
+  // CursorStrokeEnd is a no-op if the segment is already closed (Hold turned off mid-hold).
+  void _nudgeCursorHoldEnd() {
+    if (!_nudgeHoldStroke) return;
+    _nudgeHoldStroke = false;
+    if (!mounted) return;
+    _send('CursorStrokeEnd()');
+    _refreshState();
+  }
+
   void _nudgeCursor(int dx, int dy) {
-    if (_penDown) {
-      // While Hold is on a nudge paints, and each nudge is its own undo step (like a drag).
+    if (_penDown && !_nudgeHoldStroke) {
+      // While Hold is on a tapped nudge paints, and each tap is its own undo step (like a drag).
       _send('CursorStrokeBegin()');
       _moveCursor(dx, dy);
       _send('CursorStrokeEnd()');

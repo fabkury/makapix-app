@@ -196,8 +196,10 @@ extension _EditorControls on _EditorPageState {
     }
     if (_isPrecision) {
       // off-finger reticle nudge pad (1px steps), shared by every precision tool
-      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster).
-      children.add(NudgeArrows(large: true, onNudge: _nudgeCursor));
+      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster) and, with
+      // Hold on, paints one stroke that is one undo step (2026-12-10).
+      children.add(NudgeArrows(
+          large: true, onNudge: _nudgeCursor, onHoldStart: _nudgeCursorHoldStart, onHoldEnd: _nudgeCursorHoldEnd));
       children.add(const SizedBox(width: 4));
       if (_tool == 'Eyedropper') {
         // PICK (one-time color pick at the reticle, off-finger). The eyedropper has no continuous
@@ -301,8 +303,10 @@ extension _EditorControls on _EditorPageState {
       label(_moveSelectionMode
           ? l10n.optMoveSelection
           : (hasSel ? l10n.optMovePixels : (_moveFrameMode ? l10n.optMoveFrame : l10n.optMoveLayer)));
-      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster).
-      children.add(NudgeArrows(large: true, onNudge: _nudgeMove));
+      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster) as one
+      // undo step (2026-12-10).
+      children.add(NudgeArrows(
+          large: true, onNudge: _nudgeMove, onHoldStart: _nudgeMoveHoldStart, onHoldEnd: _nudgeMoveHoldEnd));
       // (Wrap was a chip here until ADR 0057; it is the Wrap tool's mode now.)
       children.add(_slowChip()); // at the END of row-1 by decision (ADR 0020)
     }

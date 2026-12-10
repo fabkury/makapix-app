@@ -777,6 +777,27 @@ extension _EditorTimeline on _EditorPageState {
   // with no draft pending opens one first (like a canvas drag's first movement), so the nudge stays
   // uncommitted until Commit/Cancel. Selection-mask nudges stay immediate by decision: they are
   // lightweight, fully undoable, and have no floating preview to commit.
+  //
+  // A HELD arrow is one undo step everywhere (2026-12-10): pixel/layer moves already are (one
+  // draft), and a selection-mask hold opens the same MoveSelectionBegin/Commit session a canvas
+  // drag of the mask does.
+  void _nudgeMoveHoldStart() {
+    if (!_moveSelectionMode || _nudgeHoldSel) return;
+    _send('MoveSelectionBegin()');
+    _nudgeHoldSel = true;
+  }
+
+  // Runs in a microtask when the arrows left the tree mid-hold (a tool switch), hence `mounted`.
+  // MoveSelectionCommit is a no-op when no session is open.
+  void _nudgeMoveHoldEnd() {
+    if (!_nudgeHoldSel) return;
+    _nudgeHoldSel = false;
+    if (!mounted) return;
+    _send('MoveSelectionCommit()');
+    _refreshState(); // pick up the new undo/redo availability
+    setState(() {});
+  }
+
   void _nudgeMove(int dx, int dy) {
     if (_moveSelectionMode) {
       _act('MoveSelection($dx,$dy)'); // move only the selection mask
