@@ -900,20 +900,71 @@ extension _EditorLive on _EditorPageState {
 
   /// The Effects of [layer] of the active frame, over the live canvas. [expand] is the Effect
   /// whose settings show at once.
+  ///
+  /// The sheet can move to another layer or frame without closing (2026-12-11, user decision).
+  /// Layers: a mini-stack at its top, the layer sheet's own (the real layer strip is under the
+  /// sheet in portrait); a tap on a tile moves the sheet only, the active layer stays. Frames:
+  /// the frame strip shows through a window in the barrier, as under the layer sheet, whose
+  /// link this sheet registers as: a tap on a frame tile (or the strip's Add / Duplicate frame
+  /// buttons) changes the active frame and the sheet shows the layer at the same place in that
+  /// frame's stack, the top one when the stack is shorter. Both are refused while a slider is
+  /// being dragged: its preview belongs to the layer the drag began on.
   Future<void> _openEffectsSheet(int layer, {int? expand}) async {
     if (!liveLayersOn) return;
     if (_playing) _pause();
     int? open = expand; // the Effect whose settings are showing
     final drag = <String, double>{};
+    final (tw, th) = _thumbSize();
+    final stripTileW = (40.0 * tw / th).clamp(26.0, 72.0);
+    final stripCtrl = ScrollController();
+    var stripScrolledIn = false;
+    void showCur({bool animate = true}) {
+      if (!stripCtrl.hasClients) return;
+      final pos = stripCtrl.position;
+      final ext = stripTileW + 4;
+      final target = (layer * ext - (pos.viewportDimension - ext) / 2).clamp(0.0, pos.maxScrollExtent);
+      if (animate) {
+        stripCtrl.animateTo(target, duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
+      } else {
+        stripCtrl.jumpTo(target);
+      }
+    }
+
+    // Only over the editor itself: reached from the Layers page the sheet covers that page,
+    // the frame strip is not on screen, and the barrier stays whole.
+    final overEditor = ModalRoute.of(context)?.isCurrent ?? false;
+    BuildContext? sheetCtx;
+    StateSetter? sheetSetState;
+    final link = _LayerSheetLink(
+      busy: () => drag.isNotEmpty,
+      frameChanged: () {
+        if (!(sheetCtx?.mounted ?? false)) return;
+        final count = _layerList().length;
+        sheetSetState!(() {
+          if (count > 0 && layer >= count) layer = count - 1;
+          open = null; // the Effects are another layer's
+        });
+        // Post-frame: the mini-stack must lay out the new frame's stack first.
+        WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
+      },
+    );
+    if (overEditor) _layerSheetLink = link;
     await showAppSheet<void>(
       context: context,
       showDragHandle: true,
       backgroundColor: const Color(0xFF1A1C1F),
       barrierColor: Colors.transparent, // the canvas stays readable: the sheet edits what it shows
+      barrierHole: overEditor ? _filmStripRect : null,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        sheetCtx = ctx;
+        sheetSetState = setS;
         final l = ctx.l10n;
         final layers = _layerList();
         if (layer >= layers.length) return const SizedBox.shrink();
+        if (!stripScrolledIn) {
+          stripScrolledIn = true; // open already scrolled to this layer's tile
+          WidgetsBinding.instance.addPostFrameCallback((_) => showCur(animate: false));
+        }
         final map = layers[layer];
         final list = layerFx(map);
         final locked = map is Map && map['locked'] == true;
@@ -964,6 +1015,30 @@ extension _EditorLive on _EditorPageState {
         }
 
         return _sheetScaffold(ctx, [
+          if (layers.length > 1) ...[
+            KeyedSubtree(
+              key: const ValueKey('fx-layer-strip'),
+              child: _sheetLayerStrip(
+                layers: layers,
+                cur: layer,
+                frame: engine.activeFrame,
+                controller: stripCtrl,
+                tileW: stripTileW,
+                refresh: () {
+                  if (ctx.mounted) setS(() {});
+                },
+                onTap: (i) {
+                  if (drag.isNotEmpty || i == layer) return;
+                  setS(() {
+                    layer = i;
+                    open = null; // the Effects are another layer's
+                  });
+                  showCur();
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(children: [
             Expanded(
               child: Text('${l.fxTitle} · ${_shownLayerName(l, map)}',
@@ -1102,6 +1177,9 @@ extension _EditorLive on _EditorPageState {
         ]);
       }),
     );
+    // From here on the strip is the plain strip again.
+    if (identical(_layerSheetLink, link)) _layerSheetLink = null;
+    stripCtrl.dispose();
     if (!mounted || !_engineReady) return;
     _send('CancelEffectPreview()', activity: false);
     _redraw();
