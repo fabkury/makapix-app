@@ -409,9 +409,11 @@ extension _EditorSheets on _EditorPageState {
           ),
           // Live layers and Effects (ADR 0064): the Effects sheet; and for a Live layer, its
           // tool (Edit) or its pixels (Rasterize, two taps like every step that loses something).
-          if (liveLayersOn) ...[
-            const SizedBox(height: 10),
-            _sheetBtnRow([
+          // Effects, when it is there, shares its row with the Layers page button below
+          // (Effects left, Layers right); a Live layer's Edit and Rasterize follow on their own.
+          const SizedBox(height: 10),
+          _sheetBtnRow([
+            if (liveLayersOn)
               KeyedSubtree(
                 key: const ValueKey('layer-effects'),
                 child: _sheetBtn(Icons.auto_awesome,
@@ -420,8 +422,19 @@ extension _EditorSheets on _EditorPageState {
                   _openEffectsSheet(cur);
                 }),
               ),
-              if (layerLive(l) != null)
-                KeyedSubtree(
+            // The Layers page (ADR 0033): the whole stack as a list, multi-select, batch
+            // operations. Opens with nothing selected, like the ☰ entry.
+            _sheetBtn(Icons.view_list, ctx.l10n.menuLayers, () {
+              Navigator.pop(ctx);
+              _openLayersPage();
+            }),
+          ]),
+          if (liveLayersOn) ...[
+            if (layerLive(l) != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: KeyedSubtree(
                   key: const ValueKey('layer-live-edit'),
                   child: _sheetBtn(Icons.edit, ctx.l10n.liveEdit, locked
                       ? null
@@ -430,7 +443,8 @@ extension _EditorSheets on _EditorPageState {
                           _editLiveLayer(cur);
                         }),
                 ),
-            ]),
+              ),
+            ],
             if (layerLive(l) != null)
               SizedBox(
                 width: double.infinity,
@@ -448,15 +462,8 @@ extension _EditorSheets on _EditorPageState {
                 ),
               ),
           ],
-          const SizedBox(height: 10),
-          // The Layers page (ADR 0033): the whole stack as a list, multi-select, batch
-          // operations. Opens with nothing selected, like the ☰ entry.
-          _sheetBtn(Icons.view_list, ctx.l10n.menuLayers, () {
-            Navigator.pop(ctx);
-            _openLayersPage();
-          }),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 4, children: [
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 4, children: [
             _stateChip(
               icon: visible ? Icons.visibility : Icons.visibility_off,
               label: ctx.l10n.layerVisible,
@@ -699,27 +706,35 @@ extension _EditorSheets on _EditorPageState {
           // Clear (2026-12-08, asked for by Monster): the Layers page's Clear for this one layer.
           // One tap by decision: it is one undo step and the sheet stays open. A Live layer
           // draws itself and has no pixels of its own to clear, and a locked one refuses.
-          KeyedSubtree(
-            key: const ValueKey('layer-clear'),
-            child: _sheetBtn(
-                Icons.layers_clear,
-                ctx.l10n.layerClear,
-                (locked || layerLive(l) != null)
-                    ? null
-                    : () {
-                        _act(layerSetDsl('ClearLayers', [cur])); // l10n-ignore: engine verb
-                        if (ctx.mounted) setS(() {});
-                      }),
-          ),
-          const SizedBox(height: 6),
-          _sheetDelete(ctx.l10n.layerDelete, count > 1
-              ? () {
-                  _remapLayerGroupRemoved(cur); // matches the engine's own remap
-                  _act('RemoveLayer($cur)');
-                  setS(() => cur = cur.clamp(0, count - 2)); // count-1 layers remain
-                  WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
-                }
-              : null, armKey: (cur, _sendSeq)),
+          // Clear on the left and Delete on the right share one row; at half the width Delete
+          // arms to the short "Tap again" the action bars use.
+          _sheetBtnRow([
+            KeyedSubtree(
+              key: const ValueKey('layer-clear'),
+              child: _sheetBtn(
+                  Icons.layers_clear,
+                  ctx.l10n.layerClear,
+                  (locked || layerLive(l) != null)
+                      ? null
+                      : () {
+                          _act(layerSetDsl('ClearLayers', [cur])); // l10n-ignore: engine verb
+                          if (ctx.mounted) setS(() {});
+                        }),
+            ),
+            TapAgainDeleteButton(
+              label: ctx.l10n.layerDelete,
+              armedText: ctx.l10n.tapAgainShort,
+              armKey: (cur, _sendSeq),
+              onConfirmed: count > 1
+                  ? () {
+                      _remapLayerGroupRemoved(cur); // matches the engine's own remap
+                      _act('RemoveLayer($cur)');
+                      setS(() => cur = cur.clamp(0, count - 2)); // count-1 layers remain
+                      WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
+                    }
+                  : null,
+            ),
+          ]),
         ]);
       }),
     ).whenComplete(() {

@@ -143,14 +143,14 @@ class _TapAgainDeleteButtonState extends State<TapAgainDeleteButton> {
         style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700, foregroundColor: Colors.white),
         onPressed: _tap,
         icon: icon,
-        label: Text(widget.armedText ?? context.l10n.tapAgainConfirm),
+        label: Text(widget.armedText ?? context.l10n.tapAgainConfirm, textAlign: TextAlign.center),
       );
     }
     return TextButton.icon(
       style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
       onPressed: enabled ? _tap : null,
       icon: icon,
-      label: Text(widget.label),
+      label: Text(widget.label, textAlign: TextAlign.center),
     );
   }
 }
