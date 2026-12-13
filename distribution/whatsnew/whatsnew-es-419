@@ -1,8 +1,4 @@
 Novedades:
-• Controles de fotograma: botones flotantes para pasar fotogramas y reproducir, con cualquier herramienta. Actívalos en la herramienta Reproducir.
-• Un fotograma puede durar hasta 4 segundos.
-• 14 fuentes más, con letras latinas y cirílicas.
-• Divisiones: Vista > Cuadrícula divide el lienzo en 2, 4, 8 o 16 partes.
-• Restringir ahora mantiene en línea recta los trazos a mano alzada.
-• Una vista previa en la página Fotogramas.
+• Con las opciones del fotograma abiertas, la tira de fotogramas sigue funcionando: toca otro fotograma, o añade o duplica uno.
+• Mantén presionada una flecha de desplazamiento para seguir moviendo: acelera, y todo el recorrido se deshace en un solo paso.
 Y mejoras.
