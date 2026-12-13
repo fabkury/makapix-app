@@ -33,7 +33,10 @@ void main() {
     }
 
     Future<void> closeSheet() async {
-      await tester.tapAt(const Offset(200, 40)); // the barrier above the sheet
+      // The barrier just above the sheet. (Not the top of the screen: the frame strip is
+      // live there, through the barrier's window.)
+      final sheetTop = tester.getTopLeft(find.byType(BottomSheet)).dy;
+      await tester.tapAt(Offset(200, sheetTop - 8));
       await settleReal(tester, rounds: 9);
       expect(find.byType(BottomSheet), findsNothing);
     }
