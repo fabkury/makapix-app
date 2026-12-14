@@ -25,8 +25,8 @@ const double _phone = 360;
 void main() {
   test('every catalog tool has a tip, and no tip is orphaned', () {
     final catalog = {for (final t in tools) t.dsl};
-    // Onion skin is a toggle with no options row; it has never had a tip.
-    expect(catalog.difference(toolsWithTips.toSet()), {'Onion'});
+    // Onion skin was the one tool without a tip while it was a bare toggle (until ADR 0087).
+    expect(catalog.difference(toolsWithTips.toSet()), isEmpty);
     // Two tips are kept for engine tools that are reached through the Select tool's modes.
     expect(toolsWithTips.toSet().difference(catalog), {'SelectCircle', 'SelectPoly'});
   });

@@ -17,8 +17,9 @@ part of 'editor_page.dart';
 //
 // Deliberately NOT remembered, because they are not settings: every Draft, the HSV / Brightness
 // / Levels sliders (a pending adjustment), the Mirror axis position and the Ruler's points
-// (canvas coordinates of one document), zoom and pan, Onion and Overscan (user decision
-// 2026-12-05: of the view toggles only the Grid is remembered).
+// (canvas coordinates of one document), zoom and pan, Onion's on/off and Overscan (user
+// decision 2026-12-05: of the view toggles only the Grid is remembered). How onion skin draws
+// is a setting like any other and is remembered (ADR 0087).
 
 const _kShapeKinds = ['Ellipse', 'Triangle', 'Rectangle']; // l10n-ignore: engine tool kinds
 const _kAirbrushModes = ['Airbrush', 'AirbrushSoft', 'AirbrushMist']; // l10n-ignore: engine tool kinds
@@ -78,6 +79,12 @@ extension _EditorToolPrefs on _EditorPageState {
         'resizeLockRatio': _resizeLockRatio,
         'symMode': _symMode, // the mode only: the axis belongs to one canvas
         'wrapMode': _wrapMode,
+        'onionPrev': _onionPrev,
+        'onionNext': _onionNext,
+        'onionOpacity': _onionOpacity,
+        'onionLayer': _onionLayer,
+        'onionFront': _onionFront,
+        'onionTint': _onionTint,
         'slowDrafts': _slowDrafts,
         'strokeDraft': _strokeDraft,
         'moveSelectionMode': _moveSelectionMode,
@@ -164,6 +171,13 @@ extension _EditorToolPrefs on _EditorPageState {
     _resizeLockRatio = r.boolean('resizeLockRatio', _resizeLockRatio);
     _symMode = r.integer('symMode', _symMode, 0, 3);
     _wrapMode = r.integer('wrapMode', _wrapMode, 0, 3);
+    _onionPrev = r.integer('onionPrev', _onionPrev, 0, kOnionMax);
+    _onionNext = r.integer('onionNext', _onionNext, 0, kOnionMax);
+    if (_onionPrev == 0 && _onionNext == 0) _onionPrev = 1; // never no frames at all
+    _onionOpacity = r.integer('onionOpacity', _onionOpacity, 5, 100);
+    _onionLayer = r.boolean('onionLayer', _onionLayer);
+    _onionFront = r.boolean('onionFront', _onionFront);
+    _onionTint = r.boolean('onionTint', _onionTint);
     _slowDrafts = r.boolean('slowDrafts', _slowDrafts);
     _strokeDraft = r.boolean('strokeDraft', _strokeDraft);
     _moveSelectionMode = r.boolean('moveSelectionMode', _moveSelectionMode);
@@ -204,6 +218,7 @@ extension _EditorToolPrefs on _EditorPageState {
     _resendEngineTool();
     _pushToolSettings();
     _pushAdjustScopes();
+    _pushOnion(); // not a verb: the engine takes it over FFI, the Journal never sees it (ADR 0087)
     if (_tool == 'Gradient') {
       _send('SetGradientType($_gradKind)');
       _send('SetGradientSmoothstep($_gradSmooth)');

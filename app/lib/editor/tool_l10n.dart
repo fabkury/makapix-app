@@ -88,6 +88,7 @@ const Map<String, _Msg> _tips = {
   'Echo': _tipEcho,
   'Mirror': _tipMirror,
   'Wrap': _tipWrap,
+  'Onion': _tipOnion,
 };
 
 String _tipPencil(AppLocalizations l) => l.tipPencil;
@@ -124,6 +125,7 @@ String _tipHand(AppLocalizations l) => l.tipHand;
 String _tipEcho(AppLocalizations l) => l.tipEcho;
 String _tipMirror(AppLocalizations l) => l.tipMirror;
 String _tipWrap(AppLocalizations l) => l.tipWrap;
+String _tipOnion(AppLocalizations l) => l.tipOnion;
 
 /// The tools that have a help tip.
 Iterable<String> get toolsWithTips => _tips.keys;

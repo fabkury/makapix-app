@@ -77,7 +77,7 @@ const tools = <ToolDef>[
   ToolDef('Invert', Icons.invert_colors),
   // Play: a selectable tool group (like the transform tools above). Selecting it reveals its
   // playback controls in row-1 (play/pause, prev/next frame, go to frame) and leaves the canvas
-  // inert. Onion is an action toggle: tapping it lights up onion-skinning immediately.
+  // inert. Onion is a tool of the same kind since ADR 0087 (its tile is at the end of the list).
   // (Undo/Redo are NOT here — they are pinned at the left of row-3, see _buildToolBar.)
   ToolDef('PlayPause', Icons.play_arrow),
   // Hand (ADR 0048): a shell-only tool that navigates the view with one finger. A drag pans, a
@@ -161,6 +161,9 @@ const Set<String> kDefaultHiddenTools = {
   'Outline', 'SelectByColor', 'Blur', 'Invert', 'Hand', 'Echo', 'Mirror', 'Wrap',
   'Onion',
 };
+
+/// The most frames onion skin ghosts on one side (ADR 0087); the engine's `ONION_MAX`.
+const int kOnionMax = 3;
 
 /// The Wrap tile's border color while Wrap is on, whichever mode (ADR 0057, user decision
 /// 2026-12-03): violet, clear of selected blue, Onion amber, and the three Mirror colors.

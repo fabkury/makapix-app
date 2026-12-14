@@ -7,7 +7,7 @@ part of 'editor_page.dart';
 // Row-3 reorderable tool grid + its tiles, the shared slider/toggle/mini-button
 // controls, and the new-document dialog.
 extension _EditorToolgrid on _EditorPageState {
-  // `selected` = the active draw tool (blue). `active` = an on toggle like Onion/Play (amber).
+  // `selected` = the active draw tool (blue). `active` = a tool whose mode is on (Onion: amber).
   // `enabled` = false dims the tile (e.g. Undo/Redo when there's nothing to undo/redo).
   Widget _tileVisual(ToolDef t, {required bool selected, bool hover = false, bool active = false, bool enabled = true}) =>
       ToolTile(t,
@@ -24,9 +24,9 @@ extension _EditorToolgrid on _EditorPageState {
           enabled: enabled,
           scale: _chromeScale);
 
-  // A tile that is "on" beyond being selected: Onion while onion skinning is on, and the Mirror
-  // tool while mirror drawing is on (it is a selectable tool, not an action, and stays lit
-  // while another tool draws).
+  // A tile that is "on" beyond being selected: Onion while onion skinning is on, the Mirror
+  // tool while mirror drawing is on, Wrap while an edge wraps. Each is a selectable tool that
+  // stays lit while another tool draws.
   bool _actionActive(String dsl) =>
       (dsl == 'Onion' && _onion) || (dsl == 'Mirror' && _symOn) || (dsl == 'Wrap' && _wrapOn);
 
@@ -88,10 +88,6 @@ extension _EditorToolgrid on _EditorPageState {
           // repeatable op on the current frame/layer/selection.
           _act('Repeat()');
         }
-        break;
-      case 'Onion':
-        setState(() => _onion = !_onion);
-        _redraw();
         break;
     }
   }
@@ -218,7 +214,7 @@ extension _EditorToolgrid on _EditorPageState {
   }
 
   // The pinned 3rd tile (3-row mode only): defaults to Pencil, but long-press picks any tool. It tap-
-  // routes exactly like the grid's tile for that tool — an action tool (Onion) toggles via
+  // routes exactly like the grid's tile for that tool — an action tool fires via
   // _doToolAction; every other tool (incl. Play, whose controls live in row-1) selects via
   // _selectTool — so each tool keeps the behavior it has in the grid.
   Widget _pinnedThirdTile() {

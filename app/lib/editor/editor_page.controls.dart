@@ -1239,6 +1239,7 @@ extension _EditorControls on _EditorPageState {
     }
     if (_tool == 'Mirror') children.addAll(_mirrorToolRow()); // ADR 0054
     if (_tool == 'Wrap') children.add(_wrapToolRow()); // ADR 0057
+    if (_tool == 'Onion') _onionToolRow(children); // ADR 0087
     if (_tool == 'Echo') {
       // Echo (ADR 0049): the target switch, the frame-span switch, the advance chip, then the strip.
       children.add(KeyedSubtree(
@@ -1952,6 +1953,142 @@ extension _EditorControls on _EditorPageState {
   void _setWrapMode(int mode) {
     setState(() => _wrapMode = mode);
     _send(_wrapDsl);
+    _redraw(full: false, refetchSelection: false);
+  }
+
+  // ---- Onion skin (ADR 0087) -------------------------------------------------------------------
+  // One view setting across every tool, set only in the Onion tool: on or off, and how the
+  // neighbor frames are ghosted. Nothing here is a verb: the engine takes the settings through
+  // engine.setOnion and the display fetch asks for the ghosts, so no Journal ever holds a line
+  // of it. How it draws is remembered (ADR 0068); on/off is not (user decision 2026-12-05).
+
+  /// Row-1 of the Onion tool: Off / On, how many frames before and after, the opacity, the
+  /// Frame / Layer scope, Behind / In front, the Tint chip, and the Peek button.
+  void _onionToolRow(List<Widget> children) {
+    final l10n = context.l10n;
+    children.add(KeyedSubtree(
+      key: const ValueKey('onion-on'),
+      child: _toggle([l10n.optOff, l10n.optOn], _onion ? 1 : 0, (i) => _setOnion(i == 1)),
+    ));
+    _textStepper(children, l10n.optEchoBefore, _onionPrev, 0, kOnionMax, (v) => _setOnionRange(prev: v),
+        keyPrefix: 'onion-prev');
+    _textStepper(children, l10n.optEchoAfter, _onionNext, 0, kOnionMax, (v) => _setOnionRange(next: v),
+        keyPrefix: 'onion-next');
+    _labeledSlider(children, help: HelpTopic.onionOpacity, l10n.layerOpacity, _onionOpacity.toDouble(), 5, 100, (v) {
+      setState(() => _onionOpacity = v.round());
+      _pushOnion();
+    });
+    children.add(KeyedSubtree(
+      key: const ValueKey('onion-scope'),
+      child: _toggle([l10n.optFrame, l10n.optLayer], _onionLayer ? 1 : 0,
+          help: const [HelpTopic.onionFrame, HelpTopic.onionLayer], (i) {
+        setState(() => _onionLayer = i == 1);
+        _pushOnion();
+      }),
+    ));
+    children.add(KeyedSubtree(
+      key: const ValueKey('onion-placement'),
+      child: _toggle([l10n.optOnionBehind, l10n.optOnionFront], _onionFront ? 1 : 0,
+          help: const [HelpTopic.onionBehind, HelpTopic.onionFront], (i) {
+        setState(() => _onionFront = i == 1);
+        _pushOnion();
+      }),
+    ));
+    children.add(Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: FilterChip(
+        key: const ValueKey('onion-tint-chip'),
+        selected: _onionTint,
+        label: Text(l10n.optOnionTint),
+        tooltip: helpTopicTooltip(l10n, HelpTopic.onionTint),
+        selectedColor: const Color(0xFF30A050),
+        onSelected: (v) {
+          setState(() => _onionTint = v);
+          _pushOnion();
+          _showHelp(HelpTopic.onionTint);
+        },
+      ),
+    ));
+    // Peek: a hold, not a tap. A raw pointer listener, so the press shows at once (a tap
+    // recognizer inside this scrolling row would wait to see whether the finger scrolls) and
+    // no long-press tooltip fights the hold. With no other frame playing there is nothing to
+    // look back at: dimmed, and no tip (disabled controls get none).
+    final canPeek = engine.shownFrameCount > 1;
+    children.add(Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: Semantics(
+        button: true,
+        enabled: canPeek,
+        label: l10n.optOnionPeek,
+        child: Listener(
+          onPointerDown: canPeek ? (_) => _setOnionPeek(true) : null,
+          onPointerUp: (_) => _setOnionPeek(false),
+          onPointerCancel: (_) => _setOnionPeek(false),
+          child: Opacity(
+            opacity: canPeek ? 1 : 0.38,
+            child: Container(
+              key: const ValueKey('onion-peek'),
+              height: 30,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: _onionPeek ? const Color(0xFF4A4F58) : const Color(0xFF2E3237),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: _onionPeek ? Colors.white70 : Colors.white24),
+              ),
+              child: ExcludeSemantics(child: Text(l10n.optOnionPeek, style: const TextStyle(fontSize: 11))),
+            ),
+          ),
+        ),
+      ),
+    ));
+  }
+
+  /// Onion skin on or off: from the tool's row, and from the keyboard (N) with any tool
+  /// selected, the tile hidden or not.
+  void _setOnion(bool on) {
+    if (on == _onion) return;
+    setState(() => _onion = on);
+    _redraw(full: false, refetchSelection: false);
+  }
+
+  /// How many frames are ghosted on each side. Never none on both: taking the last side to 0
+  /// gives the other side one frame, so "on" always shows something.
+  void _setOnionRange({int? prev, int? next}) {
+    setState(() {
+      if (prev != null) _onionPrev = prev.clamp(0, kOnionMax);
+      if (next != null) _onionNext = next.clamp(0, kOnionMax);
+      if (_onionPrev == 0 && _onionNext == 0) {
+        if (prev != null) {
+          _onionNext = 1;
+        } else {
+          _onionPrev = 1;
+        }
+      }
+    });
+    _pushOnion();
+    _showHelp(prev != null ? HelpTopic.onionBefore : HelpTopic.onionAfter);
+  }
+
+  /// Hand the engine how onion skin draws, and redraw if it is showing.
+  void _pushOnion() {
+    if (!_engineReady) return;
+    engine.setOnion(
+      prev: _onionPrev,
+      next: _onionNext,
+      opacity: (_onionOpacity * 255 / 100).round(),
+      tint: _onionTint,
+      layerOnly: _onionLayer,
+      front: _onionFront,
+    );
+    if (_onion) _redraw(full: false, refetchSelection: false);
+  }
+
+  /// The Peek button, pressed or let go.
+  void _setOnionPeek(bool held) {
+    if (held == _onionPeek || !mounted) return;
+    setState(() => _onionPeek = held);
+    if (held) _showHelp(HelpTopic.onionPeek);
     _redraw(full: false, refetchSelection: false);
   }
 

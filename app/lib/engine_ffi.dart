@@ -45,6 +45,10 @@ typedef _U64C = Uint64 Function(Pointer<Void>);
 typedef _U64D = int Function(Pointer<Void>);
 typedef _DisplayC = Int32 Function(Pointer<Void>, Int32, Int32, Int32, Pointer<Uint8>, IntPtr);
 typedef _DisplayD = int Function(Pointer<Void>, int, int, int, Pointer<Uint8>, int);
+typedef _SetOnionC = Void Function(Pointer<Void>, Uint32, Uint32, Uint32, Int32, Int32, Int32);
+typedef _SetOnionD = void Function(Pointer<Void>, int, int, int, int, int, int);
+typedef _DisplayFlipC = Int32 Function(Pointer<Void>, Int32, Int32, Pointer<Uint8>, IntPtr);
+typedef _DisplayFlipD = int Function(Pointer<Void>, int, int, Pointer<Uint8>, int);
 typedef _CompositeC = Int32 Function(Pointer<Void>, Uint32, Pointer<Uint8>, IntPtr);
 typedef _CompositeD = int Function(Pointer<Void>, int, Pointer<Uint8>, int);
 typedef _StateC = Pointer<Utf8> Function(Pointer<Void>);
@@ -279,6 +283,8 @@ class Engine {
   late final _U32D _playFrame = _lib.lookupFunction<_U32C, _U32D>('mkpx_play_frame');
   late final _U32D _primary = _lib.lookupFunction<_U32C, _U32D>('mkpx_primary_color');
   late final _DisplayD _display = _lib.lookupFunction<_DisplayC, _DisplayD>('mkpx_display');
+  late final _SetOnionD _setOnion = _lib.lookupFunction<_SetOnionC, _SetOnionD>('mkpx_set_onion');
+  late final _DisplayFlipD _displayFlip = _lib.lookupFunction<_DisplayFlipC, _DisplayFlipD>('mkpx_display_flip');
   late final _CompositeD _composite = _lib.lookupFunction<_CompositeC, _CompositeD>('mkpx_composite_frame');
   late final _U32D _storageWidth = _lib.lookupFunction<_U32C, _U32D>('mkpx_storage_width');
   late final _U32D _storageHeight = _lib.lookupFunction<_U32C, _U32D>('mkpx_storage_height');
@@ -411,6 +417,30 @@ class Engine {
     final cap = displayWidth * displayHeight * 4; // storage-sized under the overscan view
     final out = _ensureScratch(cap);
     final n = _display(_s, onion ? 1 : 0, grid ? 1 : 0, checker ? 1 : 0, out, cap);
+    return out.asTypedList(n < 0 ? 0 : n);
+  }
+
+  /// How onion skin draws when [display] is asked for it (ADR 0087): how many frames before and
+  /// after are ghosted (0 to 3 each), the nearest ghost's [opacity] in 255ths, and whether the
+  /// two sides are tinted, only the active layer's counterpart is ghosted, and the ghosts lie
+  /// over the frame. View state: not a verb, never journaled.
+  void setOnion({
+    required int prev,
+    required int next,
+    required int opacity,
+    required bool tint,
+    required bool layerOnly,
+    required bool front,
+  }) =>
+      _setOnion(_s, prev, next, opacity, tint ? 1 : 0, layerOnly ? 1 : 0, front ? 1 : 0);
+
+  /// The flip (ADR 0087): the nearest frame that plays before the active one (after it when
+  /// [next]), alone, in the size [display] returns. Same reused-scratch-buffer contract.
+  Uint8List displayFlip({bool next = false, bool checker = true}) {
+    BatteryStats.display();
+    final cap = displayWidth * displayHeight * 4;
+    final out = _ensureScratch(cap);
+    final n = _displayFlip(_s, next ? 1 : 0, checker ? 1 : 0, out, cap);
     return out.asTypedList(n < 0 ? 0 : n);
   }
 

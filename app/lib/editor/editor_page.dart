@@ -188,7 +188,8 @@ const _transformTools = {'Flip', 'Rotate', 'Resize', 'Invert', 'Outline'}; // l1
 // are pinned at the left of row-3 (see _buildToolBar / _pinnedActionTile). Play is NOT here either —
 // it is a selectable tool group whose controls live in row-1 (see _isPlayTool / _buildToolOptions);
 // in 3-row toolbar mode it is also pinned beside Undo/Redo and hidden from the grid.
-const _actionTools = {'Onion'}; // l10n-ignore: tool ids
+// None today: Onion was the one action tool until it got an options row of its own (ADR 0087).
+const _actionTools = <String>{};
 // Tools that support a "Precision" mode (off-finger reticle + act-by-button). Precision is
 // a per-tool toggle, remembered independently per tool — see [_precisionTools].
 const _precisionTools = {'Pencil', 'Brush', 'Airbrush', 'Eraser', 'Bucket', 'Dodge', 'Burn', 'Blur', 'Eyedropper', 'SelectByColor'}; // l10n-ignore: tool ids
@@ -601,7 +602,16 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The verb that opens the pixel move draft for the current mode. // l10n-ignore: DSL verbs
   String get _moveDraftBeginVerb => _moveFrameMode ? 'MoveDraftBeginFrame()' : 'MoveDraftBegin()';
   Offset? _moveSelDragLast; // last canvas position while dragging the selection mask
+  // Onion skin (ADR 0087). On/off is a view toggle and is not remembered (user decision
+  // 2026-12-05); how it draws is a tool setting and is (ADR 0068).
   bool _onion = false;
+  int _onionPrev = 1; // frames ghosted before the active one, 0..kOnionMax
+  int _onionNext = 1; // and after it; never both 0
+  int _onionOpacity = 50; // of the nearest ghost, percent
+  bool _onionLayer = true; // ghost only the layer at the active layer's place
+  bool _onionFront = false; // ghosts over the frame instead of beneath it
+  bool _onionTint = true; // red before, blue after
+  bool _onionPeek = false; // the Peek button is held: the frame before shows alone
   bool _grid = false;
   // Division lines over the canvas (2026-12-08, asked for by Monster): 0 for none, else the
   // canvas is cut into this many equal parts each way (2, 4, 8 or 16). A view choice like the
@@ -966,6 +976,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The Wrap tool (ADR 0057): row-1 sets which edges wrap for every tool; the canvas is inert.
   // Shell-only: no engine draw tool; it sends SetWrapMode.
   bool get _isWrapTool => _tool == 'Wrap';
+
+  // The Onion tool (ADR 0087): row-1 switches onion skin on and sets how it draws, for every
+  // tool; the canvas is inert. Shell-only: no engine draw tool, no verb (engine.setOnion).
+  bool get _isOnionTool => _tool == 'Onion';
   bool get _wrapOn => _wrapMode != 0;
   String get _wrapDsl => 'SetWrapMode(${_kSymModeTokens[_wrapMode]})';
   String get _wrapLabel {
@@ -980,7 +994,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
 
   // Tools whose canvas is inert (no drawing on tap/drag): the transform action groups, the Play
   // group, Echo and Wrap.
-  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _isWrapTool;
+  bool get _isInertCanvasTool => _isTransformTool || _isPlayTool || _isEchoTool || _isWrapTool || _isOnionTool;
 
   // Freehand selection tools — their drag grows a live marquee preview, so the outline must be
   // re-pulled on every move (unlike paint tools). Excludes the inert SelectLayer. [audit F-9/F-11]
@@ -1480,7 +1494,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
         else
           Column(key: _belowTextBarKey, mainAxisSize: MainAxisSize.min, children: [
             _buildPalette(), // row-2
-            _buildToolBar(), // row-3 (also holds the pinned Undo/Redo and the Onion toggle)
+            _buildToolBar(), // row-3 (also holds the pinned Undo/Redo)
             _buildTooltipBand(context),
           ]),
       ],

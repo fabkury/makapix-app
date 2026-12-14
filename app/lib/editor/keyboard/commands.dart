@@ -190,14 +190,14 @@ List<CommandDef> buildCommands() {
       enabled: (a) => a.hasSelection,
       invoke: (a) => a.deselect(),
     ),
-    // ---- Tools (one Command per tools.dart entry; Onion is a toggle, the rest select) ----
+    // ---- Tools (one Command per tools.dart entry; each selects its tool) ----
     for (final t in tools)
       CommandDef(
         id: toolCommandIds[t.dsl]!,
         label: t.name,
         category: CommandCategory.tools,
         enabled: _always,
-        invoke: (a) => t.dsl == 'Onion' ? a.toggleOnion() : a.selectTool(t.dsl),
+        invoke: (a) => a.selectTool(t.dsl),
       ),
     // Select layer pixels: once a row-3 tool, now a button on Select by color's row-1 (ADR
     // 0081). The id is kept (ADR 0009), so a remapped key still works: it lands on Select by
@@ -315,6 +315,15 @@ List<CommandDef> buildCommands() {
       category: CommandCategory.tools,
       enabled: _always,
       invoke: (a) => a.cycleSymmetry(),
+    ),
+    // ---- Onion skin on/off (ADR 0087): the key the Onion tile's tap was, before the tile
+    // became a tool with an options row. Works with the tile hidden. ----
+    CommandDef(
+      id: 'onion.toggle',
+      label: (l) => l.cmdOnionToggle,
+      category: CommandCategory.tools,
+      enabled: _always,
+      invoke: (a) => a.toggleOnion(),
     ),
     // ---- Wrap (ADR 0057): cycles Off → H → V → Both while the Wrap tool is shown ----
     CommandDef(

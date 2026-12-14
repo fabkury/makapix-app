@@ -116,7 +116,8 @@ void main() {
       ..activeLayerV = 1;
     byId['edit.undo']!.invoke(a);
     byId['tool.pencil']!.invoke(a);
-    byId['tool.onion']!.invoke(a);
+    byId['tool.onion']!.invoke(a); // a tool like the rest since ADR 0087
+    byId['onion.toggle']!.invoke(a); // and the on/off its key used to be
     byId['tool.selectLayer']!.invoke(a); // a button of Select by color now (ADR 0081)
     byId['layer.up']!.invoke(a);
     byId['frame.next']!.invoke(a);
@@ -125,6 +126,7 @@ void main() {
     expect(a.calls, [
       'undo',
       'selectTool:Pencil',
+      'selectTool:Onion',
       'toggleOnion',
       'selectLayerPixels',
       'moveLayer:1',

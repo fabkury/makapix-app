@@ -83,8 +83,7 @@ void main() {
           await tester.tap(tile.first);
           await settleReal(tester, rounds: 1);
           check(tool.dsl);
-          expect(find.descendant(of: _band, matching: find.text(toolTip(l, tool.dsl))),
-              tool.dsl == 'Onion' ? findsNothing : findsOneWidget,
+          expect(find.descendant(of: _band, matching: find.text(toolTip(l, tool.dsl))), findsOneWidget,
               reason: 'the help band shows the tip of ${tool.dsl}');
 
           // Switch on every chip the row offers, one at a time; a chip can reveal more chips.

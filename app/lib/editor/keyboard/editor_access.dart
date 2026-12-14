@@ -40,7 +40,7 @@ abstract class EditorAccess {
 
   // ---- tool / edit ----
   void selectTool(String dsl); // _selectTool: cancels drafts, pauses playback, etc.
-  void toggleOnion();
+  void toggleOnion(); // onion skin on/off, whichever tool is selected (ADR 0087)
   void selectLayerPixels(); // Select by color's row-1 button, switching to that tool first (ADR 0081)
   void undo();
   void redo();

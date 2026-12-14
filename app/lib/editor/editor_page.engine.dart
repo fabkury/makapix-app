@@ -227,9 +227,10 @@ extension _EditorEngine on _EditorPageState {
   Set<String> get _excludedFromGrid => {..._hiddenTools, if (_threeRowToolbar) _pinnedThirdTool};
 
   // Hide / unhide one row-3 tool (ADR 0018). Hiding never touches the tool selection — a hidden
-  // active tool simply stays active — with one decided exception: hiding Onion while onion
-  // skinning is on turns it off, so no invisible toggle keeps shading the canvas. The one-visible
-  // floor is enforced here too (the sheet also disables the last visible row). Persists at once.
+  // active tool simply stays active — with the decided exceptions of _syncMirrorToShown (Onion
+  // among them: hiding it turns onion skinning off, so no invisible toggle keeps shading the
+  // canvas). The one-visible floor is enforced here too (the sheet also disables the last
+  // visible row). Persists at once.
   void _setToolHidden(String dsl, bool hidden) {
     if (hidden == _hiddenTools.contains(dsl)) return;
     final all = tools.map((t) => t.dsl).toList();
@@ -237,12 +238,10 @@ extension _EditorEngine on _EditorPageState {
     setState(() {
       if (hidden) {
         _hiddenTools = {..._hiddenTools, dsl};
-        if (dsl == 'Onion' && _onion) _onion = false;
       } else {
         _hiddenTools = {..._hiddenTools}..remove(dsl);
       }
     });
-    if (hidden && dsl == 'Onion') _redraw();
     _persistHiddenTools();
     if (hidden) _syncMirrorToShown();
   }
@@ -269,7 +268,17 @@ extension _EditorEngine on _EditorPageState {
     // ADR 0084: the same rule for the Frame pill and the Play tool's tile, whose row holds the
     // only switch that turns the pill off.
     if (!_playToolShown && _framePill) setState(() => _framePill = false);
+    // ADR 0087: and for onion skin and the Onion tool's tile (the rule ADR 0018 gave the old
+    // toggle). The N key can still switch it on with the tile hidden, as before.
+    if (!_onionToolShown) {
+      if (_onion) _setOnion(false);
+      if (_isOnionTool) _selectTool(_lastPaintTool);
+    }
   }
+
+  // Whether the Onion tool is on screen in row-3 (grid or pinned third slot), like Mirror.
+  bool get _onionToolShown =>
+      !_hiddenTools.contains('Onion') || (_threeRowToolbar && _pinnedThirdTool == 'Onion');
 
   // Whether the Play tool is on screen in row-3 (grid or pinned third slot), like Mirror.
   bool get _playToolShown =>
@@ -561,7 +570,10 @@ extension _EditorEngine on _EditorPageState {
           // checker:false — likewise the transparency checker: CanvasPainter draws it in screen
           // space at a fixed cell size, so it does not zoom with the artwork (which is what lets
           // painted gray checkers be distinguished from true transparency).
-          : engine.display(onion: _onion, grid: false, checker: false);
+          // A held Peek shows the frame before, alone, in place of the editing display (ADR 0087).
+          : _onionPeek
+              ? engine.displayFlip(checker: false)
+              : engine.display(onion: _onion, grid: false, checker: false);
       var (w, h) = playing ? (_canvasW, _canvasH) : (_dispW, _dispH); // cached [battery F20]
       if (bytes.length != w * h * 4) {
         // Self-heal: the cache disagrees with what the engine actually returned (a display-size
@@ -1170,11 +1182,14 @@ extension _EditorEngine on _EditorPageState {
     _handTapPos = null; // a double tap never spans a tool switch
     _finishViewGlide(); // entering a tool may park the reticle by the view (ADR 0048)
     if (_kPaintTools.contains(t)) _lastPaintTool = t; // where a color pick returns to
+    final peeking = _onionPeek; // a Peek never spans a tool switch (ADR 0087)
     setState(() {
       _tool = t;
+      _onionPeek = false;
       _helpTopic = null; // a tool tap brings the band back to the tool's own tip (ADR 0056)
     });
-    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror' || t == 'Wrap') {
+    if (peeking) _redraw(full: false, refetchSelection: false);
+    if (_transformTools.contains(t) || t == 'PlayPause' || t == 'Hand' || t == 'Echo' || t == 'Mirror' || t == 'Wrap' || t == 'Onion') {
       // UI-only group (the transform groups, the Play tool, and the Hand): no engine draw-tool change — the
       // engine has no such ToolKind and the canvas is inert.
       return;
@@ -1249,7 +1264,7 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Ruler' || _tool == 'Text' || _tool == 'Emoji') {
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Onion' || _tool == 'Ruler' || _tool == 'Text' || _tool == 'Emoji') {
       return null;
     }
     if (_tool == 'Shape') return _shapeKind;

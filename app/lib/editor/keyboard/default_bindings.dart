@@ -72,7 +72,7 @@ BindingTable defaultBindings() {
     'tool.mirror': [s(LogicalKeyboardKey.keyJ)], // pairs with J = cycle the mirror mode (ADR 0054)
     // Every letter was taken by ADR 0057: Wrap pairs on Q, next to J's Mirror pair.
     'tool.wrap': [s(LogicalKeyboardKey.keyQ)],
-    'tool.onion': [c(LogicalKeyboardKey.keyN)],
+    'tool.onion': [a(LogicalKeyboardKey.keyN)], // pairs with N = onion skin on/off (ADR 0087)
     // Frames
     'frame.prev': [c(LogicalKeyboardKey.comma)],
     'frame.next': [c(LogicalKeyboardKey.period)],
@@ -94,6 +94,7 @@ BindingTable defaultBindings() {
     // Color / brush
     'symmetry.cycle': [c(LogicalKeyboardKey.keyJ)], // J and Q were the unbound letters (ADR 0026)
     'wrap.cycle': [a(LogicalKeyboardKey.keyQ)], // ADR 0057
+    'onion.toggle': [c(LogicalKeyboardKey.keyN)], // N has switched onion skin since the first keyboard
     'color.swap': [c(LogicalKeyboardKey.keyX)],
     'brush.sizeUp': [c(LogicalKeyboardKey.bracketRight)],
     'brush.sizeDown': [c(LogicalKeyboardKey.bracketLeft)],
