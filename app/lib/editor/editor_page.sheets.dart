@@ -142,16 +142,56 @@ extension _EditorSheets on _EditorPageState {
     return tooltip != null ? Tooltip(message: tooltip, child: chip) : chip;
   }
 
-  Widget _sheetScaffold(BuildContext ctx, List<Widget> children) => SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children),
-          ),
-        ),
+  // What a pinned bar takes of a sheet's height (the mini-stack's 44 px, a gap, the line under
+  // it), and the least room that must stay for the controls under it: about three button rows.
+  static const double _sheetPinnedH = 44 + 6 + 1;
+  static const double _sheetPinMinBody = 160;
+
+  // The body of every editor sheet: one scrolling column. [pinned] is a bar that stays at the
+  // sheet's top while the rest scrolls under it, with a thin line marking the edge (2026-12-14,
+  // asked for by Monster: the layer sheet's mini-stack, so that Merge, Duplicate and Delete,
+  // far down the sheet, are seen to act on the stack). On a short sheet (a phone held sideways)
+  // pinning would leave too little of the controls in view, so there the bar is the scrolling
+  // column's first child, as it was before.
+  //
+  // The tree has the same shape whether or not a bar is given or pinned, so the scroll view
+  // keeps its offset when the bar comes or goes (a second layer added with the sheet open).
+  Widget _sheetScaffold(BuildContext ctx, List<Widget> children, {Widget? pinned}) => SafeArea(
+        child: LayoutBuilder(builder: (_, box) {
+          final pin = pinned != null &&
+              box.hasBoundedHeight &&
+              box.maxHeight - _sheetPinnedH >= _sheetPinMinBody;
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            if (pin)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: pinned)
+            else
+              const SizedBox.shrink(),
+            if (pin)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Divider(key: ValueKey('sheet-pinned-edge'), height: 1),
+              )
+            else
+              const SizedBox.shrink(),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (pinned != null) ...[
+                          if (!pin) pinned,
+                          const SizedBox(height: 8),
+                        ],
+                        ...children,
+                      ]),
+                ),
+              ),
+            ),
+          ]);
+        }),
       );
 
   // Reorder a layer while keeping the move-group membership pointing at the same layers
@@ -377,27 +417,31 @@ extension _EditorSheets on _EditorPageState {
           WidgetsBinding.instance.addPostFrameCallback((_) => showCur(animate: false));
         }
 
-        return _sheetScaffold(ctx, [
-          if (count > 1) ...[
-            _sheetLayerStrip(
-              layers: layers,
-              cur: cur,
-              frame: frame,
-              controller: stripCtrl,
-              tileW: stripTileW,
-              refresh: () {
-                if (ctx.mounted) setS(() {});
-              },
-              onTap: (i) {
-                setS(() {
-                  cur = i;
-                  dragOpacity = null; // the new layer's opacity reads fresh from the engine
-                });
-                showCur();
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
+        // The mini-stack stays at the sheet's top while the controls scroll under it.
+        final strip = count > 1
+            ? KeyedSubtree(
+                key: const ValueKey('layer-sheet-strip'),
+                child: _sheetLayerStrip(
+                  layers: layers,
+                  cur: cur,
+                  frame: frame,
+                  controller: stripCtrl,
+                  tileW: stripTileW,
+                  refresh: () {
+                    if (ctx.mounted) setS(() {});
+                  },
+                  onTap: (i) {
+                    setS(() {
+                      cur = i;
+                      dragOpacity = null; // the new layer's opacity reads fresh from the engine
+                    });
+                    showCur();
+                  },
+                ),
+              )
+            : null;
+
+        return _sheetScaffold(ctx, pinned: strip, [
           _sheetHeader(
             thumb: cached, // stale-while-revalidate: old thumb beats a checkerboard flash
             title: _shownLayerName(ctx.l10n, l),

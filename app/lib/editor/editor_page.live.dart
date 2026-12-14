@@ -1051,31 +1051,32 @@ extension _EditorLive on _EditorPageState {
           if (ctx.mounted) setS(() => open = now.length - 1);
         }
 
-        return _sheetScaffold(ctx, [
-          if (layers.length > 1) ...[
-            KeyedSubtree(
-              key: const ValueKey('fx-layer-strip'),
-              child: _sheetLayerStrip(
-                layers: layers,
-                cur: layer,
-                frame: engine.activeFrame,
-                controller: stripCtrl,
-                tileW: stripTileW,
-                refresh: () {
-                  if (ctx.mounted) setS(() {});
-                },
-                onTap: (i) {
-                  if (drag.isNotEmpty || i == layer) return;
-                  setS(() {
-                    layer = i;
-                    open = null; // the Effects are another layer's
-                  });
-                  showCur();
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
+        // Pinned at the sheet's top, like the layer sheet's.
+        final strip = layers.length > 1
+            ? KeyedSubtree(
+                key: const ValueKey('fx-layer-strip'),
+                child: _sheetLayerStrip(
+                  layers: layers,
+                  cur: layer,
+                  frame: engine.activeFrame,
+                  controller: stripCtrl,
+                  tileW: stripTileW,
+                  refresh: () {
+                    if (ctx.mounted) setS(() {});
+                  },
+                  onTap: (i) {
+                    if (drag.isNotEmpty || i == layer) return;
+                    setS(() {
+                      layer = i;
+                      open = null; // the Effects are another layer's
+                    });
+                    showCur();
+                  },
+                ),
+              )
+            : null;
+
+        return _sheetScaffold(ctx, pinned: strip, [
           Row(children: [
             Expanded(
               child: Text('${l.fxTitle} · ${_shownLayerName(l, map)}',
