@@ -297,7 +297,11 @@ extension _EditorControls on _EditorPageState {
       // those layers, or on the active one) and the marquee follows. The Wrap tool's mode (ADR 0057)
       // applies to layer, pixel AND selection-mask moves. (The former
       // "Protect pixels" chip was removed 2026-09-04, ADR 0023; the engine verb lives on for replay.)
-      final hasSel = _outlineEdges.isNotEmpty;
+      // The arrows lead the row and no "Move layer" label follows the toggle (2026-12-14, asked
+      // for by Monster; the label only repeated the toggle). Four full-size arrows; a held one
+      // repeats (2026-12-08, also Monster) as one undo step (2026-12-10).
+      children.add(NudgeArrows(
+          large: true, onNudge: _nudgeMove, onHoldStart: _nudgeMoveHoldStart, onHoldEnd: _nudgeMoveHoldEnd));
       final mode = _moveSelectionMode ? 2 : (_moveFrameMode ? 0 : 1);
       children.add(_toggle([l10n.optFrame, l10n.optLayer, l10n.optSelection], mode, (i) {
         // Switching the move mode mid-draft discards the pending draft first.
@@ -308,13 +312,6 @@ extension _EditorControls on _EditorPageState {
         });
         _showHelp(const [HelpTopic.moveFrame, HelpTopic.moveLayer, HelpTopic.moveSelection][i]);
       }));
-      label(_moveSelectionMode
-          ? l10n.optMoveSelection
-          : (hasSel ? l10n.optMovePixels : (_moveFrameMode ? l10n.optMoveFrame : l10n.optMoveLayer)));
-      // Four full-size arrows; a held one repeats (2026-12-08, asked for by Monster) as one
-      // undo step (2026-12-10).
-      children.add(NudgeArrows(
-          large: true, onNudge: _nudgeMove, onHoldStart: _nudgeMoveHoldStart, onHoldEnd: _nudgeMoveHoldEnd));
       // (Wrap was a chip here until ADR 0057; it is the Wrap tool's mode now.)
       children.add(_slowChip()); // at the END of row-1 by decision (ADR 0020)
     }

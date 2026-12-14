@@ -44,3 +44,5 @@ one-undo-step commit all work in Frame mode without their own code.
   following Move and Commit lines are then no-ops.
 
 **Amended 2026-12-05 by ADR 0068 (remembered tool settings):** the Move mode (Frame, Layer or Selection) is no longer session-only; it is remembered across restarts. ☰ → View → Reset tool settings is the way back to the default.
+
+**Amended 2026-12-14:** the label after the toggle (Move frame, Move layer, Move pixels, Move selection) is removed, because it only repeated the toggle, and the row-1 arrows now come first in the row, before the toggle (asked for by Monster). Slow stays last.
