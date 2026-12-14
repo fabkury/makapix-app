@@ -51,5 +51,6 @@ the Eyedropper, would rather give that room to the canvas.
   the tool in hand.
 - No keyboard shortcut for the menu item or the sheet.
 
-**Known limits.** The seven translations of the three new strings are first drafts. Nothing
-was checked on a device before this record was written.
+**Known limits.** Nothing was checked on a device before this record was written. The seven
+translations of the three new strings were each read by an independent reviewer the same day;
+none asked for a change.
