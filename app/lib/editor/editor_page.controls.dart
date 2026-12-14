@@ -1359,21 +1359,182 @@ extension _EditorControls on _EditorPageState {
       ));
     }
 
+    final optionsStrip = StripScroller(
+      axis: Axis.horizontal,
+      controller: _optionsRowCtrl,
+      child: SingleChildScrollView(
+        controller: _optionsRowCtrl,
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [const SizedBox(width: 4), ...(tfRow ?? children), const SizedBox(width: 8)]),
+      ),
+    );
     return Container(
       key: const ValueKey('editor-options-row'), // the i18n sweeps find the row by this
       height: 48,
       width: double.infinity, // span full width so narrow content doesn't expose the black background on each side
       color: const Color(0xFF202327),
-      child: StripScroller(
-        axis: Axis.horizontal,
-        controller: _optionsRowCtrl,
-        child: SingleChildScrollView(
-          controller: _optionsRowCtrl,
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [const SizedBox(width: 4), ...(tfRow ?? children), const SizedBox(width: 8)]),
+      // Palette row hidden (ADR 0090): the primary swatch is pinned at the left, outside the
+      // scrolling strip, whatever the row shows (a tool's options or the Transform box's).
+      child: _paletteRowHidden
+          ? Row(children: [
+              _optionsPrimarySwatch(),
+              Container(width: 1, color: Colors.black26),
+              Expanded(child: optionsStrip),
+            ])
+          : optionsStrip,
+    );
+  }
+
+  // The primary swatch of row-1, shown while the palette row is hidden (ADR 0090): a square as
+  // tall as the row. A tap opens the Swatches sheet; long-press / right-click keeps the row-2
+  // swatch's "Add current color". The tooltip is hover-only so the long press stays the menu's.
+  Widget _optionsPrimarySwatch() {
+    return Tooltip(
+      message: context.l10n.swatchesOpen,
+      triggerMode: TooltipTriggerMode.manual,
+      waitDuration: const Duration(milliseconds: 500),
+      child: Semantics(
+        button: true,
+        label: context.l10n.swatchesOpen,
+        child: GestureDetector(
+          key: const ValueKey('options-primary-swatch'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _openSwatchesSheet,
+          onLongPress: _addColorMenu,
+          onSecondaryTap: _addColorMenu,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: AlphaSwatch(
+                  color: _primary,
+                  width: 40,
+                  height: 40,
+                  diagonal: true,
+                  borderRadius: 4,
+                  borderColor: Colors.white70,
+                  borderWidth: 2),
+            ),
+          ),
         ),
       ),
     );
+  }
+
+  // The Swatches sheet (ADR 0090): the palette while its row is hidden. The swatches of row-2,
+  // larger, in up to three lanes that scroll sideways; a tap takes the color and closes the
+  // sheet. The header holds what else row-2 offered: the color picker for the primary, Add
+  // current color, and the Palettes page. The sheet stays open under a swatch's long-press
+  // menu and rebuilds with the page (_pageTick), so a move or a removal shows at once.
+  void _openSwatchesSheet() {
+    if (_playing) _pause();
+    const k = 1.3; // swatch scale over row-2's: the sheet has the room for larger targets
+    final s = _chromeScale * k;
+    final laneW = 35 * s, laneH = 33 * s;
+    ScrollController? ctrl;
+    showAppSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _pageTick,
+          builder: (ctx, _, _) {
+            final l10n = ctx.l10n;
+            final n = _palette.length;
+            final hasPrimary = _palette.any((c) => c.toARGB32() == _primary.toARGB32());
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+                child: Row(children: [
+                  Flexible(
+                    child: TextButton.icon(
+                      key: const ValueKey('swatches-edit-color'),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _pickColor(initial: _primary, onPick: _setPrimary, forPrimary: true);
+                      },
+                      icon: AlphaSwatch(
+                          color: _primary,
+                          width: 28,
+                          height: 28,
+                          diagonal: true,
+                          borderRadius: 4,
+                          borderColor: Colors.white70,
+                          borderWidth: 2),
+                      label: Text(l10n.colorEdit, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  const Spacer(),
+                  // Off while the palette already holds the primary, like row-2's Add button.
+                  IconButton(
+                    key: const ValueKey('swatches-add-current'),
+                    tooltip: l10n.paletteAddCurrent,
+                    icon: const Icon(Icons.add),
+                    onPressed: hasPrimary
+                        ? null
+                        : () {
+                            _addCurrentColor();
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              final c = ctrl;
+                              if (c == null || !c.hasClients) return;
+                              c.animateTo(c.position.maxScrollExtent,
+                                  duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+                            });
+                          },
+                  ),
+                  IconButton(
+                    key: const ValueKey('swatches-palettes'),
+                    tooltip: l10n.optPalettes,
+                    icon: const Icon(Icons.palette),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _openPalettePage();
+                    },
+                  ),
+                ]),
+              ),
+              if (n > 0) const Divider(height: 1),
+              if (n > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+                  child: LayoutBuilder(builder: (ctx, box) {
+                    final lanes = swatchSheetLanes(n, box.maxWidth, laneW);
+                    _swatchSheetLanes = lanes;
+                    final columns = (n + lanes - 1) ~/ lanes;
+                    // Opens with the primary's swatch in view (the first one that holds it).
+                    if (ctrl == null) {
+                      final at = _palette.indexWhere((c) => c.toARGB32() == _primary.toARGB32());
+                      final want = at < 0 ? 0.0 : (at ~/ lanes) * laneW - (box.maxWidth - laneW) / 2;
+                      final most = columns * laneW - box.maxWidth;
+                      ctrl = ScrollController(initialScrollOffset: want.clamp(0.0, most < 0 ? 0.0 : most));
+                    }
+                    return SizedBox(
+                      height: lanes * laneH,
+                      child: StripScroller(
+                        axis: Axis.horizontal,
+                        controller: ctrl,
+                        child: ListView.builder(
+                          key: const ValueKey('swatches-sheet-strip'),
+                          controller: ctrl,
+                          scrollDirection: Axis.horizontal,
+                          itemCount: columns,
+                          itemBuilder: (_, col) => Column(
+                            mainAxisAlignment: MainAxisAlignment.start,
+                            children: [
+                              for (var r = 0; r < lanes; r++)
+                                _paletteSwatch(col * lanes + r, vertical: false, scale: k, sheet: ctx),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+            ]);
+          },
+        ),
+      ),
+    ).whenComplete(() => ctrl?.dispose());
   }
 
   Widget _buildPalette({Axis axis = Axis.horizontal}) {
@@ -1481,15 +1642,20 @@ extension _EditorControls on _EditorPageState {
     );
   }
 
-  Widget _paletteSwatch(int i, {required bool vertical}) {
-    final s = _chromeScale;
+  // [sheet] non-null = a swatch of the Swatches sheet (ADR 0090), with that sheet's context: a
+  // tap also closes the sheet, and the long-press menu maps its arrows to the sheet's lanes.
+  Widget _paletteSwatch(int i, {required bool vertical, double scale = 1, BuildContext? sheet}) {
+    final s = _chromeScale * scale;
     if (i >= _palette.length) return SizedBox(width: 35 * s, height: 33 * s); // keep the lane size for an odd last swatch
     final c = _palette[i];
     final name = i < _paletteNames.length ? _paletteNames[i] : null;
     Widget swatch = GestureDetector(
-      onTap: () => _setPrimary(c),
-      onLongPress: () => _paletteSwatchMenu(i, c, vertical: vertical),
-      onSecondaryTap: () => _paletteSwatchMenu(i, c, vertical: vertical),
+      onTap: () {
+        _setPrimary(c);
+        if (sheet != null) Navigator.pop(sheet);
+      },
+      onLongPress: () => _paletteSwatchMenu(i, c, vertical: vertical, inSheet: sheet != null),
+      onSecondaryTap: () => _paletteSwatchMenu(i, c, vertical: vertical, inSheet: sheet != null),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
         // diagonal: translucent palette colors read as a dual indicator (opaque top-left
@@ -2356,7 +2522,9 @@ extension _EditorControls on _EditorPageState {
   /// [vertical] is the strip orientation AT OPEN; the builder re-reads it from MediaQuery on
   /// every rebuild so rotating the device while the sheet is up remaps the arrows instead of
   /// leaving them pointing the way the strip used to run [G-49].
-  void _paletteSwatchMenu(int i, Color c, {required bool vertical}) {
+  /// [inSheet] = opened from the Swatches sheet (ADR 0090), which always runs sideways in
+  /// [_swatchSheetLanes] lanes, whatever the orientation.
+  void _paletteSwatchMenu(int i, Color c, {required bool vertical, bool inSheet = false}) {
     if (_playing) _pause();
     // The sheet follows the swatch as it moves so you can nudge it several steps without
     // reopening; the four arrows are remapped per orientation (paletteMoveTargets) so they always
@@ -2369,7 +2537,9 @@ extension _EditorControls on _EditorPageState {
         final color = (cur >= 0 && cur < n) ? _palette[cur] : c;
         final name = (cur >= 0 && cur < _paletteNames.length) ? _paletteNames[cur] : null;
         final live = editorUsesLandscape(MediaQuery.sizeOf(ctx));
-        final t = paletteMoveTargets(cur, n, vertical: live);
+        final t = inSheet
+            ? paletteMoveTargets(cur, n, vertical: false, lanes: _swatchSheetLanes)
+            : paletteMoveTargets(cur, n, vertical: live);
         void move(int? partner) {
           if (partner == null) return;
           _act('SwapPaletteColors($cur, $partner)');

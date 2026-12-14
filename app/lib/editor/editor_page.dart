@@ -153,6 +153,7 @@ const double _kWheelZoomStep = 1.2, _kWheelNotchDelta = 60.0;
 const _prefsKey = 'tool_order_v1';
 const _prefs3RowKey = 'toolbar_3row_v1'; // ☰ → View → 3-row toolbar (row-3 grid in 3 rows, Play pinned)
 const _prefsClubBadgeKey = 'editor_club_badge_v1'; // ☰ → View → Notification badge (ADR 0071); absent = on
+const _prefsPaletteRowHiddenKey = 'editor_palette_row_hidden_v1'; // ☰ → View → Palette row (ADR 0090); absent = shown
 const _prefsPinnedThirdKey = 'toolbar_pinned3_v1'; // 3-row mode: which tool is pinned in the 3rd slot (long-press to change)
 const _prefsHiddenArrivedKey = 'tool_hidden_arrived_v1'; // hide-on-arrival tools already applied (ADR 0047)
 const _prefsHiddenKey = 'tool_hidden_v1'; // ☰ → View → Show/hide tools: dsl names hidden from the row-3 grid (ADR 0018)
@@ -843,6 +844,15 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // here watches the count, so the editor never starts the Club's live stream by itself.
   bool _clubBadge = true;
   bool get _threeRowToolbar => _threeRowPref ?? false;
+  // ☰ → View → Palette row (ADR 0090): hidden, row-2 is gone, the primary swatch is pinned at
+  // the left of row-1 and a tap on it opens the Swatches sheet. Shown by default.
+  bool _paletteRowHidden = false;
+  // Bumped by every setState, so a sheet that shows editor state (the Swatches sheet, which
+  // stays open under the swatch menu) can rebuild with the page.
+  final ValueNotifier<int> _pageTick = ValueNotifier<int>(0);
+  // How many lanes the Swatches sheet shows now (1 to 3): the swatch menu opened from it maps
+  // its move arrows by this.
+  int _swatchSheetLanes = 3;
   set _threeRowToolbar(bool v) => _threeRowPref = v;
   // Chrome scale: tablets get ~20% larger strips/tiles/swatches — bigger touch targets, and the
   // bands don't look skeletal at tablet sizes. Applied multiplicatively in the region builders.
@@ -1285,6 +1295,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   void setState(VoidCallback fn) {
     super.setState(fn);
     _touchToolSettings();
+    _pageTick.value++;
   }
 
   @override
@@ -1333,6 +1344,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     _layerStripCtrl.dispose();
     _optionsRowCtrl.dispose();
     _paletteStripCtrl.dispose();
+    _pageTick.dispose();
     _toolGridCtrl.dispose();
     _textCtrl.dispose();
     _textFocus.dispose();
@@ -1497,7 +1509,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
           SizedBox(height: keyboard)
         else
           Column(key: _belowTextBarKey, mainAxisSize: MainAxisSize.min, children: [
-            _buildPalette(), // row-2
+            if (!_paletteRowHidden) _buildPalette(), // row-2 (ADR 0090: can be hidden)
             _buildToolBar(), // row-3 (also holds the pinned Undo/Redo)
             _buildTooltipBand(context),
           ]),
@@ -1511,7 +1523,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     return Row(
       children: [
         _buildFilmRoll(axis: Axis.vertical), // frames + ☰ menu, outermost left
-        _buildPalette(axis: Axis.vertical), // row-2, beside the canvas
+        if (!_paletteRowHidden) _buildPalette(axis: Axis.vertical), // row-2, beside the canvas
         Expanded(
           child: Column(
             children: [

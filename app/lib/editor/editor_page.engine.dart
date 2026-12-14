@@ -16,6 +16,7 @@ extension _EditorEngine on _EditorPageState {
       final saved = prefs.getStringList(_prefsKey);
       final threeRow = prefs.getBool(_prefs3RowKey); // null = never chosen → 2-row default
       final clubBadge = prefs.getBool(_prefsClubBadgeKey) ?? true;
+      final paletteRowHidden = prefs.getBool(_prefsPaletteRowHiddenKey) ?? false;
       final pinned3 = prefs.getString(_prefsPinnedThirdKey);
       var hiddenSaved = prefs.getStringList(_prefsHiddenKey);
       // Hide-on-arrival tools (ADR 0047): a tool that ships hidden joins an already-saved
@@ -58,6 +59,7 @@ extension _EditorEngine on _EditorPageState {
           if (layersRoomy != null) _layersRoomyRows = layersRoomy;
           _threeRowPref = threeRow;
           _clubBadge = clubBadge;
+          _paletteRowHidden = paletteRowHidden;
           _pickReturn = pickReturn;
           // validate against the catalog — a stale/removed dsl in old prefs falls back to the default
           if (pinned3 != null && tools.any((t) => t.dsl == pinned3)) _pinnedThirdTool = pinned3;
@@ -139,6 +141,13 @@ extension _EditorEngine on _EditorPageState {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_prefsClubBadgeKey, _clubBadge);
+    } catch (_) {}
+  }
+
+  Future<void> _persistPaletteRowHidden() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsPaletteRowHiddenKey, _paletteRowHidden);
     } catch (_) {}
   }
 

@@ -721,6 +721,16 @@ extension _EditorTimeline on _EditorPageState {
             _syncMirrorToShown(); // leaving 3 rows drops the pinned slot a hidden Mirror sat in
           },
         ),
+        // ADR 0090: hidden, the primary swatch moves to row-1 and opens the Swatches sheet.
+        _sheetItem(
+          ctx,
+          _paletteRowHidden ? Icons.palette_outlined : Icons.palette,
+          _paletteRowHidden ? ctx.l10n.viewPaletteRowHidden : ctx.l10n.viewPaletteRowShown,
+          () {
+            setState(() => _paletteRowHidden = !_paletteRowHidden);
+            _persistPaletteRowHidden();
+          },
+        ),
         _sheetItem(
           ctx,
           _clubBadge ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,

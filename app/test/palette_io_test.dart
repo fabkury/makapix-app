@@ -176,6 +176,28 @@ void main() {
       expect((t.left, t.right, t.up, t.down), (0, null, null, null));
     });
 
+    test('paletteMoveTargets with the lanes of the Swatches sheet', () {
+      // Three lanes, column by column: 0 1 2 | 3 4 5 | 6 7.
+      var t = paletteMoveTargets(4, 8, vertical: false, lanes: 3);
+      expect((t.left, t.right, t.up, t.down), (1, 7, 3, 5));
+      t = paletteMoveTargets(5, 8, vertical: false, lanes: 3); // bottom lane; column 3 has no third slot
+      expect((t.left, t.right, t.up, t.down), (2, null, 4, null));
+      t = paletteMoveTargets(7, 8, vertical: false, lanes: 3); // the last swatch, middle lane
+      expect((t.left, t.right, t.up, t.down), (4, null, 6, null));
+      // One lane: nothing above or below.
+      t = paletteMoveTargets(2, 5, vertical: false, lanes: 1);
+      expect((t.left, t.right, t.up, t.down), (1, 3, null, null));
+    });
+
+    test('swatchSheetLanes uses as few lanes as fit, three at most', () {
+      expect(swatchSheetLanes(5, 360, 45), 1); // 8 fit in a lane
+      expect(swatchSheetLanes(8, 360, 45), 1);
+      expect(swatchSheetLanes(9, 360, 45), 2);
+      expect(swatchSheetLanes(24, 360, 45), 3);
+      expect(swatchSheetLanes(200, 360, 45), 3); // more than fit: three lanes, scrolling
+      expect(swatchSheetLanes(4, 10, 45), 3); // a strip narrower than one swatch
+    });
+
     test('buildImportScript batches NewPalette + AddPaletteColor with sanitised name', () {
       final script = buildImportScript('bad;name', [const Color(0xFFFF0000)]);
       expect(script, 'NewPalette(bad name)\nAddPaletteColor(#FF0000FF)');

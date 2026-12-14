@@ -142,15 +142,26 @@ List<PaletteInfo> palettesFromState(Map<String, dynamic> state) {
 /// ([vertical] = true). Portrait: prev/next pair (±2) is left/right and the lane swap (±1) is
 /// up/down; landscape transposes the grid, so ±2 becomes up/down and the lane swap becomes
 /// left/right. `null` = no neighbor that way (button disabled).
+///
+/// [lanes] is 2 for the row-2 strip. The Swatches sheet (ADR 0090) runs 1 to 3 lanes: the same
+/// rule, with ±[lanes] along the strip and ±1 across it inside one column.
 ({int? left, int? right, int? up, int? down}) paletteMoveTargets(int cur, int n,
-    {required bool vertical}) {
-  final prevPair = cur - 2 >= 0 ? cur - 2 : null; // toward the strip's start
-  final nextPair = cur + 2 < n ? cur + 2 : null; // toward its end
-  final firstLane = cur % 2 == 1 ? cur - 1 : null; // odd → its pair's first slot
-  final secondLane = (cur % 2 == 0 && cur + 1 < n) ? cur + 1 : null; // even → second slot
+    {required bool vertical, int lanes = 2}) {
+  final prevPair = cur - lanes >= 0 ? cur - lanes : null; // toward the strip's start
+  final nextPair = cur + lanes < n ? cur + lanes : null; // toward its end
+  final firstLane = cur % lanes > 0 ? cur - 1 : null; // not in the first lane → the slot before
+  final secondLane = (cur % lanes < lanes - 1 && cur + 1 < n) ? cur + 1 : null; // → the slot after
   return vertical
       ? (left: firstLane, right: secondLane, up: prevPair, down: nextPair)
       : (left: prevPair, right: nextPair, up: firstLane, down: secondLane);
+}
+
+/// How many lanes the Swatches sheet (ADR 0090) uses for [n] swatches of [laneWidth] in a strip
+/// [width] wide: as few as hold them all without scrolling, and never more than [maxLanes]
+/// (past that the strip scrolls sideways).
+int swatchSheetLanes(int n, double width, double laneWidth, {int maxLanes = 3}) {
+  final perLane = (width / laneWidth).floor().clamp(1, 1 << 20);
+  return ((n + perLane - 1) ~/ perLane).clamp(1, maxLanes);
 }
 
 /// How many swatches fit in one row of [rowWidth] (never less than 1).
