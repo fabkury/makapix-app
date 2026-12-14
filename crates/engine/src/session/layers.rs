@@ -501,8 +501,9 @@ impl Session {
     /// The members, in stack order, pushed on top of every target frame's stack (fresh ids), or
     /// slid under it as one run in the same order (`bottom`) — the strict `copy_layer_to_frames`
     /// generalized to a set. Refused as a whole when any target would pass the cap; the active
-    /// frame among the targets gets copies of its own layers. Every target's active layer stays
-    /// the layer it was, so under a `bottom` copy its index moves up by the member count.
+    /// frame among the targets gets copies of its own layers. In every target the topmost copy
+    /// becomes the active layer (ADR 0088; before it each target's active layer stayed the layer
+    /// it was).
     pub fn copy_layers_to_frames(&mut self, set: &LayerSet, frames: &FrameSet, bottom: bool) {
         if !self.layer_set_ok("CopyLayersToFrames", set) || !self.frame_set_ok("CopyLayersToFrames", frames) {
             return;
@@ -528,13 +529,17 @@ impl Session {
                     let f = &mut s.doc.frames[j];
                     if bottom {
                         f.layers.insert(k, copy);
-                        f.active_layer += 1;
+                        f.active_layer = k;
                     } else {
                         f.layers.push(copy);
+                        f.active_layer = f.layers.len() - 1;
                     }
                 }
             }
         });
+        if frames.indices().contains(&self.doc.active_frame) {
+            self.clear_move_group(); // focus moved to a new layer, as `duplicate_layer`
+        }
     }
 }
 
@@ -850,6 +855,10 @@ mod tests {
         assert_eq!(names(&s), ["L0", "L1", "L2", "L0", "L2"], "the source frame gets copies too");
         let f2: Vec<String> = s.doc.frames[2].layers.iter().map(|l| l.name.clone()).collect();
         assert_eq!(f2, ["Layer 1", "L0", "L2"]);
+        for fi in 0..3 {
+            let f = &s.doc.frames[fi];
+            assert_eq!(f.active_layer, f.layers.len() - 1, "the topmost copy is frame {}'s active layer (ADR 0088)", fi);
+        }
         assert_eq!(s.pixel(2, 1, 0, 0), Rgba8::WHITE);
         assert!(s.assert_undo_restores());
         // Fill frame 1 to one below the cap: a two-layer copy refuses the whole batch.
@@ -872,13 +881,12 @@ mod tests {
         s.add_frame();
         s.set_active_frame(0);
         s.set_active_layer(2);
-        let active_id = s.doc.active_frame().active_layer().id;
         s.run_script("CopyLayersToFrames(0 2, 0-1, bottom)").unwrap();
         assert_eq!(names(&s), ["L0", "L2", "L0", "L1", "L2"], "the run keeps its stack order underneath");
-        assert_eq!(s.doc.active_frame().active_layer().id, active_id, "the active layer follows identity");
+        assert_eq!(s.doc.active_frame().active_layer, 1, "the topmost copy is the active layer (ADR 0088)");
         let f1: Vec<String> = s.doc.frames[1].layers.iter().map(|l| l.name.clone()).collect();
         assert_eq!(f1, ["L0", "L2", "Layer 1"]);
-        assert_eq!(s.doc.frames[1].active_layer, 2);
+        assert_eq!(s.doc.frames[1].active_layer, 1);
         assert!(s.assert_undo_restores());
         assert!(s.run_script("CopyLayersToFrames(0, 1, under)").is_err());
     }

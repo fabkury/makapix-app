@@ -492,8 +492,8 @@ impl Session {
     /// The strict twin of `DuplicateLayerToFrames`: a copy of the active frame's active layer
     /// pushed on top of every member's stack (or slid under it, `bottom`), refused as a whole
     /// when any member already holds the layer cap. The active frame in the set gets a copy of
-    /// its own layer (the artist chose it); every member's active layer stays the layer it was,
-    /// so under a `bottom` copy its index moves up by one.
+    /// its own layer (the artist chose it). In every member the copy becomes the active layer
+    /// (ADR 0088; before it each member's active layer stayed the layer it was).
     pub fn copy_layer_to_frames(&mut self, set: &FrameSet, bottom: bool) {
         if !self.frame_set_ok("CopyLayerToFrames", set) {
             return;
@@ -510,12 +510,16 @@ impl Session {
                 let f = &mut s.doc.frames[j];
                 if bottom {
                     f.layers.insert(0, copy);
-                    f.active_layer += 1;
+                    f.active_layer = 0;
                 } else {
                     f.layers.push(copy);
+                    f.active_layer = f.layers.len() - 1;
                 }
             }
         });
+        if set.indices().contains(&self.doc.active_frame) {
+            self.clear_move_group(); // focus moved to a new layer, as `duplicate_layer`
+        }
     }
 
     /// Remove the topmost layer named `name` from every member that has one (exact,
@@ -1238,8 +1242,15 @@ mod tests {
             assert_eq!(s.doc.frames[fi].layers[1].name, "Shading, v2");
         }
         assert_eq!(s.pixel(2, 1, 0, 0), Rgba8::WHITE, "frame 2 got frame 0's pixels on top");
-        assert_eq!(s.doc.active_frame().active_layer, 0, "the active target did not move");
+        for fi in 0..3 {
+            assert_eq!(s.doc.frames[fi].active_layer, 1, "the copy is frame {}'s active layer (ADR 0088)", fi);
+        }
         assert!(s.assert_undo_restores());
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.frames[2].layers.len(), 1);
+        assert_eq!(s.doc.frames[2].active_layer, 0, "undo puts the active layer back");
+        s.run_script("Redo()").unwrap();
+        assert_eq!(s.doc.frames[2].active_layer, 1);
         // Fill frame 1 to the cap, then the batch refuses as a whole.
         s.set_active_frame(1);
         while s.doc.frames[1].layers.len() < MAX_LAYERS {
@@ -1254,13 +1265,12 @@ mod tests {
     }
 
     #[test]
-    fn copy_layer_to_frames_bottom_slides_under_and_keeps_the_active_layer() {
+    fn copy_layer_to_frames_bottom_slides_under_and_activates_the_copy() {
         let mut s = roll(3);
         s.run_script("RenameLayer(0, Backdrop)").unwrap();
         // Frame 2 has two layers with the upper one active.
         s.set_active_frame(2);
         s.add_layer();
-        let active_id = s.doc.frames[2].active_layer().id;
         s.set_active_frame(0);
         s.run_script("CopyLayerToFrames(1-2, bottom)").unwrap();
         assert_eq!(s.doc.frames[0].layers.len(), 1, "the source frame was not a target");
@@ -1268,18 +1278,18 @@ mod tests {
             assert_eq!(s.doc.frames[fi].layers[0].name, "Backdrop", "frame {} got it underneath", fi);
         }
         assert_eq!(s.doc.frames[2].layers.len(), 3);
-        assert_eq!(s.doc.frames[2].active_layer().id, active_id, "the active layer follows identity");
+        assert_eq!(s.doc.frames[2].active_layer, 0, "the copy underneath is the active layer (ADR 0088)");
         assert!(s.assert_undo_restores());
         // `top` spelled out is the default; anything else is a parse error.
         s.run_script("CopyLayerToFrames(1, Top)").unwrap();
         assert_eq!(s.doc.frames[1].layers.last().unwrap().name, "Backdrop");
         assert!(s.run_script("CopyLayerToFrames(1, middle)").is_err());
-        // The source frame as a target: the copy goes under, the active layer is still the source.
+        // The source frame as a target: the copy goes under and is the active layer there too.
         let src_id = s.doc.active_frame().active_layer().id;
         s.run_script("CopyLayerToFrames(0, bottom)").unwrap();
         assert_eq!(s.doc.active_frame().layers.len(), 2);
-        assert_eq!(s.doc.active_frame().active_layer().id, src_id);
-        assert_eq!(s.doc.active_frame().active_layer, 1);
+        assert_ne!(s.doc.active_frame().active_layer().id, src_id);
+        assert_eq!(s.doc.active_frame().active_layer, 0);
     }
 
     #[test]
