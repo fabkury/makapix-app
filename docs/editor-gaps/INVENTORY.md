@@ -82,7 +82,7 @@ architecture cheaply. Any one of them is a sensible next feature.
 | ~~A5~~ | ~~**Outline**~~ — **IMPLEMENTED 2026-09-05** (tool tile: Side, Corners, Width 1–4, Apply), unreleased | H | H | S–M | E J | Aseprite, Pixelorama, Resprite (layer style), Pixquare, Pixel Studio, Dotpict |
 | A6 | **Touch undo/redo gestures** (two-finger tap undo, three-finger redo, hold = rapid) + **long-press eyedropper** on the canvas | H | M | S–M | S | Pixaki, Resprite, Pixquare, Procreate; long-press pick: Pixaki, Resprite, Pixquare |
 | A7 | **Reference image underlay** (opacity, lock to canvas, not part of the document) — plus the **remix source as reference** (§4 N4) | M–H | H | M | S | Aseprite, Pixelorama, Lospec, Pixaki (full-res layers), Pixquare, Dots (tracing template) |
-| A8 | **Onion skin range · opacity · tint** (prev/next counts, per-side toggle) | M | H | S–M | E F | Aseprite, LibreSprite, Pixelorama, Pixaki (10 frames), Pixquare |
+| ~~A8~~ | ~~**Onion skin range · opacity · tint**~~ — **IMPLEMENTED 2026-12-14** (ADR 0087: real pixels, 0–3 frames per side, opacity, tint, Frame / Layer scope, Behind / In front, hold-to-Peek; set in the Onion tool's row), unreleased | M | H | S–M | E F | Aseprite, LibreSprite, Pixelorama, Pixaki (10 frames), Pixquare |
 | A9 | **Loop mode UI** — Loop / Once / Ping-pong for playback **and** GIF/WebP export | M | M | S | S C | Aseprite, Pixelorama, LibreSprite, Pixquare |
 | A10 | ~~**Trim to content**~~ ✅ 2026-09-06 (the Crop canvas page's Trim button, ADR 0027) | M | H | S | E | Aseprite (export), Lospec, Pixquare (export) |
 | A11 | **Grid options** (spacing e.g. 8/16 px tile grid, color, subdivisions) + **checker/background settings** (colors, cell size, solid color) | M | H | S–M | S | every desktop tool; Pixaki, Pixquare |
@@ -186,7 +186,7 @@ today. ✅ present · ◑ partial · ○ absent.
 | Reference image / layer | ○ | A7 |
 | Lock layers | ✅ | — |
 | Tilemap layers | ○ | D4 |
-| Onion skin with ranges + tint | ◑ toggle only, fixed tint | A8 |
+| Onion skin with ranges + tint | ✅ since 2026-12-14 (ADR 0087), unreleased | A8 |
 | Frame tags | ○ | B4 |
 | Linked cels | ○ (copy to all frames) | D2 |
 | Ping-pong / reverse playback | ◑ engine only | A9 |

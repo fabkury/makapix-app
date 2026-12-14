@@ -294,9 +294,11 @@ store listings, slides and release notes in every language, and the flip (`kTran
    confirm-before-destructive).
 
 **Editor — partial:**
-8. **Onion skin** is an on/off toggle only — configurable range/opacity (§28.3) missing. (Neighbors
-   **loop-wrap** since 2026-07-09: frame 0 ghosts the last frame as prev, the last frame ghosts frame 0 as
-   next — all animations are assumed loops.)
+8. ~~**Onion skin** is an on/off toggle only~~ — **resolved 2026-12-14 (ADR 0087), unreleased**: the
+   ghosts are the neighbor frames' own pixels; Onion is a tool with an options row (Before / After 0–3,
+   Opacity, Frame / Layer scope, Behind / In front, Tint, hold-to-Peek); the settings are remembered,
+   on/off is not. Not device-tested; the translations of its strings await the per-language review.
+   (Neighbors **loop-wrap** since 2026-07-09 — all animations are assumed loops.)
 9. ~~**Action journal** (§28.2)~~ — **resolved with the replay work (1.2.0, 2026-08)**: autosave + crash
    recovery (`editor_page.persistence.dart`) *and* the append-only action journal are both built — the
    journal (`app/lib/editor/replay/journal_recorder.dart`, crash-torn-line repair) powers Watch-replay
