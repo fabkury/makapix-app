@@ -849,7 +849,7 @@
   "@contributeEditorBody": {"description": "Describes the option to draw in the built-in editor. \"Makapix Editor\" is a product name."},
   "contributeUploadTitle": "Upload a file",
   "@contributeUploadTitle": {"description": "Title of the option to upload an existing image file as a post."},
-  "contributeUploadBody": "Post a PNG, GIF, WebP, or BMP straight from your device — no editing needed.",
+  "contributeUploadBody": "Post a PNG, GIF, WebP, or BMP straight from your device, no editing needed.",
   "@contributeUploadBody": {"description": "Describes the upload option. Keep the format names."},
   "contributeReadError": "Could not read that file.",
   "@contributeReadError": {"description": "Toast when the picked file could not be read."},
