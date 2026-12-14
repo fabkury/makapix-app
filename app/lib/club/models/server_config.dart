@@ -140,6 +140,11 @@ class ClubServerConfig {
   /// (messages/0011-profile-banner/0001). Rendering does not consult this.
   final int? profileBannerPositionMax;
 
+  /// `live_impressions` (messages/0021-live-impressions/0001): present and true means the
+  /// server has `GET /live/impressions` and the `live.impressions` hint, and the Contribute
+  /// page may show "Live on players". False (or absent) keeps the section hidden.
+  final bool liveImpressions;
+
   const ClubServerConfig({
     required this.upload,
     this.maxCommentDepth = 2,
@@ -150,6 +155,7 @@ class ClubServerConfig {
     this.moderation,
     this.maxMentionsPerText,
     this.profileBannerPositionMax,
+    this.liveImpressions = false,
   });
 
   /// Whether choosing a profile banner may be offered.
@@ -179,6 +185,7 @@ class ClubServerConfig {
         maxMentionsPerText: (j['max_mentions_per_text'] as num?)?.toInt(),
         // No default: absent key must stay null (choosing a banner stays hidden).
         profileBannerPositionMax: (j['profile_banner_position_max'] as num?)?.toInt(),
+        liveImpressions: j['live_impressions'] == true,
       );
 
   /// Baked-in fallback (mirrors vault.py) for offline / fetch failure.

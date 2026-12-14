@@ -9,7 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// One `hint` event, or the app's own [resync] after the stream came back from a gap.
 class LiveHint {
-  /// `post.reactions` · `post.comments` · `post` · `feed.recent` · `feed.promoted` · `pulse`.
+  /// `post.reactions` · `post.comments` · `post` · `feed.recent` · `feed.promoted` · `pulse` ·
+  /// `live.impressions`.
   /// Topics this build does not know are passed on and match nothing.
   final String topic;
 
@@ -27,6 +28,9 @@ class LiveHint {
   static const String feedRecent = 'feed.recent';
   static const String feedPromoted = 'feed.promoted';
   static const String pulse = 'pulse';
+
+  /// At least one new showing on a player exists (messages/0021-live-impressions/0001).
+  static const String liveImpressions = 'live.impressions';
 
   /// Not a server topic: hints are not replayed, so after an unexpected gap in the stream
   /// everything on screen checks itself once.

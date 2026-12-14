@@ -418,7 +418,7 @@ class _ClubHomePageState extends ConsumerState<ClubHomePage> {
                   if (kind != null)
                     _feedBody(kind)
                   else if (i == _contributePage)
-                    const ContributePage()
+                    ContributePage(active: _page == _contributePage)
                   else if (i == _pulsePage)
                     const PulseView()
                   else

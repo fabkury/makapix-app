@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../anim/animation_timeline.dart';
 import '../publish/publish_draft.dart';
 import '../state/edit_bridge.dart';
+import '../state/live_impressions.dart';
 import 'publish_page.dart';
+import 'widgets/live_on_players.dart';
 
 /// The Contribute page — a peer to the feeds (it sits left of Recommended in the swipe pager).
 ///
@@ -17,8 +19,15 @@ import 'publish_page.dart';
 /// which device you're on (this client is always a phone/tablet): draw it in the native Makapix
 /// Editor, or upload an image file directly (skipping the editor). The editor hands `lib/club`
 /// only bytes; a direct upload hands its file's bytes straight to the same publish flow.
+///
+/// Under the two options, in the space they leave, "Live on players" shows what players are
+/// displaying right now ([LiveOnPlayers], messages/0021-live-impressions/).
 class ContributePage extends ConsumerStatefulWidget {
-  const ContributePage({super.key});
+  /// Whether this page is the one showing in the Club home's pager. "Live on players" asks
+  /// the server only then.
+  final bool active;
+
+  const ContributePage({super.key, this.active = true});
   @override
   ConsumerState<ContributePage> createState() => _ContributePageState();
 }
@@ -27,6 +36,24 @@ class _ContributePageState extends ConsumerState<ContributePage> {
   // Directly uploadable image formats — the four the server's vault accepts.
   static const List<String> _uploadFormats = ['png', 'gif', 'webp', 'bmp'];
   bool _picking = false;
+
+  // "Live on players" shows as many rows as fit under the two options without making the
+  // page scroll. The options' height depends on the language and the text size, so it is
+  // measured after each layout; three rows show even where that makes the page scroll.
+  static const double _padTop = 24, _padBottom = 24;
+  static const int _minLiveRows = 3;
+  final _optionsKey = GlobalKey();
+  int _liveRows = _minLiveRows;
+
+  void _fitLiveRows(double viewportHeight) {
+    final box = _optionsKey.currentContext?.findRenderObject();
+    if (!mounted || box is! RenderBox || !box.hasSize || !viewportHeight.isFinite) return;
+    final free =
+        viewportHeight - _padTop - _padBottom - box.size.height - LiveOnPlayers.headerHeight;
+    final rows =
+        (free / LiveOnPlayers.rowHeight).floor().clamp(_minLiveRows, kLiveImpressionsLimit);
+    if (rows != _liveRows) setState(() => _liveRows = rows);
+  }
 
   void _openEditor() => ref.read(openEditorProvider.notifier).state++;
 
@@ -111,15 +138,34 @@ class _ContributePageState extends ConsumerState<ContributePage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l10n = context.l10n;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+    return LayoutBuilder(builder: (context, constraints) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _fitLiveRows(constraints.maxHeight));
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(20, _padTop, 20, _padBottom),
+        children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Column(
+                    key: _optionsKey,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _options(cs, l10n),
+                  ),
+                  LiveOnPlayers(active: widget.active, maxRows: _liveRows),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  List<Widget> _options(ColorScheme cs, AppLocalizations l10n) => [
                 Text(l10n.contribute,
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
@@ -144,13 +190,7 @@ class _ContributePageState extends ConsumerState<ContributePage> {
                   onTap: _uploadFile,
                   busy: _picking,
                 ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+      ];
 }
 
 /// A large, tappable contribute option: icon + title + one-line pitch.

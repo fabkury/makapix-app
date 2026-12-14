@@ -4,6 +4,7 @@ import '../api/auth_api.dart';
 import '../api/edit_api.dart';
 import '../api/feed_api.dart';
 import '../api/lineage_api.dart';
+import '../api/live_api.dart';
 import '../api/mentions_api.dart';
 import '../api/mkpx_api.dart';
 import '../api/moderation_api.dart';
@@ -43,3 +44,4 @@ final moderationApiProvider =
     Provider<ModerationApi>((ref) => ModerationApi(ref.watch(clubApiClientProvider)));
 final safetyApiProvider =
     Provider<SafetyApi>((ref) => SafetyApi(ref.watch(clubApiClientProvider)));
+final liveApiProvider = Provider<LiveApi>((ref) => LiveApi(ref.watch(clubApiClientProvider)));
