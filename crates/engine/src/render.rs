@@ -5,7 +5,7 @@
 use crate::buffer::{RgbaBuffer, TILE};
 use crate::coat::StrokeCoat;
 use crate::color::{self, Rgba8};
-use crate::document::{Document, Frame, Layer};
+use crate::document::{BlendMode, Document, Frame, Layer};
 use crate::geom::{IRect, Point};
 use std::borrow::Cow;
 
@@ -69,8 +69,37 @@ pub fn composite_frame(frame: &Frame, src: IRect) -> RgbaBuffer {
 /// plain composite instead of painting the wrong layer [audit F-29]. A frame-scope erase
 /// (ADR 0043) previews on every layer of its frozen list, each through the same `resolve`.
 pub fn composite_frame_ov(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>) -> RgbaBuffer {
+    composite_frame_under(frame, src, coat, None)
+}
+
+/// A picture slipped into a frame's layer stack for display only: the onion skin's ghosts.
+/// `pixels` is `src`-sized (output coordinates) and is laid, as a Normal layer at full opacity,
+/// just beneath the layer at index `at`; an `at` past the top lays it over the whole frame.
+#[derive(Clone, Copy)]
+pub struct Underlay<'a> {
+    pub at: usize,
+    pub pixels: &'a RgbaBuffer,
+}
+
+fn lay_under(out: &mut RgbaBuffer, pixels: &RgbaBuffer) {
+    let all = IRect::new(0, 0, out.width(), out.height());
+    for_present_pixels_in(pixels, all, |x, y| {
+        let s = pixels.get(x, y);
+        if s.a != 0 {
+            let dst = out.get(x, y);
+            out.set(x, y, color::composite(BlendMode::Normal, s, dst, 255));
+        }
+    });
+}
+
+/// [`composite_frame_ov`] with an [`Underlay`] in the stack. The layers above it blend against
+/// it as they would against a layer.
+pub fn composite_frame_under(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>, under: Option<Underlay>) -> RgbaBuffer {
     let mut out = RgbaBuffer::new(src.w, src.h);
-    for layer in frame.layers.iter() {
+    for (index, layer) in frame.layers.iter().enumerate() {
+        if let Some(u) = under.filter(|u| u.at == index) {
+            lay_under(&mut out, u.pixels);
+        }
         if !layer.visible || layer.opacity == 0 {
             continue;
         }
@@ -120,6 +149,94 @@ pub fn composite_frame_ov(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>) 
                     out.set(lx, ly, color::composite(layer.blend, s, dst, layer.opacity));
                 }
             }
+        }
+    }
+    if let Some(u) = under.filter(|u| u.at >= frame.layers.len()) {
+        lay_under(&mut out, u.pixels);
+    }
+    out
+}
+
+/// How onion skin draws its ghosts. View state: the shell owns the values and sets them through
+/// `Session::set_onion`; never journaled, never saved, no part of the document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnionSkin {
+    /// How many frames before the active one are ghosted, `0..=ONION_MAX`.
+    pub prev: u8,
+    /// How many frames after it.
+    pub next: u8,
+    /// The opacity of the nearest ghost, in 255ths. A ghost `d` frames away shows at `1/d` of it.
+    pub opacity: u8,
+    /// Pull the ghosts' colors halfway to red (before) and blue (after), so the two sides read
+    /// apart. Off shows the frames' own colors.
+    pub tint: bool,
+    /// Ghost one layer of each neighbor, the one at the active layer's place in the stack,
+    /// instead of the whole frame.
+    pub layer_only: bool,
+    /// Lay the ghosts over the frame instead of beneath it (beneath the active layer when
+    /// `layer_only`): the only placement that shows on a frame with no transparency.
+    pub front: bool,
+}
+
+/// The most frames onion skin ghosts on one side.
+pub const ONION_MAX: u8 = 3;
+
+impl Default for OnionSkin {
+    fn default() -> Self {
+        OnionSkin { prev: 1, next: 1, opacity: 128, tint: true, layer_only: true, front: false }
+    }
+}
+
+/// One neighbor frame to ghost.
+pub struct Ghost<'a> {
+    pub frame: &'a Frame,
+    /// After the active frame (blue when tinted); false is before it (red).
+    pub next: bool,
+    /// How many played frames away, from 1.
+    pub dist: u8,
+}
+
+const ONION_PREV_TINT: (u8, u8, u8) = (255, 64, 64);
+const ONION_NEXT_TINT: (u8, u8, u8) = (64, 96, 255);
+
+/// The ghosts of `ghosts`, flattened into one `src`-sized picture: each frame's own pixels at
+/// the opacity its distance earns, farthest first so the nearest lies on top (a frame before
+/// over the one after at the same distance). `layer` is the stack index to ghost when
+/// `skin.layer_only`; a neighbor with no layer there, or a hidden one, adds nothing.
+pub fn onion_ghosts(ghosts: &[Ghost], layer: usize, skin: &OnionSkin, src: IRect) -> RgbaBuffer {
+    let mut out = RgbaBuffer::new(src.w, src.h);
+    let mut order: Vec<&Ghost> = ghosts.iter().filter(|g| g.dist != 0).collect();
+    order.sort_by_key(|g| (std::cmp::Reverse(g.dist), !g.next));
+    for g in order {
+        let alpha = skin.opacity as u32 / g.dist as u32;
+        if alpha == 0 {
+            continue;
+        }
+        let tint = if g.next { ONION_NEXT_TINT } else { ONION_PREV_TINT };
+        let mut put = |x: i32, y: i32, c: Rgba8, alpha: u32| {
+            let a = (c.a as u32 * alpha + 127) / 255;
+            if a == 0 {
+                return;
+            }
+            let half = |v: u8, t: u8| (v as u16 + t as u16).div_ceil(2) as u8;
+            let c = if skin.tint {
+                Rgba8::new(half(c.r, tint.0), half(c.g, tint.1), half(c.b, tint.2), a as u8)
+            } else {
+                Rgba8::new(c.r, c.g, c.b, a as u8)
+            };
+            let dst = out.get(x, y);
+            out.set(x, y, color::composite(BlendMode::Normal, c, dst, 255));
+        };
+        if skin.layer_only {
+            let Some(l) = g.frame.layers.get(layer).filter(|l| l.visible && l.opacity != 0) else {
+                continue;
+            };
+            let alpha = (alpha * l.opacity as u32 + 127) / 255;
+            let px = l.shown();
+            for_present_pixels_in(&px, src, |sx, sy| put(sx - src.x, sy - src.y, px.get(sx, sy), alpha));
+        } else {
+            let flat = composite_frame(g.frame, src);
+            for_present_pixels_in(&flat, IRect::new(0, 0, src.w, src.h), |x, y| put(x, y, flat.get(x, y), alpha));
         }
     }
     out
@@ -192,8 +309,8 @@ pub fn composite_active(doc: &Document) -> RgbaBuffer {
 /// Overlay options for display rendering (engine-side; the shell may also draw these).
 #[derive(Clone, Default)]
 pub struct Overlays<'a> {
-    pub onion_prev: Option<&'a Frame>,
-    pub onion_next: Option<&'a Frame>,
+    /// The onion skin's ghosts ([`onion_ghosts`]) and where in the stack they lie.
+    pub onion: Option<Underlay<'a>>,
     pub grid: bool,
     pub checker_bg: bool,
     /// Precision-mode reticle position (off-finger draw-by-button). Drawn last, on top.
@@ -226,14 +343,7 @@ pub fn render_display(frame: &Frame, src: IRect, ov: &Overlays) -> RgbaBuffer {
             }
         }
     }
-    if let Some(prev) = ov.onion_prev {
-        blit_onion(&mut out, prev, src, Rgba8::new(255, 80, 80, 64));
-    }
-    if let Some(next) = ov.onion_next {
-        blit_onion(&mut out, next, src, Rgba8::new(80, 80, 255, 64));
-    }
-
-    let flat = composite_frame_ov(frame, src, ov.coat);
+    let flat = composite_frame_under(frame, src, ov.coat, ov.onion);
     for_present_pixels_in(&flat, IRect::new(0, 0, w, h), |x, y| {
         let c = flat.get(x, y);
         if c.a != 0 {
@@ -276,15 +386,6 @@ fn draw_reticle(out: &mut RgbaBuffer, c: Point) {
     for &(dx, dy) in &[(-2, -2), (2, -2), (-2, 2), (2, 2)] {
         put(c.x + dx, c.y + dy);
     }
-}
-
-fn blit_onion(out: &mut RgbaBuffer, frame: &Frame, src: IRect, tint: Rgba8) {
-    let flat = composite_frame(frame, src);
-    for_present_pixels_in(&flat, IRect::new(0, 0, src.w, src.h), |x, y| {
-        if flat.get(x, y).a != 0 {
-            out.blend_over(x, y, tint);
-        }
-    });
 }
 
 #[cfg(test)]

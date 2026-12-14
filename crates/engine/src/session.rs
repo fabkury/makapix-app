@@ -25,6 +25,7 @@ mod checkpoint; // replay checkpoints (Journal scrubbing) — same private-state
 mod frames; // frame-set batch verbs (ADR 0031) — same seam
 mod layers; // layer-set batch verbs (ADR 0033) — same seam
 mod sprite; // the sprite stamp and its unjournaled draft (ADR 0059)
+mod onion; // onion skin ghosts and the flip (ADR 0087): view state, no verbs
 mod mask; // the mask stamp and its unjournaled draft (ADR 0039) — same seam
 mod parse;
 pub use checkpoint::{CHECKPOINT_BYTE_BUDGET, MAX_CHECKPOINTS};
@@ -1011,6 +1012,10 @@ pub struct Session {
     /// True while `Repeat()` or `Echo()` re-executes a record: the arming the re-executed verbs
     /// do must not push the strip.
     echo_replaying: bool,
+    /// How onion skin draws (ADR 0087). View state set by the shell; never journaled or saved.
+    onion: render::OnionSkin,
+    /// The ghosts last drawn (see session/onion.rs).
+    onion_cache: std::cell::RefCell<Option<onion::OnionCache>>,
     /// The pending Effect preview (ADR 0064): display-only, dropped by the next verb.
     effect_preview: Option<effects::EffectPreview>,
     /// The Effect list `CopyEffects` remembered for `PasteEffects` (ADR 0064). Dies with the
@@ -1083,6 +1088,8 @@ impl Session {
             note: None,
             echo_strip: Vec::new(),
             echo_replaying: false,
+            onion: render::OnionSkin::default(),
+            onion_cache: std::cell::RefCell::new(None),
             effect_preview: None,
             effects_clipboard: None,
             live_write: false,
@@ -1336,15 +1343,8 @@ impl Session {
     }
 
     pub fn display_bytes(&self, onion: bool, grid: bool, checker: bool) -> Vec<u8> {
-        // Onion neighbors wrap around the ends — all animations are loops, so frame 0's
-        // "previous" is the last frame and the last frame's "next" is frame 0. They are the
-        // nearest frames that play: hidden frames are stepped over (ADR 0082). No other frame
-        // playing means no neighbor; when prev and next are the same frame it is shown once
-        // (as prev) rather than blitted twice with both tints.
-        let (prev, next) = if onion { self.onion_neighbors() } else { (None, None) };
         let ov = render::Overlays {
-            onion_prev: prev.map(|i| &self.doc.frames[i]),
-            onion_next: next.map(|i| &self.doc.frames[i]),
+            onion: None, // set below, once the frame on display is known
             grid,
             checker_bg: checker,
             // The reticle is now drawn by the UI as a thin, screen-space, marching-ants overlay
@@ -1378,6 +1378,9 @@ impl Session {
             }
         }
         let frame = preview.as_ref().unwrap_or_else(|| self.doc.active_frame());
+        // Onion skin (ADR 0087): the neighbor frames' ghosts, laid into this frame's stack.
+        let ghosts = if onion { self.onion_underlay(frame) } else { None };
+        let ov = render::Overlays { onion: ghosts.as_ref().map(|(at, px)| render::Underlay { at: *at, pixels: px }), ..ov };
         // Render the whole storage area so the tool previews (which draw in storage coordinates) need
         // no offset; then crop to the canvas for the normal view, or emit the whole thing (gutter
         // dimmed) for the overscan view. [perf: storage-sized checker fill — optimize if it bites]
@@ -1385,6 +1388,12 @@ impl Session {
         self.draw_tool_preview(&mut buf, frame);
         self.mask_draft_paint_raw(&mut buf); // only on an uneditable layer (see session/mask.rs)
         self.sprite_draft_paint_raw(&mut buf); // likewise (see session/sprite.rs)
+        self.finish_display(buf)
+    }
+
+    /// The last step of every editing display: the canvas window of a storage-sized picture, or
+    /// all of it with the gutter dimmed under the overscan view.
+    fn finish_display(&self, mut buf: RgbaBuffer) -> Vec<u8> {
         if self.settings.overscan_view {
             self.dim_gutter(&mut buf); // darken the off-canvas gutter so the canvas stands out
             buf.to_rgba_bytes()
@@ -6287,17 +6296,6 @@ impl Session {
         self.doc.frames.iter().take(index).map(|f| f.play_us()).sum()
     }
 
-    /// The frames onion skin shows around the active one: the nearest frame that is not hidden
-    /// before it and after it, wrapping around the roll. `next` is `None` when it would be the
-    /// same frame as `prev`.
-    pub fn onion_neighbors(&self) -> (Option<usize>, Option<usize>) {
-        let af = self.doc.active_frame;
-        let n = self.doc.frames.len();
-        let shown = |i: &usize| !self.doc.frames[*i].hidden;
-        let prev = (1..n).map(|d| (af + n - d) % n).find(shown);
-        let next = (1..n).map(|d| (af + d) % n).find(shown);
-        (prev, if next == prev { None } else { next })
-    }
     pub fn pause(&mut self) {
         self.playing = false;
     }

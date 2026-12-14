@@ -171,6 +171,49 @@ pub extern "C" fn mkpx_display(
     bytes.len() as c_int
 }
 
+/// Set how onion skin draws (ADR 0087): how many frames before and after are ghosted (0 to 3
+/// each), the nearest ghost's opacity in 255ths, and three switches: tint the two sides red
+/// and blue, ghost only the layer at the active layer's place, lay the ghosts over the frame.
+/// View state: `mkpx_display` reads it when its `onion` argument is set. Never journaled.
+#[no_mangle]
+pub extern "C" fn mkpx_set_onion(
+    ptr: *mut Session,
+    prev: u32,
+    next: u32,
+    opacity: u32,
+    tint: c_int,
+    layer_only: c_int,
+    front: c_int,
+) {
+    if let Some(s) = session(ptr) {
+        s.set_onion(makapix_engine::render::OnionSkin {
+            prev: prev.min(255) as u8,
+            next: next.min(255) as u8,
+            opacity: opacity.min(255) as u8,
+            tint: tint != 0,
+            layer_only: layer_only != 0,
+            front: front != 0,
+        });
+    }
+}
+
+/// The flip (ADR 0087): fill `out` with the nearest frame that plays before the active one
+/// (after it when `next`), alone, in the shape and size `mkpx_display` writes. Returns bytes
+/// written, or -1 if the buffer is too small.
+#[no_mangle]
+pub extern "C" fn mkpx_display_flip(ptr: *mut Session, next: c_int, checker: c_int, out: *mut u8, cap: usize) -> c_int {
+    let s = match session(ptr) {
+        Some(s) => s,
+        None => return -1,
+    };
+    let bytes = s.flip_bytes(next != 0, checker != 0);
+    if bytes.len() > cap || out.is_null() {
+        return -1;
+    }
+    unsafe { slice::from_raw_parts_mut(out, bytes.len()).copy_from_slice(&bytes) };
+    bytes.len() as c_int
+}
+
 /// Fill `out` with a specific frame's composited RGBA (no overlays).
 #[no_mangle]
 pub extern "C" fn mkpx_composite_frame(ptr: *mut Session, frame: u32, out: *mut u8, cap: usize) -> c_int {

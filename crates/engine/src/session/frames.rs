@@ -881,19 +881,19 @@ mod tests {
     #[test]
     fn onion_skin_shows_the_nearest_frames_that_play() {
         let mut s = roll(6);
-        assert_eq!(s.onion_neighbors(), (Some(5), Some(1)));
+        assert_eq!(s.onion_ghost_frames(), vec![(5, false, 1), (1, true, 1)]);
         s.run_script("SetFramesHidden(0-1 5, 1)").unwrap(); // shown: 2 3 4
-        assert_eq!(s.onion_neighbors(), (Some(4), Some(2)), "from hidden frame 0");
+        assert_eq!(s.onion_ghost_frames(), vec![(4, false, 1), (2, true, 1)], "from hidden frame 0");
         s.run_script("SetActiveFrame(3)").unwrap();
-        assert_eq!(s.onion_neighbors(), (Some(2), Some(4)));
+        assert_eq!(s.onion_ghost_frames(), vec![(2, false, 1), (4, true, 1)]);
         s.run_script("SetActiveFrame(2)").unwrap();
-        assert_eq!(s.onion_neighbors(), (Some(4), Some(3)), "wraps over the hidden ones");
+        assert_eq!(s.onion_ghost_frames(), vec![(4, false, 1), (3, true, 1)], "wraps over the hidden ones");
         s.run_script("SetFramesHidden(4, 1)").unwrap(); // shown: 2 3
-        assert_eq!(s.onion_neighbors(), (Some(3), None), "one neighbor is shown once");
+        assert_eq!(s.onion_ghost_frames(), vec![(3, false, 1)], "one neighbor is shown once");
         s.run_script("SetFramesHidden(3, 1)").unwrap(); // shown: 2
-        assert_eq!(s.onion_neighbors(), (None, None));
+        assert_eq!(s.onion_ghost_frames(), vec![]);
         s.run_script("SetActiveFrame(0)").unwrap();
-        assert_eq!(s.onion_neighbors(), (Some(2), None), "a hidden frame still sees the one that plays");
+        assert_eq!(s.onion_ghost_frames(), vec![(2, false, 1)], "a hidden frame still sees the one that plays");
     }
 
     #[test]
