@@ -922,6 +922,11 @@ extension _EditorLive on _EditorPageState {
   /// buttons) changes the active frame and the sheet shows the layer at the same place in that
   /// frame's stack, the top one when the stack is shorter. Both are refused while a slider is
   /// being dragged: its preview belongs to the layer the drag began on.
+  ///
+  /// A frame change keeps the open Effect's settings open when the layer the sheet lands on has
+  /// an Effect of the same kind at the same place in its list (2026-12-14, asked for by
+  /// Monster): always so after Duplicate frame, whose copy has the same Effects. Otherwise, and
+  /// on a mini-stack tap, the settings close: the Effects are another layer's.
   Future<void> _openEffectsSheet(int layer, {int? expand}) async {
     if (!liveLayersOn) return;
     if (_playing) _pause();
@@ -929,6 +934,7 @@ extension _EditorLive on _EditorPageState {
     // go of first, since the sheet's own sliders preview the same Effect.
     if (_tf != null) _closeTfBox(commit: false, back: false);
     int? open = expand; // the Effect whose settings are showing
+    String? openKind; // its kind, as of the last build
     final drag = <String, double>{};
     final (tw, th) = _thumbSize();
     final stripTileW = (40.0 * tw / th).clamp(26.0, 72.0);
@@ -955,10 +961,17 @@ extension _EditorLive on _EditorPageState {
       busy: () => drag.isNotEmpty,
       frameChanged: () {
         if (!(sheetCtx?.mounted ?? false)) return;
-        final count = _layerList().length;
+        final layers = _layerList();
+        final count = layers.length;
         sheetSetState!(() {
           if (count > 0 && layer >= count) layer = count - 1;
-          open = null; // the Effects are another layer's
+          // The same Effect at the same place (a duplicated frame, or a frame set up alike):
+          // its settings stay open. Anything else closes them.
+          final i = open;
+          if (i != null) {
+            final list = count > 0 ? layerFx(layers[layer]) : null;
+            if (list == null || i >= list.length || list[i].kind != openKind) open = null;
+          }
         });
         // Post-frame: the mini-stack must lay out the new frame's stack first.
         WidgetsBinding.instance.addPostFrameCallback((_) => showCur());
@@ -987,6 +1000,7 @@ extension _EditorLive on _EditorPageState {
         final figureLive = layerLive(map);
         final figure = figureLive != null && figureLive.isFigure ? LiveShape.parse(figureLive.spec) : null;
         if (open != null && open! >= list.length) open = null;
+        openKind = open == null ? null : list[open!].kind;
 
         void run(String dsl) {
           _send('CancelEffectPreview()', activity: false);
