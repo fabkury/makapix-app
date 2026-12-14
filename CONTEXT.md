@@ -272,6 +272,13 @@ once and each can be switched off without removing it. A Gradient overlay is pla
 canvas: Edit in its settings opens it as a Draft of the Gradient tool (ADR 0075).
 _Avoid_: style (reserved for a saved set of Effects, should one exist), filter, layer style, fx
 
+**Transform box**:
+A Transform Effect open on the canvas for editing (ADR 0086): the outline of the layer's
+content as the Transform shows it, with a handle on each corner (scale), a round knob (turn), a
+cross (the pivot), and a drag of the content itself (move). It counts as the open Draft, with
+the Commit pill, though the engine holds none: the shell drives it on the Effect preview.
+_Avoid_: free transform (a tool for every layer, which this is not), bounding box, gizmo
+
 **Rasterize**:
 To turn a Live layer into a Pixel layer that looks the same. The settings are gone; undo
 brings them back.
