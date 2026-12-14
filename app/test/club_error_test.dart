@@ -117,7 +117,7 @@ void main() {
     test('a lost connection keeps its own message', () {
       final e = ClubError.fromDio(DioException(
           requestOptions: RequestOptions(), type: DioExceptionType.connectionError));
-      expect(e.describe(headline), 'Network error — check your connection.');
+      expect(e.describe(headline), 'Network error. Check your connection.');
     });
 
     test('clubErrorText falls back to the headline for other errors', () {

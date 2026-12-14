@@ -363,14 +363,14 @@ void main() {
     });
 
     test('report_resolved copy names the subject, never the action (D22)', () {
-      expect(reportResolvedText(post()), 'Thanks — we\'ve reviewed your report on "Sunset".');
+      expect(reportResolvedText(post()), 'Thanks, we\'ve reviewed your report on "Sunset".');
       expect(reportResolvedText(comment()),
-          'Thanks — we\'ve reviewed your report on a comment on "Sunset".');
-      expect(reportResolvedText(user()), 'Thanks — we\'ve reviewed your report on @spammy.');
+          'Thanks, we\'ve reviewed your report on a comment on "Sunset".');
+      expect(reportResolvedText(user()), 'Thanks, we\'ve reviewed your report on @spammy.');
       expect(
           reportResolvedText(
               ClubNotification.fromJson({'id': '9', 'notification_type': 'report_resolved'})),
-          'Thanks — we\'ve reviewed your report.');
+          'Thanks, we\'ve reviewed your report.');
     });
   });
 
