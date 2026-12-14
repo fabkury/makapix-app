@@ -7636,6 +7636,26 @@ Tap(5,5)";
     }
 
     #[test]
+    fn layer_bounds_frames_one_layers_own_pixels() {
+        let mut s = Session::new(32, 32);
+        assert_eq!(s.layer_bounds(0, 0), None, "an empty layer");
+        s.settings.primary = Rgba8::WHITE;
+        s.tap(10, 12);
+        s.tap(13, 20);
+        s.add_layer();
+        s.tap(2, 3);
+        assert_eq!(s.layer_bounds(0, 0), Some(IRect::new(10, 12, 4, 9)));
+        assert_eq!(s.layer_bounds(0, 1), Some(IRect::new(2, 3, 1, 1)));
+        assert_eq!(s.layer_bounds(0, 2), None, "no such layer");
+        assert_eq!(s.layer_bounds(1, 0), None, "no such frame");
+        // The gutter counts, and an Effect does not: the box is where the pixels are stored.
+        s.nudge_layers(-3, 0);
+        assert_eq!(s.layer_bounds(0, 1), Some(IRect::new(-1, 3, 1, 1)));
+        s.run_script("AddEffect(0,transform,16,16,5,0,2000,2000,0,0,0,none,plain,1000)").unwrap();
+        assert_eq!(s.layer_bounds(0, 0), Some(IRect::new(10, 12, 4, 9)));
+    }
+
+    #[test]
     fn crop_to_selection_resizes() {
         let mut s = Session::new(32, 32);
         s.settings.primary = Rgba8::WHITE;

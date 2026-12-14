@@ -61,6 +61,8 @@ typedef _LayerThumbC = Int32 Function(Pointer<Void>, Uint32, Uint32, Uint32, Uin
 typedef _LayerThumbD = int Function(Pointer<Void>, int, int, int, int, Pointer<Uint8>, int);
 typedef _LayerHashC = Uint64 Function(Pointer<Void>, Uint32, Uint32);
 typedef _LayerHashD = int Function(Pointer<Void>, int, int);
+typedef _LayerBoundsC = Pointer<Utf8> Function(Pointer<Void>, Uint32, Uint32);
+typedef _LayerBoundsD = Pointer<Utf8> Function(Pointer<Void>, int, int);
 typedef _SaveC = Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint64>);
 typedef _SaveD = Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint64>);
 typedef _SaveMetaC = Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint8>, IntPtr, Pointer<Uint64>);
@@ -290,6 +292,8 @@ class Engine {
   late final _U64D _saveEstimate = _lib.lookupFunction<_U64C, _U64D>('mkpx_save_estimate');
   late final _StateD _contentBounds = _lib.lookupFunction<_StateC, _StateD>('mkpx_content_bounds');
   late final _StateD _selectionBounds = _lib.lookupFunction<_StateC, _StateD>('mkpx_selection_bounds');
+  late final _LayerBoundsD _layerBounds =
+      _lib.lookupFunction<_LayerBoundsC, _LayerBoundsD>('mkpx_layer_bounds');
   late final _OutlineD _outline = _lib.lookupFunction<_OutlineC, _OutlineD>('mkpx_outline_mask');
   late final _U32D _outlinePresent = _lib.lookupFunction<_U32C, _U32D>('mkpx_outline_present');
   late final _U64D _playStatusRaw = _lib.lookupFunction<_U64C, _U64D>('mkpx_play_status');
@@ -485,6 +489,18 @@ class Engine {
   /// Bounding box of the current selection mask in canvas px (may reach into the gutter as
   /// negative / past-edge values), or null without a selection — seeds the Crop canvas rectangle.
   ({int x, int y, int w, int h})? selectionBounds() => _bounds(_selectionBounds);
+
+  /// Bounding box of what one layer holds (its own pixels, before any Effect), in canvas px;
+  /// it may reach into the gutter. Null for an empty layer. The Transform box frames the
+  /// layer's content with it.
+  ({int x, int y, int w, int h})? layerBounds(int frame, int layer) {
+    final p = _layerBounds(_s, frame, layer);
+    final s = p.toDartString();
+    _freeStr(p);
+    if (s.isEmpty) return null;
+    final v = s.split(',').map(int.parse).toList();
+    return (x: v[0], y: v[1], w: v[2], h: v[3]);
+  }
 
   ({int x, int y, int w, int h})? _bounds(_StateD fn) {
     final p = fn(_s);

@@ -338,6 +338,16 @@ impl Session {
         acc
     }
 
+    /// Bounding box of what one layer holds, in canvas coordinates: its own pixels, where they
+    /// are stored, before any Effect (a Transform shows them somewhere else). It reaches into
+    /// the gutter as negative or past-edge values. `None` for an empty layer or a bad index.
+    /// Read-only: the shell frames a layer's content with it (the Transform box).
+    pub fn layer_bounds(&self, frame: usize, layer: usize) -> Option<IRect> {
+        let o = self.doc.origin();
+        let b = self.doc.frames.get(frame)?.layers.get(layer)?.pixels.opaque_bounds()?;
+        Some(IRect::new(b.x - o.x, b.y - o.y, b.w, b.h))
+    }
+
     /// Shared crop: `bounds` is in **storage** coords. Shifts the whole old storage so the region's
     /// top-left lands at the new canvas top-left, keeping whatever surrounding gutter still fits.
     /// [SPEC §8]

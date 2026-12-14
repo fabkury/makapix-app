@@ -396,6 +396,18 @@ pub extern "C" fn mkpx_content_bounds(ptr: *mut Session) -> *mut c_char {
     }
 }
 
+/// Bounding box of what one layer holds (its own pixels, before any Effect), as a malloc'd
+/// `"x,y,w,h"` C string in canvas px, the gutter reachable as negative / past-edge values, or
+/// `""` for an empty layer or a bad index. The Transform box frames a layer's content with it.
+/// Free with `mkpx_free_string`.
+#[no_mangle]
+pub extern "C" fn mkpx_layer_bounds(ptr: *mut Session, frame: u32, layer: u32) -> *mut c_char {
+    match session(ptr).and_then(|s| s.layer_bounds(frame as usize, layer as usize)) {
+        Some(r) => cstring(&format!("{},{},{},{}", r.x, r.y, r.w, r.h)),
+        None => cstring(""),
+    }
+}
+
 /// Bounding box of the current selection mask in canvas px (gutter reachable as negative /
 /// past-edge values), as a malloc'd `"x,y,w,h"` C string — or `""` without a selection. Seeds the
 /// Crop canvas page's rectangle (ADR 0027). Free with `mkpx_free_string`.
