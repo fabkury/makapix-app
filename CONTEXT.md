@@ -161,6 +161,13 @@ artist drags it, under every tool. A pill holds symbols, never text.
 _Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a row-1 toggle
 such as the Draft chip or the Slow chip)
 
+**Swatches sheet**:
+The sheet that holds the palette's swatches while the **palette row** (row-2) is hidden
+(ADR 0090): up to three lanes of swatches, opened by a tap on the primary swatch pinned at the
+left of row-1. A tap on a color takes it and closes the sheet.
+_Avoid_: palette sheet, palette popup (the **Palettes page** is the full-screen page that
+manages whole palettes; the Swatches sheet only picks and edits colors of the active one)
+
 **History**:
 The list of the **steps** the editor can still undo or redo, newest on top, opened by holding
 the Undo or the Redo tile (ADR 0063). A step is one undo record, named after what made it. A
