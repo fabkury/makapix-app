@@ -269,7 +269,8 @@ identically because every refusal is a pure function of the document.
   where it survives; when it was the removed one, the layer now at the same index (clamped), or the
   replacement blank — the single `RemoveLayer` rule.
 - **Copy-to-frames when the active frame is in S:** the active frame gets a copy of its own layer
-  pushed on top, as the shipped verb does; the artist selected it.
+  pushed on top, as the shipped verb does; the artist selected it. Since 2026-12-14 (ADR 0088)
+  the copy is the active layer of every frame that receives one, the active frame included.
 - **Duration clamping** reports the pinned count, never refuses. Scale on a one-member set is
   fine; Reverse and Shift on a one-member set are no-ops without a record.
 - **Rotate on a non-square canvas** parks the overhang in the gutter (the storage rotates about its

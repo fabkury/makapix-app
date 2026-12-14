@@ -845,12 +845,15 @@ extension _EditorEngine on _EditorPageState {
   }
 
   /// Verbs that make one new layer and activate it — after any of these the layer strip scrolls
-  /// just enough to show it.
+  /// just enough to show it. The copies across frames count (ADR 0088): when the frame on screen
+  /// is among the targets its copy is the active layer; when it is not, the active layer has not
+  /// moved and showing it changes little.
   static bool _isNewLayerVerb(String dsl) {
     for (final part in dsl.split(';')) {
       final name = part.trim().split('(').first.trim();
       // l10n-ignore-start: engine verbs
       if (name == 'AddLayer' || name == 'AddLayerAt' || name == 'DuplicateLayer') return true;
+      if (name == 'CopyLayerToFrames' || name == 'CopyLayersToFrames') return true;
       // l10n-ignore-end
     }
     return false;

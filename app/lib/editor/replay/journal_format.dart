@@ -51,10 +51,13 @@ import 'dart:typed_data';
 /// different result. Epoch 11 (ADR 0085): a frame may last up to 4 s where the ceiling was 1 s,
 /// so an older journal's `SetFrameDurations` / `ScaleFrameDurations` (the Frames page sends what
 /// was asked and lets the engine pin it) that was pinned at 1 s replays to the longer duration.
-/// Only timing differs, never pixels.
+/// Only timing differs, never pixels. Epoch 12 (ADR 0088): `CopyLayerToFrames` /
+/// `CopyLayersToFrames` make the copy (of several, the topmost) the active layer of every frame
+/// that receives one, where each frame's active layer used to stay the layer it was, so an older
+/// journal's strokes on such a frame after the copy replay onto the copy.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 11;
+const int kJournalEpoch = 12;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.
