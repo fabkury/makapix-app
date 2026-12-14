@@ -327,6 +327,191 @@ class FxTransform {
 }
 
 
+/// The settings of a Transform Effect while the Transform box edits it (ADR 0086): the whole
+/// spec as numbers, and one method per handle of the box. Every method gives back new
+/// settings, in the ranges `fx::Transform::clamped` keeps, and changes one thing: a corner
+/// the scale, the knob the angle, the dot the pivot, a drag of the body the offset. So the
+/// numbers stay the artist's own; nothing is worked back out of a matrix.
+///
+/// Positions are continuous canvas pixels, as in [FxTransform].
+class TfEdit {
+  const TfEdit({
+    required this.px2,
+    required this.py2,
+    required this.ox,
+    required this.oy,
+    required this.sx,
+    required this.sy,
+    required this.rot,
+    required this.kx,
+    required this.ky,
+    required this.flipH,
+    required this.flipV,
+    required this.clean,
+    required this.cleanWidth,
+  });
+
+  /// As [FxTransform]; [clean] and [cleanWidth] (thousandths) are the cleanEdge resampling.
+  final int px2, py2, ox, oy, sx, sy, rot, kx, ky, cleanWidth;
+  final bool flipH, flipV, clean;
+
+  static const int minScale = 100, maxScale = 16000, maxCoord = 2048;
+
+  static TfEdit? parse(String spec) {
+    final g = FxTransform.parse(spec);
+    if (g == null) return null;
+    final t = spec.split(',');
+    return TfEdit(
+      px2: g.px2,
+      py2: g.py2,
+      ox: g.ox,
+      oy: g.oy,
+      sx: g.sx,
+      sy: g.sy,
+      rot: g.rot,
+      kx: g.kx,
+      ky: g.ky,
+      flipH: g.flipH,
+      flipV: g.flipV,
+      clean: t.length > 11 && t[11] == 'clean',
+      cleanWidth: t.length > 12 ? (int.tryParse(t[12]) ?? 1000) : 1000,
+    );
+  }
+
+  String get spec {
+    final flip = flipH && flipV ? 'both' : (flipH ? 'h' : (flipV ? 'v' : 'none'));
+    return 'transform,$px2,$py2,$ox,$oy,$sx,$sy,$rot,$kx,$ky,$flip,${clean ? 'clean' : 'plain'},$cleanWidth';
+  }
+
+  FxTransform get geo => FxTransform(
+      px2: px2, py2: py2, ox: ox, oy: oy, sx: sx, sy: sy, rot: rot, kx: kx, ky: ky, flipH: flipH, flipV: flipV);
+
+  TfEdit copyWith({
+    int? px2,
+    int? py2,
+    int? ox,
+    int? oy,
+    int? sx,
+    int? sy,
+    int? rot,
+    bool? flipH,
+    bool? flipV,
+    bool? clean,
+    int? cleanWidth,
+  }) =>
+      TfEdit(
+        px2: (px2 ?? this.px2).clamp(-2 * maxCoord, 2 * maxCoord),
+        py2: (py2 ?? this.py2).clamp(-2 * maxCoord, 2 * maxCoord),
+        ox: (ox ?? this.ox).clamp(-maxCoord, maxCoord),
+        oy: (oy ?? this.oy).clamp(-maxCoord, maxCoord),
+        sx: (sx ?? this.sx).clamp(minScale, maxScale),
+        sy: (sy ?? this.sy).clamp(minScale, maxScale),
+        rot: (rot ?? this.rot) % 6283, // non-negative in Dart
+        kx: kx,
+        ky: ky,
+        flipH: flipH ?? this.flipH,
+        flipV: flipV ?? this.flipV,
+        clean: clean ?? this.clean,
+        cleanWidth: (cleanWidth ?? this.cleanWidth).clamp(0, 2000),
+      );
+
+  /// Where the pivot is shown: the point the content turns and scales about.
+  (double, double) get pivotShown => (px2 / 2 + ox, py2 / 2 + oy);
+
+  /// The angle in radians, clockwise, in (-π, π].
+  double get angle {
+    var a = rot / 1000.0;
+    if (a > math.pi) a -= 2 * math.pi;
+    return a;
+  }
+
+  /// Turned to [rad] (clockwise). A dragged angle lands on whole degrees, so the quarter
+  /// turns, which the engine resamples exactly, can be reached by hand; a typed one
+  /// ([whole] false) keeps its decimal.
+  TfEdit turnedTo(double rad, {bool whole = true}) {
+    final r = whole ? (rad * 180 / math.pi).roundToDouble() * math.pi / 180 : rad;
+    return copyWith(rot: (r * 1000).round());
+  }
+
+  /// Scaled so that the content's point ([hx], [hy]) (a corner of the box, or the middle of
+  /// a side) is shown under the finger at ([qx], [qy]). Call it on the settings the drag began
+  /// with. With [lock] both scales change by one factor; otherwise each axis the handle is
+  /// off the pivot on ([onX], [onY]: a side handle moves one) takes its own. The finger past
+  /// the pivot gives the smallest scale, not a mirror image: the flips do that.
+  TfEdit scaledBy(double hx, double hy, double qx, double qy, {required bool lock, bool onX = true, bool onY = true}) {
+    final dx = hx - px2 / 2, dy = hy - py2 / 2;
+    final (mx, my) = geo.unapply(qx, qy);
+    final vx = mx - px2 / 2, vy = my - py2 / 2;
+    const near = 0.25; // a handle this close to the pivot on an axis cannot scale that axis
+    if (lock) {
+      final ux = onX ? dx : 0.0, uy = onY ? dy : 0.0;
+      final d2 = ux * ux + uy * uy;
+      if (d2 < near * near) return this;
+      var f = (vx * ux + vy * uy) / d2;
+      final lo = math.max(minScale / sx, minScale / sy), hi = math.min(maxScale / sx, maxScale / sy);
+      f = f.isFinite ? f.clamp(lo, hi).toDouble() : lo;
+      return copyWith(sx: (sx * f).round(), sy: (sy * f).round());
+    }
+    int axis(int s, double d, double v) {
+      if (d.abs() < near) return s;
+      final f = v / d;
+      return (f.isFinite && f > 0 ? s * f : minScale.toDouble()).round();
+    }
+
+    return copyWith(sx: onX ? axis(sx, dx, vx) : sx, sy: onY ? axis(sy, dy, vy) : sy);
+  }
+
+  /// The pivot put where ([qx], [qy]) is shown, with the picture left where it is: the offset
+  /// takes up the difference. The pivot sits on half pixels and the offset on whole ones, so
+  /// under a turn or a scale the picture can shift by up to half a pixel.
+  TfEdit pivotAt(double qx, double qy) {
+    final g = geo;
+    final (mx, my) = g.unapply(qx, qy);
+    final nx2 = (mx * 2).round().clamp(-2 * maxCoord, 2 * maxCoord);
+    final ny2 = (my * 2).round().clamp(-2 * maxCoord, 2 * maxCoord);
+    final (sx_, sy_) = g.apply(nx2 / 2, ny2 / 2);
+    return copyWith(px2: nx2, py2: ny2, ox: (sx_ - nx2 / 2).round(), oy: (sy_ - ny2 / 2).round());
+  }
+
+  /// Moved by whole pixels: the picture and the pivot shown go with it.
+  TfEdit movedBy(int dx, int dy) => copyWith(ox: ox + dx, oy: oy + dy);
+}
+
+/// The handles of the Transform box (ADR 0086), for the content box [box] under [t]: where
+/// each is shown, in continuous canvas pixels. Shared by the painter and the hit test.
+class TfHandles {
+  TfHandles(TfEdit t, this.box) {
+    final g = t.geo;
+    (double, double) at(double x, double y) => g.apply(x, y);
+    final l = box.$1, tp = box.$2, r = box.$3, b = box.$4;
+    corners = [at(l, tp), at(r, tp), at(r, b), at(l, b)];
+    sides = [at((l + r) / 2, tp), at(r, (tp + b) / 2), at((l + r) / 2, b), at(l, (tp + b) / 2)];
+    pivot = t.pivotShown;
+  }
+
+  /// The content box: left, top, right, bottom.
+  final (double, double, double, double) box;
+
+  /// Top-left, top-right, bottom-right, bottom-left of the content, as shown.
+  late final List<(double, double)> corners;
+
+  /// The middles of the top, right, bottom and left sides of the content, as shown.
+  late final List<(double, double)> sides;
+  late final (double, double) pivot;
+
+  /// The content's own point behind corner [i].
+  (double, double) cornerMade(int i) =>
+      (i == 0 || i == 3 ? box.$1 : box.$3, i < 2 ? box.$2 : box.$4);
+
+  /// The content's own point behind side [i].
+  (double, double) sideMade(int i) => switch (i) {
+        0 => ((box.$1 + box.$3) / 2, box.$2),
+        1 => (box.$3, (box.$2 + box.$4) / 2),
+        2 => ((box.$1 + box.$3) / 2, box.$4),
+        _ => (box.$1, (box.$2 + box.$4) / 2),
+      };
+}
+
 /// A Palettize [spec] aimed at palette [index] (the engine fills the colors in).
 String fxPalettizeAim(String spec, int index) => 'palettize,$index,${fxTok(spec, 2) == 'dither' ? 'dither' : 'plain'}';
 

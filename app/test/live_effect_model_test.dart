@@ -208,4 +208,84 @@ void main() {
       expect(tf('transform,12,8,0,0,2000,2000,0,0,0,none,plain,1000').zoom, closeTo(2, 1e-9));
     });
   });
+
+  group('the Transform box (ADR 0086)', () {
+    TfEdit ed(String spec) => TfEdit.parse(spec)!;
+    // An 8 x 4 block of content from (4, 6), pivot on its center (8, 8).
+    const box = (4.0, 6.0, 12.0, 10.0);
+    const plain = 'transform,16,16,0,0,1000,1000,0,0,0,none,plain,1000';
+
+    test('the settings round-trip through the spec, in the engine\'s ranges', () {
+      const spec = 'transform,10,-7,3,-2,1500,750,785,250,-125,both,clean,1250';
+      expect(ed(spec).spec, spec);
+      final wide = ed(plain).copyWith(sx: 5, sy: 99999, rot: -1571, ox: 9000);
+      expect((wide.sx, wide.sy, wide.rot, wide.ox), (100, 16000, 4712, 2048));
+      expect(TfEdit.parse('outline,#000000FF,outside,round,2'), isNull);
+    });
+
+    test('a corner under the finger sets the scale, about the pivot', () {
+      final t = ed(plain);
+      final h = TfHandles(t, box);
+      expect(h.corners[2], (12.0, 10.0));
+      // The bottom-right corner dragged twice as far from the pivot: twice the size.
+      final (cx, cy) = h.cornerMade(2);
+      final doubled = t.scaledBy(cx, cy, 16, 12, lock: true);
+      expect((doubled.sx, doubled.sy), (2000, 2000));
+      expect(TfHandles(doubled, box).corners[2], (16.0, 12.0), reason: 'the corner is under the finger');
+      // Unlocked, each axis follows the finger on its own.
+      final free = t.scaledBy(cx, cy, 14, 9, lock: false);
+      expect((free.sx, free.sy), (1500, 500));
+      // Past the pivot: the smallest scale, never a mirror image.
+      final past = t.scaledBy(cx, cy, 2, 2, lock: false);
+      expect((past.sx, past.sy), (100, 100));
+      expect((past.flipH, past.flipV), (false, false));
+      // A side moves one axis.
+      final (sxm, sym) = h.sideMade(1);
+      final wide = t.scaledBy(sxm, sym, 20, 3, lock: false, onY: false);
+      expect((wide.sx, wide.sy), (3000, 1000));
+    });
+
+    test('a corner follows the finger under a turn and a flip too', () {
+      final t = ed('transform,16,16,2,-1,1500,1500,524,0,0,h,plain,1000');
+      final h = TfHandles(t, box);
+      final (cx, cy) = h.cornerMade(1);
+      final (qx, qy) = h.corners[1];
+      // The finger twice as far from the pivot shown, along the same line.
+      final (px, py) = t.pivotShown;
+      final grown = t.scaledBy(cx, cy, px + 2 * (qx - px), py + 2 * (qy - py), lock: true);
+      expect((grown.sx, grown.sy), (3000, 3000));
+      expect((grown.rot, grown.flipH, grown.ox, grown.oy), (524, true, 2, -1), reason: 'only the scale changed');
+    });
+
+    test('the knob sets the angle on whole degrees, a typed angle keeps its decimal', () {
+      final t = ed(plain);
+      expect(t.turnedTo(math.pi / 2 + 0.004).rot, 1571, reason: 'a quarter turn, which the engine resamples exactly');
+      expect(t.turnedTo(-math.pi / 2).rot, 4712);
+      expect(t.turnedTo(22.5 * math.pi / 180, whole: false).rot, 393);
+      expect(ed('transform,0,0,0,0,1000,1000,4712,0,0,none,plain,1000').angle, closeTo(-1.571, 1e-3));
+    });
+
+    test('the pivot moves and the picture stays', () {
+      final t = ed('transform,16,16,0,0,2000,2000,1571,0,0,none,plain,1000');
+      final before = TfHandles(t, box).corners;
+      // Onto the top-left corner of the content as shown.
+      final (qx, qy) = before[0];
+      final moved = t.pivotAt(qx, qy);
+      expect((moved.px2, moved.py2), (8, 12), reason: 'the content point (4, 6), in half pixels');
+      expect(moved.pivotShown, (qx, qy));
+      final after = TfHandles(moved, box).corners;
+      for (var i = 0; i < 4; i++) {
+        expect(after[i].$1, closeTo(before[i].$1, 1e-9));
+        expect(after[i].$2, closeTo(before[i].$2, 1e-9));
+      }
+      expect((moved.sx, moved.rot), (2000, 1571));
+    });
+
+    test('a drag of the body moves the offset', () {
+      final t = ed(plain).movedBy(3, -2);
+      expect((t.ox, t.oy), (3, -2));
+      expect(t.pivotShown, (11.0, 6.0));
+      expect(TfHandles(t, box).corners[0], (7.0, 4.0));
+    });
+  });
 }
