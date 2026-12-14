@@ -396,6 +396,42 @@ S["undo"] = '''<path d="M8 5 4.5 8.5 8 12"/><path d="M4.5 8.5H14a5.25 5.25 0 0 1
 S["redo"] = '''<path d="M16 5 19.5 8.5 16 12"/><path d="M19.5 8.5H10a5.25 5.25 0 0 0 0 10.5h4.5"/>'''
 
 
+# -------- layer Effect symbols (the Add effect sheet's cards), approved 2026-12-14.
+# Only the four Effects with no matching tool get a drawing; the other six wear their
+# tool's icon. The converter reads no transforms, so the tilted Transform box is baked here.
+def _tilted_box(deg=-14.0, half=6.0, handle=2.1):
+    import math
+    c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+
+    def rot(x, y):
+        return (12 + x * c - y * s_, 12 + x * s_ + y * c)
+
+    def poly(pts, attrs=""):
+        d = "M" + " ".join(f"{x:.2f} {y:.2f}" for x, y in map(lambda q: rot(*q), pts)) + "Z"
+        return f'<path{attrs} d="{d}"/>'
+
+    h = half
+    out = poly([(-h, -h), (h, -h), (h, h), (-h, h)])
+    for cx, cy in [(-h, -h), (h, -h), (h, h), (-h, h)]:
+        k = handle
+        out += poly([(cx - k, cy - k), (cx + k, cy - k), (cx + k, cy + k), (cx - k, cy + k)],
+                    ' fill="currentColor" stroke="none"')
+    return out
+
+
+FX = {}
+# Drop shadow: a ring and the solid crescent it casts down and right.
+FX["shadow"] = ('<circle cx="10.5" cy="10.5" r="6.5"/><path fill="currentColor" stroke="none" '
+                'd="M18.78 8.19A7.5 7.5 0 1 1 8.19 18.78A8.6 8.6 0 0 0 18.78 8.19Z"/>')
+# Color overlay: a solid drop of color inside the layer's frame.
+FX["color"] = ('<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path fill="currentColor" stroke="none" '
+               'd="M12 6.6c2.4 2.9 3.7 4.8 3.7 6.6a3.7 3.7 0 1 1-7.4 0c0-1.8 1.3-3.7 3.7-6.6Z"/>')
+# Transform: the Transform box with its corner handles, turned a little.
+FX["transform"] = _tilted_box()
+# Palettize: a smooth ramp (dashed) and the staircase it snaps to.
+FX["palettize"] = ('<path stroke-dasharray="2.9 2.4" d="M4.5 17.5 17.5 4.5"/>'
+                   '<path d="M7 20.5h4.5V16H16v-4.5h4.5"/>')
+
 # -------- round 2: alternative smooth designs for the 19 unapproved tools
 APPROVED = ["pencil", "airbrush", "eraser", "fill", "line", "pick",
             "selcolor", "sellyr", "flip"]

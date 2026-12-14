@@ -2,12 +2,14 @@
 // its ToolDef wiring. Pure widget/data tests — no engine or network.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makapix_club/editor/live/effect_model.dart';
+import 'package:makapix_club/editor/live/live_l10n.dart';
 import 'package:makapix_club/editor/makapix_icon.dart';
 import 'package:makapix_club/editor/tools.dart';
 
 void main() {
   test('generated icon op streams are well-formed', () {
-    expect(MpxIcons.all.length, 12);
+    expect(MpxIcons.all.length, 16);
     const opLen = [3, 3, 7, 1]; // moveTo, lineTo, cubicTo, close
     for (final icon in MpxIcons.all) {
       expect(icon.segs, isNotEmpty);
@@ -42,7 +44,7 @@ void main() {
         ]),
       ),
     ));
-    expect(find.byType(MakapixIcon), findsNWidgets(12));
+    expect(find.byType(MakapixIcon), findsNWidgets(16));
     expect(tester.takeException(), isNull);
   });
 
@@ -55,5 +57,20 @@ void main() {
       ),
     ));
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('every Effect kind has a symbol of its own or its tool\'s', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Wrap(children: [
+          for (final k in kFxKinds) fxKindIcon(k, size: 28, color: Colors.white),
+        ]),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+    // The four kinds with no matching tool are drawn; the other six wear a tool's icon, and
+    // none falls back to the stand-in.
+    expect(find.byType(MakapixIcon), findsNWidgets(4));
+    expect(find.byType(Icon), findsNWidgets(6));
+    expect(find.byIcon(Icons.auto_awesome), findsNothing);
   });
 }

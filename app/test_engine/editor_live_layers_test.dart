@@ -428,6 +428,9 @@ void main() {
     // One Transform per layer: the Add list no longer offers it.
     await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
     expect(find.text(l.fxNameTransform), findsOneWidget, reason: 'only the row in the sheet below, not in the Add list');
+    // The Add sheet is a grid of cards, one per kind still on offer.
+    expect(find.byKey(const ValueKey('fx-kind-shadow')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fx-kind-transform')), findsNothing);
     await tester.tapAt(const Offset(206, 40));
     await settleReal(tester, rounds: 3);
 

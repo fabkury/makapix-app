@@ -733,6 +733,9 @@ extension _EditorLive on _EditorPageState {
         onSelected: onChanged,
       );
 
+  /// The smallest the Add effect sheet sets a card's name before it gives up a column.
+  static const double _fxKindMinFont = 10.5;
+
   /// A list to pick one of [names] from; returns the index, or null when dismissed.
   Future<int?> _fxPickFromList(String title, List<String> names, int sel) => showAppSheet<int>(
         context: context,
@@ -751,6 +754,86 @@ extension _EditorLive on _EditorPageState {
               onTap: () => Navigator.pop(ctx, i),
             ),
         ]),
+      );
+
+  /// The Add effect sheet: one card per Effect kind, its symbol over its name, three to a
+  /// row (user decision, 2026-12-14). Returns the index into [kinds], or null when dismissed.
+  /// The cards of a row are as tall as the tallest and a name wraps between words, but a word
+  /// is never cut: when the longest word of any name is wider than a card, every name is set
+  /// a little smaller (down to [_fxKindMinFont]), and past that the grid is two to a row
+  /// (German "Verlaufsüberlagerung" on a phone).
+  Future<int?> _fxPickKind(List<String> kinds) => showAppSheet<int>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: const Color(0xFF1A1C1F),
+        builder: (ctx) {
+          final l = ctx.l10n;
+          final names = [for (final k in kinds) fxName(l, k)];
+          const gap = 8.0, padH = 4.0, font = 12.0;
+          TextStyle style(double size) => TextStyle(fontSize: size, height: 1.25);
+          // The widest single word of any name, at the full font size.
+          final base = DefaultTextStyle.of(ctx).style.merge(style(font));
+          var widest = 0.0;
+          for (final word in names.expand((n) => n.split(RegExp(r'\s+')))) {
+            final tp = TextPainter(
+              text: TextSpan(text: word, style: base),
+              textDirection: Directionality.of(ctx),
+              textScaler: MediaQuery.textScalerOf(ctx),
+              locale: Localizations.maybeLocaleOf(ctx),
+              maxLines: 1,
+            )..layout();
+            if (tp.width > widest) widest = tp.width;
+            tp.dispose();
+          }
+          return _sheetScaffold(ctx, [
+            _sheetSection(l.fxAdd),
+            LayoutBuilder(builder: (_, box) {
+              double room(int cols) => (box.maxWidth - gap * (cols - 1)) / cols - 2 * padH - 1;
+              var cols = 3;
+              var size = font;
+              if (widest > room(3)) {
+                size = font * room(3) / widest;
+                if (size < _fxKindMinFont) {
+                  cols = 2;
+                  size = widest > room(2) ? font * room(2) / widest : font;
+                }
+              }
+              Widget card(int i) => Expanded(
+                    child: Material(
+                      key: ValueKey('fx-kind-${kinds[i]}'),
+                      color: const Color(0xFF25282D),
+                      borderRadius: BorderRadius.circular(10),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(ctx, i),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(padH, 12, padH, 10),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            fxKindIcon(kinds[i], size: 28, color: Colors.white),
+                            const SizedBox(height: 7),
+                            Text(names[i], textAlign: TextAlign.center, style: style(size)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  );
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var r = 0; r < kinds.length; r += cols)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: gap),
+                    child: IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        for (var c = 0; c < cols; c++) ...[
+                          if (c > 0) const SizedBox(width: gap),
+                          if (r + c < kinds.length) card(r + c) else const Expanded(child: SizedBox.shrink()),
+                        ],
+                      ]),
+                    ),
+                  ),
+              ]);
+            }),
+          ]);
+        },
       );
 
   Widget _fxLinkRow(String label, String value, VoidCallback onTap, {Key? key}) => InkWell(
@@ -1030,7 +1113,7 @@ extension _EditorLive on _EditorPageState {
         Future<void> add() async {
           final hasTransform = list.any((e) => e.kind == 'transform');
           final kinds = [for (final k in kFxKinds) if (k != 'transform' || !hasTransform) k];
-          final i = await _fxPickFromList(l.fxAdd, [for (final k in kinds) fxName(l, k)], -1);
+          final i = await _fxPickKind(kinds);
           if (i == null) return;
           run('AddEffect($layer,${fresh(kinds[i])})');
           final now = layerFx(_layerList()[layer]);
