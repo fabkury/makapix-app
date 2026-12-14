@@ -153,6 +153,49 @@ void main() {
     expect(RegExp(r'SetSymmetry\(h,\d+,c\)').hasMatch(actions), isTrue, reason: 'the moved axis was sent');
   });
 
+  testWidgets('the eye chip hides the axis line from the drawing tools; mirroring stays on', (tester) async {
+    // ADR 0089 (a request from the user Monster, 2026-12-14).
+    final chip = find.byKey(const ValueKey('mirror-line-chip'));
+    SymmetryAxisPainter painter() => tester.widget<CustomPaint>(_axisLines).painter! as SymmetryAxisPainter;
+
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: _shown);
+    await _select(tester, 'Mirror');
+    await _pick(tester, 'H');
+    expect(tester.widget<FilterChip>(chip).selected, isTrue, reason: 'the line shows by default');
+    expect(painter().faint, isFalse);
+
+    await tester.ensureVisible(chip);
+    await tester.pump();
+    await tester.tap(chip);
+    await settleReal(tester, rounds: 2);
+    expect(tester.widget<FilterChip>(chip).selected, isFalse);
+    expect(find.textContaining('Axis line', findRichText: true), findsWidgets, reason: 'its control tip');
+    // The Mirror tool keeps a faint line: it is what the canvas drag moves.
+    expect(_axisLines, findsOneWidget);
+    expect(painter().faint, isTrue);
+    expect(painter().moving, isTrue);
+
+    // A drawing tool: no line, and the tile still says mirroring is on.
+    await _select(tester, 'Pencil');
+    expect(_axisLines, findsNothing);
+    expect(_mirrorTile(tester).active, isTrue);
+    expect(_mirrorTile(tester).activeColor, kMirrorModeColors[1]);
+
+    // The chip back on brings the line back.
+    await _select(tester, 'Mirror');
+    await tester.ensureVisible(chip);
+    await tester.pump();
+    await tester.tap(chip);
+    await settleReal(tester, rounds: 2);
+    await _select(tester, 'Pencil');
+    expect(_axisLines, findsOneWidget);
+    expect(painter().faint, isFalse);
+
+    await closeEditor(tester);
+    final sym = _journalActions(dir).where((l) => l.contains('SetSymmetry(')).toList();
+    expect(sym.last, contains('SetSymmetry(h,'), reason: 'the chip never touched the mode');
+  });
+
   testWidgets('hiding the Mirror tool turns mirroring off and leaves the tool', (tester) async {
     final dir = await pumpEditor(tester, const Locale('en'), prefs: _shown);
     await _select(tester, 'Mirror');

@@ -78,6 +78,7 @@ extension _EditorToolPrefs on _EditorPageState {
         'resizeCleanEdgeWidth': _resizeCleanEdgeWidth,
         'resizeLockRatio': _resizeLockRatio,
         'symMode': _symMode, // the mode only: the axis belongs to one canvas
+        'symLine': _symLine,
         'wrapMode': _wrapMode,
         'onionPrev': _onionPrev,
         'onionNext': _onionNext,
@@ -170,6 +171,7 @@ extension _EditorToolPrefs on _EditorPageState {
     _resizeCleanEdgeWidth = r.number('resizeCleanEdgeWidth', _resizeCleanEdgeWidth, 0, 2);
     _resizeLockRatio = r.boolean('resizeLockRatio', _resizeLockRatio);
     _symMode = r.integer('symMode', _symMode, 0, 3);
+    _symLine = r.boolean('symLine', _symLine);
     _wrapMode = r.integer('wrapMode', _wrapMode, 0, 3);
     _onionPrev = r.integer('onionPrev', _onionPrev, 0, kOnionMax);
     _onionNext = r.integer('onionNext', _onionNext, 0, kOnionMax);

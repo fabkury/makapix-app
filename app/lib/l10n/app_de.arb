@@ -1111,6 +1111,8 @@
   "helpMirrorH": "Spiegelt, was du zeichnest, an einer senkrechten Achse: links wie rechts.",
   "helpMirrorV": "Spiegelt, was du zeichnest, an einer waagerechten Achse: oben wie unten.",
   "helpMirrorBoth": "Spiegelt, was du zeichnest, an beiden Achsen: links wie rechts, oben wie unten.",
+  "optMirrorLine": "Achsenlinie",
+  "helpMirrorLine": "Zeigt die gestrichelte Achse beim Zeichnen. Aus blendet sie aus, der Spiegel bleibt an.",
   "helpWrapOff": "Umlaufend ist aus. Was über einen Rand hinausgeht, bleibt außerhalb der Leinwand.",
   "helpWrapH": "Was über den linken oder rechten Rand hinausgeht, kommt gegenüber wieder herein.",
   "helpWrapV": "Was über den oberen oder unteren Rand hinausgeht, kommt gegenüber wieder herein.",

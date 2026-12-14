@@ -1111,6 +1111,8 @@
   "helpMirrorH": "所画内容沿垂直轴左右镜像。",
   "helpMirrorV": "所画内容沿水平轴上下镜像。",
   "helpMirrorBoth": "所画内容同时左右和上下镜像。",
+  "optMirrorLine": "轴线",
+  "helpMirrorLine": "绘制时显示虚线轴。关闭后隐藏轴线，镜像仍然有效。",
   "helpWrapOff": "环绕已关闭，越过边缘的内容留在画布之外。",
   "helpWrapH": "越过左右边缘的内容会从对侧重新进入。",
   "helpWrapV": "越过上下边缘的内容会从对侧重新进入。",

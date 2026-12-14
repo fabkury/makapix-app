@@ -1111,6 +1111,8 @@
   "helpMirrorH": "O que você desenha é espelhado entre esquerda e direita, por um eixo vertical.",
   "helpMirrorV": "O que você desenha é espelhado entre cima e baixo, por um eixo horizontal.",
   "helpMirrorBoth": "O que você desenha é espelhado entre esquerda e direita e entre cima e baixo.",
+  "optMirrorLine": "Linha do eixo",
+  "helpMirrorLine": "Mostra o eixo tracejado ao desenhar. Desligado, ele some e o espelhamento continua.",
   "helpWrapOff": "Desativado. O que cruza uma borda fica fora da tela.",
   "helpWrapH": "O que cruza a borda esquerda ou direita volta pela borda oposta.",
   "helpWrapV": "O que cruza a borda de cima ou de baixo volta pela borda oposta.",

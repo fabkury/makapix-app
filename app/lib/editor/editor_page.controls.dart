@@ -1844,8 +1844,9 @@ extension _EditorControls on _EditorPageState {
   // the last family.
   // ---- Symmetry / mirror drawing (ADR 0026, ADR 0054) -----------------------------------------
   // One global mode across the mirroring tools, set only in the Mirror tool: its row-1 holds the
-  // four modes, Recenter, the axis readout and the Slow chip, and its canvas drag moves the
-  // axis. The mode is remembered, the axis is not (ADR 0068). (Until ADR 0054 every mirroring tool carried a Mirror chip.)
+  // four modes, Recenter, the axis readout, the eye chip (ADR 0089: whether the drawing tools
+  // show the axis line) and the Slow chip, and its canvas drag moves the axis.
+  // The mode is remembered, the axis is not (ADR 0068). (Until ADR 0054 every mirroring tool carried a Mirror chip.)
 
   /// Row-1 of the Mirror tool.
   List<Widget> _mirrorToolRow() {
@@ -1894,6 +1895,30 @@ extension _EditorControls on _EditorPageState {
             ),
           ),
         ),
+      // The eye (ADR 0089): on = the drawing tools show the axis line, off = they mirror with
+      // no line over the artwork. Symbol-only, in the Slow chip's style.
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: FilterChip(
+          key: const ValueKey('mirror-line-chip'),
+          selected: _symLine,
+          label: Semantics(
+            label: l10n.optMirrorLine,
+            child: Opacity(
+              opacity: _symLine ? 1.0 : 0.45,
+              child: Icon(_symLine ? Icons.visibility : Icons.visibility_off, size: 20, color: Colors.white),
+            ),
+          ),
+          tooltip: helpTopicTooltip(l10n, HelpTopic.mirrorLine),
+          showCheckmark: false,
+          selectedColor: const Color(0xFF4A4F58),
+          side: BorderSide(color: _symLine ? Colors.white70 : Colors.white24),
+          onSelected: (v) {
+            setState(() => _symLine = v);
+            _showHelp(HelpTopic.mirrorLine);
+          },
+        ),
+      ),
       _slowChip(), // gears the axis drag (ADR 0020); at the END of row-1 like everywhere
     ];
   }

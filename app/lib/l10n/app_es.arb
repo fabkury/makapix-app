@@ -1111,6 +1111,8 @@
   "helpMirrorH": "Todo lo que dibujas se refleja de izquierda a derecha, sobre un eje vertical.",
   "helpMirrorV": "Todo lo que dibujas se refleja de arriba abajo, sobre un eje horizontal.",
   "helpMirrorBoth": "Todo lo que dibujas se refleja de izquierda a derecha y de arriba abajo.",
+  "optMirrorLine": "Línea del eje",
+  "helpMirrorLine": "Muestra el eje punteado al dibujar. Apagado lo oculta y el espejo sigue activo.",
   "helpWrapOff": "Desactivado. Lo que cruza un borde queda fuera del lienzo.",
   "helpWrapH": "Lo que cruza el borde izquierdo o derecho vuelve a entrar por el opuesto.",
   "helpWrapV": "Lo que cruza el borde superior o inferior vuelve a entrar por el opuesto.",

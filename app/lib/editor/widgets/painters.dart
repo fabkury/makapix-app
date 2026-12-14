@@ -172,8 +172,9 @@ class SymmetryAxisPainter extends CustomPainter {
   final double scale;
   final Offset off;
   final bool moving; // Move-axis mode: draw the handle
+  final bool faint; // the line is hidden from the drawing tools (ADR 0089): dim dashes, no backing
   const SymmetryAxisPainter(this.cols, this.rows, this.hAxis, this.vAxis, this.scale, this.off,
-      {this.moving = false});
+      {this.moving = false, this.faint = false});
 
   static const magenta = Color(0xFFFF4FD8);
   static const handleRadius = 14.0;
@@ -198,7 +199,7 @@ class SymmetryAxisPainter extends CustomPainter {
     final x0 = off.dx, y0 = off.dy;
     final right = x0 + cols * scale, bottom = y0 + rows * scale;
     final line = Paint()
-      ..color = magenta
+      ..color = faint ? magenta.withValues(alpha: 0.4) : magenta
       ..strokeWidth = 1
       ..isAntiAlias = false;
     final back = Paint()
@@ -210,7 +211,7 @@ class SymmetryAxisPainter extends CustomPainter {
       final len = (b - a).distance;
       if (len <= 0) return;
       final dir = (b - a) / len;
-      canvas.drawLine(a, b, back);
+      if (!faint) canvas.drawLine(a, b, back);
       var t = 0.0;
       while (t < len) {
         final e = math.min(t + 6, len);
@@ -246,7 +247,8 @@ class SymmetryAxisPainter extends CustomPainter {
       o.vAxis != vAxis ||
       o.scale != scale ||
       o.off != off ||
-      o.moving != moving;
+      o.moving != moving ||
+      o.faint != faint;
 }
 
 /// Marching ants for an UNCOMMITTED selection draft (the Select Shape tool's draw → adjust → commit

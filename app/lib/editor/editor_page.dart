@@ -372,6 +372,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // drags the axis.
   int _symMode = 0;
   int? _symAx, _symAy;
+  // Whether the drawing tools show the axis line (ADR 0089): the Mirror tool's eye chip, on by
+  // default, remembered. Off = mirroring works with no line over the artwork; the Mirror tile's
+  // border still says it is on, and the Mirror tool itself keeps a faint line to drag.
+  bool _symLine = true;
   // The Color picker's Return chip: after a pick, go back to the last paint tool, so the picked
   // color can be used at once. On by default, persisted (_kPickReturnPref). `_lastPaintTool` is
   // the most recently selected member of _kPaintTools (remembered, ADR 0068; Pencil until one is chosen).

@@ -86,6 +86,7 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.draft => const FittedBox(child: _DraftSymbol(color: color)),
       HelpTopic.framePill => const FittedBox(child: FramePillSymbol(color: color)),
       HelpTopic.pixelTap => const PixelTapSymbol(size: size, color: color),
+      HelpTopic.mirrorLine => const Icon(Icons.visibility, size: size, color: color),
       HelpTopic.precision || HelpTopic.hold => const Icon(Icons.gps_fixed, size: size, color: color),
       HelpTopic.constrainFree => constrain(ConstrainMode.free),
       HelpTopic.constrainStraight => constrain(ConstrainMode.straight),
@@ -470,12 +471,14 @@ extension _EditorCanvas on _EditorPageState {
             // The symmetry axis (ADR 0026): dashed magenta line(s), above the grid and the onion
             // skin, below the cursor and handles; hidden during playback and whenever the active
             // tool does not mirror (user decisions) — the setting stays on, only the lines go.
-            // The Mirror tool itself shows them with the drag handle (ADR 0054).
-            if (_symOn && !_playing && (_isMirrorTool || _kMirrorTools.contains(_tool)))
+            // The Mirror tool itself shows them with the drag handle (ADR 0054). With the tool's
+            // eye chip off (ADR 0089) the drawing tools show no line at all, and the Mirror tool
+            // a faint one: it is what its canvas drag moves.
+            if (_symOn && !_playing && (_isMirrorTool || (_symLine && _kMirrorTools.contains(_tool))))
               RepaintBoundary(
                 child: CustomPaint(
                   painter: SymmetryAxisPainter(engine.width, engine.height, _symHAxis, _symVAxis, vScale, vOff,
-                      moving: _isMirrorTool),
+                      moving: _isMirrorTool, faint: !_symLine),
                   size: Size.infinite,
                 ),
               ),

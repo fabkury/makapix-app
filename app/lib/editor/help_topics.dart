@@ -94,6 +94,7 @@ enum HelpTopic {
   mirrorH,
   mirrorV,
   mirrorBoth,
+  mirrorLine,
   // Wrap modes (ADR 0057).
   wrapOff,
   wrapH,
@@ -196,6 +197,7 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.mirrorH => l.helpNameMirrorH,
       HelpTopic.mirrorV => l.helpNameMirrorV,
       HelpTopic.mirrorBoth => l.mirrorModeBoth,
+      HelpTopic.mirrorLine => l.optMirrorLine,
       HelpTopic.wrapOff => l.optOff,
       HelpTopic.wrapH => l.helpNameMirrorH,
       HelpTopic.wrapV => l.helpNameMirrorV,
@@ -292,6 +294,7 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.mirrorH => l.helpMirrorH,
       HelpTopic.mirrorV => l.helpMirrorV,
       HelpTopic.mirrorBoth => l.helpMirrorBoth,
+      HelpTopic.mirrorLine => l.helpMirrorLine,
       HelpTopic.wrapOff => l.helpWrapOff,
       HelpTopic.wrapH => l.helpWrapH,
       HelpTopic.wrapV => l.helpWrapV,

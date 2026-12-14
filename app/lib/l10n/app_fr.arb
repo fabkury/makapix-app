@@ -1111,6 +1111,8 @@
   "helpMirrorH": "Ce que vous dessinez est reflété de gauche à droite, par rapport à un axe vertical.",
   "helpMirrorV": "Ce que vous dessinez est reflété de haut en bas, par rapport à un axe horizontal.",
   "helpMirrorBoth": "Ce que vous dessinez est reflété de gauche à droite et de haut en bas.",
+  "optMirrorLine": "Ligne d'axe",
+  "helpMirrorLine": "Affiche l'axe en pointillés pendant le dessin. Désactivé, il est masqué et le miroir reste actif.",
   "helpWrapOff": "Bouclage désactivé. Ce qui franchit un bord reste hors de la toile.",
   "helpWrapH": "Ce qui franchit le bord gauche ou droit revient par le bord opposé.",
   "helpWrapV": "Ce qui franchit le bord haut ou bas revient par le bord opposé.",
