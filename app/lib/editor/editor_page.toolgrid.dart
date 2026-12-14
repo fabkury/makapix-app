@@ -62,7 +62,9 @@ extension _EditorToolgrid on _EditorPageState {
       case 'Undo':
         // Undo/Redo first discard an in-progress move draft (same as navigating away or Cancel);
         // they only step the committed history once no draft is pending.
-        if (_hasMoveDraft) {
+        if (_tf != null) {
+          _closeTfBox(commit: false, back: false); // as a move draft: Undo first lets go of it
+        } else if (_hasMoveDraft) {
           _cancelMoveDraft();
         } else if (_hasStrokeDraft) {
           _undoStrokeDraft();
@@ -73,7 +75,9 @@ extension _EditorToolgrid on _EditorPageState {
         }
         break;
       case 'Redo':
-        if (_hasMoveDraft) {
+        if (_tf != null) {
+          _closeTfBox(commit: false, back: false);
+        } else if (_hasMoveDraft) {
           _cancelMoveDraft();
         } else if (_hasStrokeDraft || _polyDraftOpen) {
           // Nothing: a Stroke Draft or a Poly draft has no redo (the tile is disabled).

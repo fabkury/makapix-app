@@ -57,7 +57,9 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.ratio => _tool == 'Shape' ? _lockRatio : _selLockRatio,
       HelpTopic.width => _tool == 'Line' || !_shapeFill,
       HelpTopic.cleanEdgeLine => _tool == 'Rotate' ? _cleanEdge : _resizeCleanEdge,
-      HelpTopic.scaleX || HelpTopic.scaleY || HelpTopic.resizeLock => _hasResizeDraft,
+      HelpTopic.scaleX || HelpTopic.scaleY => _hasResizeDraft,
+      HelpTopic.resizeLock => _hasResizeDraft || _tf != null,
+      HelpTopic.transformBox => _tf != null,
       // Every other control stays on its tool's row, and a tool change clears the topic.
       _ => true,
     };
@@ -91,6 +93,7 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.constrainIsometric => constrain(ConstrainMode.isometric),
       HelpTopic.selectLayer => const MakapixIcon(MpxIcons.selLyr, size: size, color: color),
       HelpTopic.echoAdvance => const Icon(Icons.skip_next, size: size, color: color),
+      HelpTopic.transformBox => const Icon(Icons.transform, size: size, color: color),
       _ => toolIcon(),
     };
   }
@@ -264,7 +267,9 @@ extension _EditorCanvas on _EditorPageState {
   // Commit / cancel whichever draft is pending. At most one draft can exist at a time (every tool
   // switch cancels the outgoing tool's draft), so a first-match dispatch is exact.
   void _commitActiveDraft() {
-    if (_isDraftTool && _hasShapeDraft) {
+    if (_tf != null) {
+      _closeTfBox(commit: true); // the Transform box (ADR 0086): one Effects change, then the sheet
+    } else if (_isDraftTool && _hasShapeDraft) {
       _commitShape();
     } else if (_isSelDraftTool && _hasSelDraft) {
       _commitSelDraft();
@@ -294,7 +299,9 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   void _cancelActiveDraft() {
-    if (_isDraftTool && _hasShapeDraft) {
+    if (_tf != null) {
+      _closeTfBox(commit: false);
+    } else if (_isDraftTool && _hasShapeDraft) {
       final back = _fxEdit; // a Gradient overlay under edit: cancel leaves it as it was
       _cancelShapeDraft();
       _returnToEffects(back);
@@ -368,7 +375,7 @@ extension _EditorCanvas on _EditorPageState {
               // first finger → draw (unless this tool doesn't draw on the canvas). The Rotate and
               // Resize tools are otherwise inert, but accept their handle drag while a draft is
               // open. A held Space pans with ANY tool, inert ones included.
-              if (_spacePanning || !_isInertCanvasTool || _isRotateHandleActive || _isResizeHandleActive) {
+              if (_spacePanning || !_isInertCanvasTool || _isRotateHandleActive || _isResizeHandleActive || _tf != null) {
                 _drawPointer = e.pointer;
                 _beginDraw(e.localPosition, box);
               }
@@ -493,7 +500,7 @@ extension _EditorCanvas on _EditorPageState {
                     size: Size.infinite,
                   ),
                 CustomPaint(painter: OutlinePainter(_outlineEdges, vScale, vImgOff, _antPhase), size: Size.infinite),
-                if (_isCursorTool)
+                if (_isCursorTool && _tf == null)
                   // Amber marching outline around the EXACT pixels the actuate button would draw —
                   // a distinct visual from the selection's black/white ants (the airbrush shows its
                   // spray disc, an approximation, due to its randomized dabs).
@@ -582,6 +589,7 @@ extension _EditorCanvas on _EditorPageState {
                     size: Size.infinite,
                   ),
                 ],
+                if (_tf != null) ..._tfOverlays(vScale, vOff), // the Transform box (ADR 0086)
                 if (_isTextTool) ..._textOverlays(vScale, vOff),
                 if (_isEmojiTool) ..._emojiOverlays(vScale, vOff),
                 if (_isRuler && _hasRuler)
@@ -694,6 +702,12 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   void _beginDraw(Offset pos, Size box) {
+    if (_tf != null && !_spacePanning) {
+      // The Transform box takes the canvas under every tool (ADR 0086); a held Space still pans.
+      if (_playing) _pause();
+      _beginTfDrag(pos, box);
+      return;
+    }
     if (_isHandTool) {
       // Before every gate below: navigating edits nothing, so it neither waits for the
       // drawing to be restored (ADR 0014) nor pauses playback (ADR 0012).
@@ -812,6 +826,10 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   void _continueDraw(Offset pos, Size box) {
+    if (_tf != null && _tf!.drag != 0) {
+      _continueTfDrag(pos, box);
+      return;
+    }
     if (_handDown != null && !_handMoved) {
       if ((pos - _handDown!).distance < _kHandTapSlop) return; // still a tap
       _handMoved = true;
@@ -1012,6 +1030,10 @@ extension _EditorCanvas on _EditorPageState {
   }
 
   void _endDraw() {
+    if (_tf != null && _tf!.drag != 0) {
+      _endTfDrag();
+      return;
+    }
     if (_handDown != null) {
       final down = _handDown!;
       _handDown = null;
@@ -1183,6 +1205,10 @@ extension _EditorCanvas on _EditorPageState {
   // Abort an in-progress draw, discarding its marks without an undo step (used when a second finger
   // interrupts a nascent stroke to begin pan/zoom).
   void _cancelDraw() {
+    if (_tf != null && _tf!.drag != 0) {
+      _endTfDrag(cancel: true); // a second finger's pinch takes over; the settings stay
+      return;
+    }
     if (_handDown != null) {
       _handDown = null; // the second finger's pinch takes over; no tap came of this touch
       _handTapPos = null;

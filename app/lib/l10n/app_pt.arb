@@ -1112,6 +1112,7 @@
   "helpCleanEdgeLine": "Espessura com que o cleanEdge redesenha linhas finas. Valores menores as afinam.",
   "helpScaleX": "Estica ou encolhe o rascunho para os lados. 1 mantém a largura.",
   "helpScaleY": "Estica ou encolhe o rascunho na vertical. 1 mantém a altura.",
+  "helpTransformBox": "Os cantos redimensionam, a alça gira, a cruz é o pivô. Arraste em outro ponto para mover.",
   "optBlurLayerTip": "Desfocar a camada inteira",
   "optLength": "Comprimento",
   "optAngle": "Ângulo",

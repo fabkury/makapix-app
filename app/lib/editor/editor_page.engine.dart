@@ -491,6 +491,9 @@ extension _EditorEngine on _EditorPageState {
     if (journal) _journal?.record(dsl); // the Journal tap: verbatim, before run (record what was SENT)
     final err = engine.run(dsl);
     if (err != null) debugPrint('DSL error: $err  <- $dsl');
+    // The engine drops an Effect preview when any other verb runs; the Transform box shows
+    // its own again before the next present (ADR 0086).
+    if (_tf != null && !dsl.startsWith('PreviewEffect(')) _tf!.stale = true;
     // Playback verbs pass activity:false — AdvanceClock at vsync rate must not re-arm the
     // autosave 60-120×/s (docs/memory-audit/REPORT.md hotspot; doc retired to git history 2026-09-16). Every document mutation
     // still funnels through here with the default (gates the autosave).
@@ -550,6 +553,7 @@ extension _EditorEngine on _EditorPageState {
       // Playback composites the canvas; editing uses the display, which is storage-sized (canvas +
       // gutter) under the overscan view. Size the decode to whichever we asked for.
       final playing = _playing;
+      if (!playing) _tfRearm(); // the Transform box's preview, if another verb dropped it
       final bytes = playing
           ? engine.compositeFrame(engine.playFrame)
           // grid:false — the pixel grid is drawn as a thin screen-space overlay (GridPainter), not
@@ -651,6 +655,7 @@ extension _EditorEngine on _EditorPageState {
     if (!_engineReady) return;
     try {
       _state = json.decode(engine.stateJson()) as Map<String, dynamic>;
+      _tfValidate(); // the Transform box lives only while its Effect is the one it opened
       if (_revealAfterLoad) {
         _revealAfterLoad = false;
         _redrawHeldLayers(); // Text and Emoji layers are drawn again from their settings (ADR 0065)
@@ -978,6 +983,12 @@ extension _EditorEngine on _EditorPageState {
   /// always done this in _selectTool; this is the same contract extended to frame, layer, and
   /// document changes. At most one Draft can exist at a time, so one call is enough.
   void _cancelDraftsForContextChange() {
+    if (_tf != null) {
+      // Not through the pill's cancel: that one reopens the Effects sheet, and the artist
+      // has just gone to another layer or frame.
+      _closeTfBox(commit: false, back: false);
+      return;
+    }
     if (_hasAnyDraft) _cancelActiveDraft();
   }
 
@@ -993,6 +1004,10 @@ extension _EditorEngine on _EditorPageState {
         (_tool == 'HsvShift' && _hasHsvDraft) ||
         (_tool == 'BrightnessContrast' && _hasBcDraft) ||
         (_tool == 'Levels' && _hasLevelsDraft);
+    if (_tf != null) {
+      _closeTfBox(commit: false, back: false); // the box is bound to the layer that was active
+      return;
+    }
     if (layerBound) _cancelActiveDraft();
   }
 
@@ -1031,7 +1046,11 @@ extension _EditorEngine on _EditorPageState {
     _endingInteraction = true;
     try {
       if (_drawPointer != null) {
-        if (!_abortPixelTap()) _send('CancelStroke()');
+        if (_tf != null && _tf!.drag != 0) {
+          _endTfDrag(revert: true); // the Transform box: back to what the drag began with
+        } else if (!_abortPixelTap()) {
+          _send('CancelStroke()');
+        }
         _drawPointer = null;
       }
       if (_pinching) {
@@ -1076,6 +1095,7 @@ extension _EditorEngine on _EditorPageState {
   /// canvas geometry, and the engine cancels it on a geometry change anyway (fuzz FZ-7), so the
   /// UI must not keep offering Commit for it.
   void _cancelTransformDrafts() {
+    if (_tf != null) _closeTfBox(commit: false, back: false); // its box is in the old geometry too
     // A Text Draft's box is a canvas position too; the engine drops its mask preview on a
     // geometry change like the other drafts.
     if (_text != null) _cancelText();
@@ -1122,6 +1142,9 @@ extension _EditorEngine on _EditorPageState {
     // Navigating away mid-draft (changing tools) cancels the pending figure and erases its preview
     // — same as the row-1 Cancel button (this also redraws, so the outline doesn't linger).
     if (_hasShapeDraft) _cancelShapeDraft();
+    // The Transform box closes like a Draft, and does not reopen the Effects sheet: the artist
+    // is already somewhere else (as a Gradient overlay under edit, ADR 0075).
+    if (_tf != null) _closeTfBox(commit: false, back: false);
     // A Stroke Draft dies with its tool too (the engine drops it on its own at a SelectTool, but
     // the UI-only tools send none).
     if (_hasStrokeDraft) _cancelStrokeDraft();

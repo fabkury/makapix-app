@@ -134,6 +134,7 @@ part 'editor_page.layers.dart';
 part 'editor_page.text.dart';
 part 'editor_page.emoji.dart';
 part 'editor_page.live.dart';
+part 'editor_page.tfbox.dart';
 part 'editor_page.toolprefs.dart';
 
 const double _kMinZoom = 0.25, _kMaxZoom = 32.0;
@@ -1071,6 +1072,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The Gradient overlay the open gradient Draft was opened from (ADR 0075): its layer, its
   // place in that layer's Effects, and the tool to give back. Null for every other Draft.
   ({int layer, int index, String tool})? _fxEdit;
+  // The Transform box (ADR 0086, editor_page.tfbox.dart): the Transform effect open on the
+  // canvas, or null. It counts as the open Draft, though the engine holds none.
+  _TfBox? _tf;
   String _textLaidOut = ''; // the words the Draft's layout was last built from
   int? _textLastWrap; // the Wrap width the Wrap chip restores
   // Active canvas gesture: 0 none · 1 starting a Draft (a tap, or a drag sweeping its box) ·
@@ -1146,6 +1150,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // corner. Mirrors the per-tool guards in _commitActiveDraft/_cancelActiveDraft; at most one draft
   // can exist at a time because every tool switch cancels the outgoing tool's draft.
   bool get _hasAnyDraft =>
+      _tf != null ||
       (_isDraftTool && _hasShapeDraft) ||
       (_isSelDraftTool && _hasSelDraft) ||
       (_isPolyTool && _hasPolyDraft) ||

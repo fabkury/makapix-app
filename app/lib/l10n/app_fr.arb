@@ -1112,6 +1112,7 @@
   "helpCleanEdgeLine": "Épaisseur des lignes fines que cleanEdge redessine. Plus bas, elles restent plus fines.",
   "helpScaleX": "Étire ou resserre l'ébauche en largeur. 1 garde sa largeur.",
   "helpScaleY": "Étire ou resserre l'ébauche en hauteur. 1 garde sa hauteur.",
+  "helpTransformBox": "Les coins redimensionnent, la poignée tourne, la croix est le pivot. Glissez ailleurs pour déplacer.",
   "optBlurLayerTip": "Flouter tout le calque",
   "optLength": "Longueur",
   "optAngle": "Angle",

@@ -13,7 +13,8 @@ part of 'editor_page.dart';
 //     drawn fresh over a Live layer goes on a new layer above it (ADR 0073);
 //   * the redraw of Text and Emoji layers after a file opens (the shell draws those kinds);
 //   * the Effects sheet, and the Gradient overlay it opens as a Draft of the Gradient tool
-//     (ADR 0075).
+//     (ADR 0075). The Transform it opens as a box on the canvas is editor_page.tfbox.dart
+//     (ADR 0086).
 // Everything here is behind `liveLayersOn`.
 
 // l10n-ignore-start: engine verbs and spec tokens
@@ -148,7 +149,7 @@ extension _EditorLive on _EditorPageState {
   /// covers its whole layer), and neither has a gradient Draft while a selection exists (a
   /// Gradient layer fills the canvas, ADR 0074).
   bool get _canKeepLive {
-    if (!liveLayersOn) return false;
+    if (!liveLayersOn || _tf != null) return false; // the Transform box edits an Effect that is live already
     final live = _activeLive;
     if (_isDraftTool && _hasShapeDraft) {
       if (_tool == 'Gradient') return !_hasSelection && !_liveEditOpen;
@@ -838,6 +839,18 @@ extension _EditorLive on _EditorPageState {
         // thing, so where a layer sits has one answer, the Move tool. The offset is still in
         // the spec: a Draft that was dragged and then kept live puts its move there.
         return [
+          // Edit opens the Transform on the canvas as a box around the layer's content (ADR
+          // 0086): corners scale, the knob turns, the crosshair is the pivot. The sliders stay
+          // for exact numbers, and for the skew, which the box shows but has no handle for.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('fx-transform-edit'),
+              onPressed: fx.on ? onEditOnCanvas : null,
+              icon: const Icon(Icons.edit, size: 16),
+              label: Text(l.liveEdit, style: const TextStyle(fontSize: 12)),
+            ),
+          ),
           if (plain)
             _fxSlider(ctx, setS, drag, 's', l.optScale, fxInt(spec, 5) / 1000, 0.1, 8, typedMax: 16, integer: false,
                 apply: (v, {required commit}) {
@@ -912,6 +925,9 @@ extension _EditorLive on _EditorPageState {
   Future<void> _openEffectsSheet(int layer, {int? expand}) async {
     if (!liveLayersOn) return;
     if (_playing) _pause();
+    // The sheet reached while the Transform box is open (from the layer sheet): the box is let
+    // go of first, since the sheet's own sliders preview the same Effect.
+    if (_tf != null) _closeTfBox(commit: false, back: false);
     int? open = expand; // the Effect whose settings are showing
     final drag = <String, double>{};
     final (tw, th) = _thumbSize();
@@ -1011,6 +1027,13 @@ extension _EditorLive on _EditorPageState {
             _editFxGradient(layer, now.length - 1);
             return;
           }
+          if (kinds[i] == 'transform' && now.length > list.length) {
+            // A new Transform opens on the canvas too (ADR 0086): it changes nothing yet, and
+            // the box is where it is given its shape. Canceling the box leaves it as added.
+            if (ctx.mounted) Navigator.pop(ctx);
+            if (!_openTfBox(layer, now.length - 1)) _returnToEffects((layer: layer, index: now.length - 1, tool: _tool));
+            return;
+          }
           if (ctx.mounted) setS(() => open = now.length - 1);
         }
 
@@ -1093,12 +1116,18 @@ extension _EditorLive on _EditorPageState {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   ..._fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit),
                       figure: figure != null,
-                      onEditOnCanvas: list[i].kind != 'gradient'
-                          ? null
-                          : () {
-                              Navigator.pop(ctx);
-                              _editFxGradient(layer, i);
-                            }),
+                      onEditOnCanvas: switch (list[i].kind) {
+                        'gradient' => () {
+                            Navigator.pop(ctx);
+                            _editFxGradient(layer, i);
+                          },
+                        'transform' => () {
+                            Navigator.pop(ctx);
+                            // Refused (the layer was locked or changed under the sheet): back to the sheet.
+                            if (!_openTfBox(layer, i)) _returnToEffects((layer: layer, index: i, tool: _tool));
+                          },
+                        _ => null,
+                      }),
                   // Where it sits in the list, and its removal.
                   Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                     IconButton(

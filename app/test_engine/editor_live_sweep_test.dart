@@ -124,6 +124,13 @@ void main() {
             await tester.tap(find.byIcon(Icons.check).last);
             await settleReal(tester, rounds: 9);
           }
+          if (kind == 'transform') {
+            // A new Transform opens on the canvas as the Transform box (ADR 0086), with its
+            // own tool row and control tip; Commit brings the sheet back on that Effect.
+            await check('transform box on the canvas');
+            await tester.tap(find.byIcon(Icons.check).last);
+            await settleReal(tester, rounds: 9);
+          }
           await check('effects sheet, $kind');
         }
         await tap(find.byKey(const ValueKey('fx-apply')));

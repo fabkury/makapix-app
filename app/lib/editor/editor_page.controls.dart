@@ -126,6 +126,14 @@ extension _EditorControls on _EditorPageState {
         padding: const EdgeInsets.only(left: 8, right: 4),
         child: Text(s, style: const TextStyle(fontSize: 11, color: Colors.white60))));
 
+    // While the Transform box is open the row is the box's own (ADR 0086): the tool in hand
+    // has no say until the box closes.
+    List<Widget>? tfRow;
+    if (_tf != null) {
+      tfRow = [];
+      _tfToolOptions(tfRow, l10n);
+    }
+
     if (_tool == 'Blur') {
       // Whole-layer blur (ADR 0047), first in the row: one coat over every pixel of the layer,
       // as if a stroke had covered the canvas. With Draft on it joins the Stroke Draft.
@@ -1361,7 +1369,7 @@ extension _EditorControls on _EditorPageState {
         child: SingleChildScrollView(
           controller: _optionsRowCtrl,
           scrollDirection: Axis.horizontal,
-          child: Row(children: [const SizedBox(width: 4), ...children, const SizedBox(width: 8)]),
+          child: Row(children: [const SizedBox(width: 4), ...(tfRow ?? children), const SizedBox(width: 8)]),
         ),
       ),
     );

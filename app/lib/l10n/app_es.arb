@@ -1112,6 +1112,7 @@
   "helpCleanEdgeLine": "Grosor con que cleanEdge redibuja las líneas finas. Con valores bajos quedan más finas.",
   "helpScaleX": "Estira o encoge el boceto a lo ancho. Con 1 conserva su ancho.",
   "helpScaleY": "Estira o encoge el boceto a lo alto. Con 1 conserva su alto.",
+  "helpTransformBox": "Las esquinas escalan, el tirador gira, la cruz es el pivote. Arrastra en otro punto para mover.",
   "optBlurLayerTip": "Desenfocar toda la capa",
   "optLength": "Longitud",
   "optAngle": "Ángulo",

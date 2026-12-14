@@ -333,6 +333,16 @@ void main() {
     await _tapIn(tester, find.byKey(const ValueKey('layer-effects')));
     await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
     await _tapIn(tester, find.text(l.fxNameTransform).last);
+    // It opens on the canvas as the Transform box (ADR 0086), where a figure has no Lock
+    // chip (one scale, always) and no cleanEdge (it is drawn afresh). Cancel: back to the sheet.
+    expect(_sheet, findsNothing);
+    expect(find.byKey(const ValueKey('tf-box')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tf-scale')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tf-lock')), findsNothing);
+    expect(find.byKey(const ValueKey('tf-clean')), findsNothing);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await settleReal(tester, rounds: 9);
+    expect(_sheet, findsOneWidget);
     expect(find.byKey(const ValueKey('fx-slider-s')), findsOneWidget);
     expect(find.byKey(const ValueKey('fx-slider-rot')), findsOneWidget);
     expect(find.byKey(const ValueKey('fx-slider-sx')), findsNothing);
@@ -408,6 +418,12 @@ void main() {
 
     await add(l.toolInvert);
     await add(l.fxNameTransform);
+    // A new Transform opens on the canvas as the Transform box (ADR 0086); its Cancel leaves
+    // the Effect as added and brings the sheet back on it.
+    expect(_sheet, findsNothing);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await settleReal(tester, rounds: 9);
+    expect(_sheet, findsOneWidget);
     expect(row(2), findsOneWidget);
     // One Transform per layer: the Add list no longer offers it.
     await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
@@ -439,6 +455,9 @@ void main() {
     }
 
     await closeEditor(tester);
+    // The Transform box makes this test long enough for an autosave to be in flight when the
+    // editor closes; the Journal's last line then lands a moment after the teardown.
+    await settleReal(tester, rounds: 12);
     expect(_calls(dir, 'AddEffect'), hasLength(3));
     expect(_calls(dir, 'AddEffect').first, contains('shadow,#000000FF,1,1'));
     expect(_calls(dir, 'PreviewEffect'), isEmpty);
@@ -448,6 +467,88 @@ void main() {
     expect(_calls(dir, 'RemoveEffect').single, contains('(0,2)'));
     expect(_calls(dir, 'CopyEffects'), hasLength(1));
     expect(_calls(dir, 'ApplyEffects'), hasLength(1));
+  });
+
+  testWidgets('a Transform is shaped on the canvas as the Transform box (ADR 0086)', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final l = l10nFor(const Locale('en'));
+    await settleReal(tester, rounds: 10);
+    final edit = find.byKey(const ValueKey('fx-transform-edit'));
+    final box = find.byKey(const ValueKey('tf-box'));
+    final cancel = find.byIcon(Icons.close);
+
+    // Something on the layer for the box to frame.
+    await _selectTool(tester, 'Shape');
+    await _until(tester, _commit, () => _dragFigure(tester));
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 4);
+    expect(find.byIcon(Icons.visibility), findsOneWidget, reason: 'painted on the one layer');
+
+    // Adding a Transform closes the sheet and opens the box, with its own tool row.
+    await _openLayerSheet(tester, 0);
+    await _tapIn(tester, find.byKey(const ValueKey('layer-effects')));
+    await _tapIn(tester, find.byKey(const ValueKey('fx-add')));
+    await _tapIn(tester, find.text(l.fxNameTransform).last);
+    expect(_sheet, findsNothing, reason: 'the sheet gave way to the canvas');
+    expect(box, findsOneWidget);
+    expect(_commit, findsOneWidget, reason: 'the box counts as the open Draft');
+    expect(_keep, findsNothing, reason: 'the Effect is live already');
+    expect(find.byKey(const ValueKey('tf-lock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tf-clean')), findsOneWidget);
+
+    // A drag away from every handle moves the content; a chip flips it; the scale is typed.
+    final g = await tester.startGesture(_onCanvas + const Offset(-120, 110));
+    await tester.pump(const Duration(milliseconds: 30));
+    await g.moveBy(const Offset(40, 0));
+    await tester.pump(const Duration(milliseconds: 30));
+    await g.moveBy(const Offset(40, 30));
+    await tester.pump(const Duration(milliseconds: 30));
+    await g.up();
+    await settleReal(tester, rounds: 3);
+    await _tapIn(tester, find.byKey(const ValueKey('tf-flip-h')));
+    await _tapIn(tester, find.byKey(const ValueKey('tf-scale')));
+    await tester.enterText(find.byType(TextField).last, '2');
+    await _tapIn(tester, find.text(l.commonOk));
+    expect(box, findsOneWidget, reason: 'still open: nothing is written before Commit');
+
+    // Commit writes the Effect once and goes back to the sheet, open on the Transform.
+    await tester.tap(_commit.last);
+    await settleReal(tester, rounds: 9);
+    expect(box, findsNothing);
+    expect(_commit, findsNothing);
+    expect(_sheet, findsOneWidget, reason: 'back in the Effects sheet');
+    expect(edit, findsOneWidget, reason: 'on the Transform that was edited');
+    expect(find.byKey(const ValueKey('fx-slider-rot')), findsOneWidget, reason: 'the sliders stay, for exact numbers');
+
+    // Edit opens it again; cancel leaves it and goes back to the sheet too.
+    await _tapIn(tester, edit);
+    expect(_sheet, findsNothing);
+    expect(box, findsOneWidget);
+    await _tapIn(tester, find.byKey(const ValueKey('tf-flip-v')));
+    await tester.tap(cancel.last);
+    await settleReal(tester, rounds: 9);
+    expect(box, findsNothing);
+    expect(_sheet, findsOneWidget);
+
+    // Picking another tool during the edit ends it without bringing the sheet back.
+    await _tapIn(tester, edit);
+    expect(box, findsOneWidget);
+    await _selectTool(tester, 'Pencil');
+    await settleReal(tester, rounds: 9);
+    expect(box, findsNothing);
+    expect(_commit, findsNothing);
+    expect(_sheet, findsNothing);
+
+    await closeEditor(tester);
+    expect(_calls(dir, 'AddEffect').single, contains('transform,'));
+    expect(_calls(dir, 'PreviewEffect'), isEmpty, reason: 'a preview is never journaled');
+    final set = _calls(dir, 'SetEffect');
+    expect(set, hasLength(1), reason: 'one Effects change for the whole edit; the canceled one wrote nothing');
+    final spec = set.single.substring(set.single.indexOf('transform,')).replaceAll(')', '').split(',');
+    expect((spec[5], spec[6]), ('2000', '2000'), reason: 'the typed scale');
+    expect(spec[10], 'h', reason: 'the flip');
+    expect(int.parse(spec[3]), greaterThan(0), reason: 'the body drag moved it right');
+    expect(int.parse(spec[4]), greaterThan(0), reason: 'and down');
   });
 
   testWidgets('a Gradient overlay is placed and edited on the canvas as a Draft of the Gradient tool (ADR 0075)', (tester) async {

@@ -1112,6 +1112,7 @@
   "helpCleanEdgeLine": "Wie dick cleanEdge dünne Linien neu zeichnet. Niedrige Werte halten sie dünner.",
   "helpScaleX": "Streckt oder staucht den Entwurf seitwärts. 1 behält seine Breite.",
   "helpScaleY": "Streckt oder staucht den Entwurf in der Höhe. 1 behält seine Höhe.",
+  "helpTransformBox": "Ecken skalieren, der Griff dreht, das Kreuz ist der Drehpunkt. Woanders ziehen verschiebt.",
   "optBlurLayerTip": "Ganze Ebene weichzeichnen",
   "optLength": "Länge",
   "optAngle": "Winkel",

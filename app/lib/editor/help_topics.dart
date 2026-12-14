@@ -117,6 +117,8 @@ enum HelpTopic {
   cleanEdgeLine,
   scaleX,
   scaleY,
+  // The Transform box (ADR 0086): shown while a Transform effect is open on the canvas.
+  transformBox,
 }
 
 /// The topic's name as the band shows it in front of the tip: the control's own label, or
@@ -204,6 +206,7 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.cleanEdgeLine => l.optLine,
       HelpTopic.scaleX => l.helpNameScaleX,
       HelpTopic.scaleY => l.helpNameScaleY,
+      HelpTopic.transformBox => l.fxNameTransform,
     };
 
 /// The topic's tip: what the control does, in one or two short sentences.
@@ -290,6 +293,7 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.cleanEdgeLine => l.helpCleanEdgeLine,
       HelpTopic.scaleX => l.helpScaleX,
       HelpTopic.scaleY => l.helpScaleY,
+      HelpTopic.transformBox => l.helpTransformBox,
     };
 
 /// What stands between the name and the tip, in the band and in the floating tooltip.

@@ -1112,6 +1112,7 @@
   "helpCleanEdgeLine": "cleanEdge 重绘细线时的粗细。数值越低，线越细。",
   "helpScaleX": "横向拉伸或压缩草稿。1 表示宽度不变。",
   "helpScaleY": "纵向拉伸或压缩草稿。1 表示高度不变。",
+  "helpTransformBox": "拖动角点缩放，拖动圆形手柄旋转，十字是旋转中心。拖动其他位置可移动。",
   "optBlurLayerTip": "模糊整个图层",
   "optLength": "长度",
   "optAngle": "角度",

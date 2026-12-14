@@ -8,7 +8,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import '../keyboard/constrain.dart' show ConstrainMode;
 import '../levels_math.dart';
-import '../live/effect_model.dart' show FxTransform;
+import '../live/effect_model.dart' show FxTransform, TfHandles;
 
 class CanvasPainter extends CustomPainter {
   final ui.Image? image;
@@ -615,6 +615,76 @@ class ResizeHandlePainter extends CustomPainter {
   bool shouldRepaint(ResizeHandlePainter o) =>
       o.center != center || o.sx != sx || o.sy != sy || o.rect != rect || o.scale != scale || o.off != off ||
       !identical(o.via, via);
+}
+
+/// The Transform box (ADR 0086): the outline of a layer's content where its Transform effect
+/// shows it (turned, mirrored, or a parallelogram under a skew), a square handle on each
+/// corner and, with [showSides], on the middle of each side, the pivot as a crosshair, and
+/// the scale as a readout by the bottom-right corner. The rotate knob and its degree chip are
+/// [ShapeRotateHandlePainter]'s, drawn from the pivot. Drawn in SCREEN space; the shell's hit
+/// test reads the same [TfHandles], so a handle is where it is touched.
+class TransformBoxPainter extends CustomPainter {
+  final TfHandles handles;
+  final double scale;
+  final Offset off;
+  final bool showSides;
+
+  /// The scale readout, e.g. "2.00×".
+  final String label;
+  const TransformBoxPainter(this.handles, this.scale, this.off, {required this.showSides, required this.label});
+
+  static const _blue = Color(0xFF4DA3FF);
+  static const _amber = Color(0xFFFFB300);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (scale <= 0) return;
+    Offset sc((double, double) p) => Offset(off.dx + p.$1 * scale, off.dy + p.$2 * scale);
+    final quad = [for (final c in handles.corners) sc(c)];
+    final back = Paint()..color = Colors.black..style = PaintingStyle.stroke..strokeWidth = 4..isAntiAlias = true;
+    final line = Paint()..color = _blue..style = PaintingStyle.stroke..strokeWidth = 2..isAntiAlias = true;
+    final path = Path()..addPolygon(quad, true);
+    canvas.drawPath(path, back);
+    canvas.drawPath(path, line);
+    void knob(Offset at, double r) {
+      final rect = Rect.fromCenter(center: at, width: 2 * r, height: 2 * r);
+      canvas.drawRect(rect.inflate(1.5), Paint()..color = Colors.black);
+      canvas.drawRect(rect, Paint()..color = Colors.white);
+      canvas.drawRect(rect, Paint()..color = _blue..style = PaintingStyle.stroke..strokeWidth = 2);
+    }
+
+    if (showSides) {
+      for (final s in handles.sides) {
+        knob(sc(s), 4.5);
+      }
+    }
+    for (final c in quad) {
+      knob(c, 6);
+    }
+    // The pivot: an amber crosshair in a ring, so it never reads as a size handle.
+    final p = sc(handles.pivot);
+    for (final (w, color) in [(4.5, Colors.black), (2.0, _amber)]) {
+      final pen = Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = w..isAntiAlias = true;
+      canvas.drawCircle(p, 8, pen);
+      canvas.drawLine(p - const Offset(13, 0), p + const Offset(13, 0), pen);
+      canvas.drawLine(p - const Offset(0, 13), p + const Offset(0, 13), pen);
+    }
+    if (label.isEmpty) return;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: ' $label ',
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white, backgroundColor: Color(0xCC000000)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    // Under the lowest corner, so it never sits on the content.
+    final low = quad.reduce((a, b) => a.dy >= b.dy ? a : b);
+    tp.paint(canvas, low + Offset(-tp.width / 2, 12));
+  }
+
+  @override
+  bool shouldRepaint(TransformBoxPainter o) =>
+      !identical(o.handles, handles) || o.scale != scale || o.off != off || o.showSides != showSides || o.label != label;
 }
 
 /// The Triangle's apex-skew handle: a faint rail along the (rotated) top edge with a diamond reticle
