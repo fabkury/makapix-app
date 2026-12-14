@@ -2,6 +2,7 @@
 // the hashtag feed, the comments page, and the About dialog (batch C3).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:makapix_club/club/state/live_impressions.dart';
 import 'package:makapix_club/club/state/rules_gate.dart';
 import 'package:makapix_club/club/ui/about_dialog.dart';
 import 'package:makapix_club/club/ui/club_home_page.dart';
@@ -19,6 +20,18 @@ const _commentBodies = ['8-bit', '16-bit', '32-bit', '64-bit'];
 
 /// The community rules already accepted, so the home is not covered by the rules gate.
 const _rulesAccepted = <String, Object>{kRulesPrefKey: kRulesVersion};
+
+/// One row of `GET /live/impressions`.
+Map<String, dynamic> _showing(String id, int post,
+        {String? model, bool web = false, String title = 'Sunset Tower', int secondsAgo = 20}) =>
+    {
+      'id': id,
+      'shown_at':
+          DateTime.now().toUtc().subtract(Duration(seconds: secondsAgo)).toIso8601String(),
+      'device_model': model,
+      'web_player': web,
+      'post': fixturePostJson(post, title: title),
+    };
 
 void main() {
   setUp(() {
@@ -82,6 +95,29 @@ void main() {
     'Contribute page',
     build: () => const Scaffold(body: ContributePage()),
     overrides: (b) => clubOverrides(),
+  );
+
+  // "Live on players" (messages/0021-live-impressions/): one row per kind of device, each
+  // with its own sentence. An artwork's title and its artist's handle are user text, cut with
+  // an ellipsis by design where the row's two lines do not hold them.
+  sweepScreen(
+    'Contribute page, with Live on players',
+    build: () => const Scaffold(body: ContributePage()),
+    backend: () => FakeBackend()
+      ..on('GET', '/live/impressions', (_) => {
+            'items': [
+              _showing('a', 1, model: 'p3a'),
+              _showing('b', 2, web: true, secondsAgo: 200),
+              _showing('c', 3, title: '', secondsAgo: 2000),
+            ],
+          }),
+    overrides: (b) => [
+      ...clubOverrides(backend: b, config: const {'live_impressions': true}),
+      liveStreamUpProvider.overrideWithValue(true),
+    ],
+    allowLatin: const ['p3a', 'Sunset Tower', 'pixel_bob'],
+    allowTruncated: const ['pixel_bob'],
+    drain: const Duration(seconds: 1),
   );
 
   sweepScreen(

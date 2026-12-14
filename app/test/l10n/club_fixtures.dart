@@ -135,7 +135,9 @@ ClubMe fixtureMe({
 ClubMe fixtureModerator() => fixtureMe(roles: const ['moderator']);
 
 /// A server config with the optional feature blocks present (moderation, mentions, .mkpx).
-ClubServerConfig fixtureServerConfig() => ClubServerConfig.fromJson({
+ClubServerConfig fixtureServerConfig({Map<String, dynamic> extra = const {}}) =>
+    ClubServerConfig.fromJson({
+      ...extra,
       'max_mentions_per_text': 5,
       'max_mod_hashtags_per_post': 8,
       'profile_banner_position_max': 100,
@@ -717,13 +719,17 @@ FakeBackend fixtureBackend() => FakeBackend()
 ///
 /// [offline] is the "signed in from the cached identity, server unreachable" state.
 List<Override> clubOverrides(
-        {bool signedIn = true, ClubMe? me, FakeBackend? backend, bool offline = false}) =>
+        {bool signedIn = true,
+        ClubMe? me,
+        FakeBackend? backend,
+        bool offline = false,
+        Map<String, dynamic> config = const {}}) =>
     [
       authControllerProvider.overrideWith((ref) => FakeAuth(signedIn
           ? AuthState.signedIn(me ?? fixtureMe(),
               stale: offline, error: offline ? 'offline' : null)
           : const AuthState.signedOut())),
-      serverConfigProvider.overrideWith((ref) async => fixtureServerConfig()),
+      serverConfigProvider.overrideWith((ref) async => fixtureServerConfig(extra: config)),
       if (backend != null)
         clubApiClientProvider.overrideWith((ref) {
           final client = ClubApiClient(ref.watch(clubSessionProvider));

@@ -24,7 +24,13 @@ permanent delete), comment mod actions (delete/undelete · hide · purge), the U
 queue. The **moderator queues** (messages/0020-mod-queue/, on `main` 2026-12-08, unreleased, aimed at
 1.28.0) add Decline for pending posts (with a Declined chip and an author's note), the **reports queue**,
 hub badges from `moderation-summary`, and the `post_pending` / `post_declined` notifications, all gated
-on the server's `moderation.mod_queue`; the audit log and pulse remain website-only. The
+on the server's `moderation.mod_queue`; the audit log and pulse remain website-only.
+**Live on players** (messages/0021-live-impressions/, on `main` 2026-12-14, unreleased): under the two
+options of the Contribute page, a short live feed of what players are showing right now
+(`GET /live/impressions`; `ui/widgets/live_on_players.dart`) — artwork, device model, title and artist,
+never the device's owner; tapping a row opens the artwork. Gated on the server's `live_impressions` and
+on being signed in, hidden when nothing is showing, refetched on the `live.impressions` hint only while
+on screen (30 s poll while the stream is down); `test/live_on_players_test.dart`. The
 two pillars sit under a neutral app shell
 (`lib/shell/app_shell.dart`): the app **opens on the Club pillar** (signed-out users get Club's welcome/sign-in
 funnel) and the editor is a co-equal feature reachable **without login** — the Club top bar's **Contribute**
