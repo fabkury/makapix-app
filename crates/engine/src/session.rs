@@ -1016,6 +1016,8 @@ pub struct Session {
     onion: render::OnionSkin,
     /// The ghosts last drawn (see session/onion.rs).
     onion_cache: std::cell::RefCell<Option<onion::OnionCache>>,
+    /// The blended tiles of the last display (ADR 0092). Derived, so never saved or compared.
+    composite_cache: std::cell::RefCell<render::CompositeCache>,
     /// The pending Effect preview (ADR 0064): display-only, dropped by the next verb.
     effect_preview: Option<effects::EffectPreview>,
     /// The Effect list `CopyEffects` remembered for `PasteEffects` (ADR 0064). Dies with the
@@ -1089,6 +1091,7 @@ impl Session {
             echo_strip: Vec::new(),
             echo_replaying: false,
             onion: render::OnionSkin::default(),
+            composite_cache: Default::default(),
             onion_cache: std::cell::RefCell::new(None),
             effect_preview: None,
             effects_clipboard: None,
@@ -1343,6 +1346,21 @@ impl Session {
     }
 
     pub fn display_bytes(&self, onion: bool, grid: bool, checker: bool) -> Vec<u8> {
+        let (buf, window) = self.display_buffer(onion, grid, checker);
+        buf.to_rgba_bytes_rect(window)
+    }
+
+    /// [`display_bytes`](Self::display_bytes) straight into the shell's buffer, with the colors
+    /// premultiplied if asked (Flutter's raw decode wants that). Returns the bytes written, or
+    /// `None` when `out` is too small. The display is fetched on every pointer move, and at
+    /// 2048×2048 each copy of it is 16 MiB (ADR 0092).
+    pub fn display_into(&self, onion: bool, grid: bool, checker: bool, premultiply: bool, out: &mut [u8]) -> Option<usize> {
+        let (buf, window) = self.display_buffer(onion, grid, checker);
+        buf.write_rgba_rect(window, out, premultiply)
+    }
+
+    /// The storage-sized display and the window of it the shell sees.
+    fn display_buffer(&self, onion: bool, grid: bool, checker: bool) -> (RgbaBuffer, IRect) {
         let ov = render::Overlays {
             onion: None, // set below, once the frame on display is known
             grid,
@@ -1384,7 +1402,8 @@ impl Session {
         // Render the whole storage area so the tool previews (which draw in storage coordinates) need
         // no offset; then crop to the canvas for the normal view, or emit the whole thing (gutter
         // dimmed) for the overscan view. [perf: storage-sized checker fill — optimize if it bites]
-        let mut buf = render::render_display(frame, self.doc.storage_rect(), &ov);
+        let cache = &mut *self.composite_cache.borrow_mut();
+        let mut buf = render::render_display_cached(frame, self.doc.storage_rect(), &ov, Some(cache));
         self.draw_tool_preview(&mut buf, frame);
         self.mask_draft_paint_raw(&mut buf); // only on an uneditable layer (see session/mask.rs)
         self.sprite_draft_paint_raw(&mut buf); // likewise (see session/sprite.rs)
@@ -1393,12 +1412,12 @@ impl Session {
 
     /// The last step of every editing display: the canvas window of a storage-sized picture, or
     /// all of it with the gutter dimmed under the overscan view.
-    fn finish_display(&self, mut buf: RgbaBuffer) -> Vec<u8> {
+    fn finish_display(&self, mut buf: RgbaBuffer) -> (RgbaBuffer, IRect) {
         if self.settings.overscan_view {
             self.dim_gutter(&mut buf); // darken the off-canvas gutter so the canvas stands out
-            buf.to_rgba_bytes()
+            (buf, self.doc.storage_rect())
         } else {
-            buf.to_rgba_bytes_rect(self.doc.canvas_rect())
+            (buf, self.doc.canvas_rect())
         }
     }
 
@@ -1406,16 +1425,7 @@ impl Session {
     /// off-canvas gutter — so the overscan view reads clearly as "beyond the canvas". Buffer coords
     /// are storage coords (the display was rendered over `storage_rect`).
     fn dim_gutter(&self, buf: &mut RgbaBuffer) {
-        let cr = self.doc.canvas_rect();
-        let st = self.doc.storage();
-        let wash = Rgba8::new(0, 0, 0, 130);
-        for y in 0..st.h as i32 {
-            for x in 0..st.w as i32 {
-                if !cr.contains(Point::new(x, y)) {
-                    buf.blend_over(x, y, wash);
-                }
-            }
-        }
+        buf.wash_outside(self.doc.canvas_rect(), Rgba8::new(0, 0, 0, 130));
     }
 
     /// Live preview of a drag-in-progress for shape/selection/move tools, drawn on

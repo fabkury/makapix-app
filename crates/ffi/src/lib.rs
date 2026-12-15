@@ -171,6 +171,25 @@ pub extern "C" fn mkpx_display(
     bytes.len() as c_int
 }
 
+/// [`mkpx_display`] as Flutter's raw decode wants it: colors premultiplied by alpha, written
+/// straight into `out` (ADR 0092). Returns bytes written, or -1 if the buffer is too small.
+#[no_mangle]
+pub extern "C" fn mkpx_display_premul(
+    ptr: *mut Session,
+    onion: c_int,
+    grid: c_int,
+    checker: c_int,
+    out: *mut u8,
+    cap: usize,
+) -> c_int {
+    let Some(s) = session(ptr) else { return -1 };
+    if out.is_null() {
+        return -1;
+    }
+    let out = unsafe { slice::from_raw_parts_mut(out, cap) };
+    s.display_into(onion != 0, grid != 0, checker != 0, true, out).map_or(-1, |n| n as c_int)
+}
+
 /// Set how onion skin draws (ADR 0087): how many frames before and after are ghosted (0 to 3
 /// each), the nearest ghost's opacity in 255ths, and three switches: tint the two sides red
 /// and blue, ghost only the layer at the active layer's place, lay the ghosts over the frame.

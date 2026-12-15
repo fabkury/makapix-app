@@ -102,7 +102,8 @@ impl Session {
         let i = self.onion_walk(next).next().unwrap_or(self.doc.active_frame);
         let ov = render::Overlays { checker_bg: checker, ..Default::default() };
         let buf = render::render_display(&self.doc.frames[i], self.doc.storage_rect(), &ov);
-        self.finish_display(buf)
+        let (buf, window) = self.finish_display(buf);
+        buf.to_rgba_bytes_rect(window)
     }
 }
 

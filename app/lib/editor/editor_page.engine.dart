@@ -572,17 +572,18 @@ extension _EditorEngine on _EditorPageState {
       // gutter) under the overscan view. Size the decode to whichever we asked for.
       final playing = _playing;
       if (!playing) _tfRearm(); // the Transform box's preview, if another verb dropped it
+      final editing = !playing && !_onionPeek; // the one fetch that comes premultiplied
       final bytes = playing
           ? engine.compositeFrame(engine.playFrame)
-          // grid:false — the pixel grid is drawn as a thin screen-space overlay (GridPainter), not
+          // No grid: the pixel grid is drawn as a thin screen-space overlay (GridPainter), not
           // baked into the upscaled canvas where it would render as thick lines.
-          // checker:false — likewise the transparency checker: CanvasPainter draws it in screen
+          // No checker: likewise the transparency checker: CanvasPainter draws it in screen
           // space at a fixed cell size, so it does not zoom with the artwork (which is what lets
           // painted gray checkers be distinguished from true transparency).
           // A held Peek shows the frame before, alone, in place of the editing display (ADR 0087).
           : _onionPeek
               ? engine.displayFlip(checker: false)
-              : engine.display(onion: _onion, grid: false, checker: false);
+              : engine.displayPremultiplied(onion: _onion);
       var (w, h) = playing ? (_canvasW, _canvasH) : (_dispW, _dispH); // cached [battery F20]
       if (bytes.length != w * h * 4) {
         // Self-heal: the cache disagrees with what the engine actually returned (a display-size
@@ -600,7 +601,7 @@ extension _EditorEngine on _EditorPageState {
       // shows a frame's tiles before their images exist (they used to arrive a screen frame or
       // two late: empty tiles flashed on every frame switch).
       final warm = full ? _warmLayerThumbs() : null;
-      final img = await _decode(bytes, w, h);
+      final img = await _decode(bytes, w, h, premultiplied: editing);
       if (warm != null) await warm;
       if (!mounted) {
         img.dispose(); // we navigated away mid-decode; don't leak the GPU image [audit F-10]
@@ -798,12 +799,12 @@ extension _EditorEngine on _EditorPageState {
     if (_tool == 'Gradient') _sendGradientStops();
   }
 
-  Future<ui.Image> _decode(Uint8List bytes, int w, int h) {
+  Future<ui.Image> _decode(Uint8List bytes, int w, int h, {bool premultiplied = false}) {
     BatteryStats.decode();
-    // The engine emits straight alpha; the raw decode expects premultiplied (the shared helper
-    // premultiplies in place). Matters now that the display buffer carries real transparency
+    // The engine emits straight alpha, but for the editing display; the raw decode expects
+    // premultiplied (the shared helper premultiplies in place). Matters now that the display buffer carries real transparency
     // (the checker is no longer baked into it).
-    return decodeRgbaImage(bytes, w, h);
+    return decodeRgbaImage(bytes, w, h, premultiplied: premultiplied);
   }
 
   Future<ui.Image> _decodeBytes(Uint8List bytes) async {

@@ -181,6 +181,15 @@ impl RgbaBuffer {
         ((ty * self.tiles_x + tx) as usize, local as usize)
     }
 
+    /// The tile at grid position `(tx, ty)`; `None` when absent or outside the grid.
+    #[inline]
+    pub fn tile_at(&self, tx: u32, ty: u32) -> Option<&Arc<Tile>> {
+        if tx >= self.tiles_x || ty >= self.tiles_y {
+            return None;
+        }
+        self.tiles[(ty * self.tiles_x + tx) as usize].as_ref()
+    }
+
     /// Out-of-bounds reads return transparent (the canvas is unbounded transparency).
     #[inline]
     pub fn get(&self, x: i32, y: i32) -> Rgba8 {
@@ -552,38 +561,93 @@ impl RgbaBuffer {
         self.tiles_mut()[i] = Some(Arc::new(Tile(arr)));
     }
 
-    /// Flatten to a tightly-packed row-major straight-RGBA byte buffer (for FFI/display/io).
-    pub fn to_rgba_bytes(&self) -> Vec<u8> {
-        let mut out = vec![0u8; (self.w * self.h * 4) as usize];
-        for y in 0..self.h as i32 {
-            for x in 0..self.w as i32 {
-                let c = self.get(x, y);
-                let i = ((y as u32 * self.w + x as u32) * 4) as usize;
-                out[i] = c.r;
-                out[i + 1] = c.g;
-                out[i + 2] = c.b;
-                out[i + 3] = c.a;
+    /// [`blend_over`](Self::blend_over) `c` onto every pixel outside `keep`.
+    pub fn wash_outside(&mut self, keep: IRect, c: Rgba8) {
+        let (w, h, tiles_x) = (self.w as i32, self.h as i32, self.tiles_x as usize);
+        let t = TILE as i32;
+        let mut blank: Option<Arc<Tile>> = None; // one washed tile stands for every empty one
+        for (i, slot) in self.tiles_mut().iter_mut().enumerate() {
+            let (ox, oy) = ((i % tiles_x) as i32 * t, (i / tiles_x) as i32 * t);
+            let cell = IRect::new(ox, oy, TILE, TILE);
+            let met = keep.intersect(&cell);
+            if met == cell {
+                continue;
+            }
+            let whole = met.is_empty() && ox + t <= w && oy + t <= h;
+            if whole && slot.is_none() {
+                let tile = blank.get_or_insert_with(|| {
+                    Arc::new(Tile([crate::color::over(c, Rgba8::TRANSPARENT); TILE_AREA]))
+                });
+                *slot = Some(Arc::clone(tile));
+                continue;
+            }
+            let tile = Arc::make_mut(slot.get_or_insert_with(|| Arc::new(Tile::transparent())));
+            for (k, p) in tile.0.iter_mut().enumerate() {
+                let at = Point::new(ox + k as i32 % t, oy + k as i32 / t);
+                if at.x < w && at.y < h && !keep.contains(at) {
+                    *p = crate::color::over(c, *p);
+                }
             }
         }
-        out
+    }
+
+    /// Flatten to a tightly-packed row-major straight-RGBA byte buffer (for FFI/display/io).
+    pub fn to_rgba_bytes(&self) -> Vec<u8> {
+        self.to_rgba_bytes_rect(IRect::new(0, 0, self.w, self.h))
     }
 
     /// Flatten a sub-rect `r` (buffer coordinates) to a tightly-packed row-major straight-RGBA byte
     /// buffer of `r.w × r.h`. Used to crop the storage-sized display buffer down to the canvas window
     /// (or emit the whole storage for the overscan view) without an intermediate buffer.
     pub fn to_rgba_bytes_rect(&self, r: IRect) -> Vec<u8> {
-        let mut out = vec![0u8; (r.w * r.h * 4) as usize];
-        for j in 0..r.h as i32 {
-            for i in 0..r.w as i32 {
-                let c = self.get(r.x + i, r.y + j);
-                let o = ((j as u32 * r.w + i as u32) * 4) as usize;
-                out[o] = c.r;
-                out[o + 1] = c.g;
-                out[o + 2] = c.b;
-                out[o + 3] = c.a;
+        let mut out = vec![0u8; r.w as usize * r.h as usize * 4];
+        self.copy_rgba_rect(r, &mut out, false);
+        out
+    }
+
+    /// Write the sub-rect `r` into `out` (`r.w × r.h × 4` bytes, zeroed by the caller), a tile at a
+    /// time. `premultiply` scales each color by its alpha, rounding down, as Flutter's raw decode
+    /// wants it.
+    fn copy_rgba_rect(&self, r: IRect, out: &mut [u8], premultiply: bool) {
+        let stride = r.w as usize * 4;
+        let t = TILE as i32;
+        for ty in 0..self.tiles_y {
+            for tx in 0..self.tiles_x {
+                let Some(tile) = self.tile_at(tx, ty) else { continue };
+                let (ox, oy) = ((tx * TILE) as i32, (ty * TILE) as i32);
+                let (x0, x1) = (ox.max(r.x), (ox + t).min(r.right()).min(self.w as i32));
+                let (y0, y1) = (oy.max(r.y), (oy + t).min(r.bottom()).min(self.h as i32));
+                if x0 >= x1 {
+                    continue;
+                }
+                for y in y0..y1 {
+                    let from = ((y - oy) * t + (x0 - ox)) as usize;
+                    let px = &tile.0[from..from + (x1 - x0) as usize];
+                    let at = (y - r.y) as usize * stride + (x0 - r.x) as usize * 4;
+                    let row = &mut out[at..at + px.len() * 4];
+                    if premultiply {
+                        for (o, p) in row.chunks_exact_mut(4).zip(px) {
+                            let m = |c: u8| (c as u32 * p.a as u32 / 255) as u8;
+                            o.copy_from_slice(&[m(p.r), m(p.g), m(p.b), p.a]);
+                        }
+                    } else {
+                        for (o, p) in row.chunks_exact_mut(4).zip(px) {
+                            o.copy_from_slice(&[p.r, p.g, p.b, p.a]);
+                        }
+                    }
+                }
             }
         }
-        out
+    }
+
+    /// [`to_rgba_bytes_rect`](Self::to_rgba_bytes_rect) into a buffer the caller owns, which may
+    /// hold an older picture. Returns the bytes written, or `None` when `out` is too small.
+    pub fn write_rgba_rect(&self, r: IRect, out: &mut [u8], premultiply: bool) -> Option<usize> {
+        let n = r.w as usize * r.h as usize * 4;
+        let out = out.get_mut(..n)?;
+        out.fill(0);
+        self.copy_rgba_rect(r, out, premultiply);
+        Some(n)
     }
 
     /// Build from packed row-major straight RGBA bytes.
@@ -757,5 +821,44 @@ mod tests {
         b.set(10, 12, Rgba8::WHITE);
         b.set(20, 30, Rgba8::WHITE);
         assert_eq!(b.opaque_bounds(), Some(IRect::new(10, 12, 11, 19)));
+    }
+
+    /// The byte writers and the wash against pixel-by-pixel references, over odd sizes and
+    /// windows that cut tiles or reach past the buffer.
+    #[test]
+    fn rect_bytes_and_wash_match_the_pixels() {
+        let mut b = RgbaBuffer::new(75, 70);
+        b.fill_rect(IRect::new(10, 3, 50, 40), Rgba8::new(200, 100, 50, 129));
+        b.fill_rect(IRect::new(70, 60, 5, 10), Rgba8::rgb(1, 2, 3));
+        for r in [IRect::new(0, 0, 75, 70), IRect::new(33, 1, 30, 69), IRect::new(60, 50, 40, 40)] {
+            let mut want = Vec::new();
+            let mut want_pm = Vec::new();
+            for y in r.y..r.bottom() {
+                for x in r.x..r.right() {
+                    let c = b.get(x, y);
+                    let m = |v: u8| (v as u32 * c.a as u32 / 255) as u8;
+                    want.extend([c.r, c.g, c.b, c.a]);
+                    want_pm.extend([m(c.r), m(c.g), m(c.b), c.a]);
+                }
+            }
+            assert_eq!(b.to_rgba_bytes_rect(r), want);
+            let mut out = vec![0xAA; want.len() + 3]; // an older picture, and slack at the end
+            assert_eq!(b.write_rgba_rect(r, &mut out, true), Some(want.len()));
+            assert_eq!(out[..want.len()], want_pm[..]);
+            assert_eq!(b.write_rgba_rect(r, &mut [0; 8], false), None);
+        }
+        for keep in [IRect::new(20, 10, 40, 33), IRect::new(0, 0, 64, 64)] {
+            let wash = Rgba8::new(0, 0, 0, 130);
+            let (mut a, mut e) = (b.clone(), b.clone());
+            a.wash_outside(keep, wash);
+            for y in 0..70 {
+                for x in 0..75 {
+                    if !keep.contains(Point::new(x, y)) {
+                        e.blend_over(x, y, wash);
+                    }
+                }
+            }
+            assert_eq!(a.to_rgba_bytes(), e.to_rgba_bytes());
+        }
     }
 }

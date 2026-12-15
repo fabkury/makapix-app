@@ -2,12 +2,13 @@
 //! visible layers bottom→top with per-layer opacity and blend mode (`color::composite`,
 //! integer-exact in sRGB). Any GPU fast-path in the shell is golden-tested against this.
 
-use crate::buffer::{RgbaBuffer, TILE};
+use crate::buffer::{RgbaBuffer, Tile, TILE};
 use crate::coat::StrokeCoat;
 use crate::color::{self, Rgba8};
 use crate::document::{BlendMode, Document, Frame, Layer};
 use crate::geom::{IRect, Point};
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// What the frame shows for a layer that has a look (ADR 0064), or `None` for the common layer
 /// that shows its own pixels. A live coat on such a layer is flattened into a scratch copy
@@ -95,6 +96,182 @@ fn lay_under(out: &mut RgbaBuffer, pixels: &RgbaBuffer) {
 /// [`composite_frame_ov`] with an [`Underlay`] in the stack. The layers above it blend against
 /// it as they would against a layer.
 pub fn composite_frame_under(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>, under: Option<Underlay>) -> RgbaBuffer {
+    composite_frame_cached(frame, src, coat, under, None)
+}
+
+/// The blended tiles of the last picture drawn, so a redraw blends only what changed (ADR 0092).
+/// Each cell remembers the exact tiles, blend modes and opacities its result was made from. It
+/// holds those tiles alive, so pointer equality proves the inputs are the same pixels, and no
+/// edit has to announce itself. Cells that need no blending are not remembered.
+#[derive(Default)]
+pub struct CompositeCache {
+    src: Option<IRect>,
+    cells: Vec<Option<CachedCell>>,
+}
+
+struct CachedCell {
+    parts: Vec<(Arc<Tile>, BlendMode, u8)>,
+    out: Option<Arc<Tile>>,
+}
+
+/// One thing in the stack: a layer (its own pixels or its look) or the underlay.
+struct Sheet<'a> {
+    px: Cow<'a, RgbaBuffer>,
+    /// The tile of `px` that output tile (0, 0) reads.
+    first: (u32, u32),
+    blend: BlendMode,
+    opacity: u8,
+    /// The live coat and its bounds in storage coordinates, when the stroke is on this layer.
+    coat: Option<(&'a StrokeCoat, IRect)>,
+}
+
+/// [`composite_frame_under`], reusing and refilling `cache` when one is given. Works a tile at a
+/// time: a tile that shows through alone is shared with the layer, not copied.
+pub fn composite_frame_cached(
+    frame: &Frame,
+    src: IRect,
+    coat: Option<&StrokeCoat>,
+    under: Option<Underlay>,
+    cache: Option<&mut CompositeCache>,
+) -> RgbaBuffer {
+    let t = TILE as i32;
+    if src.x < 0 || src.y < 0 || src.x % t != 0 || src.y % t != 0 {
+        return composite_by_pixel(frame, src, coat, under);
+    }
+    let first = ((src.x / t) as u32, (src.y / t) as u32);
+    let laid = |u: Underlay| Sheet {
+        px: Cow::Owned(u.pixels.clone()), // a table bump
+        first: (0, 0),
+        blend: BlendMode::Normal,
+        opacity: 255,
+        coat: None,
+    };
+    let mut sheets: Vec<Sheet> = Vec::with_capacity(frame.layers.len() + 1);
+    for (index, layer) in frame.layers.iter().enumerate() {
+        if let Some(u) = under.filter(|u| u.at == index) {
+            sheets.push(laid(u));
+        }
+        if !layer.visible || layer.opacity == 0 {
+            continue;
+        }
+        // A layer with Effects shows its look, the coat already inside it (ADR 0064).
+        let look = look_of(frame, layer, coat);
+        let coat = match coat {
+            Some(c) if look.is_none() && c.covers_layer(frame.id, layer.id) => c.bbox().map(|b| (c, b)),
+            _ => None,
+        };
+        let px = look.unwrap_or(Cow::Borrowed(&layer.pixels));
+        sheets.push(Sheet { px, first, blend: layer.blend, opacity: layer.opacity, coat });
+    }
+    if let Some(u) = under.filter(|u| u.at >= frame.layers.len()) {
+        sheets.push(laid(u));
+    }
+
+    let mut out = RgbaBuffer::new(src.w, src.h);
+    let (nx, ny) = (out.tiles_x(), out.tiles_y());
+    let mut cells = cache.map(|c| {
+        if c.src != Some(src) {
+            c.src = Some(src);
+            c.cells.clear();
+            c.cells.resize_with((nx * ny) as usize, || None);
+        }
+        &mut c.cells
+    });
+    let mut parts: Vec<(&Sheet, Option<&Arc<Tile>>)> = Vec::with_capacity(sheets.len());
+    for ty in 0..ny {
+        for tx in 0..nx {
+            let cell = (ty * nx + tx) as usize;
+            // The cell in storage coordinates, and how much of it lies inside `src`.
+            let at = Point::new(src.x + (tx * TILE) as i32, src.y + (ty * TILE) as i32);
+            let (cw, ch) = ((src.w - tx * TILE).min(TILE), (src.h - ty * TILE).min(TILE));
+            parts.clear();
+            let mut live = false;
+            for s in &sheets {
+                let tile = s.px.tile_at(tx + s.first.0, ty + s.first.1);
+                let coated = s.coat.is_some_and(|(c, _)| c.covers_tile(at.x / t, at.y / t));
+                live |= coated;
+                if tile.is_some() || coated {
+                    parts.push((s, tile));
+                }
+            }
+            let mut keep = None;
+            let result = if live {
+                blend_cell(&parts, at, cw, ch)
+            } else if cw == TILE && ch == TILE {
+                // Nothing under an opaque tile shows: start at the topmost one.
+                let solid = |(s, t): &(&Sheet, Option<&Arc<Tile>>)| {
+                    s.blend == BlendMode::Normal && s.opacity == 255 && t.is_some_and(|t| t.0.iter().all(|p| p.a == 255))
+                };
+                let parts = &parts[parts.iter().rposition(solid).unwrap_or(0)..];
+                match parts {
+                    [] => None,
+                    // Over nothing, every blend mode is plain paint and a pixel comes out as it
+                    // is, but for color left in a transparent one, which comes out clear.
+                    [(s, Some(t))] if s.opacity == 255 && t.0.iter().all(|p| p.a != 0 || *p == Rgba8::TRANSPARENT) => {
+                        t.0.iter().any(|p| p.a != 0).then(|| Arc::clone(t))
+                    }
+                    _ => {
+                        let known = cells.as_mut().and_then(|c| c[cell].take()).filter(|k| k.made_from(parts));
+                        let made = known.unwrap_or_else(|| CachedCell {
+                            parts: parts.iter().filter_map(|(s, t)| t.map(|t| (Arc::clone(t), s.blend, s.opacity))).collect(),
+                            out: blend_cell(parts, at, cw, ch),
+                        });
+                        let tile = made.out.clone();
+                        keep = Some(made);
+                        tile
+                    }
+                }
+            } else {
+                blend_cell(&parts, at, cw, ch)
+            };
+            // Whatever was not used again is let go, so the cache never outgrows one picture.
+            if let Some(c) = cells.as_mut() {
+                c[cell] = keep;
+            }
+            if result.is_some() {
+                out.set_tile(cell, result);
+            }
+        }
+    }
+    out
+}
+
+impl CachedCell {
+    fn made_from(&self, parts: &[(&Sheet, Option<&Arc<Tile>>)]) -> bool {
+        self.parts.len() == parts.len()
+            && self.parts.iter().zip(parts).all(|((tile, blend, opacity), (s, t))| {
+                t.is_some_and(|t| Arc::ptr_eq(tile, t)) && *blend == s.blend && *opacity == s.opacity
+            })
+    }
+}
+
+/// Blend one cell, bottom to top: the `cw`×`ch` corner of the tile whose top left is at storage
+/// `at`. `None` when nothing in it is visible, so an empty cell stays absent.
+fn blend_cell(parts: &[(&Sheet, Option<&Arc<Tile>>)], at: Point, cw: u32, ch: u32) -> Option<Arc<Tile>> {
+    let mut out = Tile([Rgba8::TRANSPARENT; (TILE * TILE) as usize]);
+    for (sheet, tile) in parts {
+        for y in 0..ch {
+            let row = (y * TILE) as usize..(y * TILE + cw) as usize;
+            for i in row {
+                let mut s = tile.map_or(Rgba8::TRANSPARENT, |t| t.0[i]);
+                if let Some((c, b)) = sheet.coat {
+                    let p = Point::new(at.x + (i as u32 % TILE) as i32, at.y + y as i32);
+                    if b.contains(p) {
+                        s = c.resolve(p.x, p.y, s);
+                    }
+                }
+                if s.a != 0 {
+                    out.0[i] = color::composite(sheet.blend, s, out.0[i], sheet.opacity);
+                }
+            }
+        }
+    }
+    out.0.iter().any(|p| p.a != 0).then(|| Arc::new(out))
+}
+
+/// The pixel-by-pixel compositor: the path for a `src` that does not start on the tile grid (the
+/// canvas window of a small canvas), and the reference the tile path is tested against.
+fn composite_by_pixel(frame: &Frame, src: IRect, coat: Option<&StrokeCoat>, under: Option<Underlay>) -> RgbaBuffer {
     let mut out = RgbaBuffer::new(src.w, src.h);
     for (index, layer) in frame.layers.iter().enumerate() {
         if let Some(u) = under.filter(|u| u.at == index) {
@@ -327,9 +504,15 @@ pub struct Overlays<'a> {
 /// coordinates) selects the window: the canvas rect for the normal view, the full storage rect for
 /// the overscan view. The output is `src.w × src.h` and everything is drawn output-relative.
 pub fn render_display(frame: &Frame, src: IRect, ov: &Overlays) -> RgbaBuffer {
+    render_display_cached(frame, src, ov, None)
+}
+
+/// [`render_display`] with the [`CompositeCache`] of the picture drawn before this one.
+pub fn render_display_cached(frame: &Frame, src: IRect, ov: &Overlays, cache: Option<&mut CompositeCache>) -> RgbaBuffer {
     let w = src.w;
     let h = src.h;
-    let mut out = RgbaBuffer::new(w, h);
+    let flat = composite_frame_cached(frame, src, ov.coat, ov.onion, cache);
+    let mut out = if ov.checker_bg { RgbaBuffer::new(w, h) } else { flat.clone() };
 
     if ov.checker_bg {
         for y in 0..h as i32 {
@@ -342,14 +525,13 @@ pub fn render_display(frame: &Frame, src: IRect, ov: &Overlays) -> RgbaBuffer {
                 out.set(x, y, c);
             }
         }
+        for_present_pixels_in(&flat, IRect::new(0, 0, w, h), |x, y| {
+            let c = flat.get(x, y);
+            if c.a != 0 {
+                out.blend_over(x, y, c);
+            }
+        });
     }
-    let flat = composite_frame_under(frame, src, ov.coat, ov.onion);
-    for_present_pixels_in(&flat, IRect::new(0, 0, w, h), |x, y| {
-        let c = flat.get(x, y);
-        if c.a != 0 {
-            out.blend_over(x, y, c);
-        }
-    });
 
     if ov.grid && w <= 64 && h <= 64 {
         for y in 0..h as i32 {
@@ -394,6 +576,91 @@ mod tests {
     use crate::coat::PaintCtx;
     use crate::document::Document;
     use crate::tool::{BrushShape, ToolKind};
+
+    /// The tile path against the pixel path (ADR 0092): the same picture and the same present
+    /// tiles, for random stacks that are edited between draws through one cache, with a live
+    /// stroke, an underlay, and windows that end inside a tile.
+    #[test]
+    fn tile_composite_matches_the_pixel_path() {
+        let mut rng = crate::util::SeededRng::new(0x71E5);
+        let mut pick = |n: u64| rng.next_u64() % n;
+        for trial in 0..30u64 {
+            let (w, h) = (1 + pick(90) as u16, if trial % 3 == 0 { 64 } else { 1 + pick(90) as u16 });
+            let mut d = Document::new(w, h);
+            let st = d.storage();
+            for i in 0..pick(5) {
+                let l = d.new_layer(format!("L{i}"));
+                d.active_frame_mut().layers.push(l);
+            }
+            let mut cache = CompositeCache::default();
+            for step in 0..12 {
+                // One edit: paint, erase to clear-with-color, an attribute, or a reorder.
+                let n = d.active_frame().layers.len() as u64;
+                let alpha = [0u8, 90, 255, 255][pick(4) as usize];
+                let c = Rgba8::new(pick(256) as u8, pick(256) as u8, pick(256) as u8, alpha);
+                let r = IRect::new(pick(st.w as u64) as i32, pick(st.h as u64) as i32, 1 + pick(120) as u32, 1 + pick(120) as u32);
+                let (li, what, v) = (pick(n) as usize, pick(8), pick(256) as u8);
+                let layers = &mut d.active_frame_mut().layers;
+                match what {
+                    0 => layers[li].opacity = [0, 1, 128, 255][v as usize % 4],
+                    1 => layers[li].blend = BlendMode::from_u8(v % 11),
+                    2 => layers[li].visible = v % 4 != 0,
+                    3 => layers.rotate_left(li),
+                    _ => layers[li].pixels.fill_rect(r, c),
+                }
+                let frame = d.active_frame();
+                let mut ghosts = RgbaBuffer::new(st.w as u32, st.h as u32);
+                ghosts.fill_rect(IRect::new(3, 5, 50, 40), Rgba8::new(9, 200, 30, 77));
+                let under = (step % 3 == 0).then(|| Underlay { at: pick(n + 1) as usize, pixels: &ghosts });
+                let ctx = PaintCtx {
+                    tool: ToolKind::Brush,
+                    color: Rgba8::new(250, 10, 10, 180),
+                    size: 7,
+                    shape: BrushShape::Round,
+                    intensity: 255,
+                    aa: true,
+                    pattern: None,
+                    mirror: crate::tool::Mirror::NONE,
+                    wrap: crate::geom::EdgeWrap::OFF,
+                    dv: 0.0,
+                    seed: 1,
+                    fid: frame.id,
+                    lid: frame.layers[li].id,
+                    frame_lids: None,
+                };
+                let mut coat = StrokeCoat::new(d.canvas_rect(), ctx);
+                let o = d.origin();
+                coat.segment(None, o, Point::new(o.x + w as i32 - 1, o.y + h as i32 - 1));
+                let coat = (step % 4 == 1).then_some(&coat);
+                let tall = IRect::new(0, 32, st.w as u32, (st.h as u32).saturating_sub(40).max(1));
+                for src in [d.storage_rect(), tall] {
+                    let under = under.filter(|_| src == d.storage_rect());
+                    let want = composite_by_pixel(frame, src, coat, under);
+                    let plain = composite_frame_under(frame, src, coat, under);
+                    let cached = composite_frame_cached(frame, src, coat, under, Some(&mut cache));
+                    let twice = composite_frame_cached(frame, src, coat, under, Some(&mut cache));
+                    let label = format!("trial {trial} step {step} {w}x{h} {src:?}");
+                    assert_eq!(plain.content_hash(), want.content_hash(), "{label}");
+                    assert_eq!(cached.content_hash(), want.content_hash(), "{label}, cached");
+                    assert_eq!(twice.content_hash(), want.content_hash(), "{label}, cached again");
+                    assert_eq!(plain.to_rgba_bytes(), want.to_rgba_bytes(), "{label}, bytes");
+                }
+            }
+        }
+    }
+
+    /// A tile shows through alone: the picture shares it, and drawing on the picture copies it.
+    #[test]
+    fn a_lone_tile_is_shared_and_never_written_through() {
+        let mut d = Document::new(64, 64);
+        d.active_frame_mut().layers[0].pixels.fill_all(Rgba8::rgb(7, 8, 9));
+        let frame = d.active_frame();
+        let before = frame.layers[0].pixels.content_hash_uncached();
+        let mut shown = composite_frame(frame, d.storage_rect());
+        assert!(Arc::ptr_eq(shown.tile_at(0, 0).unwrap(), frame.layers[0].pixels.tile_at(0, 0).unwrap()));
+        shown.set(0, 0, Rgba8::WHITE);
+        assert_eq!(frame.layers[0].pixels.content_hash_uncached(), before);
+    }
 
     /// THE sampler invariant (ADR 0031): at every storage pixel, `FrameSampler::sample` equals
     /// the full composite — over random sizes (square and not), 1–5 layers with every blend

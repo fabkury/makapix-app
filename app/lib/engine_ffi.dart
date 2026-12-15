@@ -283,6 +283,7 @@ class Engine {
   late final _U32D _playFrame = _lib.lookupFunction<_U32C, _U32D>('mkpx_play_frame');
   late final _U32D _primary = _lib.lookupFunction<_U32C, _U32D>('mkpx_primary_color');
   late final _DisplayD _display = _lib.lookupFunction<_DisplayC, _DisplayD>('mkpx_display');
+  late final _DisplayD _displayPremul = _lib.lookupFunction<_DisplayC, _DisplayD>('mkpx_display_premul');
   late final _SetOnionD _setOnion = _lib.lookupFunction<_SetOnionC, _SetOnionD>('mkpx_set_onion');
   late final _DisplayFlipD _displayFlip = _lib.lookupFunction<_DisplayFlipC, _DisplayFlipD>('mkpx_display_flip');
   late final _CompositeD _composite = _lib.lookupFunction<_CompositeC, _CompositeD>('mkpx_composite_frame');
@@ -417,6 +418,16 @@ class Engine {
     final cap = displayWidth * displayHeight * 4; // storage-sized under the overscan view
     final out = _ensureScratch(cap);
     final n = _display(_s, onion ? 1 : 0, grid ? 1 : 0, checker ? 1 : 0, out, cap);
+    return out.asTypedList(n < 0 ? 0 : n);
+  }
+
+  /// [display] with the colors already premultiplied, ready for the raw decode without another
+  /// pass over the pixels (ADR 0092). Same reused-scratch-buffer contract.
+  Uint8List displayPremultiplied({bool onion = false}) {
+    BatteryStats.display();
+    final cap = displayWidth * displayHeight * 4;
+    final out = _ensureScratch(cap);
+    final n = _displayPremul(_s, onion ? 1 : 0, 0, 0, out, cap);
     return out.asTypedList(n < 0 ? 0 : n);
   }
 

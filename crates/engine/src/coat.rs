@@ -8,7 +8,7 @@
 //! Preview and commit share one integer path — [`StrokeCoat::resolve`] — so what the artist sees
 //! mid-stroke is bit-identical to what lands in the layer.
 
-use crate::buffer::RgbaBuffer;
+use crate::buffer::{RgbaBuffer, TILE};
 use crate::color::{self, Rgba8};
 use crate::geom::{EdgeWrap, IRect, Point};
 use crate::raster;
@@ -81,11 +81,22 @@ pub struct StrokeCoat {
     cover: Vec<u8>,
     /// Dirty bounds in storage coordinates (`None` until the first covered pixel).
     bbox: Option<IRect>,
+    /// Which storage tiles hold any coverage, over the tiles `rect` meets (see
+    /// [`covers_tile`](Self::covers_tile)). A diagonal stroke's bounds are mostly empty.
+    touched: Vec<bool>,
     /// The Blur tool's source (ADR 0047): a blurred copy of the stroke's layer, which `resolve`
     /// mixes toward. `None` for every other tool, and for a Blur coat not primed yet (it then
     /// resolves to identity).
     blur: Option<BlurField>,
     pub ctx: PaintCtx,
+}
+
+/// How many storage tiles the run of `len` pixels from `start` meets.
+fn tile_span(start: i32, len: u32) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    ((start + len as i32 - 1).div_euclid(TILE as i32) - start.div_euclid(TILE as i32) + 1) as usize
 }
 
 impl StrokeCoat {
@@ -94,6 +105,7 @@ impl StrokeCoat {
             rect: canvas_rect,
             cover: vec![0; (canvas_rect.w * canvas_rect.h) as usize],
             bbox: None,
+            touched: vec![false; tile_span(canvas_rect.x, canvas_rect.w) * tile_span(canvas_rect.y, canvas_rect.h)],
             blur: None,
             ctx,
         }
@@ -131,9 +143,31 @@ impl StrokeCoat {
         self.index(x, y).map_or(0, |i| self.cover[i])
     }
 
+    /// Whether the coat covers any pixel of the storage tile at grid position `(tx, ty)`. Where it
+    /// does not, [`resolve`](Self::resolve) is the identity and the tile shows as it is.
+    pub fn covers_tile(&self, tx: i32, ty: i32) -> bool {
+        self.touched_index(tx, ty).is_some_and(|i| self.touched[i])
+    }
+
+    #[inline]
+    fn touched_index(&self, tx: i32, ty: i32) -> Option<usize> {
+        let t = TILE as i32;
+        let (x, y) = (tx - self.rect.x.div_euclid(t), ty - self.rect.y.div_euclid(t));
+        let (w, h) = (tile_span(self.rect.x, self.rect.w) as i32, tile_span(self.rect.y, self.rect.h) as i32);
+        (x >= 0 && y >= 0 && x < w && y < h).then(|| (y * w + x) as usize)
+    }
+
     /// Dirty bounds in storage coordinates.
     pub fn bbox(&self) -> Option<IRect> {
         self.bbox
+    }
+
+    /// Note that the tile under storage pixel `(x, y)` holds coverage.
+    #[inline]
+    fn touch(&mut self, x: i32, y: i32) {
+        if let Some(t) = self.touched_index(x.div_euclid(TILE as i32), y.div_euclid(TILE as i32)) {
+            self.touched[t] = true;
+        }
     }
 
     /// Max-combine `v` into the coverage at (x, y), honoring the selection mask.
@@ -155,6 +189,9 @@ impl StrokeCoat {
             }
         }
         if self.cover[i] < v {
+            if self.cover[i] == 0 {
+                self.touch(x, y);
+            }
             self.cover[i] = v;
         }
         self.bbox = Some(match self.bbox {
@@ -510,6 +547,7 @@ impl StrokeCoat {
     /// already passed the ones in force when it was laid.
     pub fn restore(&mut self, shape: Option<&CoatShape>) {
         self.cover.fill(0);
+        self.touched.fill(false);
         self.bbox = None;
         let Some(shape) = shape else { return };
         let (w, h) = (shape.w as usize, shape.h as usize);
@@ -529,6 +567,9 @@ impl StrokeCoat {
                 };
                 if let Some(k) = self.index(ox + i as i32, oy + j as i32) {
                     self.cover[k] = v;
+                    if v != 0 {
+                        self.touch(ox + i as i32, oy + j as i32);
+                    }
                 }
             }
         }
@@ -1344,5 +1385,34 @@ mod tests {
         let clipped = StrokeCoat::from_shape(rect(), ctx(ToolKind::Eraser), &shape, Some(&sel));
         assert_eq!(clipped.cover_at(6, 8), 255);
         assert_eq!(clipped.cover_at(12, 8), 0, "outside the live selection");
+    }
+
+    /// `covers_tile` against the coverage itself, through every way coverage is written: dabs,
+    /// a restore (a Stroke Draft taking a stroke back), and a rebuild from a shape. The rect
+    /// starts inside a tile, as the canvas of a small drawing does.
+    #[test]
+    fn covers_tile_tells_the_truth_after_every_write() {
+        let rect = IRect::new(50, 70, 90, 75);
+        let check = |c: &StrokeCoat, what: &str| {
+            for ty in -1..8 {
+                for tx in -1..8 {
+                    let t = TILE as i32;
+                    let any = (0..t * t).any(|k| c.cover_at(tx * t + k % t, ty * t + k / t) != 0);
+                    assert_eq!(c.covers_tile(tx, ty), any, "{what}: tile ({tx}, {ty})");
+                }
+            }
+        };
+        let mut c = StrokeCoat::new(rect, ctx(ToolKind::Eraser));
+        check(&c, "new");
+        c.segment(None, Point::new(52, 72), Point::new(80, 72));
+        check(&c, "one stroke");
+        let first = c.shape();
+        c.segment(None, Point::new(60, 80), Point::new(139, 144));
+        check(&c, "two strokes");
+        check(&StrokeCoat::from_shape(rect, ctx(ToolKind::Eraser), &c.shape().unwrap(), None), "rebuilt");
+        c.restore(first.as_ref());
+        check(&c, "taken back to one");
+        c.restore(None);
+        check(&c, "taken back to none");
     }
 }

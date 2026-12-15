@@ -14,9 +14,10 @@ class ThumbCache {
 /// Decode engine-emitted straight-alpha RGBA bytes into a [ui.Image]. The raw decode expects
 /// premultiplied pixels, so the bytes are premultiplied IN PLACE first — pass a buffer you own.
 /// One helper for the film roll, the layer strip, the gallery, and the Frames page.
-Future<ui.Image> decodeRgbaImage(Uint8List bytes, int w, int h) {
+/// [premultiplied] says the bytes already are (the canvas display, ADR 0092).
+Future<ui.Image> decodeRgbaImage(Uint8List bytes, int w, int h, {bool premultiplied = false}) {
   final c = Completer<ui.Image>();
-  premultiplyRgbaInPlace(bytes);
+  if (!premultiplied) premultiplyRgbaInPlace(bytes);
   ui.decodeImageFromPixels(bytes, w, h, ui.PixelFormat.rgba8888, c.complete);
   return c.future;
 }
