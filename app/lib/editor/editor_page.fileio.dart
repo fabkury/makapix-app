@@ -1100,8 +1100,9 @@ extension _EditorFileIo on _EditorPageState {
                 onPressed: !changed
                     ? null
                     : () {
-                        _act('ScaleImage($nw, $nh, ${clean && canClean})');
                         Navigator.pop(ctx);
+                        unawaited(_busyThen(() => _act('ScaleImage($nw, $nh, ${clean && canClean})'),
+                            layers: (engine.frameCount * math.max(1, nw * nh / (srcW * srcH))).ceil()));
                       },
                 child: Text(ctx.l10n.scaleAction),
               ),

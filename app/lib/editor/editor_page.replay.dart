@@ -268,9 +268,10 @@ extension _EditorReplay on _EditorPageState {
         wmW = img.width * wmScale;
         wmH = img.height * wmScale;
         wmRgba = _scaleRgbaNearest(raw.buffer.asUint8List(), img.width, img.height, wmScale);
+        final (contentW, contentH) = letterboxContent(endW, endH, shape.outW, shape.outH);
         final place = wordmarkPlacement(
-          contentW: endW * n,
-          contentH: endH * n,
+          contentW: contentW,
+          contentH: contentH,
           outW: shape.outW,
           outH: shape.outH,
           wmW: wmW,

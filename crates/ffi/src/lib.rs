@@ -1317,25 +1317,36 @@ pub extern "C" fn mkpx_timelapse_frame(
     }
     let scale = scale.clamp(1, 32);
     let (w, h) = s.size();
-    let (sw, sh) = (w as u32 * scale, h as u32 * scale);
+    let (mut w, mut h) = (w as u32, h as u32);
+    let mut rgba = s.composite_frame_bytes(frame as usize);
+    if w > out_w || h > out_h {
+        // Larger than the video (a canvas over 1080 on a side, ADR 0092): shrunk to fit it.
+        let (n, d) = if w as u64 * out_h as u64 >= h as u64 * out_w as u64 { (out_w, w) } else { (out_h, h) };
+        let fit = |v: u32| ((v as u64 * n as u64 / d as u64) as u32).max(1);
+        let (dw, dh) = (fit(w), fit(h));
+        rgba = makapix_codec::shrink_average(w, h, &rgba, dw, dh);
+        (w, h) = (dw, dh);
+    }
+    let (sw, sh) = (w * scale, h * scale);
     if sw > out_w || sh > out_h {
         return std::ptr::null_mut();
     }
     let bg = [(bg_rgba >> 24) as u8, (bg_rgba >> 16) as u8, (bg_rgba >> 8) as u8];
-    let mut rgba = s.composite_frame_bytes(frame as usize);
     let scaled = if checker != 0 {
         // Alpha survives the upscale; the checker flatten then runs in output space,
         // anchored at the content's top-left (center_pad never moves content pixels, so
         // no offset plumbing). Cell = round(1.25·scale): ≈1.25 art-pixels per cell, the
         // editor's 8-logical-px checker as seen at fit-to-screen zoom. Same grays as
         // render.rs's checker_bg and the shell's CanvasPainter.
-        let mut up = makapix_codec::upscale_nearest(w as u32, h as u32, &rgba, scale);
-        let cell = (scale * 5 + 2) / 4;
+        // Art so large that it shows at 1:1 or smaller would get a checker too fine to see, so
+        // there are never more than about 64 cells across.
+        let mut up = makapix_codec::upscale_nearest(w, h, &rgba, scale);
+        let cell = ((scale * 5 + 2) / 4).max(sw.max(sh) / 64);
         makapix_codec::flatten_over_checker(sw, &mut up, cell, [200, 200, 200], [160, 160, 160]);
         up
     } else {
         makapix_codec::flatten_over_bg(&mut rgba, bg);
-        makapix_codec::upscale_nearest(w as u32, h as u32, &rgba, scale)
+        makapix_codec::upscale_nearest(w, h, &rgba, scale)
     };
     let mut out = makapix_codec::center_pad_rgba(
         sw,
@@ -2031,6 +2042,25 @@ mod tests {
         // Padding stays the opaque bg — the checker never leaks past the artwork.
         assert_eq!(at(0, 0), &[0x10, 0x20, 0x30, 255]);
         assert_eq!(at(7, 7), &[0x10, 0x20, 0x30, 255]);
+        mkpx_free_bytes(buf, len);
+        mkpx_free(p);
+    }
+
+    #[test]
+    fn ffi_timelapse_frame_shrinks_art_larger_than_the_video() {
+        let _guard = EXPORT_TEST_LOCK.lock().unwrap(); // the overlay slot is process-wide
+        let p = mkpx_new(200, 100);
+        run_ok(p, "SelectTool(Bucket); SetPrimaryColor(#C83264FF); Tap(1,1)");
+        let mut len = 0u64;
+        let buf = mkpx_timelapse_frame(p, 0, 1, 80, 80, 0x101418FF, 1, 0, &mut len);
+        assert!(!buf.is_null(), "a canvas over the video's size used to fail the export");
+        let px = unsafe { slice::from_raw_parts(buf, len as usize) };
+        let at = |x: usize, y: usize| &px[(y * 80 + x) * 4..][..4];
+        // 80 wide, 40 tall, in the middle; padding above and below.
+        assert_eq!(at(0, 20), [200, 50, 100, 255]);
+        assert_eq!(at(79, 59), [200, 50, 100, 255]);
+        assert_eq!(at(40, 18), [0x10, 0x14, 0x18, 255]);
+        assert_eq!(at(40, 61), [0x10, 0x14, 0x18, 255]);
         mkpx_free_bytes(buf, len);
         mkpx_free(p);
     }

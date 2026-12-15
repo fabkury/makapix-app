@@ -147,7 +147,7 @@ extension _EditorControls on _EditorPageState {
                 minimumSize: const Size(44, 34),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 backgroundColor: const Color(0xFF4080C0)),
-            onPressed: () { _send('BlurLayer()'); _refreshState(); _redraw(); },
+            onPressed: () => unawaited(_busyThen(() { _send('BlurLayer()'); _refreshState(); _redraw(); })),
             child: Icon(Icons.image, size: 18, semanticLabel: l10n.optBlurLayerTip),
           ),
         ),
@@ -1072,9 +1072,10 @@ extension _EditorControls on _EditorPageState {
         label(_rotateFrame ? l10n.optRotateFrame : (_outlineEdges.isNotEmpty ? l10n.optRotateSelection : l10n.optRotateLayer));
         children.add(_toggle(scope, _rotateFrame ? 1 : 0, help: _kScopeHelp, (i) => setState(() => _rotateFrame = i == 1)));
         final verb = _rotateFrame ? 'RotateFrame' : 'RotateLayer'; // l10n-ignore: DSL verbs
-        children.add(IconButton(iconSize: 18, tooltip: l10n.optRotateCw, onPressed: () => _act('$verb(1)'), icon: const Icon(Icons.rotate_right)));
-        children.add(IconButton(iconSize: 18, tooltip: l10n.optRotateCcw, onPressed: () => _act('$verb(3)'), icon: const Icon(Icons.rotate_left)));
-        children.add(_miniBtn('180°', () => _act('$verb(2)')));
+        void heavy(String dsl) => unawaited(_busyThen(() => _act(dsl), layers: _rotateFrame ? _layerList().length : 1));
+        children.add(IconButton(iconSize: 18, tooltip: l10n.optRotateCw, onPressed: () => heavy('$verb(1)'), icon: const Icon(Icons.rotate_right)));
+        children.add(IconButton(iconSize: 18, tooltip: l10n.optRotateCcw, onPressed: () => heavy('$verb(3)'), icon: const Icon(Icons.rotate_left)));
+        children.add(_miniBtn('180°', () => heavy('$verb(2)')));
         children.add(const SizedBox(width: 6));
         children.add(_miniBtn(l10n.optAngle, _beginRotateDraft));
         cleanEdgeControls();
@@ -1149,8 +1150,9 @@ extension _EditorControls on _EditorPageState {
         label(_resizeFrame ? l10n.optResizeFrame : (_outlineEdges.isNotEmpty ? l10n.optResizeSelection : l10n.optResizeLayer));
         children.add(_toggle(scope, _resizeFrame ? 1 : 0, help: _kScopeHelp, (i) => setState(() => _resizeFrame = i == 1)));
         final verb = _resizeFrame ? 'ScaleFrame' : 'ScaleLayer'; // l10n-ignore: DSL verbs
-        children.add(_miniBtn('½×', () => _act('$verb(500,500)')));
-        children.add(_miniBtn('2×', () => _act('$verb(2000,2000)')));
+        void heavy(String dsl) => unawaited(_busyThen(() => _act(dsl), layers: _resizeFrame ? _layerList().length : 1));
+        children.add(_miniBtn('½×', () => heavy('$verb(500,500)')));
+        children.add(_miniBtn('2×', () => heavy('$verb(2000,2000)')));
         children.add(const SizedBox(width: 6));
         children.add(_miniBtn(l10n.optScale, _beginResizeDraft));
         cleanEdgeControls();
@@ -1184,7 +1186,7 @@ extension _EditorControls on _EditorPageState {
                   l10n.optZoom,
                   scale * 100,
                   (_minZoom(box!) * fit * 100).ceilToDouble(),
-                  (_kMaxZoom * fit * 100).floorToDouble(),
+                  (_maxZoom(box) * fit * 100).floorToDouble(),
                   (pct) => _zoomTo(pct / 100 / fit, glide: true),
                   integer: true,
                 ),
@@ -1209,7 +1211,7 @@ extension _EditorControls on _EditorPageState {
         key: const ValueKey('hand-zoom-in'),
         iconSize: 22,
         tooltip: l10n.zoomIn,
-        onPressed: _zoom < _kMaxZoom ? () => _zoomStep(_kZoomStep, glide: true) : null,
+        onPressed: _zoom < (box == null ? _kMaxZoom : _maxZoom(box)) ? () => _zoomStep(_kZoomStep, glide: true) : null,
         icon: const Icon(Icons.add),
       ));
       children.add(const SizedBox(width: 6));

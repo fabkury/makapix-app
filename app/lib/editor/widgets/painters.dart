@@ -14,7 +14,14 @@ class CanvasPainter extends CustomPainter {
   final ui.Image? image;
   final double scale; // screen px per canvas px (view transform)
   final Offset off; // canvas top-left in screen px
-  CanvasPainter(this.image, this.scale, this.off);
+  final double devicePixelRatio;
+  CanvasPainter(this.image, this.scale, this.off, {this.devicePixelRatio = 1});
+
+  /// Crisp pixels, until a canvas pixel is smaller than a screen pixel: picking one of several
+  /// then drops whole lines of the art and shimmers as the view moves, so they are averaged
+  /// instead (ADR 0092).
+  static FilterQuality qualityFor(double scale, double devicePixelRatio) =>
+      scale * devicePixelRatio < 1 ? FilterQuality.medium : FilterQuality.none;
 
   /// Checkerboard cell size in SCREEN (logical) pixels. Deliberately independent of [scale]:
   /// pixels the user paints grow and shrink with the zoom while true transparency always shows
@@ -58,13 +65,14 @@ class CanvasPainter extends CustomPainter {
     // The transparency checker, under the artwork: fixed to the screen, clipped to the image.
     canvas.drawRect(dst, checkerPaint);
     final paint = Paint()
-      ..filterQuality = FilterQuality.none
+      ..filterQuality = qualityFor(scale, devicePixelRatio)
       ..isAntiAlias = false;
     canvas.drawImageRect(image!, Rect.fromLTWH(0, 0, iw, ih), dst, paint);
   }
 
   @override
-  bool shouldRepaint(CanvasPainter old) => old.image != image || old.scale != scale || old.off != off;
+  bool shouldRepaint(CanvasPainter old) =>
+      old.image != image || old.scale != scale || old.off != off || old.devicePixelRatio != devicePixelRatio;
 }
 
 // Thin, animated marching-ants selection outline drawn in SCREEN space (so it stays a

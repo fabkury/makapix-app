@@ -1442,6 +1442,7 @@
   "importTooLarge": "导入失败：图片太大（最大 4096×4096 像素，1024 帧）",
   "importFailed": "导入失败（不受支持或已损坏）",
   "importing": "正在导入…",
+  "working": "正在处理…",
   "exportFailed": "导出失败",
   "exportCanceled": "已取消导出",
   "shareCanceled": "已取消分享",

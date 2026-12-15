@@ -835,6 +835,46 @@ extension _EditorEngine on _EditorPageState {
     _act('SelectByAlpha($_selMode)');
   }
 
+  /// Run [work] behind a busy sign when it is likely to block for a while (ADR 0092). The engine
+  /// works on this thread, so the sign is put on screen first and stands still meanwhile. Light
+  /// work runs at once, inside this call. [layers] is how many layers the work rewrites.
+  Future<void> _busyThen(VoidCallback work, {int layers = 1}) async {
+    if (_busySign != null) return; // a second press behind the sign
+    if (_canvasW * _canvasH * layers < _kBusyPixels) return work();
+    final sign = OverlayEntry(
+      builder: (ctx) => Stack(children: [
+        const ModalBarrier(dismissible: false, color: Colors.black26),
+        Center(
+          child: Card(
+            color: const Color(0xFF202327),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.hourglass_top, size: 20, color: Colors.white70),
+                const SizedBox(width: 10),
+                Text(ctx.l10n.working, style: const TextStyle(color: Colors.white)),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+    _busySign = sign;
+    Overlay.of(context, rootOverlay: true).insert(sign);
+    try {
+      // The first frame draws the sign; the second says the first has been handed over.
+      SchedulerBinding.instance.scheduleFrame();
+      await SchedulerBinding.instance.endOfFrame;
+      SchedulerBinding.instance.scheduleFrame();
+      await SchedulerBinding.instance.endOfFrame;
+      if (mounted && _engineReady) work();
+    } finally {
+      sign.remove();
+      sign.dispose();
+      _busySign = null;
+    }
+  }
+
   void _act(String dsl) {
     _finishInteraction();
     if (_isContextChangeVerb(dsl)) {
@@ -1694,6 +1734,10 @@ extension _EditorEngine on _EditorPageState {
   // snaps back out of such a view.
   double _minZoom(Size box) => math.min(_kMinZoom, 0.5 / _fitScale(box));
 
+  // The zoom ceiling: _kMaxZoom, or higher when the canvas is so large that 32 times fit would
+  // still leave its pixels too small to aim at (6 dp at 2048 on a phone).
+  double _maxZoom(Size box) => math.max(_kMaxZoom, _kMaxZoomDp / _fitScale(box));
+
   // Top-left of the canvas, in screen pixels, if it were centered at scale [s].
   Offset _centeredOffset(Size box, double s) =>
       Offset((box.width - _canvasW * s) / 2, (box.height - _canvasH * s) / 2);
@@ -1806,7 +1850,7 @@ extension _EditorEngine on _EditorPageState {
     final dist = (pts[1] - pts[0]).distance;
     final mid = (pts[0] + pts[1]) / 2;
     final sFit = _fitScale(box);
-    final newZoom = (_pinchStartZoom * (dist / _pinchStartDist)).clamp(_minZoom(box), _kMaxZoom);
+    final newZoom = (_pinchStartZoom * (dist / _pinchStartDist)).clamp(_minZoom(box), _maxZoom(box));
     final (s0, off0) = _view(box, zoom: _pinchStartZoom, pan: _pinchStartPan);
     final c = (_pinchStartMid - off0) / s0; // focal point in canvas space
     final s1 = sFit * newZoom;
@@ -1824,7 +1868,7 @@ extension _EditorEngine on _EditorPageState {
   // glide in flight is heading to, so quick repeated steps add up instead of drifting.
   void _zoomAt(Size box, Offset focalScreen, double targetZoom, {bool glide = false}) {
     if (!glide) _finishViewGlide();
-    final z = targetZoom.clamp(_minZoom(box), _kMaxZoom).toDouble();
+    final z = targetZoom.clamp(_minZoom(box), _maxZoom(box)).toDouble();
     final (s0, off0) = _view(box, zoom: _viewGlideZoom, pan: _viewGlideZoom == null ? null : _viewGlidePan);
     final c = (focalScreen - off0) / s0; // focal point in canvas space
     final s1 = _fitScale(box) * z;
@@ -2008,7 +2052,8 @@ extension _EditorEngine on _EditorPageState {
       _selGrowBy = r.thickness;
       _selGrowShape = r.shape;
     });
-    _act('${expand ? 'ExpandSelection' : 'ContractSelection'}(${r.thickness}, ${r.shape})'); // l10n-ignore: DSL
+    final verb = expand ? 'ExpandSelection' : 'ContractSelection'; // l10n-ignore: DSL verbs
+    unawaited(_busyThen(() => _act('$verb(${r.thickness}, ${r.shape})')));
   }
 
   // "Go to…" — prompt for a 1-based frame number and jump to it. Auto-pauses playback first; an

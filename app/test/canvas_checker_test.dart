@@ -137,4 +137,10 @@ void main() {
       expect(pixel(b, 40, p.$1, p.$2), pixel(a, 40, p.$1, p.$2));
     }
   });
+
+  test('pixels are crisp until they are smaller than the screen pixels (ADR 0092)', () {
+    expect(CanvasPainter.qualityFor(8, 2.625), FilterQuality.none);
+    expect(CanvasPainter.qualityFor(0.5, 2), FilterQuality.none); // exactly one screen pixel
+    expect(CanvasPainter.qualityFor(0.2, 2.625), FilterQuality.medium);
+  });
 }

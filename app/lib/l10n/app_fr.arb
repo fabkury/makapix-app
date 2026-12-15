@@ -1442,6 +1442,7 @@
   "importTooLarge": "Échec de l'import : image trop grande (max. 4096×4096 pixels, 1024 images)",
   "importFailed": "Échec de l'import (non pris en charge ou endommagé)",
   "importing": "Import en cours…",
+  "working": "Traitement en cours…",
   "exportFailed": "Échec de l'export",
   "exportCanceled": "Export annulé",
   "shareCanceled": "Partage annulé",

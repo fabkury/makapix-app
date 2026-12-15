@@ -1442,6 +1442,7 @@
   "importTooLarge": "Error al importar: la imagen es demasiado grande (máx. 4096×4096 píxeles, 1024 fotogramas)",
   "importFailed": "Error al importar (no compatible o dañado)",
   "importing": "Importando…",
+  "working": "Procesando…",
   "exportFailed": "Error al exportar",
   "exportCanceled": "Exportación cancelada",
   "shareCanceled": "Uso compartido cancelado",

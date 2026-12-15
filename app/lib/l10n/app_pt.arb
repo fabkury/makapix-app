@@ -1442,6 +1442,7 @@
   "importTooLarge": "Falha ao importar: a imagem é grande demais (máx. 4096×4096 pixels, 1024 quadros)",
   "importFailed": "Falha ao importar (incompatível ou corrompido)",
   "importing": "Importando…",
+  "working": "Processando…",
   "exportFailed": "Falha ao exportar",
   "exportCanceled": "Exportação cancelada",
   "shareCanceled": "Compartilhamento cancelado",

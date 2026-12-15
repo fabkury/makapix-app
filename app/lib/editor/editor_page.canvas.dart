@@ -287,9 +287,9 @@ extension _EditorCanvas on _EditorPageState {
     } else if (_tool == 'Move' && _hasMoveDraft) {
       _commitMoveDraft();
     } else if (_tool == 'Rotate' && _hasRotateDraft) {
-      _commitRotateDraft();
+      unawaited(_busyThen(_commitRotateDraft, layers: _rotateFrame ? _layerList().length : 1));
     } else if (_tool == 'Resize' && _hasResizeDraft) {
-      _commitResizeDraft();
+      unawaited(_busyThen(_commitResizeDraft, layers: _resizeFrame ? _layerList().length : 1));
     } else if (_tool == 'HsvShift' && _hasHsvDraft) {
       _commitHsvDraft();
     } else if (_tool == 'BrightnessContrast' && _hasBcDraft) {
@@ -430,7 +430,7 @@ extension _EditorCanvas on _EditorPageState {
           onPointerPanZoomUpdate: (e) {
             if (!_trackpadGesture) return; // began mid-stroke/pinch, or already ended
             if (_drawPointer != null || _pinching) return;
-            final newZoom = (_trackpadStartZoom * e.scale).clamp(_minZoom(box), _kMaxZoom);
+            final newZoom = (_trackpadStartZoom * e.scale).clamp(_minZoom(box), _maxZoom(box));
             final (s0, off0) = _view(box, zoom: _trackpadStartZoom, pan: _trackpadStartPan);
             final c = (_trackpadStartFocal - off0) / s0; // focal point in canvas space
             final s1 = _fitScale(box) * newZoom;
@@ -445,7 +445,7 @@ extension _EditorCanvas on _EditorPageState {
             ValueListenableBuilder<ui.Image?>(
               valueListenable: _imageVN,
               builder: (_, img, _) => RepaintBoundary(
-                child: CustomPaint(painter: CanvasPainter(img, vScale, vPaintOff), size: Size.infinite),
+                child: CustomPaint(painter: CanvasPainter(img, vScale, vPaintOff, devicePixelRatio: MediaQuery.devicePixelRatioOf(context)), size: Size.infinite),
               ),
             ),
             // The pixel grid is a SCREEN-space overlay (thin hairlines on the pixel boundaries), not

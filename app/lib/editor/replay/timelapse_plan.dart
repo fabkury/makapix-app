@@ -18,6 +18,7 @@
 /// previews the exported Timelapse frame for frame.
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'visible_index.dart';
@@ -271,6 +272,17 @@ int totalDurationUs(List<TimelapseEntry> entries) => entries.fold(0, (a, e) => a
 int letterboxScale(int w, int h, int outW, int outH) {
   final n = (outW ~/ w) < (outH ~/ h) ? outW ~/ w : outH ~/ h;
   return n < 1 ? 1 : n;
+}
+
+/// The size the art takes in the video: [letterboxScale] times its own or, when it is larger than
+/// the video, shrunk to fit (ADR 0092). Mirrors `mkpx_timelapse_frame`.
+(int, int) letterboxContent(int w, int h, int outW, int outH) {
+  if (w > outW || h > outH) {
+    final (n, d) = w * outH >= h * outW ? (outW, w) : (outH, h);
+    return (math.max(1, w * n ~/ d), math.max(1, h * n ~/ d));
+  }
+  final n = letterboxScale(w, h, outW, outH);
+  return (w * n, h * n);
 }
 
 /// Where the wordmark goes: centered in the BOTTOM letterbox band, only when the band

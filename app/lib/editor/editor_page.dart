@@ -138,6 +138,12 @@ part 'editor_page.tfbox.dart';
 part 'editor_page.toolprefs.dart';
 
 const double _kMinZoom = 0.25, _kMaxZoom = 32.0;
+// The closest view is never short of this many dp per canvas pixel, however large the canvas (ADR 0092).
+const double _kMaxZoomDp = 32.0;
+
+// From this many rewritten pixels a resample is slow enough to say so (see _busyThen): about 300 ms
+// on a Pixel 10 Pro XL, at 100 ns a pixel. A full-canvas 512 layer is a twelfth of it.
+const int _kBusyPixels = 3 * 1024 * 1024;
 // One zoom step: the keyboard Commands, the Hand tool's row-1 buttons, and its double tap.
 const double _kZoomStep = 1.5;
 // Hand tool (ADR 0048): a touch that stays within this many screen pixels of where it landed is
@@ -276,6 +282,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   /// appearing IS the feedback.
   bool _persistenceReady = false;
   Future<void>? _journalAttaching;
+
+  // The busy sign on screen, if any (see _busyThen).
+  OverlayEntry? _busySign;
   Uint8List? _resumeDocBytes;
 
   // The palette a drawing made with New starts with, when the artist chose one on the

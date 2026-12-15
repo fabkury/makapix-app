@@ -2897,6 +2897,8 @@
   "@importFailed": {"description": "Toast when an import failed."},
   "importing": "Importing…",
   "@importing": {"description": "Shown beside a spinner while an image is being imported."},
+  "working": "Working…",
+  "@working": {"description": "Shown over the editor for a moment while a slow edit of a large drawing runs."},
   "exportFailed": "Export failed",
   "@exportFailed": {"description": "Toast when an export failed."},
   "exportCanceled": "Export canceled",

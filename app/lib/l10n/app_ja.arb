@@ -1442,6 +1442,7 @@
   "importTooLarge": "インポートに失敗しました：画像が大きすぎます（最大 4096×4096 ピクセル、1024 フレーム）",
   "importFailed": "インポートに失敗しました（非対応または破損）",
   "importing": "インポート中…",
+  "working": "処理中…",
   "exportFailed": "エクスポートに失敗しました",
   "exportCanceled": "エクスポートをキャンセルしました",
   "shareCanceled": "共有をキャンセルしました",

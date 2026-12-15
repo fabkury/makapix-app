@@ -287,7 +287,8 @@ class _ReplayPageState extends State<ReplayPage> with WidgetsBindingObserver {
                                 (box.maxHeight - img.height * scale) / 2);
                             return CustomPaint(
                               size: Size(box.maxWidth, box.maxHeight),
-                              painter: CanvasPainter(img, scale, off),
+                              painter: CanvasPainter(img, scale, off,
+                                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context)),
                             );
                           },
                         ),

@@ -171,6 +171,54 @@ fn decode_animated_capped<'a>(
     Ok(out)
 }
 
+/// Shrink to `dw`×`dh` (each at most the source's side): every pixel is the average of the area it
+/// covers, weighted by how much of each source pixel falls in it. Colors are averaged by alpha, so
+/// transparent pixels lend no color to an edge. Integer throughout: the same on every platform.
+pub fn shrink_average(w: u32, h: u32, rgba: &[u8], dw: u32, dh: u32) -> Vec<u8> {
+    let (w, h) = (w as u64, h as u64);
+    let (dw, dh) = ((dw as u64).clamp(1, w), (dh as u64).clamp(1, h));
+    if (dw, dh) == (w, h) {
+        return rgba.to_vec();
+    }
+    // On a grid `d` times finer than the source, source pixel i spans [i·d, (i+1)·d) and
+    // destination pixel j spans [j·n, (j+1)·n). Yields (i, overlap).
+    let spans = |j: u64, d: u64, n: u64| {
+        let (from, to) = (j * n, (j + 1) * n);
+        (from / d..to.div_ceil(d)).map(move |i| (i as usize, (to.min((i + 1) * d) - from.max(i * d))))
+    };
+    let columns: Vec<Vec<(usize, u64)>> = (0..dw).map(|x| spans(x, dw, w).collect()).collect();
+    let area = w * h;
+    let mut out = Vec::with_capacity((dw * dh * 4) as usize);
+    let mut row = vec![[0u64; 4]; dw as usize];
+    for y in 0..dh {
+        row.fill([0; 4]);
+        for (sy, wy) in spans(y, dh, h) {
+            let src = &rgba[sy * w as usize * 4..][..w as usize * 4];
+            for (acc, col) in row.iter_mut().zip(&columns) {
+                for &(sx, wx) in col {
+                    let p = &src[sx * 4..sx * 4 + 4];
+                    let a = p[3] as u64 * wx * wy;
+                    for c in 0..3 {
+                        acc[c] += p[c] as u64 * a;
+                    }
+                    acc[3] += a;
+                }
+            }
+        }
+        for acc in &row {
+            let a = acc[3];
+            let alpha = (a + area / 2) / area;
+            if alpha == 0 {
+                out.extend([0; 4]);
+            } else {
+                out.extend([0, 1, 2].map(|c| ((acc[c] + a / 2) / a) as u8));
+                out.push(alpha as u8);
+            }
+        }
+    }
+    out
+}
+
 /// Integer nearest-neighbor upscale (each pixel becomes a `scale`×`scale` block) — crisp
 /// pixel-art enlargement for the export paths. `scale` ≤ 1 returns a plain copy.
 pub fn upscale_nearest(w: u32, h: u32, rgba: &[u8], scale: u32) -> Vec<u8> {
@@ -1280,5 +1328,25 @@ mod tests {
         assert_eq!(pushed, batch, "push-mode WebP must be byte-identical to the batch path");
         // Zero frames is an error.
         assert!(WebpAnimEncoder::new(w, h).finish().is_err());
+    }
+
+    #[test]
+    fn shrink_average_weighs_by_area_and_alpha() {
+        let px = |v: [u8; 4], n: usize| v.repeat(n);
+        // A flat color stays itself at any ratio.
+        for (dw, dh) in [(1, 1), (3, 2), (5, 7), (6, 7)] {
+            assert_eq!(shrink_average(7, 7, &px([9, 80, 200, 130], 49), dw, dh), px([9, 80, 200, 130], (dw * dh) as usize));
+        }
+        // Halving: plain means.
+        let two = [[0, 0, 0, 255], [100, 200, 50, 255]].concat();
+        assert_eq!(shrink_average(2, 1, &two, 1, 1), [50, 100, 25, 255]);
+        // Three into two: each takes one whole pixel and half of the middle one.
+        let three = [[0, 0, 0, 255], [90, 90, 90, 255], [0, 0, 0, 255]].concat();
+        assert_eq!(shrink_average(3, 1, &three, 2, 1), [30, 30, 30, 255, 30, 30, 30, 255]);
+        // A clear neighbor thins the pixel and lends it no color.
+        let edge = [[255, 0, 0, 255], [0, 255, 0, 0]].concat();
+        assert_eq!(shrink_average(2, 1, &edge, 1, 1), [255, 0, 0, 128]);
+        // Never grows.
+        assert_eq!(shrink_average(2, 1, &two, 9, 9), two);
     }
 }

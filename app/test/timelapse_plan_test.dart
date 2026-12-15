@@ -312,6 +312,9 @@ void main() {
       expect(letterboxScale(256, 256, 1080, 1080), 4);
       expect(letterboxScale(256, 256, 1080, 1920), 4);
       expect(letterboxScale(256, 128, 1080, 1920), 4); // width binds
+      expect(letterboxContent(256, 128, 1080, 1920), (1024, 512));
+      expect(letterboxContent(2048, 2048, 1080, 1920), (1080, 1080)); // larger than the video
+      expect(letterboxContent(4096, 1024, 1080, 1080), (1080, 270));
       expect(letterboxScale(64, 256, 1080, 1920), 7); // height binds: 1920/256
     });
 

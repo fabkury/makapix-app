@@ -1442,6 +1442,7 @@
   "importTooLarge": "Import fehlgeschlagen: Bild zu groß (max. 4096×4096 Pixel, 1024 Frames)",
   "importFailed": "Import fehlgeschlagen (nicht unterstützt oder beschädigt)",
   "importing": "Wird importiert …",
+  "working": "Wird bearbeitet …",
   "exportFailed": "Export fehlgeschlagen",
   "exportCanceled": "Export abgebrochen",
   "shareCanceled": "Teilen abgebrochen",
