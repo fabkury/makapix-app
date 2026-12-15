@@ -1354,40 +1354,12 @@ pub fn apply_gradient(
 
 /// HSV-shift every selected (or all, if no selection) non-transparent pixel (SPEC §11.4).
 pub fn hsv_shift_region(buf: &mut RgbaBuffer, sel: Option<&Mask>, dh: f32, ds: f32, dv: f32) {
-    let w = buf.width() as i32;
-    let h = buf.height() as i32;
-    for y in 0..h {
-        for x in 0..w {
-            if let Some(m) = sel {
-                if !m.get(x, y) {
-                    continue;
-                }
-            }
-            let c = buf.get(x, y);
-            if c.a != 0 {
-                buf.set(x, y, color::hsv_shift(c, dh, ds, dv));
-            }
-        }
-    }
+    buf.map_opaque(|x, y, c| if sel.is_none_or(|m| m.get(x, y)) { color::hsv_shift(c, dh, ds, dv) } else { c });
 }
 
 /// Apply a per-pixel color transform to the selected (or whole) region.
 pub fn map_region(buf: &mut RgbaBuffer, sel: Option<&Mask>, f: impl Fn(Rgba8) -> Rgba8) {
-    let w = buf.width() as i32;
-    let h = buf.height() as i32;
-    for y in 0..h {
-        for x in 0..w {
-            if let Some(m) = sel {
-                if !m.get(x, y) {
-                    continue;
-                }
-            }
-            let c = buf.get(x, y);
-            if c.a != 0 {
-                buf.set(x, y, f(c));
-            }
-        }
-    }
+    buf.map_opaque(|x, y, c| if sel.is_none_or(|m| m.get(x, y)) { f(c) } else { c });
 }
 
 /// Replace color (the 2026-09-04 rider of ADR 0026): every pixel of the `clip` window (the

@@ -8,6 +8,7 @@ use crate::color::Rgba8;
 use crate::document::Frame;
 use crate::geom::{EdgeWrap, IRect, Point, PointF, Size, MAX_DIM, MIN_DIM};
 use crate::selection::Mask;
+use crate::util::floor_i32;
 use std::sync::Arc;
 
 impl Session {
@@ -90,17 +91,7 @@ impl Session {
         // its content) and flips the gutter along with it. [SPEC §8 gutter preserve+transform]
         let storage = self.doc.storage();
         let (w, h) = (storage.w as i32, storage.h as i32);
-        let src = self.doc.active_frame().active_layer().pixels.clone();
-        let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
-        buf.clear();
-        for y in 0..h {
-            for x in 0..w {
-                let c = if horizontal { src.get(w - 1 - x, y) } else { src.get(x, h - 1 - y) };
-                if c.a != 0 {
-                    buf.set(x, y, c);
-                }
-            }
-        }
+        flip_storage(&mut self.doc.active_frame_mut().active_layer_mut().pixels, w, h, horizontal);
         self.commit_edit(before);
     }
 
@@ -125,23 +116,19 @@ impl Session {
             rasterized = s.rasterize_all_live(); // they cannot be left behind (ADR 0064)
             for f in &mut s.doc.frames {
                 for l in &mut f.layers {
-                    let src = l.pixels.clone();
-                    let mut dst = RgbaBuffer::from_size(new_storage);
-                    for y in 0..oh {
-                        for x in 0..ow {
-                            let c = src.get(x, y);
-                            if c.a == 0 {
-                                continue;
-                            }
-                            let (nx, ny) = match q {
-                                1 => (oh - 1 - y, x),
-                                2 => (ow - 1 - x, oh - 1 - y),
-                                _ => (y, ow - 1 - x),
-                            };
-                            dst.set(nx, ny, c);
-                        }
-                    }
-                    l.pixels = dst;
+                    let src = std::mem::replace(&mut l.pixels, RgbaBuffer::from_size(new_storage));
+                    let Some(b) = src.opaque_bounds() else { continue };
+                    let window = match q {
+                        1 => IRect::new(oh - b.bottom(), b.x, b.h, b.w),
+                        2 => IRect::new(ow - b.right(), oh - b.bottom(), b.w, b.h),
+                        _ => IRect::new(b.y, ow - b.right(), b.h, b.w),
+                    };
+                    l.pixels =
+                        RgbaBuffer::from_fn(new_storage.w as u32, new_storage.h as u32, window, |x, y| match q {
+                            1 => src.get(y, oh - 1 - x),
+                            2 => src.get(ow - 1 - x, oh - 1 - y),
+                            _ => src.get(ow - 1 - y, x),
+                        });
                 }
             }
             s.doc.set_canvas_size(new_size);
@@ -251,7 +238,6 @@ impl Session {
         // Work in storage coords: shift the whole old storage (canvas + gutter) so the old canvas
         // top-left lands at the new canvas top-left (plus the anchor offset), clipping whatever no
         // longer fits. This preserves the gutter that still fits. [SPEC §8]
-        let old_storage = self.doc.storage();
         let old_origin = self.doc.origin();
         let new_margin = crate::document::Document::gutter_for(new_size);
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
@@ -266,17 +252,7 @@ impl Session {
         self.edit_doc("resize", |s| {
             for f in &mut s.doc.frames {
                 for l in &mut f.layers {
-                    let src = l.pixels.clone();
-                    let mut dst = RgbaBuffer::from_size(new_storage);
-                    for y in 0..old_storage.h as i32 {
-                        for x in 0..old_storage.w as i32 {
-                            let c = src.get(x, y);
-                            if c.a != 0 {
-                                dst.set(x + dx, y + dy, c);
-                            }
-                        }
-                    }
-                    l.pixels = dst;
+                    l.pixels = l.pixels.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy);
                 }
             }
             s.doc.set_canvas_size(new_size);
@@ -356,7 +332,6 @@ impl Session {
         let nw = (bounds.w as u16).clamp(MIN_DIM, MAX_DIM);
         let nh = (bounds.h as u16).clamp(MIN_DIM, MAX_DIM);
         let new_size = Size::new(nw, nh);
-        let old_storage = self.doc.storage();
         let old_origin = self.doc.origin();
         let new_margin = crate::document::Document::gutter_for(new_size);
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
@@ -365,17 +340,7 @@ impl Session {
         self.edit_doc("crop", |s| {
             for f in &mut s.doc.frames {
                 for l in &mut f.layers {
-                    let src = l.pixels.clone();
-                    let mut dst = RgbaBuffer::from_size(new_storage);
-                    for y in 0..old_storage.h as i32 {
-                        for x in 0..old_storage.w as i32 {
-                            let c = src.get(x, y);
-                            if c.a != 0 {
-                                dst.set(x + dx, y + dy, c);
-                            }
-                        }
-                    }
-                    l.pixels = dst;
+                    l.pixels = l.pixels.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy);
                 }
             }
             s.doc.set_canvas_size(new_size);
@@ -779,8 +744,7 @@ impl Session {
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         // A selection draft lifts exactly one layer.
         let entry = d.layers.first()?;
-        let (_out, mask) = rotate_resample(d, &entry.src, cw, ch, self.transform_fold());
-        Some(mask)
+        rotate_resample(d, &entry.src, cw, ch, self.transform_fold()).1
     }
 
     /// The box the open rotate draft turns about, in canvas coordinates (top-left + size): the
@@ -1146,8 +1110,7 @@ impl Session {
         let (cw, ch) = { let s = self.doc.storage(); (s.w as i32, s.h as i32) };
         // A selection draft lifts exactly one layer.
         let entry = d.layers.first()?;
-        let (_out, mask) = scale_resample(d, &entry.src, cw, ch, self.transform_fold());
-        Some(mask)
+        scale_resample(d, &entry.src, cw, ch, self.transform_fold()).1
     }
 
     /// The scale draft's pre-scale region (top-left + size), if one is open — for the shell to
@@ -1251,6 +1214,50 @@ fn content_pivot(bounds: Option<IRect>, cw: i32, ch: i32) -> (PointF, IRect) {
     }
 }
 
+/// The part of a lifted source a resample has to visit, as `(x, y, w, h)` in storage coordinates.
+/// A masked source keeps its whole region, because the mask turns with it. Without one only pixels
+/// count, so the rest of the storage (nine canvases) is left out; the margin covers the cells
+/// cleanEdge colors just outside the content, and float rounding at the edge. `None`: no pixels.
+fn resample_region(src: &RgbaBuffer, masked: bool, origin: Point, sw: i32, sh: i32) -> Option<(f32, f32, f32, f32)> {
+    if masked {
+        return Some((origin.x as f32, origin.y as f32, sw as f32, sh as f32));
+    }
+    const MARGIN: i32 = 3;
+    let b = src.opaque_bounds()?;
+    Some((
+        (origin.x + b.x - MARGIN) as f32,
+        (origin.y + b.y - MARGIN) as f32,
+        (b.w as i32 + 2 * MARGIN) as f32,
+        (b.h as i32 + 2 * MARGIN) as f32,
+    ))
+}
+
+/// Put the result of a whole-layer transform in place of the layer's pixels, or of a selection's
+/// transform over what the lift left behind.
+fn place_resampled(buf: &mut RgbaBuffer, out: RgbaBuffer, lifted: Option<&Mask>) {
+    let Some(m) = lifted else {
+        *buf = out;
+        return;
+    };
+    if let Some(b) = m.bounds() {
+        for y in b.y..b.bottom() {
+            for x in b.x..b.right() {
+                if m.get(x, y) {
+                    buf.set(x, y, Rgba8::TRANSPARENT);
+                }
+            }
+        }
+    }
+    // Alpha-over, so it composites onto any pixels left behind.
+    if let Some(b) = out.opaque_bounds() {
+        for y in b.y..b.bottom() {
+            for x in b.x..b.right() {
+                buf.blend_over(x, y, out.get(x, y));
+            }
+        }
+    }
+}
+
 /// Wrap for the Rotate and Resize drafts (ADR 0057): the canvas rect (storage coordinates) and
 /// the axes to fold around it. See [`fold_placed`].
 pub(super) type Fold = (IRect, EdgeWrap);
@@ -1259,13 +1266,13 @@ pub(super) type Fold = (IRect, EdgeWrap);
 /// wrapping edge of the canvas folded back in at the opposite one (Wrap, ADR 0057) instead of
 /// parked in the gutter. Identity with Wrap off. Where folded content laps itself the later
 /// pixel (row-major) wins, the Move tool's rule.
-fn fold_placed(out: RgbaBuffer, mask: Mask, (canvas, wrap): Fold) -> (RgbaBuffer, Mask) {
+fn fold_placed(out: RgbaBuffer, mask: Option<Mask>, (canvas, wrap): Fold) -> (RgbaBuffer, Option<Mask>) {
     if !wrap.any() {
         return (out, mask);
     }
     let mut folded = RgbaBuffer::new(out.width(), out.height());
     folded.blit_wrapped(&out, 0, 0, canvas, wrap);
-    (folded, mask.translated_wrapped(0, 0, canvas, wrap))
+    (folded, mask.map(|m| m.translated_wrapped(0, 0, canvas, wrap)))
 }
 
 /// Rotation of one lifted source `src` (a `sw`×`sh` region whose pixel (0,0) sits at
@@ -1273,17 +1280,19 @@ fn fold_placed(out: RgbaBuffer, mask: Mask, (canvas, wrap): Fold) -> (RgbaBuffer
 /// about `pivot`, into a `cw`×`ch` canvas-sized buffer, clipped to the canvas. Samples
 /// nearest-neighbor, or the cleanEdge reconstruction when the draft's toggle is on (same
 /// inverse mapping — cleanEdge only changes which neighborhood color a sample point takes).
-/// Returns the placed pixels and a matching 1-bit mask of where they landed. Integer-exact and
+/// Returns the placed pixels and, for a masked source, a 1-bit mask of where they landed. Integer-exact and
 /// deterministic: at multiples of 90° on a square region it reproduces the lossless
 /// quarter-turn (the snap below makes that exact for both sampling modes).
-fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fold) -> (RgbaBuffer, Mask) {
+fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fold) -> (RgbaBuffer, Option<Mask>) {
     let (sw, sh, src_origin, src_mask, pivot, angle) =
         (d.sw, d.sh, d.src_origin, d.src_mask.as_ref(), d.pivot, d.angle);
     // Whole-pixel drag-to-move offset, applied AFTER the rotation (integer, so it never
     // disturbs the identity/quarter-turn exactness — it only shifts which cell receives what).
     let (offx, offy) = (d.off.x as f32, d.off.y as f32);
-    let mut out = RgbaBuffer::new(cw as u32, ch as u32);
-    let mut out_mask = Mask::new(cw as u32, ch as u32);
+    let mut out_mask = src_mask.map(|_| Mask::new(cw as u32, ch as u32));
+    let Some((rx, ry, rw, rh)) = resample_region(src, src_mask.is_some(), src_origin, sw, sh) else {
+        return (RgbaBuffer::new(cw as u32, ch as u32), out_mask);
+    };
     // Quarter-turn snap: quarter turns arrive as rounded milliradians (1570/1571, 3141/3142, …),
     // never exact multiples of π/2, so cos/sin carry ~1e-4 of drift that walks sample points off
     // pixel centers on large canvases. Snapping inside a ±2 mrad window makes 90° multiples
@@ -1308,12 +1317,7 @@ fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fo
         (pivot.x + cos * dx - sin * dy + offx, pivot.y + sin * dx + cos * dy + offy)
     };
     let (mut minx, mut miny, mut maxx, mut maxy) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for (px, py) in [
-        (src_origin.x as f32, src_origin.y as f32),
-        ((src_origin.x + sw) as f32, src_origin.y as f32),
-        (src_origin.x as f32, (src_origin.y + sh) as f32),
-        ((src_origin.x + sw) as f32, (src_origin.y + sh) as f32),
-    ] {
+    for (px, py) in [(rx, ry), (rx + rw, ry), (rx, ry + rh), (rx + rw, ry + rh)] {
         let (fx, fy) = fwd(px, py);
         minx = minx.min(fx);
         miny = miny.min(fy);
@@ -1325,44 +1329,42 @@ fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fo
     let x1 = (maxx.ceil() as i32).min(cw);
     let y1 = (maxy.ceil() as i32).min(ch);
 
-    for dy in y0..y1 {
-        for dx in x0..x1 {
-            // Inverse-rotate the destination pixel center back into source space (undo the move
-            // offset first, then R(-angle)).
-            let (ddx, ddy) = (dx as f32 + 0.5 - offx - pivot.x, dy as f32 + 0.5 - offy - pivot.y);
-            let sxf = pivot.x + cos * ddx + sin * ddy;
-            let syf = pivot.y - sin * ddx + cos * ddy;
-            let lx = (sxf - src_origin.x as f32).floor() as i32;
-            let ly = (syf - src_origin.y as f32).floor() as i32;
-            if lx < 0 || ly < 0 || lx >= sw || ly >= sh {
-                continue;
-            }
-            // The mask follows the rotated *region* (every masked source cell), independent of pixel
-            // opacity — so a selection's marquee rotates as a whole, not just its opaque pixels.
-            if let Some(m) = src_mask {
-                if !m.get(lx, ly) {
-                    continue;
-                }
-            }
-            out_mask.set(dx, dy, true);
-            // The pixel buffer only carries opaque content (transparent source leaves a hole).
-            let c = if d.clean_edge {
-                // cleanEdge: sample the edge-aware reconstruction at the continuous source
-                // point (it reduces to the same cell as NN wherever no edge slice fires).
-                crate::cleanedge::sample(
-                    src,
-                    sxf - src_origin.x as f32,
-                    syf - src_origin.y as f32,
-                    d.clean_edge_width,
-                )
-            } else {
-                src.get(lx, ly)
-            };
-            if c.a != 0 {
-                out.set(dx, dy, c);
+    let window = IRect::new(x0, y0, (x1 - x0).max(0) as u32, (y1 - y0).max(0) as u32);
+    let out = RgbaBuffer::from_fn(cw as u32, ch as u32, window, |dx, dy| {
+        // Inverse-rotate the destination pixel center back into source space (undo the move
+        // offset first, then R(-angle)).
+        let (ddx, ddy) = (dx as f32 + 0.5 - offx - pivot.x, dy as f32 + 0.5 - offy - pivot.y);
+        let sxf = pivot.x + cos * ddx + sin * ddy;
+        let syf = pivot.y - sin * ddx + cos * ddy;
+        let lx = floor_i32(sxf - src_origin.x as f32);
+        let ly = floor_i32(syf - src_origin.y as f32);
+        if lx < 0 || ly < 0 || lx >= sw || ly >= sh {
+            return Rgba8::TRANSPARENT;
+        }
+        // The mask follows the rotated *region* (every masked source cell), independent of pixel
+        // opacity — so a selection's marquee rotates as a whole, not just its opaque pixels.
+        if let Some(m) = src_mask {
+            if !m.get(lx, ly) {
+                return Rgba8::TRANSPARENT;
             }
         }
-    }
+        if let Some(m) = out_mask.as_mut() {
+            m.set(dx, dy, true);
+        }
+        // The pixel buffer only carries opaque content (transparent source leaves a hole).
+        if d.clean_edge {
+            // cleanEdge: sample the edge-aware reconstruction at the continuous source
+            // point (it reduces to the same cell as NN wherever no edge slice fires).
+            crate::cleanedge::sample(
+                src,
+                sxf - src_origin.x as f32,
+                syf - src_origin.y as f32,
+                d.clean_edge_width,
+            )
+        } else {
+            src.get(lx, ly)
+        }
+    });
     fold_placed(out, out_mask, fold)
 }
 
@@ -1370,16 +1372,23 @@ fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fo
 /// the loop `flip_document` / `flip_frame` always ran, shared with the frame-set `FlipFramesH/V`
 /// (ADR 0031) so a batch flip is byte-identical to the single verb.
 pub(super) fn flip_storage(buf: &mut RgbaBuffer, w: i32, h: i32, horizontal: bool) {
+    let Some(b) = buf.opaque_bounds() else {
+        buf.clear();
+        return;
+    };
+    let window = if horizontal {
+        IRect::new(w - b.right(), b.y, b.w, b.h)
+    } else {
+        IRect::new(b.x, h - b.bottom(), b.w, b.h)
+    };
     let src = buf.clone();
-    buf.clear();
-    for y in 0..h {
-        for x in 0..w {
-            let c = if horizontal { src.get(w - 1 - x, y) } else { src.get(x, h - 1 - y) };
-            if c.a != 0 {
-                buf.set(x, y, c);
-            }
+    *buf = RgbaBuffer::from_fn(w as u32, h as u32, window, |x, y| {
+        if horizontal {
+            src.get(w - 1 - x, y)
+        } else {
+            src.get(x, h - 1 - y)
         }
-    }
+    });
 }
 
 /// Resample one storage-sized layer buffer from `old` to `new` storage dimensions (`scale_image`).
@@ -1440,32 +1449,10 @@ pub(super) fn apply_rotation_to_frame(d: &RotateDraft, frame: &mut Frame, cw: i3
             None => continue,
         };
         let (out, out_mask) = rotate_resample(d, &entry.src, cw, ch, fold);
-        let buf = &mut frame.layers[li].pixels;
-        // Clear the origin: the masked pixels for a selection rotation, the whole layer otherwise.
+        let lifted = if d.is_selection { d.sel_before.as_deref() } else { None };
+        place_resampled(&mut frame.layers[li].pixels, out, lifted);
         if d.is_selection {
-            if let Some(m) = d.sel_before.as_deref() {
-                for y in 0..ch {
-                    for x in 0..cw {
-                        if m.get(x, y) {
-                            buf.set(x, y, Rgba8::TRANSPARENT);
-                        }
-                    }
-                }
-            }
-        } else {
-            buf.clear();
-        }
-        // Place the rotated content (alpha-over, so it composites onto any pixels left behind).
-        for y in 0..ch {
-            for x in 0..cw {
-                let c = out.get(x, y);
-                if c.a != 0 {
-                    buf.blend_over(x, y, c);
-                }
-            }
-        }
-        if d.is_selection {
-            rotated_mask = Some(out_mask);
+            rotated_mask = out_mask;
         }
     }
     rotated_mask
@@ -1478,66 +1465,66 @@ pub(super) fn apply_rotation_to_frame(d: &RotateDraft, frame: &mut Frame, cw: i3
 /// factors upscale (≥ 1, not both exactly 1) — cleanEdge is a reconstruction sampler, not a
 /// minifier, so any shrinking axis forces plain NN. Factors are milli-exact (1000 → 1.0,
 /// 2000 → 2.0 with zero float drift), so identity and integer scales are integer-exact: 1× is
-/// the identity and 2× NN is exact 2×2 block replication. Returns the placed pixels and a
-/// matching 1-bit region mask (`rotate_resample`'s twin).
-fn scale_resample(d: &ScaleDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fold) -> (RgbaBuffer, Mask) {
+/// the identity and 2× NN is exact 2×2 block replication. Returns the placed pixels and, for a
+/// masked source, a 1-bit region mask (`rotate_resample`'s twin).
+fn scale_resample(d: &ScaleDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fold) -> (RgbaBuffer, Option<Mask>) {
     let (sw, sh, src_origin, src_mask, pivot) =
         (d.sw, d.sh, d.src_origin, d.src_mask.as_ref(), d.pivot);
     let (sx, sy) = (d.scale_x, d.scale_y);
     // Whole-pixel drag-to-move offset, applied AFTER the scale (integer — identity and integer
     // factors stay exact under a moved draft).
     let (offx, offy) = (d.off.x as f32, d.off.y as f32);
-    let mut out = RgbaBuffer::new(cw as u32, ch as u32);
-    let mut out_mask = Mask::new(cw as u32, ch as u32);
+    let mut out_mask = src_mask.map(|_| Mask::new(cw as u32, ch as u32));
+    let Some((rx, ry, rw, rh)) = resample_region(src, src_mask.is_some(), src_origin, sw, sh) else {
+        return (RgbaBuffer::new(cw as u32, ch as u32), out_mask);
+    };
     let use_clean = d.clean_edge && sx >= 1.0 && sy >= 1.0 && !(sx == 1.0 && sy == 1.0);
 
     // Destination scan window = the canvas-clipped bbox of the scaled source rect. The map is
     // axis-aligned with positive factors, so the two extreme corners suffice.
     let fwd =
         |px: f32, py: f32| (pivot.x + (px - pivot.x) * sx + offx, pivot.y + (py - pivot.y) * sy + offy);
-    let (minx, miny) = fwd(src_origin.x as f32, src_origin.y as f32);
-    let (maxx, maxy) = fwd((src_origin.x + sw) as f32, (src_origin.y + sh) as f32);
+    let (minx, miny) = fwd(rx, ry);
+    let (maxx, maxy) = fwd(rx + rw, ry + rh);
     let x0 = (minx.floor() as i32).max(0);
     let y0 = (miny.floor() as i32).max(0);
     let x1 = (maxx.ceil() as i32).min(cw);
     let y1 = (maxy.ceil() as i32).min(ch);
 
-    for dy in y0..y1 {
-        for dx in x0..x1 {
-            // Inverse-scale the destination pixel center back into source space (undo the move
-            // offset first).
-            let sxf = pivot.x + (dx as f32 + 0.5 - offx - pivot.x) / sx;
-            let syf = pivot.y + (dy as f32 + 0.5 - offy - pivot.y) / sy;
-            let lx = (sxf - src_origin.x as f32).floor() as i32;
-            let ly = (syf - src_origin.y as f32).floor() as i32;
-            if lx < 0 || ly < 0 || lx >= sw || ly >= sh {
-                continue;
-            }
-            // The mask follows the scaled *region* (every masked source cell), independent of
-            // pixel opacity — so a selection's marquee scales as a whole. Inverse mapping keeps
-            // the region solid at any factor (membership only, no holes).
-            if let Some(m) = src_mask {
-                if !m.get(lx, ly) {
-                    continue;
-                }
-            }
-            out_mask.set(dx, dy, true);
-            // The pixel buffer only carries opaque content (transparent source leaves a hole).
-            let c = if use_clean {
-                crate::cleanedge::sample(
-                    src,
-                    sxf - src_origin.x as f32,
-                    syf - src_origin.y as f32,
-                    d.clean_edge_width,
-                )
-            } else {
-                src.get(lx, ly)
-            };
-            if c.a != 0 {
-                out.set(dx, dy, c);
+    let window = IRect::new(x0, y0, (x1 - x0).max(0) as u32, (y1 - y0).max(0) as u32);
+    let out = RgbaBuffer::from_fn(cw as u32, ch as u32, window, |dx, dy| {
+        // Inverse-scale the destination pixel center back into source space (undo the move
+        // offset first).
+        let sxf = pivot.x + (dx as f32 + 0.5 - offx - pivot.x) / sx;
+        let syf = pivot.y + (dy as f32 + 0.5 - offy - pivot.y) / sy;
+        let lx = floor_i32(sxf - src_origin.x as f32);
+        let ly = floor_i32(syf - src_origin.y as f32);
+        if lx < 0 || ly < 0 || lx >= sw || ly >= sh {
+            return Rgba8::TRANSPARENT;
+        }
+        // The mask follows the scaled *region* (every masked source cell), independent of
+        // pixel opacity — so a selection's marquee scales as a whole. Inverse mapping keeps
+        // the region solid at any factor (membership only, no holes).
+        if let Some(m) = src_mask {
+            if !m.get(lx, ly) {
+                return Rgba8::TRANSPARENT;
             }
         }
-    }
+        if let Some(m) = out_mask.as_mut() {
+            m.set(dx, dy, true);
+        }
+        // The pixel buffer only carries opaque content (transparent source leaves a hole).
+        if use_clean {
+            crate::cleanedge::sample(
+                src,
+                sxf - src_origin.x as f32,
+                syf - src_origin.y as f32,
+                d.clean_edge_width,
+            )
+        } else {
+            src.get(lx, ly)
+        }
+    });
     fold_placed(out, out_mask, fold)
 }
 
@@ -1554,32 +1541,10 @@ fn apply_scale_to_frame(d: &ScaleDraft, frame: &mut Frame, cw: i32, ch: i32, fol
             None => continue,
         };
         let (out, out_mask) = scale_resample(d, &entry.src, cw, ch, fold);
-        let buf = &mut frame.layers[li].pixels;
-        // Clear the origin: the masked pixels for a selection scale, the whole layer otherwise.
+        let lifted = if d.is_selection { d.sel_before.as_deref() } else { None };
+        place_resampled(&mut frame.layers[li].pixels, out, lifted);
         if d.is_selection {
-            if let Some(m) = d.sel_before.as_deref() {
-                for y in 0..ch {
-                    for x in 0..cw {
-                        if m.get(x, y) {
-                            buf.set(x, y, Rgba8::TRANSPARENT);
-                        }
-                    }
-                }
-            }
-        } else {
-            buf.clear();
-        }
-        // Place the scaled content (alpha-over, so it composites onto any pixels left behind).
-        for y in 0..ch {
-            for x in 0..cw {
-                let c = out.get(x, y);
-                if c.a != 0 {
-                    buf.blend_over(x, y, c);
-                }
-            }
-        }
-        if d.is_selection {
-            scaled_mask = Some(out_mask);
+            scaled_mask = out_mask;
         }
     }
     scaled_mask

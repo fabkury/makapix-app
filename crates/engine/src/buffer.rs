@@ -181,6 +181,84 @@ impl RgbaBuffer {
         ((ty * self.tiles_x + tx) as usize, local as usize)
     }
 
+    /// Visit every pixel that is not transparent, a tile at a time (no promise about the order).
+    #[inline]
+    pub fn for_each_opaque(&self, mut f: impl FnMut(i32, i32, Rgba8)) {
+        for (i, tile) in self.tiles.iter().enumerate() {
+            let Some(tile) = tile else { continue };
+            let (ox, oy) = ((i as u32 % self.tiles_x * TILE) as i32, (i as u32 / self.tiles_x * TILE) as i32);
+            for (k, c) in tile.0.iter().enumerate() {
+                if c.a != 0 {
+                    f(ox + (k as u32 % TILE) as i32, oy + (k as u32 / TILE) as i32, *c);
+                }
+            }
+        }
+    }
+
+    /// Replace the color of every pixel that is not transparent with `f(x, y, color)`. A tile in
+    /// which nothing changes stays shared with whoever else holds it.
+    pub fn map_opaque(&mut self, mut f: impl FnMut(i32, i32, Rgba8) -> Rgba8) {
+        self.hash_memo.set(None);
+        let tiles_x = self.tiles_x;
+        for i in 0..self.tiles.len() {
+            let Some(tile) = &self.tiles[i] else { continue };
+            let (ox, oy) = ((i as u32 % tiles_x * TILE) as i32, (i as u32 / tiles_x * TILE) as i32);
+            let mut new = Tile(tile.0);
+            for (k, c) in new.0.iter_mut().enumerate() {
+                if c.a != 0 {
+                    *c = f(ox + (k as u32 % TILE) as i32, oy + (k as u32 / TILE) as i32, *c);
+                }
+            }
+            if new != **tile {
+                self.tiles_mut()[i] = Some(Arc::new(new));
+            }
+        }
+    }
+
+    /// The pixels moved by `(dx, dy)` into a fresh `w × h` buffer; what falls outside is dropped.
+    pub fn shifted(&self, w: u32, h: u32, dx: i32, dy: i32) -> RgbaBuffer {
+        match self.opaque_bounds() {
+            Some(b) => {
+                RgbaBuffer::from_fn(w, h, IRect::new(b.x + dx, b.y + dy, b.w, b.h), |x, y| self.get(x - dx, y - dy))
+            }
+            None => RgbaBuffer::new(w, h),
+        }
+    }
+
+    /// Build a `w × h` buffer from `f(x, y)` over `window` (clipped to the buffer), transparent
+    /// elsewhere. Works a tile at a time, and a tile with nothing visible in it stays absent, as
+    /// with [`set`](Self::set) on a blank buffer.
+    pub fn from_fn(w: u32, h: u32, window: IRect, mut f: impl FnMut(i32, i32) -> Rgba8) -> RgbaBuffer {
+        let mut out = RgbaBuffer::new(w, h);
+        let r = window.clamp_to(w, h);
+        if r.is_empty() {
+            return out;
+        }
+        let t = TILE as i32;
+        let tiles_x = out.tiles_x as i32;
+        let tiles = out.tiles_mut();
+        for ty in r.y / t..=(r.bottom() - 1) / t {
+            for tx in r.x / t..=(r.right() - 1) / t {
+                let (ox, oy) = (tx * t, ty * t);
+                let mut tile = Tile::transparent();
+                let mut any = false;
+                for y in oy.max(r.y)..(oy + t).min(r.bottom()) {
+                    for x in ox.max(r.x)..(ox + t).min(r.right()) {
+                        let c = f(x, y);
+                        if c.a != 0 {
+                            tile.0[((y - oy) * t + (x - ox)) as usize] = c;
+                            any = true;
+                        }
+                    }
+                }
+                if any {
+                    tiles[(ty * tiles_x + tx) as usize] = Some(Arc::new(tile));
+                }
+            }
+        }
+        out
+    }
+
     /// The tile at grid position `(tx, ty)`; `None` when absent or outside the grid.
     #[inline]
     pub fn tile_at(&self, tx: u32, ty: u32) -> Option<&Arc<Tile>> {
@@ -478,21 +556,19 @@ impl RgbaBuffer {
 
     /// Alpha-over blit `src` with its top-left at `at`.
     pub fn blit_over(&mut self, src: &RgbaBuffer, at: Point) {
-        for j in 0..src.h as i32 {
-            for i in 0..src.w as i32 {
-                let c = src.get(i, j);
-                if c.a != 0 {
-                    self.blend_over(at.x + i, at.y + j, c);
-                }
-            }
+        if self.is_empty() {
+            *self = src.shifted(self.w, self.h, at.x, at.y); // over nothing, a copy
+        } else {
+            src.for_each_opaque(|i, j, c| self.blend_over(at.x + i, at.y + j, c));
         }
     }
 
     /// Alpha-over blit `src` with its top-left at `at`, each pixel folded around `canvas` on the
     /// axes `wrap` names (Wrap, ADR 0057). [`Self::blit_over`] when the wrap is off.
     pub fn blit_over_folded(&mut self, src: &RgbaBuffer, at: Point, canvas: IRect, wrap: EdgeWrap) {
-        for j in 0..src.h as i32 {
-            for i in 0..src.w as i32 {
+        let Some(b) = src.opaque_bounds() else { return };
+        for j in b.y..b.bottom() {
+            for i in b.x..b.right() {
                 let c = src.get(i, j);
                 if c.a != 0 {
                     let (x, y) = wrap.fold(canvas, at.x + i, at.y + j);
@@ -512,8 +588,9 @@ impl RgbaBuffer {
         if canvas.w == 0 || canvas.h == 0 {
             return;
         }
-        for j in 0..src.h as i32 {
-            for i in 0..src.w as i32 {
+        let Some(b) = src.opaque_bounds() else { return };
+        for j in b.y..b.bottom() {
+            for i in b.x..b.right() {
                 let c = src.get(i, j);
                 if c.a != 0 {
                     let (x, y) = wrap.fold(canvas, i + dx, j + dy);

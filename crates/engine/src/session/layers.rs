@@ -204,8 +204,6 @@ impl Session {
         }
         let active = self.active_layer_id();
         let survivor = self.doc.active_frame().layers[set.first()].id;
-        let st = self.doc.storage();
-        let (w, h) = (st.w as i32, st.h as i32);
         self.edit_frame(|s| {
             let f = s.doc.active_frame_mut();
             for i in (set.first() + 1..=set.last()).rev() {
@@ -216,15 +214,10 @@ impl Session {
                 if src.visible && src.opacity > 0 {
                     let src_px = src.shown();
                     let dst = &mut f.layers[i - 1].pixels;
-                    for y in 0..h {
-                        for x in 0..w {
-                            let p = src_px.get(x, y);
-                            if p.a != 0 {
-                                let d = dst.get(x, y);
-                                dst.set(x, y, crate::color::composite(src.blend, p, d, src.opacity));
-                            }
-                        }
-                    }
+                    src_px.for_each_opaque(|x, y, p| {
+                        let d = dst.get(x, y);
+                        dst.set(x, y, crate::color::composite(src.blend, p, d, src.opacity));
+                    });
                 }
             }
             let was_in_run = f.layers.iter().all(|l| l.id != active);

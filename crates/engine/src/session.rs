@@ -1594,23 +1594,24 @@ impl Session {
                 Some(p) => std::borrow::Cow::Borrowed(p),
                 None => l.shown(),
             };
-            if let Some(bb) = look.opaque_bounds() {
-                for y in bb.y..bb.y + bb.h as i32 {
-                    for x in bb.x..bb.x + bb.w as i32 {
-                        if look.get(x, y).a != 0 {
-                            footprint.set(x, y, true);
-                        }
+            look.for_each_opaque(|x, y, _| footprint.set(x, y, true));
+        }
+        let wash = Rgba8::new(0, 200, 255, 60); // soft cyan (matches the paste hue)
+        // Everything in the footprint shows something, unless the layers over it hide it.
+        let washed = buf.clone();
+        let mut left = Vec::new();
+        if let Some(bb) = footprint.bounds() {
+            for y in bb.y..bb.bottom() {
+                for x in bb.x..bb.right() {
+                    if footprint.get(x, y) && washed.get(x, y).a == 0 {
+                        left.push((x, y));
                     }
                 }
             }
         }
-        let wash = Rgba8::new(0, 200, 255, 60); // soft cyan (matches the paste hue)
-        for y in 0..st.h as i32 {
-            for x in 0..st.w as i32 {
-                if footprint.get(x, y) {
-                    buf.blend_over(x, y, wash);
-                }
-            }
+        buf.map_opaque(|x, y, c| if footprint.get(x, y) { crate::color::over(wash, c) } else { c });
+        for (x, y) in left {
+            buf.blend_over(x, y, wash);
         }
     }
 
@@ -5552,8 +5553,6 @@ impl Session {
         if i == 0 || i >= layers.len() || layers[i - 1].locked {
             return;
         }
-        let st = self.doc.storage();
-        let (w, h) = (st.w as i32, st.h as i32);
         self.edit_frame(|s| {
             let f = s.doc.active_frame_mut();
             let src = f.layers.remove(i);
@@ -5563,15 +5562,10 @@ impl Session {
             if src.visible && src.opacity > 0 {
                 let src_px = src.shown();
                 let dst = &mut f.layers[i - 1].pixels;
-                for y in 0..h {
-                    for x in 0..w {
-                        let p = src_px.get(x, y);
-                        if p.a != 0 {
-                            let d = dst.get(x, y);
-                            dst.set(x, y, crate::color::composite(src.blend, p, d, src.opacity));
-                        }
-                    }
-                }
+                src_px.for_each_opaque(|x, y, p| {
+                    let d = dst.get(x, y);
+                    dst.set(x, y, crate::color::composite(src.blend, p, d, src.opacity));
+                });
             }
             f.active_layer = i - 1;
         });
@@ -5728,14 +5722,7 @@ impl Session {
                 if wrap.any() {
                     buf.blit_wrapped(&src, dx, dy, cr, wrap);
                 } else {
-                    for y in 0..src.height() as i32 {
-                        for x in 0..src.width() as i32 {
-                            let c = src.get(x, y);
-                            if c.a != 0 {
-                                buf.set(x + dx, y + dy, c);
-                            }
-                        }
-                    }
+                    *buf = src.shifted(buf.width(), buf.height(), dx, dy);
                 }
             }
         });

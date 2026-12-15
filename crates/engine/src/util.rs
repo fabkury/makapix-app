@@ -310,6 +310,18 @@ impl IdGen {
     }
 }
 
+/// `v.floor() as i32`, without the library call `floor` is on a baseline x86-64 build. The
+/// transforms take it twice per pixel.
+#[inline]
+pub fn floor_i32(v: f32) -> i32 {
+    let i = v as i32; // truncates toward zero, saturating
+    if i as f32 > v {
+        i.saturating_sub(1)
+    } else {
+        i
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -497,6 +509,20 @@ mod tests {
         for &x in &[1.0, 1.5, 2.0, 3.0, 255.0, 1e6, 1e-6] {
             let back = det_exp2(det_log2(x));
             assert!(((back - x) / x).abs() < 1e-13);
+        }
+    }
+
+    #[test]
+    fn floor_i32_is_floor() {
+        let mut v = -40_000.0f32;
+        while v < 40_000.0 {
+            for x in [v, v.round(), v.round() + 0.5, v * 1e-4] {
+                assert_eq!(floor_i32(x), x.floor() as i32, "{x}");
+            }
+            v += 3.37;
+        }
+        for x in [0.0, -0.0, f32::MIN, f32::MAX, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1e-30] {
+            assert_eq!(floor_i32(x), x.floor() as i32, "{x}");
         }
     }
 }
