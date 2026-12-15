@@ -7,6 +7,7 @@
 // C ABI and only adds noise, so we allow the lint crate-wide (the contract is documented per fn).
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+use makapix_engine::document::Document;
 use makapix_engine::geom::{MAX_DIM, MIN_DIM};
 use makapix_engine::Session;
 use std::ffi::{c_char, CStr, CString};
@@ -630,7 +631,10 @@ fn parse_packed_meta(bytes: &[u8]) -> Option<Vec<(String, String)>> {
 /// Plain save + META splice. Metadata must never cost the user their document: on any meta
 /// problem (bad packing, splice refusal) the un-spliced engine bytes are returned instead.
 fn save_plain_with_meta(s: &mut Session, meta: *const u8, meta_len: usize) -> Vec<u8> {
-    let plain = s.save_bytes();
+    with_meta(s.save_bytes(), meta, meta_len)
+}
+
+fn with_meta(plain: Vec<u8>, meta: *const u8, meta_len: usize) -> Vec<u8> {
     if meta.is_null() || meta_len == 0 {
         return plain;
     }
@@ -661,6 +665,48 @@ pub extern "C" fn mkpx_save_meta(
         unsafe { *out_len = len as u64 };
     }
     Box::into_raw(bytes) as *mut u8
+}
+
+/// Take a snapshot of the document for a save on another thread (ADR 0092). It shares pixels with
+/// the session but is an object of its own: the session can be edited, or freed, at any time
+/// after. Hand it to exactly one of [`mkpx_snapshot_save`] or [`mkpx_snapshot_free`].
+#[no_mangle]
+pub extern "C" fn mkpx_snapshot(ptr: *mut Session) -> *mut Document {
+    fn may_cross_threads<T: Send>(t: T) -> T {
+        t
+    }
+    match session(ptr) {
+        Some(s) => Box::into_raw(Box::new(may_cross_threads(s.doc.save_snapshot()))),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// [`mkpx_save_meta`] for a snapshot, from any thread. Frees the snapshot, whatever it returns.
+#[no_mangle]
+pub extern "C" fn mkpx_snapshot_save(
+    snapshot: *mut Document,
+    meta: *const u8,
+    meta_len: usize,
+    out_len: *mut u64,
+) -> *mut u8 {
+    if snapshot.is_null() {
+        return std::ptr::null_mut();
+    }
+    let doc = unsafe { Box::from_raw(snapshot) };
+    let bytes = with_meta(makapix_engine::io::save_to_bytes(&doc), meta, meta_len).into_boxed_slice();
+    let len = bytes.len();
+    if !out_len.is_null() {
+        unsafe { *out_len = len as u64 };
+    }
+    Box::into_raw(bytes) as *mut u8
+}
+
+/// Free a snapshot that will not be saved.
+#[no_mangle]
+pub extern "C" fn mkpx_snapshot_free(snapshot: *mut Document) {
+    if !snapshot.is_null() {
+        drop(unsafe { Box::from_raw(snapshot) });
+    }
 }
 
 /// [`mkpx_save_compact`] plus a packed-meta argument (the splice happens before the DEFLATE wrap).

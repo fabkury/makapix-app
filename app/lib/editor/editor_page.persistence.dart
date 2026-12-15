@@ -153,6 +153,11 @@ extension _EditorPersistence on _EditorPageState {
         await _journalAttaching;
         await _journalWriter?.markerBeforeSave(fnv);
       },
+      // The periodic save encodes on another isolate: at 2048×2048 it takes 130 ms per painted
+      // layer, too long to stop a stroke for (ADR 0092). The writer handle is set only once the
+      // Journal is attached; until then a cycle saves on this thread, as above.
+      encodeInBackground: () => engine.saveInBackground(_provenance.toMeta(), AutosaveController.fnv1a64),
+      reserveMarker: () => _engineReady ? _journalWriter?.reserveMarker() : null,
     )..start();
   }
 

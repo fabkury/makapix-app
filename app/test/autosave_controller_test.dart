@@ -46,6 +46,16 @@ DrawingMeta metaFor(String id) => DrawingMeta(
       frameCount: 1,
     );
 
+/// A held place that records what became of it.
+class FakeMarker implements SaveMarker {
+  int? committed;
+  bool dropped = false;
+  @override
+  Future<void> commit(int fnv64) async => committed = fnv64;
+  @override
+  void drop() => dropped = true;
+}
+
 void main() {
   late Directory base;
   late CountingStore store;
@@ -284,6 +294,118 @@ void main() {
       // Standard FNV-1a-64 of "a" is 0xaf63dc4c8601ec8c; the controller masks to 63 bits.
       expect(AutosaveController.fnv1a64(Uint8List.fromList('a'.codeUnits)),
           0xaf63dc4c8601ec8c & 0x7FFFFFFFFFFFFFFF);
+    });
+  });
+
+  group('encoding in the background (ADR 0092)', () {
+    late List<FakeMarker> markers;
+    late Completer<void> encoded;
+    late bool ready;
+    var plain = 0;
+
+    setUp(() async {
+      await c.stop();
+      markers = [];
+      encoded = Completer<void>();
+      ready = true;
+      plain = 0;
+      c = AutosaveController(
+        id: 'd1',
+        store: store,
+        serialize: () {
+          plain++;
+          return current;
+        },
+        buildMeta: () => metaFor('d1'),
+        onError: (e) => lastError = e,
+        encodeInBackground: () async {
+          final bytes = current; // the snapshot
+          await encoded.future;
+          return (bytes, AutosaveController.fnv1a64(bytes));
+        },
+        reserveMarker: () {
+          if (!ready) return null;
+          markers.add(FakeMarker());
+          return markers.last;
+        },
+      );
+    });
+
+    test('writes the snapshot, not what came after, and commits its marker', () async {
+      c.markActivity();
+      final cycle = c.debugCycle();
+      current = bytesOf('v2');
+      encoded.complete();
+      await cycle;
+      expect(await store.readDoc('d1'), bytesOf('v1'));
+      expect(markers.single.committed, AutosaveController.fnv1a64(bytesOf('v1')));
+      expect(plain, 0);
+    });
+
+    test('a cycle during an encode waits for the next one and keeps the activity', () async {
+      c.markActivity();
+      final first = c.debugCycle();
+      current = bytesOf('v2');
+      c.markActivity();
+      await c.debugCycle();
+      expect(markers, hasLength(1));
+      encoded.complete();
+      await first;
+      await c.debugCycle();
+      expect(await store.readDoc('d1'), bytesOf('v2'));
+    });
+
+    test('flushNow overtakes: the newer bytes stay and the marker is let go', () async {
+      c.markActivity();
+      final cycle = c.debugCycle();
+      current = bytesOf('v2');
+      await c.flushNow();
+      expect(markers.single.dropped, isTrue);
+      encoded.complete();
+      await cycle;
+      expect(await store.readDoc('d1'), bytesOf('v2'));
+      expect(store.docWrites, 1);
+      expect(markers.single.committed, isNull);
+    });
+
+    test('stop lets the marker go and writes nothing', () async {
+      c.markActivity();
+      final cycle = c.debugCycle();
+      await c.stop();
+      encoded.complete();
+      await cycle;
+      expect(markers.single.dropped, isTrue);
+      expect(store.docWrites, 0);
+    });
+
+    test('unchanged bytes let the marker go', () async {
+      encoded.complete();
+      c.markActivity();
+      await c.debugCycle();
+      c.markActivity();
+      await c.debugCycle();
+      expect(store.docWrites, 1);
+      expect(markers.last.dropped, isTrue);
+    });
+
+    test('a failed encode reports, lets the marker go, and tries again', () async {
+      c.markActivity();
+      final cycle = c.debugCycle();
+      encoded.completeError(StateError('no isolate'));
+      await cycle;
+      expect(lastError, isStateError);
+      expect(markers.single.dropped, isTrue);
+      encoded = Completer<void>()..complete();
+      await c.debugCycle();
+      expect(store.docWrites, 1);
+    });
+
+    test('a journal that is not ready means a plain save', () async {
+      ready = false;
+      c.markActivity();
+      await c.debugCycle();
+      expect(plain, 1);
+      expect(store.docWrites, 1);
     });
   });
 }

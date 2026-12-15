@@ -627,6 +627,24 @@ impl Document {
         }
     }
 
+    /// What a save needs of the document and nothing more: everything but the history. Cheap (the
+    /// pixels are shared), and independent of the document from then on, so it can be encoded on
+    /// another thread while the artist keeps drawing (ADR 0092).
+    pub fn save_snapshot(&self) -> Document {
+        Document {
+            size: self.size,
+            frames: self.frames.clone(),
+            active_frame: self.active_frame,
+            palettes: self.palettes.clone(),
+            active_palette: self.active_palette,
+            anim: self.anim,
+            history: History::default(),
+            frame_ids: self.frame_ids.clone(),
+            layer_ids: self.layer_ids.clone(),
+            selection: self.selection.clone(),
+        }
+    }
+
     // ---- canvas ↔ storage geometry (SPEC §8) ----
 
     /// The gutter kept on each side of a canvas of the given size: a **full canvas** on every side,

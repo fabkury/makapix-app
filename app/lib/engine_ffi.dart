@@ -283,6 +283,8 @@ class Engine {
   late final _U32D _playFrame = _lib.lookupFunction<_U32C, _U32D>('mkpx_play_frame');
   late final _U32D _primary = _lib.lookupFunction<_U32C, _U32D>('mkpx_primary_color');
   late final _DisplayD _display = _lib.lookupFunction<_DisplayC, _DisplayD>('mkpx_display');
+  late final Pointer<Void> Function(Pointer<Void>) _snapshot =
+      _lib.lookupFunction<Pointer<Void> Function(Pointer<Void>), Pointer<Void> Function(Pointer<Void>)>('mkpx_snapshot');
   late final _DisplayD _displayPremul = _lib.lookupFunction<_DisplayC, _DisplayD>('mkpx_display_premul');
   late final _SetOnionD _setOnion = _lib.lookupFunction<_SetOnionC, _SetOnionD>('mkpx_set_onion');
   late final _DisplayFlipD _displayFlip = _lib.lookupFunction<_DisplayFlipC, _DisplayFlipD>('mkpx_display_flip');
@@ -779,20 +781,44 @@ class Engine {
   /// [saveCompact] with META entries (the splice happens before the DEFLATE wrap).
   Uint8List saveCompactWithMeta(Map<String, String> meta) => _saveViaMeta(_saveCompactMeta, meta);
 
-  Uint8List _saveViaMeta(_SaveMetaD fn, Map<String, String> meta) {
+  /// [saveWithMeta] on a background isolate, with the bytes' [hash] (ADR 0092). The document is
+  /// snapshotted before this returns, so the bytes are the document as of the call whatever
+  /// happens to the engine next, [dispose] included. [hash] must be a static function.
+  Future<(Uint8List, int)> saveInBackground(Map<String, String> meta, int Function(Uint8List) hash) {
+    final snapshot = _snapshot(_s).address;
+    if (snapshot == 0) return Future.value((Uint8List(0), 0));
+    return _encodeSnapshot(snapshot, packMkpxMeta(meta), hash);
+  }
+
+  // Static, so the closure carries the address and the strings and nothing of the engine.
+  static Future<(Uint8List, int)> _encodeSnapshot(int snapshot, String packed, int Function(Uint8List) hash) =>
+      Isolate.run(() {
+        final bytes = _withPackedMeta(
+            packed, (meta, n, outLen) => _sSnapshotSave(Pointer<Void>.fromAddress(snapshot), meta, n, outLen));
+        return (bytes, hash(bytes));
+      });
+
+  static final _SaveMetaD _sSnapshotSave =
+      _staticLib.lookupFunction<_SaveMetaC, _SaveMetaD>('mkpx_snapshot_save');
+
+  Uint8List _saveViaMeta(_SaveMetaD fn, Map<String, String> meta) =>
+      _withPackedMeta(packMkpxMeta(meta), (ptr, n, outLen) => fn(_s, ptr, n, outLen));
+
+  static Uint8List _withPackedMeta(
+      String packedMeta, Pointer<Uint8> Function(Pointer<Uint8> meta, int len, Pointer<Uint64> outLen) save) {
     // Same hardening as [save]: zero-init length, nullptr guard, free-in-finally. [audit]
-    final packed = utf8.encode(packMkpxMeta(meta));
+    final packed = utf8.encode(packedMeta);
     final metaPtr = packed.isEmpty ? nullptr : malloc<Uint8>(packed.length);
     if (metaPtr != nullptr) metaPtr.asTypedList(packed.length).setAll(0, packed);
     final lenPtr = calloc<Uint64>();
     try {
-      final p = fn(_s, metaPtr, packed.length, lenPtr);
+      final p = save(metaPtr, packed.length, lenPtr);
       if (p == nullptr) return Uint8List(0);
       final len = lenPtr.value;
       try {
         return Uint8List.fromList(p.asTypedList(len));
       } finally {
-        _freeBytes(p, len);
+        _sFreeBytes(p, len);
       }
     } finally {
       calloc.free(lenPtr);

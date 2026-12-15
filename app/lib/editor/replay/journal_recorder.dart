@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../persistence/autosave_controller.dart' show SaveMarker;
 import 'journal_format.dart';
 
 /// How [JournalRecorder.attachResume] reconciled the Journal with the loaded document.
@@ -293,6 +294,17 @@ class JournalRecorder {
     await flush();
   }
 
+  /// Hold this very place in the Journal for the marker of a save whose bytes are not known yet:
+  /// the document was snapshotted now and is being encoded elsewhere (ADR 0092). Lines recorded
+  /// from here on land after it, and none of them reaches the disk until the place is settled,
+  /// so it must be: [SaveMarker.commit] or [SaveMarker.drop]. Null when nothing is recorded.
+  SaveMarker? reserveMarker() {
+    if (!_attached) return null;
+    final op = _MarkerOp();
+    _queue.add(op);
+    return _ReservedMarker(this, op);
+  }
+
   // ---- draining --------------------------------------------------------------
 
   int get _pendingBytes {
@@ -326,6 +338,17 @@ class JournalRecorder {
     return done;
   }
 
+  Future<void> _appendToFile(String text) async {
+    await dir.create(recursive: true);
+    final raf = await _file.open(mode: FileMode.append);
+    try {
+      await raf.writeFrom(utf8.encode(text));
+      await raf.flush();
+    } finally {
+      await raf.close();
+    }
+  }
+
   Future<void> _drain() async {
     while (_queue.isNotEmpty) {
       final op = _queue.removeAt(0);
@@ -338,14 +361,10 @@ class JournalRecorder {
             await tmp.writeAsBytes(bytes, flush: true);
             await tmp.rename(p.join(dir.path, name));
           case _AppendOp(:final text):
-            await dir.create(recursive: true);
-            final raf = await _file.open(mode: FileMode.append);
-            try {
-              await raf.writeFrom(utf8.encode(text.toString()));
-              await raf.flush();
-            } finally {
-              await raf.close();
-            }
+            await _appendToFile(text.toString());
+          case _MarkerOp(:final fnv):
+            final hash = await fnv.future;
+            if (hash != null) await _appendToFile('${markerLine(hash)}\n');
         }
       } catch (e) {
         // A journal write must never break editing: drop the op, log, move on. The
@@ -376,6 +395,28 @@ sealed class _Op {}
 
 class _AppendOp extends _Op {
   final StringBuffer text = StringBuffer();
+}
+
+class _MarkerOp extends _Op {
+  /// The byte hash once the save is encoded, or null when there will be no such save.
+  final Completer<int?> fnv = Completer<int?>();
+}
+
+class _ReservedMarker implements SaveMarker {
+  _ReservedMarker(this._recorder, this._op);
+  final JournalRecorder _recorder;
+  final _MarkerOp _op;
+
+  @override
+  Future<void> commit(int fnv64) {
+    if (!_op.fnv.isCompleted) _op.fnv.complete(fnv64);
+    return _recorder.flush();
+  }
+
+  @override
+  void drop() {
+    if (!_op.fnv.isCompleted) _op.fnv.complete(null);
+  }
 }
 
 class _ChapterFileOp extends _Op {

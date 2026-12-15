@@ -361,4 +361,54 @@ void main() {
       expect(parseMarkerLine(markerLine(fnv)), fnv);
     });
   });
+
+  group('reserveMarker (a save encoded in the background, ADR 0092)', () {
+    Future<List<String>> tail() async => const LineSplitter().convert(await journalText()).skip(2).toList();
+
+    test('the marker lands where it was reserved, not where it was committed', () async {
+      final j = recorder();
+      await j.attachFresh();
+      j.record('Tap(1,1)');
+      final m = j.reserveMarker()!;
+      j.record('Tap(2,2)');
+      final flushed = j.flush(); // must wait for the place to be settled
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect((await tail()).any((l) => l.contains('Tap(2,2)')), isFalse);
+      await m.commit(0xAB);
+      await flushed;
+      final t = await tail();
+      expect(t.map((l) => l.startsWith('#') ? parseMarkerLine(l) : l.split(' ').last), ['Tap(1,1)', 0xAB, 'Tap(2,2)']);
+    });
+
+    test('a dropped place leaves no marker and lets the lines through', () async {
+      final j = recorder();
+      await j.attachFresh();
+      final m = j.reserveMarker()!;
+      j.record('Tap(2,2)');
+      m.drop();
+      await m.commit(5); // too late: nothing is written for it
+      final t = await tail();
+      expect(t, hasLength(1));
+      expect(t.single, contains('Tap(2,2)'));
+    });
+
+    test('reopening the saved document trims the lines recorded after the snapshot', () async {
+      final bytes = base(3);
+      final fnv = AutosaveController.fnv1a64(bytes);
+      final j = recorder();
+      await j.attachFresh();
+      j.record('Tap(1,1)');
+      final m = j.reserveMarker()!;
+      j.record('Tap(2,2)');
+      await m.commit(fnv);
+      await j.detach();
+      final k = recorder();
+      expect(await k.attachResume(docFnv: fnv), JournalAttachOutcome.continued);
+      final text = await journalText();
+      expect(text, contains('Tap(1,1)'));
+      expect(text, isNot(contains('Tap(2,2)')), reason: 'the file on disk does not hold it');
+    });
+
+    test('nothing to hold when the journal is not attached', () => expect(recorder().reserveMarker(), isNull));
+  });
 }

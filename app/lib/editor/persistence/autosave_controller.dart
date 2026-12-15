@@ -5,6 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'drawing_meta.dart';
 import 'drawing_store.dart';
 
+/// A place held in the Journal for the marker of a save that is still being encoded.
+abstract interface class SaveMarker {
+  /// The save is about to be written and hashes to [fnv64]: resolves once the marker, and every
+  /// line before it, is on disk.
+  Future<void> commit(int fnv64);
+
+  /// There will be no such save. Later calls of either kind do nothing.
+  void drop();
+}
+
 /// Drives autosave for ONE library drawing. Owns the periodic timer, change-detection, a coalescing
 /// single-flight writer, and the immediate "flush now" used on app-background / leaving the editor.
 ///
@@ -38,6 +48,16 @@ class AutosaveController {
   /// authoritative; a missed marker merely re-anchors the journal on the next attach.
   final Future<void> Function(int fnv64)? preWrite;
 
+  /// [serialize] off the UI thread, with the bytes' [fnv1a64] (ADR 0092). Reads the engine before
+  /// its first await, so the result is the document as of the call. The periodic cycle uses it
+  /// when [reserveMarker] gives it a place; [flushNow] never does, because it may be the last
+  /// call before the engine is freed. Null = always [serialize].
+  final Future<(Uint8List, int)> Function()? encodeInBackground;
+
+  /// Holds the marker's place in the Journal at the moment of the snapshot. Null from the call
+  /// means the Journal is not ready, and that cycle saves the plain way.
+  final SaveMarker? Function()? reserveMarker;
+
   /// True while whatever [serialize] reads (the engine) still holds the document this controller
   /// was started for. Checked synchronously before every serialize: once it turns false, every
   /// write is refused, so another drawing's content can never land in [id]'s folder (ADR 0014,
@@ -57,6 +77,8 @@ class AutosaveController {
     required this.buildMeta,
     this.onError,
     this.preWrite,
+    this.encodeInBackground,
+    this.reserveMarker,
     this.isCurrent,
     this.onStale,
     this.interval = const Duration(seconds: 5),
@@ -66,7 +88,8 @@ class AutosaveController {
   bool _activity = false; // coarse "something happened" gate for the cheap serialize
   int _lastHash = 0;
   bool _hasSaved = false;
-  ({Uint8List bytes, DrawingMeta meta, int fnv})? _pending; // latest write waiting (latest-wins)
+  ({Uint8List bytes, DrawingMeta meta, int fnv, SaveMarker? marker})? _pending; // latest write waiting (latest-wins)
+  SaveMarker? _encoding; // the marker of the save being encoded in the background, if any
   bool _draining = false;
   Future<void> _drainDone = Future<void>.value(); // the drain in flight (or the last one)
   bool _stopped = false;
@@ -80,9 +103,12 @@ class AutosaveController {
   void markActivity() => _activity = true;
 
   Future<void> _runCycle() async {
-    if (_stopped || !_activity) return;
+    // A save still being encoded leaves the activity standing for the next cycle.
+    if (_stopped || !_activity || _encoding != null) return;
     _activity = false;
     if (_refuseStale()) return;
+    final marker = encodeInBackground == null ? null : reserveMarker?.call();
+    if (marker != null) return _saveInBackground(marker);
     final bytes = serialize();
     if (bytes.isEmpty) return;
     final h = fnv1a64(bytes);
@@ -90,6 +116,35 @@ class AutosaveController {
     _lastHash = h;
     _hasSaved = true;
     await _enqueue(bytes, buildMeta(), h);
+  }
+
+  Future<void> _saveInBackground(SaveMarker marker) async {
+    _encoding = marker;
+    try {
+      final encoding = encodeInBackground!(); // sync up to the snapshot
+      final meta = buildMeta();
+      final (bytes, h) = await encoding;
+      // A flushNow or a stop since then took the place: what it wrote is newer.
+      if (!identical(_encoding, marker)) return;
+      _encoding = null;
+      if (bytes.isEmpty || (_hasSaved && h == _lastHash) || _refuseStale()) {
+        marker.drop();
+        return;
+      }
+      _lastHash = h;
+      _hasSaved = true;
+      await _enqueue(bytes, meta, h, marker);
+    } catch (e) {
+      if (identical(_encoding, marker)) _encoding = null;
+      marker.drop();
+      _activity = true; // try again next cycle
+      onError?.call(e);
+    }
+  }
+
+  void _abandonEncoding() {
+    _encoding?.drop();
+    _encoding = null;
   }
 
   /// Force the latest state to disk immediately (background / leave / switch / create). Serializes
@@ -104,6 +159,7 @@ class AutosaveController {
   /// A no-op once [stop] has been called or once [isCurrent] turns false.
   Future<void> flushNow() {
     if (_stopped || _refuseStale()) return Future<void>.value();
+    _abandonEncoding(); // what is saved here is newer, and its marker must not wait for that one
     final bytes = serialize(); // sync: captured before the first await / engine free
     if (bytes.isEmpty) return Future<void>.value();
     final h = fnv1a64(bytes);
@@ -137,8 +193,9 @@ class AutosaveController {
   @visibleForTesting
   bool get timerActive => _timer != null;
 
-  Future<void> _enqueue(Uint8List bytes, DrawingMeta meta, int fnv) {
-    _pending = (bytes: bytes, meta: meta, fnv: fnv);
+  Future<void> _enqueue(Uint8List bytes, DrawingMeta meta, int fnv, [SaveMarker? marker]) {
+    _pending?.marker?.drop(); // a job replaced before its turn is never written
+    _pending = (bytes: bytes, meta: meta, fnv: fnv, marker: marker);
     return _drain();
   }
 
@@ -160,11 +217,14 @@ class AutosaveController {
       while (_pending != null) {
         final job = _pending!;
         _pending = null;
-        if (preWrite != null) {
-          try {
-            await preWrite!(job.fnv); // journal write-ahead; never blocks the doc write
-          } catch (_) {}
-        }
+        try {
+          // Journal write-ahead; never blocks the doc write.
+          if (job.marker != null) {
+            await job.marker!.commit(job.fnv);
+          } else {
+            await preWrite?.call(job.fnv);
+          }
+        } catch (_) {}
         try {
           await store.writeDoc(id, job.bytes);
           await store.writeMeta(job.meta);
@@ -181,6 +241,7 @@ class AutosaveController {
   /// Idempotent.
   Future<void> stop() async {
     _stopped = true;
+    _abandonEncoding();
     _timer?.cancel();
     _timer = null;
     await _drain();
