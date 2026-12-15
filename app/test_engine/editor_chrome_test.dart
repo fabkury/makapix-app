@@ -117,6 +117,9 @@ void main() {
         await openMenu();
         await tester.tap(find.byIcon(Icons.visibility_outlined).last);
         await settleReal(tester, rounds: 9);
+        // The View sheet scrolls on the smallest phone since the Palette row item (ADR 0090).
+        await tester.ensureVisible(find.byIcon(Icons.checklist));
+        await settleReal(tester, rounds: 2);
         await tester.tap(find.byIcon(Icons.checklist));
         await settleReal(tester, rounds: 9);
         await check('show-hide tools');
