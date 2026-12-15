@@ -36,6 +36,13 @@ void main() {
     });
   });
 
+  test('large canvases are not offered sizes no phone can hold (ADR 0092)', () {
+    expect(exportScaleFactors(512, 512), kExportScaleFactors);
+    expect(exportScaleFactors(1024, 1024), [1, 2, 4]);
+    expect(exportScaleFactors(2048, 2048), [1, 2]);
+    expect(exportScaleFactors(4096, 16), [1, 2, 4, 8, 16]);
+  });
+
   group('smartDefaultExportScale', () {
     // Factor set is 1/2/4/8/16/32; target longest side is 1024 px.
     test('power-of-2 canvases land exactly on target', () {

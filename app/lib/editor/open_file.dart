@@ -50,8 +50,8 @@ String importedFormatFromFileName(String name) {
 /// Why a `w`×`h` raster cannot Open (a side over [maxDim] — the canvas cap), as the message to
 /// show, or `null` when it can. Import is the gesture that scales or crops, so the message
 /// points there.
-String? openRasterRefusal(int w, int h, {required int maxDim}) {
-  if (w >= 1 && h >= 1 && w <= maxDim && h <= maxDim) return null;
+String? openRasterRefusal(int w, int h, {required int maxDim, int? maxArea}) {
+  if (w >= 1 && h >= 1 && w <= maxDim && h <= maxDim && w * h <= (maxArea ?? maxDim * maxDim)) return null;
   if (w < 1 || h < 1) return appL10n.openEmptyImage;
   return appL10n.openOverMax(w, h, maxDim);
 }

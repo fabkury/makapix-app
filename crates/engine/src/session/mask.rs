@@ -18,14 +18,13 @@ use super::{RepeatOp, Session};
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::Frame;
-use crate::geom::{IRect, Point, MAX_DIM};
+use crate::geom::{IRect, Point};
 use crate::selection::Mask;
 use crate::tool::{self, CoverMap, Mirror, PaintMode, PatternGate};
 
-/// The largest side a mask may have: the storage side at the canvas cap (canvas + its gutter).
-/// A mask larger than the storage could never land whole, and the bound keeps a hostile DSL line
-/// from asking for an unbounded allocation.
-pub const MASK_MAX_SIDE: u32 = MAX_DIM as u32 * 3;
+/// The largest side a mask may have. The bound keeps a hostile DSL line from asking for an
+/// unbounded allocation; it stayed as it was when the canvas cap rose past 512 (ADR 0092).
+pub const MASK_MAX_SIDE: u32 = 1536;
 
 /// The largest whole-number scale a mask verb may ask for (ADR 0080): the Text tool's Size.
 pub const MASK_MAX_SCALE: u32 = 8;

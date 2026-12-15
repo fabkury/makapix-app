@@ -1,12 +1,13 @@
 //! Geometry: integer canvas coordinates, sub-pixel points, sizes, rectangles, and the
 //! pure screen↔canvas transform (SPEC §4 module 2, §5.4).
 
-/// Canvas side limits. Raised 256 → 512 on 2026-09-03 (ADR 0021): memory is area-linear, so the
-/// byte budgets still hold; a 512 document simply reaches them at ~¼ the frames/layers/undo depth.
-/// The storage plane is 3× the canvas per axis (`Document::gutter_for`), so 512 means a 1536×1536
-/// plane and 2304 tile slots per layer; `io::MAX_SEL_BYTES` is sized to that plane.
+/// Canvas side limits (256 until ADR 0021, 512 until ADR 0092). A size must also keep to
+/// [`MAX_AREA`]; [`Size::in_range`] checks both.
 pub const MIN_DIM: u16 = 1;
-pub const MAX_DIM: u16 = 512;
+pub const MAX_DIM: u16 = 4096;
+/// The most pixels a canvas may have: 2048×2048, 4096×1024 (ADR 0092). The byte budgets bound what
+/// a document stores; this bounds the buffers that grow with the canvas and no budget counts.
+pub const MAX_AREA: usize = 4 * 1024 * 1024;
 /// The widest the off-canvas area gets, per side (ADR 0092). See `Document::gutter_for`.
 pub const GUTTER_MAX: u16 = 512;
 
@@ -54,6 +55,7 @@ impl Size {
     }
     pub fn in_range(&self) -> bool {
         (MIN_DIM..=MAX_DIM).contains(&self.w) && (MIN_DIM..=MAX_DIM).contains(&self.h)
+            && self.area() <= MAX_AREA
     }
 }
 

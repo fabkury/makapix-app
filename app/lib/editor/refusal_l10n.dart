@@ -37,6 +37,8 @@ final List<_Rule> _rules = [
   (RegExp(r'^\w+: frame (\d+) has a locked layer — unlock it first$'),
       (l, m) => l.refuseLockedLayerInFrame(int.parse(m[1]!))),
   (RegExp(r'exceeds the document memory budget$'), (l, m) => l.memBlocked),
+  // A canvas over the area limit (ADR 0092). The size dialogs stop it before it gets here.
+  (RegExp(r'^\w+: \d+x\d+ is over the limit of \d+ pixels$'), (l, m) => l.refuseCanvasArea),
   // A write on a layer that cannot take one (ADR 0064): painting, a figure or stamp commit, a
   // transform, an adjustment, and every Effect verb.
   (RegExp(r'^(?:effects: )?the layer is locked, unlock it '), (l, m) => l.refuseLayerLocked),

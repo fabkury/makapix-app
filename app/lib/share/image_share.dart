@@ -33,6 +33,14 @@ const kShareFormatPref = 'share.animFormat_v1';
 // non-power-of-2 canvases.
 const kExportScaleFactors = [1, 2, 4, 8, 16, 32];
 
+/// The factors offered for a `width`×`height` artwork: all of them up to 512 on a side. A larger one
+/// (ADR 0092) gets those whose picture stays within [kExportWarnPixels]; 2048×2048 at 32× would be
+/// 4 billion pixels, which no phone can hold.
+List<int> exportScaleFactors(int width, int height) => [
+      for (final f in kExportScaleFactors)
+        if (f == 1 || (width <= 512 && height <= 512) || width * f * height * f <= kExportWarnPixels) f,
+    ];
+
 // Target output size (longest side, px) the smart default aims for. Landing near this means most
 // viewers/platforms display the artwork at (or below) its native size instead of applying smoothed
 // bilinear/bicubic upscaling, which would blur the pixel art.
@@ -123,7 +131,7 @@ Future<(int, String)?> showExportScaleDialog({
             const SizedBox(height: 6),
           ],
           Wrap(spacing: 6, children: [
-            for (final s in kExportScaleFactors)
+            for (final s in exportScaleFactors(width, height))
               ChoiceChip(
                 label: Text('$s×'),
                 selected: scale == s,
@@ -322,7 +330,7 @@ Future<bool> shareRasterArtwork({
 }) async {
   void fail(String m) => onError?.call(m);
   final l10n = context.l10n;
-  if (width < Engine.minDim || height < Engine.minDim || width > Engine.maxDim || height > Engine.maxDim) {
+  if (!Engine.canvasAllowed(width, height)) {
     fail(l10n.shareNotImage);
     return false;
   }

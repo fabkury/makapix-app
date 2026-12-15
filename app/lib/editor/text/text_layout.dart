@@ -17,7 +17,7 @@ import 'pixel_font.dart';
 enum TextAlignX { left, center, right }
 
 /// Limits (docs/text-tool/DESIGN.md): the words a Text Draft may hold, and the largest side of
-/// a mask — the engine's storage side at the canvas cap (`MASK_MAX_SIDE`, 3 × 512).
+/// a mask (the engine's `MASK_MAX_SIDE`).
 const int kTextMaxChars = 2000;
 const int kMaskMaxSide = 1536;
 

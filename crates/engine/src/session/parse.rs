@@ -7,7 +7,6 @@ use super::{EchoSpan, FrameSet, LayerSet, ReplaceScope, Session};
 use crate::color::Rgba8;
 use crate::document::{BlendMode, LoopMode};
 use crate::fx::EffectKind;
-use crate::geom::{MAX_DIM, MIN_DIM};
 use crate::selection::{CombineMode, GrowShape};
 use crate::tool::{BrushShape, DitherKind, GradientKind, Pattern, Stop, SymMode, Symmetry, ToolKind};
 
@@ -623,11 +622,12 @@ impl Session {
         };
         match a {
             NewDocument(w, h) => {
+                let Some(size) = self.canvas_size_ok("NewDocument", w, h) else { return };
                 // A replayed Journal can contain NewDocument mid-stream; checkpoints taken
                 // before it must survive so backward scrubs restore across the reset. Carry
                 // the store across the whole-session replacement. [replay]
                 let cps = std::mem::take(&mut self.checkpoints);
-                *self = Session::new(w.clamp(MIN_DIM, MAX_DIM), h.clamp(MIN_DIM, MAX_DIM));
+                *self = Session::new(size.w, size.h);
                 self.checkpoints = cps;
             }
             AddFrame => self.add_frame(),

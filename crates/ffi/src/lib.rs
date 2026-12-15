@@ -8,7 +8,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use makapix_engine::document::Document;
-use makapix_engine::geom::{MAX_DIM, MIN_DIM};
+use makapix_engine::geom::Size;
 use makapix_engine::Session;
 use std::ffi::{c_char, CStr, CString};
 use std::os::raw::c_int;
@@ -67,7 +67,7 @@ pub extern "C" fn mkpx_live_format() -> u32 {
 /// Create a new session with a `w×h` document. Returns an opaque pointer (null on bad args).
 #[no_mangle]
 pub extern "C" fn mkpx_new(w: u16, h: u16) -> *mut Session {
-    if !(MIN_DIM..=MAX_DIM).contains(&w) || !(MIN_DIM..=MAX_DIM).contains(&h) {
+    if !Size::new(w, h).in_range() {
         return std::ptr::null_mut();
     }
     Box::into_raw(Box::new(Session::new(w, h)))

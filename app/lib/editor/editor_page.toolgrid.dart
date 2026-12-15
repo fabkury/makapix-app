@@ -617,7 +617,7 @@ extension _EditorToolgrid on _EditorPageState {
   Future<void> _newDialog() async {
     final spec = await showDialog<_NewDocumentSpec>(
       context: context,
-      builder: (_) => const _NewDocumentDialog(),
+      builder: (_) => _NewDocumentDialog(memBudget: _memHardBudget),
     );
     if (spec != null) {
       final (:w, :h, :title) = spec;
@@ -642,12 +642,13 @@ typedef _NewDocumentSpec = ({int w, int h, String title});
 
 // The New-document dialog: an optional title (top, not autofocused so the size chips stay above
 // the phone keyboard; trimmed, capped at [kDrawingTitleMaxLength] like the rename dialog), then
-// free-form width × height in the engine's full 1–512 range ([Engine.maxDim]; 256 until
-// ADR 0021), with square presets as shortcuts. Sizes Makapix Club won't accept (the hardcoded
+// free-form width × height within the engine's limits ([Engine.canvasAllowed], ADR 0092), with
+// square presets as shortcuts. Sizes Makapix Club won't accept (the hardcoded
 // ClubSizeRules: free-form band + small-size whitelist) get a red alert but remain creatable —
 // the editor is deliberately not limited to publishable sizes. Pops a [_NewDocumentSpec].
 class _NewDocumentDialog extends StatefulWidget {
-  const _NewDocumentDialog();
+  final int memBudget;
+  const _NewDocumentDialog({required this.memBudget});
   @override
   State<_NewDocumentDialog> createState() => _NewDocumentDialogState();
 }
@@ -678,7 +679,7 @@ class _NewDocumentDialogState extends State<_NewDocumentDialog> {
         controller: c,
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        maxLength: 3,
+        maxLength: 4,
         decoration: InputDecoration(labelText: label, counterText: '', isDense: true),
         onChanged: (_) => setState(() {}),
       ),
@@ -688,7 +689,8 @@ class _NewDocumentDialogState extends State<_NewDocumentDialog> {
   @override
   Widget build(BuildContext context) {
     final w = _dim(_w), h = _dim(_h);
-    final valid = w != null && h != null;
+    final inRange = w != null && h != null;
+    final valid = inRange && Engine.canvasAllowed(w, h);
     final clubOk = !valid || ClubSizeRules.accepted(w, h);
     return AlertDialog(
       title: Text(context.l10n.newDocTitle),
@@ -726,11 +728,12 @@ class _NewDocumentDialogState extends State<_NewDocumentDialog> {
                 }),
               ),
           ]),
-          if (!valid) ...[
+          if (!inRange) ...[
             const SizedBox(height: 10),
             Text(context.l10n.newDocSideRange(Engine.minDim, Engine.maxDim),
                 style: const TextStyle(fontSize: 12, color: Colors.white70)),
           ],
+          if (inRange) _CanvasSizeNote(w, h, memBudget: widget.memBudget),
           if (valid && !clubOk) ...[
             const SizedBox(height: 10),
             _ClubSizeAlert(w, h),
@@ -744,6 +747,43 @@ class _NewDocumentDialogState extends State<_NewDocumentDialog> {
           child: Text(context.l10n.commonCreate),
         ),
       ],
+    );
+  }
+}
+
+/// Under the size in the New, Resize and Scale dialogs (ADR 0092): why a size over the area limit
+/// cannot be used, or how much room a canvas past 512x512 leaves. Nothing for the usual sizes.
+class _CanvasSizeNote extends StatelessWidget {
+  final int width, height, memBudget;
+
+  /// The proportions the sides are locked to, if they are: the way out is then another size of the
+  /// same shape, not another height.
+  final (int, int)? locked;
+  const _CanvasSizeNote(this.width, this.height, {required this.memBudget, this.locked});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final String text;
+    final over = !Engine.canvasAllowed(width, height);
+    if (over) {
+      if (locked case (final lw, final lh)) {
+        final r = largestLocked(lw, lh, max: Engine.maxDim, maxArea: Engine.maxArea);
+        text = l10n.canvasOverAreaLocked(r.w, r.h);
+      } else {
+        text = l10n.canvasOverArea(math.min(Engine.maxDim, Engine.maxArea ~/ width));
+      }
+    } else if (width * height > 512 * 512) {
+      text = l10n.canvasLayerRoom(paintedLayersThatFit(width, height, memBudget));
+    } else {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, style: TextStyle(fontSize: 12, color: over ? Colors.amber : Colors.white70)),
+      ),
     );
   }
 }

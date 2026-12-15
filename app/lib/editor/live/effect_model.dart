@@ -355,7 +355,7 @@ class TfEdit {
   final int px2, py2, ox, oy, sx, sy, rot, kx, ky, cleanWidth;
   final bool flipH, flipV, clean;
 
-  static const int minScale = 100, maxScale = 16000, maxCoord = 2048;
+  static const int minScale = 100, maxScale = 16000, maxCoord = 8192;
 
   static TfEdit? parse(String spec) {
     final g = FxTransform.parse(spec);

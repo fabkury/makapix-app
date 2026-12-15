@@ -30,10 +30,10 @@ pub const MAX_SHADOW_OFFSET: i32 = 512;
 /// Gradient overlay: stops per gradient (16 until 2026-12-07; a build from before then refuses
 /// a file that holds more), and how far (canvas pixels) an endpoint may lie.
 pub const MAX_GRADIENT_STOPS: usize = 32;
-pub const MAX_GRADIENT_COORD: i32 = 2048;
+pub const MAX_GRADIENT_COORD: i32 = 8192;
 /// Transform: how far (canvas pixels) the pivot and the offset may lie, the scale range in
 /// thousandths (the Resize tool's 0.1 to 8, widened to 16), and the skew range in thousandths.
-pub const MAX_TRANSFORM_COORD: i32 = 2048;
+pub const MAX_TRANSFORM_COORD: i32 = 8192;
 pub const MIN_TRANSFORM_SCALE: i32 = 100;
 pub const MAX_TRANSFORM_SCALE: i32 = 16_000;
 pub const MAX_TRANSFORM_SKEW: i32 = 4000;

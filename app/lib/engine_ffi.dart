@@ -241,12 +241,16 @@ class DecodedImage {
 }
 
 class Engine {
-  /// Canvas side limits, mirroring `geom::MIN_DIM` / `geom::MAX_DIM` (256 → 512 on 2026-09-03,
-  /// ADR 0021). `mkpx_new` returns null outside this range, and every size entry point in the shell
-  /// (New document, Resize canvas, the share gate) clamps to it. Makapix Club's publish cap is a
+  /// Canvas limits, mirroring `geom::MIN_DIM` / `MAX_DIM` / `MAX_AREA` (ADR 0092): each side, and
+  /// the pixels in all. `mkpx_new` returns null outside them; size entry points in the shell (New
+  /// document, Resize canvas, Scale image, the share gate) ask [canvasAllowed]. Makapix Club's publish cap is a
   /// separate, smaller rule (`ClubSizeRules`) — the editor is deliberately not limited to it.
   static const int minDim = 1;
-  static const int maxDim = 512;
+  static const int maxDim = 4096;
+  static const int maxArea = 4 * 1024 * 1024;
+
+  static bool canvasAllowed(int w, int h) =>
+      w >= minDim && h >= minDim && w <= maxDim && h <= maxDim && w * h <= maxArea;
 
   final DynamicLibrary _lib;
 

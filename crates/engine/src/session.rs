@@ -2103,6 +2103,18 @@ impl Session {
         self.last_refusal = Some(what.to_string());
     }
 
+    /// The canvas size a verb asks for, each side clamped to its range. Too many pixels is refused
+    /// and `None`: there is no one right way to shrink two sides to an area (ADR 0092).
+    pub(crate) fn canvas_size_ok(&mut self, verb: &str, w: u16, h: u16) -> Option<crate::geom::Size> {
+        use crate::geom::{Size, MAX_AREA, MAX_DIM, MIN_DIM};
+        let size = Size::new(w.clamp(MIN_DIM, MAX_DIM), h.clamp(MIN_DIM, MAX_DIM));
+        if size.area() > MAX_AREA {
+            self.refuse(&format!("{}: {}x{} is over the limit of {} pixels", verb, size.w, size.h, MAX_AREA));
+            return None;
+        }
+        Some(size)
+    }
+
     /// The per-frame layer cap, refused (ADR 0032) instead of silently ignored, so the shell can
     /// say why the layer did not appear. `verb` names the caller for the status line.
     pub(crate) fn refuse_layer_cap(&mut self, verb: &str) {

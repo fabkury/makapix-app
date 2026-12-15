@@ -18,7 +18,7 @@ use crate::tool::{self, Clip, DitherKind, GradientKind, GradientSpec, PaintMode,
 
 /// How far (canvas pixels) a shape endpoint may lie from the canvas origin: a Draft's endpoints
 /// may leave the canvas, and a Move may carry them further.
-pub const MAX_LIVE_COORD: i32 = 4096;
+pub const MAX_LIVE_COORD: i32 = 8192;
 /// Line width cap of a Live shape (the tool's own setting is a `u16`; this keeps a hand-written
 /// spec from asking for unbounded work).
 pub const MAX_LIVE_LINE_WIDTH: u16 = 512;
@@ -704,7 +704,7 @@ mod tests {
         assert!(!Live::parse_spec("emoji,1,2,").unwrap().engine_drawn());
         // Out-of-range numbers are clamped, never refused: the result is drawable.
         let wide = Live::parse_spec("shape,Line,0,0,99999,0,0,0,#FF0000FF,hollow,60000,crisp,off,c,c,off").unwrap();
-        assert_eq!(wide.spec(), "shape,Line,0,0,4096,0,0,0,#FF0000FF,hollow,512,crisp,off,c,c,off");
+        assert_eq!(wide.spec(), "shape,Line,0,0,8192,0,0,0,#FF0000FF,hollow,512,crisp,off,c,c,off");
     }
 
     #[test]

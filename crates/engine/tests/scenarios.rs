@@ -733,6 +733,29 @@ fn edits_that_cut_art_off_say_so() {
     assert_eq!(art_cuts(&s), 1);
 }
 
+/// ADR 0092: 4096 on a side and 4 megapixels in all. Over the area nothing changes, and it says so.
+#[test]
+fn a_canvas_is_limited_by_side_and_by_area() {
+    let mut s = run("NewDocument(4096,1024)");
+    assert_eq!(s.size(), (4096, 1024));
+    let before = s.doc.content_hash();
+    for (n, verb) in ["NewDocument(4096,1025)", "ResizeCanvas(2049,2048,1,1)", "ScaleImage(4096,4096)"].iter().enumerate() {
+        let seq = s.refusal_state().0;
+        s.run_script(verb).unwrap();
+        assert_eq!(s.refusal_state().0, seq + 1, "{verb} ({n})");
+        assert!(s.refusal_state().1.unwrap().ends_with("is over the limit of 4194304 pixels"));
+        assert_eq!(s.doc.content_hash(), before, "{verb}");
+    }
+    s.run_script("ResizeCanvas(2048,2048,1,1)").unwrap();
+    assert_eq!(s.size(), (2048, 2048));
+    // A side past its own limit still clamps, as it always has.
+    s.run_script("NewDocument(9999,16)").unwrap();
+    assert_eq!(s.size(), (4096, 16));
+    // The largest storage there is, saved with a selection and loaded back.
+    let back = makapix_engine::io::load_from_bytes(&makapix_engine::io::save_to_bytes(&s.doc)).unwrap();
+    assert_eq!(back.size, s.doc.size);
+}
+
 /// ADR 0091: the eight-step floor may pass the byte budget only while the document and the
 /// history fit the shared limit; past that the newest step alone is sure to stay.
 #[test]

@@ -107,7 +107,7 @@ extension _EditorFileIo on _EditorPageState {
       return;
     }
     if (!mounted) return;
-    final refusal = openRasterRefusal(w, h, maxDim: Engine.maxDim);
+    final refusal = openRasterRefusal(w, h, maxDim: Engine.maxDim, maxArea: Engine.maxArea);
     if (refusal != null) {
       _toast(refusal, duration: const Duration(seconds: 4));
       return;
@@ -843,8 +843,8 @@ extension _EditorFileIo on _EditorPageState {
   }
 
   // W/H ride the row-1 idiom (2026-09-01): a 6×-geared slider for per-pixel control, and the
-  // number beside it is a tappable label opening the numeric-entry dialog (clamped to the engine's
-  // 1–512, [Engine.maxDim]).
+  // number beside it is a tappable label opening the numeric-entry dialog (clamped to 1 and
+  // [Engine.maxDim]). The slider itself spans 1–512 until a side is larger ([_sizeSliderMax]).
   // The geared slider accumulates fractions, so every read rounds — the label, the Club check,
   // and the committed size agree (toInt() would truncate 63.7 to 63 under a "64" label).
   /// ☰ → Canvas → Crop canvas… (ADR 0027, 2026-09-06): the import flow's crop editor, opened over
@@ -905,16 +905,24 @@ extension _EditorFileIo on _EditorPageState {
     }
   }
 
+  // The hard memory budget, for what the size dialogs say about room.
+  int get _memHardBudget => ((_state['mem_hard_budget'] as num?) ?? 320 * 1024 * 1024).toInt();
+
+  // Where the size sliders end: a slider over all 4096 would step several pixels at a time, and
+  // most canvases are small. Typing reaches every size, and a side past 512 opens the full range.
+  double _sizeSliderMax(double w, double h) => w > 512 || h > 512 ? Engine.maxDim.toDouble() : 512;
+
   Future<void> _resizeCanvasDialog() async {
     _cancelTransformDrafts(); // a pending draft cannot survive the geometry change [fuzz FZ-7]
     double w = engine.width.toDouble();
     double h = engine.height.toDouble();
+    var sliderMax = _sizeSliderMax(w, h); // only ever grows: a range that shrank under the thumb would jump
     int ax = 1, ay = 1; // anchor cell: 0 = left/top, 1 = center, 2 = right/bottom
     Widget dim(StateSetter setS, String short, String name, double value, ValueChanged<double> set) => Row(children: [
           SizedBox(width: 20, child: Text(short)),
           Expanded(
               child: GearedSlider(
-                  value: value, min: Engine.minDim.toDouble(), max: Engine.maxDim.toDouble(), onChanged: (v) => setS(() => set(v)))),
+                  value: value, min: Engine.minDim.toDouble(), max: sliderMax, onChanged: (v) => setS(() => set(v)))),
           InkWell(
             onTap: () => _editSliderValue(name, value, Engine.minDim.toDouble(), Engine.maxDim.toDouble(),
                 (v) => setS(() => set(v.roundToDouble())),
@@ -924,15 +932,21 @@ extension _EditorFileIo on _EditorPageState {
               width: 40,
               padding: const EdgeInsets.symmetric(vertical: 6),
               alignment: Alignment.center,
-              child: Text('${value.round()}',
-                  style: const TextStyle(decoration: TextDecoration.underline, decorationColor: Colors.white38)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${value.round()}',
+                    style: const TextStyle(decoration: TextDecoration.underline, decorationColor: Colors.white38)),
+              ),
             ),
           ),
         ]);
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
+        builder: (ctx, setS) {
+          sliderMax = math.max(sliderMax, _sizeSliderMax(w, h));
+          final allowed = Engine.canvasAllowed(w.round(), h.round());
+          return AlertDialog(
           title: Text(ctx.l10n.resizeCanvasTitle),
           // Scrolls: with the Club-size warning showing it is taller than a small phone.
           content: SingleChildScrollView(
@@ -974,16 +988,18 @@ extension _EditorFileIo on _EditorPageState {
               ]),
             ),
             Wrap(spacing: 6, children: [for (final p in [16, 32, 64, 128, 256, 512]) ActionChip(label: Text('$p²'), onPressed: () => setS(() { w = p.toDouble(); h = p.toDouble(); }))]),
-            if (!ClubSizeRules.accepted(w.round(), h.round())) ...[
+            _CanvasSizeNote(w.round(), h.round(), memBudget: _memHardBudget),
+            if (allowed && !ClubSizeRules.accepted(w.round(), h.round())) ...[
               const SizedBox(height: 10),
               _ClubSizeAlert(w.round(), h.round()),
             ],
           ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.commonCancel)),
-            FilledButton(onPressed: () { _act('ResizeCanvas(${w.round()}, ${h.round()}, ${_anchorNames[ay][ax]})'); Navigator.pop(ctx); }, child: Text(ctx.l10n.resizeAction)),
+            FilledButton(onPressed: !allowed ? null : () { _act('ResizeCanvas(${w.round()}, ${h.round()}, ${_anchorNames[ay][ax]})'); Navigator.pop(ctx); }, child: Text(ctx.l10n.resizeAction)),
           ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -996,6 +1012,7 @@ extension _EditorFileIo on _EditorPageState {
     final srcW = engine.width, srcH = engine.height;
     const lo = Engine.minDim, hi = Engine.maxDim;
     double w = srcW.toDouble(), h = srcH.toDouble();
+    var sliderMax = _sizeSliderMax(w, h); // only ever grows, as in the Resize dialog
     bool lock = true, clean = false;
     // Under the lock the side the artist moved keeps its own value (the geared slider feeds
     // fractions) unless the partner hit a limit and pulled it back.
@@ -1019,7 +1036,7 @@ extension _EditorFileIo on _EditorPageState {
           SizedBox(width: 20, child: Text(short)),
           Expanded(
               child: GearedSlider(
-                  value: value, min: lo.toDouble(), max: hi.toDouble(), onChanged: (v) => setS(() => set(v)))),
+                  value: value, min: lo.toDouble(), max: sliderMax, onChanged: (v) => setS(() => set(v)))),
           InkWell(
             onTap: () => _editSliderValue(name, value, lo.toDouble(), hi.toDouble(),
                 (v) => setS(() => set(v.roundToDouble())),
@@ -1029,8 +1046,11 @@ extension _EditorFileIo on _EditorPageState {
               width: 40,
               padding: const EdgeInsets.symmetric(vertical: 6),
               alignment: Alignment.center,
-              child: Text('${value.round()}',
-                  style: const TextStyle(decoration: TextDecoration.underline, decorationColor: Colors.white38)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${value.round()}',
+                    style: const TextStyle(decoration: TextDecoration.underline, decorationColor: Colors.white38)),
+              ),
             ),
           ),
         ]);
@@ -1043,6 +1063,8 @@ extension _EditorFileIo on _EditorPageState {
         builder: (ctx, setS) {
           final nw = w.round(), nh = h.round();
           final changed = nw != srcW || nh != srcH;
+          final allowed = Engine.canvasAllowed(nw, nh);
+          sliderMax = math.max(sliderMax, _sizeSliderMax(w, h));
           // cleanEdge is a reconstruction sampler, not a minifier: the engine ignores it when
           // either side shrinks, so the switch is disabled then.
           final canClean = changed && nw >= srcW && nh >= srcH;
@@ -1067,7 +1089,7 @@ extension _EditorFileIo on _EditorPageState {
                 for (final (label, num, den) in presets)
                   ActionChip(
                     label: Text(label),
-                    onPressed: switch (scalePreset(srcW, srcH, num, den, min: lo, max: hi)) {
+                    onPressed: switch (scalePreset(srcW, srcH, num, den, min: lo, max: hi, maxArea: Engine.maxArea)) {
                       null => null,
                       final s => () => setS(() {
                             w = s.w.toDouble();
@@ -1089,7 +1111,8 @@ extension _EditorFileIo on _EditorPageState {
                 value: clean && canClean,
                 onChanged: canClean ? (v) => setS(() => clean = v) : null,
               ),
-              if (!ClubSizeRules.accepted(nw, nh)) ...[
+              _CanvasSizeNote(nw, nh, memBudget: _memHardBudget, locked: lock ? (srcW, srcH) : null),
+              if (allowed && !ClubSizeRules.accepted(nw, nh)) ...[
                 const SizedBox(height: 10),
                 _ClubSizeAlert(nw, nh),
               ],
@@ -1097,7 +1120,7 @@ extension _EditorFileIo on _EditorPageState {
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.commonCancel)),
               FilledButton(
-                onPressed: !changed
+                onPressed: !changed || !allowed
                     ? null
                     : () {
                         Navigator.pop(ctx);

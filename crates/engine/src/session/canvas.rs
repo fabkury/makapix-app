@@ -6,7 +6,7 @@ use super::{RepeatOp, RotateDraft, RotateDraftLayer, ScaleDraft, ScaleDraftLayer
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::Frame;
-use crate::geom::{EdgeWrap, IRect, Point, PointF, Size, MAX_DIM, MIN_DIM};
+use crate::geom::{EdgeWrap, IRect, Point, PointF, Size};
 use crate::selection::Mask;
 use crate::util::floor_i32;
 use std::sync::Arc;
@@ -223,7 +223,7 @@ impl Session {
     /// which edge/corner of the old canvas coincides with the same edge/corner of the new one —
     /// 0 = left/top, 1 = center, 2 = right/bottom (9 anchors total).
     pub fn resize_canvas(&mut self, nw: u16, nh: u16, ax: u8, ay: u8) {
-        let new_size = Size::new(nw.clamp(MIN_DIM, MAX_DIM), nh.clamp(MIN_DIM, MAX_DIM));
+        let Some(new_size) = self.canvas_size_ok("ResizeCanvas", nw, nh) else { return };
         if new_size == self.doc.size {
             return;
         }
@@ -325,10 +325,9 @@ impl Session {
     /// top-left lands at the new canvas top-left, keeping whatever surrounding gutter still fits.
     /// [SPEC §8]
     fn crop_storage(&mut self, bounds: IRect) {
+        // A selection may reach into the off-canvas area, so it can be larger than any canvas.
+        let Some(new_size) = self.canvas_size_ok("Crop", bounds.w as u16, bounds.h as u16) else { return };
         self.settle_open_edits(); // the rebuild invalidates an open stroke's snapshot [fuzz FZ-1]
-        let nw = (bounds.w as u16).clamp(MIN_DIM, MAX_DIM);
-        let nh = (bounds.h as u16).clamp(MIN_DIM, MAX_DIM);
-        let new_size = Size::new(nw, nh);
         let old_origin = self.doc.origin();
         let new_margin = crate::document::Document::gutter_for(new_size);
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
@@ -360,7 +359,7 @@ impl Session {
     /// shrinks) samples the cleanEdge reconstruction at the Resize tool's line width instead;
     /// cleanEdge is not a minifier, so any shrinking axis falls back to nearest.
     pub fn scale_image(&mut self, nw: u16, nh: u16, clean: bool) {
-        let new_size = Size::new(nw.clamp(MIN_DIM, MAX_DIM), nh.clamp(MIN_DIM, MAX_DIM));
+        let Some(new_size) = self.canvas_size_ok("ScaleImage", nw, nh) else { return };
         let old = self.doc.size;
         if new_size == old {
             return;

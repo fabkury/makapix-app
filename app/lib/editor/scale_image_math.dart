@@ -1,6 +1,8 @@
 // Size arithmetic of the Scale image dialog (☰ → Canvas → Scale image…, ADR 0052). Pure Dart so
 // it is tested without the engine.
 
+import 'dart:math' as math;
+
 /// A target size in canvas pixels.
 typedef ScaleSize = ({int w, int h});
 
@@ -22,10 +24,26 @@ ScaleSize scaleLockedFromHeight(int h, int srcW, int srcH, {required int min, re
 }
 
 /// The source size times `num/den`, or null when that is not a whole number of pixels on both
-/// sides or leaves `min..max`: a preset only exists when it is exact.
-ScaleSize? scalePreset(int srcW, int srcH, int num, int den, {required int min, required int max}) {
+/// sides or leaves the limits: a preset only exists when it is exact.
+ScaleSize? scalePreset(int srcW, int srcH, int num, int den, {required int min, required int max, required int maxArea}) {
   if ((srcW * num) % den != 0 || (srcH * num) % den != 0) return null;
   final w = srcW * num ~/ den, h = srcH * num ~/ den;
-  if (w < min || h < min || w > max || h > max) return null;
+  if (w < min || h < min || w > max || h > max || w * h > maxArea) return null;
   return (w: w, h: h);
 }
+
+/// The largest size with the proportions `srcW`:`srcH` inside the canvas limits, at least 1 on each
+/// side. May be larger than the source.
+ScaleSize largestLocked(int srcW, int srcH, {required int max, required int maxArea}) {
+  final k = math.min(math.min(max / srcW, max / srcH), math.sqrt(maxArea / (srcW * srcH)));
+  var w = math.max(1, (srcW * k + 1e-6).floor());
+  while (true) {
+    final r = scaleLockedFromWidth(w, srcW, srcH, min: 1, max: max);
+    if (r.w * r.h <= maxArea || w == 1) return r;
+    w--;
+  }
+}
+
+/// How many fully painted layers of a `w`x`h` canvas fit in [budget] bytes, over all frames. The
+/// tiles' own bookkeeping is about 2%.
+int paintedLayersThatFit(int w, int h, int budget) => budget * 49 ~/ (w * h * 4 * 50);
