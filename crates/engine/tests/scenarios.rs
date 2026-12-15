@@ -688,6 +688,51 @@ fn held_frames_stay_shared_through_canvas_transforms() {
     }
 }
 
+fn art_cuts(s: &Session) -> u32 {
+    let json = s.state_json();
+    let at = json.find("\"art_cuts\":").unwrap() + 11;
+    json[at..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap()
+}
+
+/// ADR 0092: every edit that pushes painted pixels past the off-canvas area counts as a cut, and
+/// one that keeps them all does not, up to the last pixel.
+#[test]
+fn edits_that_cut_art_off_say_so() {
+    // 16x16 canvas, so the off-canvas area is 16 wide; a full layer may move by 16.
+    let full = "NewDocument(16,16); FillNoise(1); ";
+    let cases: [(&str, u32); 19] = [
+        ("MoveDraftBegin(); MoveDraftMove(16,-16); MoveDraftCommit()", 0),
+        ("MoveDraftBegin(); MoveDraftMove(17,0); MoveDraftCommit()", 1),
+        ("MoveDraftBeginFrame(); MoveDraftMove(0,-17); MoveDraftCommit()", 1),
+        ("SetWrapMode(both); MoveDraftBegin(); MoveDraftMove(17,0); MoveDraftCommit()", 0),
+        ("NudgeLayers(16,0)", 0),
+        ("NudgeLayers(17,0)", 1),
+        ("SelectAll(); NudgeMove(17,0)", 1),
+        ("SelectAll(); MoveDraftBegin(); MoveDraftMove(0,16); MoveDraftCommit()", 0),
+        ("SelectAll(); MoveDraftBegin(); MoveDraftMove(0,17); MoveDraftCommit()", 1),
+        ("SelectAll(); Copy(); PasteDraft(); PasteMove(16,16); PasteCommit()", 0),
+        ("SelectAll(); Copy(); PasteDraft(); PasteMove(16,17); PasteCommit()", 1),
+        ("ScaleLayer(3000,3000)", 0),
+        ("ScaleLayer(4000,1000)", 1),
+        ("RotateLayer(1); RotateFrame(1); RotateDraftBegin(); RotateDraftSetAngle(785); RotateDraftCommit()", 0),
+        ("NudgeLayers(16,0); RotateFrames(0,1)", 0),
+        ("ResizeCanvas(4,4,0,0)", 1), // 16 wide, but only 4 + 4 fit to the right
+        ("ResizeCanvas(40,40,1,1)", 0),
+        ("NudgeLayers(16,16); ScaleImage(32,32)", 0),
+        ("FlipH(); Rotate(1); CropCanvas(0,0,8,8)", 0), // a crop cuts on purpose
+    ];
+    for (verbs, want) in cases {
+        let mut s = run(&format!("{full}{verbs}"));
+        assert_eq!(art_cuts(&s), want, "{verbs}");
+        if want > 0 {
+            assert!(s.doc.undo(), "{verbs}: and Undo brings it back");
+        }
+    }
+    // Turning a wide canvas's parked art about the storage center takes it out at the top.
+    let s = run("NewDocument(64,16); FillNoise(1); NudgeLayers(64,0); RotateFrames(0,1)");
+    assert_eq!(art_cuts(&s), 1);
+}
+
 /// ADR 0091: the eight-step floor may pass the byte budget only while the document and the
 /// history fit the shared limit; past that the newest step alone is sure to stay.
 #[test]

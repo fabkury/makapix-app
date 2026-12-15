@@ -587,10 +587,9 @@ pub fn json(effects: &[Effect]) -> String {
 
 // ---- Per-pixel effects ----
 
-/// The storage coordinate of canvas (0, 0) for a layer buffer: the gutter is a full canvas on
-/// every side (`Document::gutter_for`), so storage is three canvases wide and tall.
+/// The storage coordinate of canvas (0, 0) for a layer buffer.
 fn origin_of(buf: &RgbaBuffer) -> Point {
-    Point::new((buf.width() / 3) as i32, (buf.height() / 3) as i32)
+    crate::document::Document::gutter_of_storage(buf.width(), buf.height())
 }
 
 /// `src` with every content pixel (alpha above zero) replaced by `f(x, y, pixel)`, in storage

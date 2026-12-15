@@ -449,13 +449,16 @@ impl Session {
         };
         let fi = self.doc.active_frame;
         let members: Vec<u32> = set.indices().iter().map(|&i| self.doc.frames[fi].layers[i].id).collect();
+        let (mut cut, refusals) = (false, self.mem_refusal_state().0);
         self.edit_frame(|s| {
             let mut d = s.frame_rotate_draft(fi);
             d.layers.retain(|e| members.contains(&e.lid));
             d.angle = super::canvas::quarter_turn_mrad(q) as f32 / 1000.0;
             let fold = s.transform_fold();
                 super::canvas::apply_rotation_to_frame(&d, &mut s.doc.frames[fi], cw, ch, fold);
+            cut = super::canvas::rotation_cuts(&d, s.doc.storage(), fold.1);
         });
+        self.note_art_cut(cut, refusals);
     }
 
     /// A per-pixel color transform over every member (`InvertLayers` passes `color::invert`).

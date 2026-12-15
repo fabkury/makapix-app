@@ -983,6 +983,9 @@ pub struct Session {
     refusal_seq: u64,
     /// Human-readable reason of the last refusal of any kind (user-facing, 1-based frames).
     last_refusal: Option<String>,
+    /// How many edits have cut art off at the edge of the off-canvas area (ADR 0092): monotonic,
+    /// for the shell to say so. Not a refusal, the edit was made.
+    art_cuts: u32,
     /// Replay checkpoints (Journal scrubbing). Lives on Session so the FFI stays a plain
     /// method call, but is explicitly carried across the `NewDocument` whole-session reset
     /// (the `NewDocument` arm in parse.rs) — any future whole-`*self` replacement must
@@ -1092,6 +1095,7 @@ impl Session {
             echo_replaying: false,
             onion: render::OnionSkin::default(),
             composite_cache: Default::default(),
+            art_cuts: 0,
             onion_cache: std::cell::RefCell::new(None),
             effect_preview: None,
             effects_clipboard: None,
@@ -1962,7 +1966,7 @@ impl Session {
             None => "null".to_string(),
         };
         let mem = format!(
-            ",\"mem_unique_bytes\":{},\"mem_table_bytes\":{},\"mem_budgeted_bytes\":{},\"mem_soft_budget\":{},\"mem_hard_budget\":{},\"mem_soft_exceeded\":{},\"mem_refusals\":{},\"mem_last_refusal\":{},\"refusal_seq\":{},\"last_refusal\":{}",
+            ",\"mem_unique_bytes\":{},\"mem_table_bytes\":{},\"mem_budgeted_bytes\":{},\"mem_soft_budget\":{},\"mem_hard_budget\":{},\"mem_soft_exceeded\":{},\"mem_refusals\":{},\"mem_last_refusal\":{},\"refusal_seq\":{},\"last_refusal\":{},\"art_cuts\":{}",
             unique,
             tables,
             budgeted,
@@ -1973,6 +1977,7 @@ impl Session {
             quoted(&self.mem_last_refusal),
             self.refusal_seq,
             quoted(&self.last_refusal),
+            self.art_cuts,
         );
         s.insert_str(s.len() - 1, &mem);
         s
@@ -2147,6 +2152,14 @@ impl Session {
         // A look refresh that had to stop is over the budget by definition.
         let stopped = std::mem::take(&mut self.look_overflow);
         self.mem_recalibrate() > hard || stopped
+    }
+
+    /// Count an edit that cut art off, unless it was rolled back: `refusals` is the memory refusal
+    /// count from before it.
+    pub(crate) fn note_art_cut(&mut self, cut: bool, refusals: u32) {
+        if cut && self.mem_refusals == refusals {
+            self.art_cuts += 1;
+        }
     }
 
     /// Before an edit that rewrites the pixels of `set` (every frame when `None`): such an edit
@@ -4388,12 +4401,17 @@ impl Session {
         // re-copying between this commit and a later Repeat can't change what Repeat stamps.
         self.arm_repeat(RepeatOp::Paste { pixels: clip.clone(), pos });
         let before = self.begin_edit();
+        let refusals = self.mem_refusals;
+        let cut = canvas::leaves(&clip, self.doc.storage(), self.settings.edge_wrap, |x, y| {
+            (x + pos.x as f32, y + pos.y as f32)
+        });
         {
             let (canvas, wrap) = (self.doc.canvas_rect(), self.settings.edge_wrap);
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
             buf.blit_over_folded(&clip, pos, canvas, wrap);
         }
         self.commit_edit(before);
+        self.note_art_cut(cut, refusals);
     }
 
     /// Discard the pending paste draft without drawing anything.
@@ -5732,6 +5750,11 @@ impl Session {
             return;
         }
         let wrap = self.move_wrap();
+        let (st, refusals) = (self.doc.storage(), self.mem_refusals);
+        let cut = layers.iter().any(|&li| {
+            let l = &self.doc.active_frame().layers[li];
+            l.live.is_none() && canvas::leaves(&l.pixels, st, wrap, |x, y| (x + dx as f32, y + dy as f32))
+        });
         self.edit_frame(|s| {
             let cr = s.doc.canvas_rect();
             for &li in &layers {
@@ -5751,6 +5774,7 @@ impl Session {
                 }
             }
         });
+        self.note_art_cut(cut, refusals);
     }
     /// Move the selected pixels by (dx,dy) as one undoable edit (the arrow-key equivalent of a Move
     /// drag); the selection mask moves with them. No-op without an editable selection.
@@ -5768,6 +5792,8 @@ impl Session {
         };
         let wrap = self.move_wrap();
         let cr = self.doc.canvas_rect();
+        let (st, refusals) = (self.doc.storage(), self.mem_refusals);
+        let cut;
         let before = self.begin_edit();
         {
             let buf = &mut self.doc.active_frame_mut().active_layer_mut().pixels;
@@ -5780,6 +5806,7 @@ impl Session {
                     }
                 }
             }
+            cut = canvas::leaves(&float, st, wrap, |x, y| (x + (bb.x + dx) as f32, y + (bb.y + dy) as f32));
             if wrap.any() {
                 buf.blit_wrapped(&float, bb.x + dx, bb.y + dy, cr, wrap);
             } else {
@@ -5795,6 +5822,7 @@ impl Session {
                 .nonempty()
                 .map(Arc::new);
         self.commit_edit(before);
+        self.note_art_cut(cut, refusals);
     }
 
     /// Nudge whatever the Move tool would drag: the selected pixels if a selection exists, else the
@@ -6029,6 +6057,13 @@ impl Session {
         let cr = self.doc.canvas_rect();
         let before = self.doc.frames[fi].clone();
         let sel_at_entry = self.doc.selection.clone();
+        let st = self.doc.storage();
+        let cut = d.floats.iter().any(|f| {
+            let live = self.doc.frames[fi].layers.iter().any(|l| l.id == f.lid && l.live.is_some());
+            let at = if d.is_selection { f.anchor } else { Point::new(0, 0) };
+            let (dx, dy) = ((at.x + d.offset.x) as f32, (at.y + d.offset.y) as f32);
+            !live && canvas::leaves(&f.pixels, st, wrap, |x, y| (x + dx, y + dy))
+        });
         let translated = move_draft_paint(&d, &mut self.doc.frames[fi], wrap, cr);
         if let Some(m) = translated {
             // The marquee moves with the committed pixels; fully off-canvas ⇒ empty ⇒ None.
@@ -6049,6 +6084,7 @@ impl Session {
         let after = self.doc.frames[fi].clone();
         let tag = Tag::new(Op::Move, format!("xy:{},{}", d.offset.x, d.offset.y));
         self.doc.record_frame_content(d.fid, before, after, d.sel_before, tag);
+        self.note_art_cut(cut, self.mem_refusals);
     }
 
     /// Discard the move draft. The document was never touched while it was open, so this just drops

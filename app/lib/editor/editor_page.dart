@@ -340,6 +340,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // same way as a memory refusal (which also advances this channel, so it is not toasted twice);
   // the Frames page narrates its own refusals on its status line and suppresses the toast.
   int _refusalSeqSeen = -1;
+  int _artCutsSeen = -1; // likewise `art_cuts`: edits that cut art off (ADR 0092)
   bool _suppressRefusalToast = false;
   // ---- Remembered tool settings (ADR 0068, editor_page.toolprefs.dart): no tool option is
   // session-only. `_toolPrefsLoading` is the startup read `_initPersistence` waits for;

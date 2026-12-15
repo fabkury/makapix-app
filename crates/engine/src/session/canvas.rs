@@ -245,8 +245,10 @@ impl Session {
         let dx = new_margin.w as i32 + coff.0 - old_origin.x;
         let dy = new_margin.h as i32 + coff.1 - old_origin.y;
         self.make_room_for_rewrite(None);
+        let (mut cut, refusals) = (false, self.mem_refusal_state().0);
         self.edit_doc("resize", |s| {
             rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| {
+                cut |= leaves(src, new_storage, EdgeWrap::OFF, |x, y| (x + dx as f32, y + dy as f32));
                 src.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy)
             });
             s.doc.set_canvas_size(new_size);
@@ -255,6 +257,7 @@ impl Session {
             s.shift_canvas_anchored(coff.0, coff.1);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
+        self.note_art_cut(cut, refusals);
     }
 
     /// Crop the canvas to the current selection's bounding box (SPEC §28.1). No-op without
@@ -348,9 +351,9 @@ impl Session {
     /// pixels alone, this resamples **every layer of every frame** so the artwork fills the new
     /// canvas. One undo step; the selection is cleared (its mask is wrong-sized).
     ///
-    /// The whole storage (canvas + gutter) is resampled onto the new storage. The gutter is the
-    /// canvas size on each side, so storage is exactly 3× the canvas on both axes before and
-    /// after: the old canvas maps exactly onto the new one and off-canvas content scales with it.
+    /// The old canvas maps exactly onto the new one, and what is parked around it scales with it.
+    /// Above 512 the off-canvas area no longer grows with the canvas (ADR 0092), so scaling up can
+    /// push parked art past its edge; the artist is told.
     ///
     /// Sampling is nearest-neighbor with a pure-integer inverse map (destination pixel centers),
     /// so an integer upscale is exact block replication. With `clean`, an upscale (neither axis
@@ -366,22 +369,28 @@ impl Session {
         self.shape_draft = None; // endpoints reference the old dimensions
         self.rotate_draft = None; // a transform draft holds positions in the old geometry
         self.scale_draft = None;
-        let old_storage = self.doc.storage();
-        let new_margin = crate::document::Document::gutter_for(new_size);
-        let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
         let use_clean = clean && new_size.w >= old.w && new_size.h >= old.h;
         let width = self.settings.scale_clean_edge_width;
         let mut rasterized = 0;
         self.make_room_for_rewrite(None);
+        let (mut cut, refusals) = (false, self.mem_refusal_state().0);
         self.edit_doc("scale image", |s| {
             rasterized = s.rasterize_all_live(); // a figure or text cannot be rescaled in place (ADR 0064)
+            let (from, to) =
+                (crate::document::Document::gutter_for(old), crate::document::Document::gutter_for(new_size));
+            let st = Size::new(new_size.w + 2 * to.w, new_size.h + 2 * to.h);
+            let (kx, ky) = (new_size.w as f32 / old.w as f32, new_size.h as f32 / old.h as f32);
             rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| {
-                scale_storage(src, old_storage, new_storage, use_clean, width)
+                cut |= leaves(src, st, EdgeWrap::OFF, |x, y| {
+                    ((x - from.w as f32) * kx + to.w as f32, (y - from.h as f32) * ky + to.h as f32)
+                });
+                scale_storage(src, old, new_size, use_clean, width)
             });
             s.doc.set_canvas_size(new_size);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
         self.note_live_rasterized(rasterized);
+        self.note_art_cut(cut, refusals);
     }
 
     // ---- layer / selection rotation (the Rotate tool — distinct from the whole-document `rotate`
@@ -667,6 +676,7 @@ impl Session {
         let before = self.doc.frames[fi].clone();
         let fold = self.transform_fold();
         let rotated_mask = apply_rotation_to_frame(&d, &mut self.doc.frames[fi], cw, ch, fold);
+        self.note_art_cut(rotation_cuts(&d, self.doc.storage(), fold.1), self.mem_refusal_state().0);
         if let Some(m) = rotated_mask {
             // The marquee follows the rotated pixels; rotated fully out of storage ⇒ empty ⇒ None.
             self.doc.selection = m.nonempty().map(Arc::new);
@@ -1010,6 +1020,7 @@ impl Session {
         let before = self.doc.frames[fi].clone();
         let fold = self.transform_fold();
         let scaled_mask = apply_scale_to_frame(&d, &mut self.doc.frames[fi], cw, ch, fold);
+        self.note_art_cut(scale_cuts(&d, self.doc.storage(), fold.1), self.mem_refusal_state().0);
         if let Some(m) = scaled_mask {
             // The marquee follows the scaled pixels; shrunk to nothing ⇒ empty ⇒ None.
             self.doc.selection = m.nonempty().map(Arc::new);
@@ -1224,6 +1235,55 @@ fn resample_region(src: &RgbaBuffer, masked: bool, origin: Point, sw: i32, sh: i
     ))
 }
 
+/// Whether a placement cuts art off: some visible pixel of `src` lands, by the map `to` of its
+/// center, outside a storage plane of size `st`. An axis that wraps loses nothing. Looks at the
+/// pixels only when the box around them reaches out.
+pub(super) fn leaves(src: &RgbaBuffer, st: Size, wrap: EdgeWrap, to: impl Fn(f32, f32) -> (f32, f32)) -> bool {
+    let out = |x: f32, y: f32| {
+        (!wrap.x && (x < 0.0 || x >= st.w as f32)) || (!wrap.y && (y < 0.0 || y >= st.h as f32))
+    };
+    let Some(b) = src.opaque_bounds() else { return false };
+    let (x0, y0) = (b.x as f32 + 0.5, b.y as f32 + 0.5);
+    let (x1, y1) = (b.right() as f32 - 0.5, b.bottom() as f32 - 0.5);
+    if ![(x0, y0), (x1, y0), (x0, y1), (x1, y1)].iter().any(|&(x, y)| {
+        let (x, y) = to(x, y);
+        out(x, y)
+    }) {
+        return false; // the maps are affine: the corners inside means all of it is
+    }
+    let mut cut = false;
+    src.for_each_opaque(|x, y, _| {
+        if !cut {
+            let (x, y) = to(x as f32 + 0.5, y as f32 + 0.5);
+            cut = out(x, y);
+        }
+    });
+    cut
+}
+
+/// [`leaves`] for every layer a rotate draft holds.
+pub(super) fn rotation_cuts(d: &RotateDraft, st: Size, wrap: EdgeWrap) -> bool {
+    let (sin, cos) = (d.angle.sin(), d.angle.cos());
+    d.layers.iter().any(|l| {
+        leaves(&l.src, st, wrap, |x, y| {
+            let (dx, dy) = (x + d.src_origin.x as f32 - d.pivot.x, y + d.src_origin.y as f32 - d.pivot.y);
+            (d.pivot.x + cos * dx - sin * dy + d.off.x as f32, d.pivot.y + sin * dx + cos * dy + d.off.y as f32)
+        })
+    })
+}
+
+/// [`leaves`] for every layer a scale draft holds.
+fn scale_cuts(d: &ScaleDraft, st: Size, wrap: EdgeWrap) -> bool {
+    d.layers.iter().any(|l| {
+        leaves(&l.src, st, wrap, |x, y| {
+            (
+                d.pivot.x + (x + d.src_origin.x as f32 - d.pivot.x) * d.scale_x + d.off.x as f32,
+                d.pivot.y + (y + d.src_origin.y as f32 - d.pivot.y) * d.scale_y + d.off.y as f32,
+            )
+        })
+    })
+}
+
 /// Put the result of a whole-layer transform in place of the layer's pixels, or of a selection's
 /// transform over what the lift left behind.
 fn place_resampled(buf: &mut RgbaBuffer, out: RgbaBuffer, lifted: Option<&Mask>) {
@@ -1405,43 +1465,58 @@ pub(super) fn flip_storage(buf: &mut RgbaBuffer, w: i32, h: i32, horizontal: boo
     });
 }
 
-/// Resample one storage-sized layer buffer from `old` to `new` storage dimensions (`scale_image`).
+/// Resample one storage-sized layer buffer for `scale_image`.
 /// Only the destination window that the source's opaque bounds can reach is visited, so a sparse
 /// layer stays cheap and its untouched tiles stay unallocated.
+///
+/// `old` and `new` are **canvas** sizes: the old canvas maps exactly onto the new one, about the two
+/// canvas origins, and what is parked around it follows at the same ratio as far as it fits.
 fn scale_storage(src: &RgbaBuffer, old: Size, new: Size, clean: bool, clean_width: f32) -> RgbaBuffer {
-    let mut dst = RgbaBuffer::from_size(new);
+    let (old_gutter, new_gutter) =
+        (crate::document::Document::gutter_for(old), crate::document::Document::gutter_for(new));
+    let (gx, gy) = (old_gutter.w as i64, old_gutter.h as i64);
+    let (hx, hy) = (new_gutter.w as i64, new_gutter.h as i64);
+    let (sw, sh) = (new.w as u32 + 2 * new_gutter.w as u32, new.h as u32 + 2 * new_gutter.h as u32);
     let b = match src.opaque_bounds() {
         Some(b) => b,
-        None => return dst,
+        None => return RgbaBuffer::new(sw, sh),
     };
     let (ow, oh, nw, nh) = (old.w as i64, old.h as i64, new.w as i64, new.h as i64);
     // cleanEdge reads a small neighborhood, so its slices can color cells just outside the
     // opaque bounds: widen the window by two source pixels on each side for it.
     let pad: i64 = if clean { 2 } else { 0 };
-    let x0 = (((b.x as i64 - pad) * nw).div_euclid(ow)).max(0);
-    let y0 = (((b.y as i64 - pad) * nh).div_euclid(oh)).max(0);
-    let x1 = (((b.x as i64 + b.w as i64 + pad) * nw + ow - 1).div_euclid(ow)).min(nw);
-    let y1 = (((b.y as i64 + b.h as i64 + pad) * nh + oh - 1).div_euclid(oh)).min(nh);
-    for dy in y0..y1 {
-        for dx in x0..x1 {
-            let c = if clean {
-                // The destination pixel center in continuous source space. Plain IEEE mul/div
-                // (no transcendentals), so it is the same on every platform.
-                let sx = (dx as f32 + 0.5) * ow as f32 / nw as f32;
-                let sy = (dy as f32 + 0.5) * oh as f32 / nh as f32;
-                crate::cleanedge::sample(src, sx, sy, clean_width)
+    let left = hx + ((b.x as i64 - gx - pad) * nw).div_euclid(ow);
+    let top = hy + ((b.y as i64 - gy - pad) * nh).div_euclid(oh);
+    let right = hx + ((b.right() as i64 - gx + pad) * nw + ow - 1).div_euclid(ow);
+    let bottom = hy + ((b.bottom() as i64 - gy + pad) * nh + oh - 1).div_euclid(oh);
+    let window = IRect::new(left as i32, top as i32, (right - left) as u32, (bottom - top) as u32);
+    // With a full canvas parked on each side before and after, storage maps onto storage by the
+    // same ratio, and the float sample points are taken that way: it is how every drawing up to
+    // 512 has been scaled.
+    let whole = (gx, gy, hx, hy) == (ow, oh, nw, nh);
+    RgbaBuffer::from_fn(sw, sh, window, |dx, dy| {
+        if clean {
+            // The destination pixel center in continuous source space. Plain IEEE mul/div
+            // (no transcendentals), so it is the same on every platform.
+            let (sx, sy) = if whole {
+                (
+                    (dx as f32 + 0.5) * (3 * ow) as f32 / (3 * nw) as f32,
+                    (dy as f32 + 0.5) * (3 * oh) as f32 / (3 * nh) as f32,
+                )
             } else {
-                // floor((d + 0.5) * old / new), in integers.
-                let sx = ((2 * dx + 1) * ow) / (2 * nw);
-                let sy = ((2 * dy + 1) * oh) / (2 * nh);
-                src.get(sx as i32, sy as i32)
+                (
+                    (dx as f32 + 0.5 - hx as f32) * ow as f32 / nw as f32 + gx as f32,
+                    (dy as f32 + 0.5 - hy as f32) * oh as f32 / nh as f32 + gy as f32,
+                )
             };
-            if c.a != 0 {
-                dst.set(dx as i32, dy as i32, c);
-            }
+            crate::cleanedge::sample(src, sx, sy, clean_width)
+        } else {
+            // floor((d + 0.5) * old / new) from the canvas origin, in integers.
+            let sx = gx + ((2 * (dx as i64 - hx) + 1) * ow).div_euclid(2 * nw);
+            let sy = gy + ((2 * (dy as i64 - hy) + 1) * oh).div_euclid(2 * nh);
+            src.get(sx as i32, sy as i32)
         }
-    }
-    dst
+    })
 }
 
 /// The rotate draft's angle for `q` quarter turns, in the milliradians `rotate_draft_set_angle`

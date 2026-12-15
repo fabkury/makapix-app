@@ -7,6 +7,8 @@
 /// plane and 2304 tile slots per layer; `io::MAX_SEL_BYTES` is sized to that plane.
 pub const MIN_DIM: u16 = 1;
 pub const MAX_DIM: u16 = 512;
+/// The widest the off-canvas area gets, per side (ADR 0092). See `Document::gutter_for`.
+pub const GUTTER_MAX: u16 = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Point {

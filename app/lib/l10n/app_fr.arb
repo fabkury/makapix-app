@@ -1820,6 +1820,7 @@
   "memLargeBanner": "Ce dessin est très volumineux ({used} sur {limit} Mo). Près de la limite, les modifications qui le font grossir seront bloquées.",
   "commonDismiss": "Ignorer",
   "memBlocked": "Bloqué : avec cette modification, le dessin dépasserait la limite de mémoire. Réduisez le nombre d'images ou de calques, ou la taille de la toile, pour continuer à l'agrandir.",
+  "artCutOff": "Une partie du dessin est sortie trop loin de la toile et a été coupée. Annuler la fait revenir.",
   "engineRefusedFallback": "L'éditeur a refusé cette modification",
   "colorModelRgb": "RVB",
   "colorLetterR": "R",

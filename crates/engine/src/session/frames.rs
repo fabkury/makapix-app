@@ -463,14 +463,17 @@ impl Session {
             (s.w as i32, s.h as i32)
         };
         self.make_room_for_rewrite(Some(set));
+        let (mut cut, refusals) = (false, self.mem_refusal_state().0);
         self.edit_doc("rotate_frames", |s| {
             for &j in set.indices() {
                 let mut d = s.frame_rotate_draft(j);
                 d.angle = super::canvas::quarter_turn_mrad(q) as f32 / 1000.0; // = rotate_draft_set_angle
                 let fold = s.transform_fold();
                 super::canvas::apply_rotation_to_frame(&d, &mut s.doc.frames[j], cw, ch, fold);
+                cut |= super::canvas::rotation_cuts(&d, s.doc.storage(), fold.1);
             }
         });
+        self.note_art_cut(cut, refusals);
     }
 
     /// Apply a per-pixel color transform to every layer of every member (`InvertFrames` passes

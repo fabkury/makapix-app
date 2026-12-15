@@ -1820,6 +1820,7 @@
   "memLargeBanner": "Este desenho está muito grande ({used} de {limit} MB). Perto do limite, as alterações que o fizerem crescer serão bloqueadas.",
   "commonDismiss": "Dispensar",
   "memBlocked": "Bloqueado: essa alteração faria o desenho passar do limite de memória. Reduza quadros, camadas ou o tamanho da tela para continuar ampliando.",
+  "artCutOff": "Parte do desenho foi para muito longe da tela e foi cortada. Desfazer traz de volta.",
   "engineRefusedFallback": "O editor recusou esta alteração",
   "colorModelRgb": "RGB",
   "colorLetterR": "R",

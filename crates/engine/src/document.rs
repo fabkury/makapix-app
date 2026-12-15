@@ -5,7 +5,7 @@
 use crate::buffer::{RgbaBuffer, Tile};
 use crate::color::Rgba8;
 use crate::fx::{self, Effect};
-use crate::geom::{IRect, Point, Size};
+use crate::geom::{IRect, Point, Size, GUTTER_MAX};
 use crate::history::History;
 use crate::live::Live;
 use crate::selection::Mask;
@@ -131,11 +131,10 @@ pub struct Look {
     pub buf: RgbaBuffer,
 }
 
-/// The canvas window of a layer buffer, in its own (storage) coordinates: the gutter is a full
-/// canvas on every side, so the canvas is the middle third.
+/// The canvas window of a layer buffer, in its own (storage) coordinates.
 fn canvas_of(buf: &RgbaBuffer) -> IRect {
-    let (w, h) = (buf.width() / 3, buf.height() / 3);
-    IRect::new(w as i32, h as i32, w, h)
+    let g = Document::gutter_of_storage(buf.width(), buf.height());
+    IRect::new(g.x, g.y, buf.width() - 2 * g.x as u32, buf.height() - 2 * g.y as u32)
 }
 
 #[derive(Clone)]
@@ -647,12 +646,20 @@ impl Document {
 
     // ---- canvas ↔ storage geometry (SPEC §8) ----
 
-    /// The gutter kept on each side of a canvas of the given size: a **full canvas** on every side,
-    /// giving a `3w × 3h` storage area. Pixels moved off the canvas are preserved anywhere in this
-    /// area (SPEC §8, §15). Centralised here so the whole engine derives the gutter one way — set it
-    /// back to `(0,0)` to disable the feature everywhere.
+    /// The gutter kept on each side of a canvas of the given size: a **full canvas**, but at most
+    /// [`GUTTER_MAX`](crate::geom::GUTTER_MAX) pixels (ADR 0092). Pixels moved off the canvas are
+    /// preserved anywhere in it (SPEC §8, §15). Centralised here so the whole engine derives the
+    /// gutter one way. Files record it and the loader insists on this very rule, so it must not
+    /// change for a canvas size that has shipped.
     pub fn gutter_for(size: Size) -> Size {
-        size
+        Size::new(size.w.min(GUTTER_MAX), size.h.min(GUTTER_MAX))
+    }
+
+    /// [`gutter_for`](Self::gutter_for) read back from the size of a storage buffer: the canvas
+    /// origin in it. A side of up to three times the cap is three equal parts.
+    pub fn gutter_of_storage(w: u32, h: u32) -> Point {
+        let g = |side: u32| (side / 3).min(GUTTER_MAX as u32) as i32;
+        Point::new(g(w), g(h))
     }
 
     /// The gutter kept on each side of the current canvas. **Derived** from the canvas size (never

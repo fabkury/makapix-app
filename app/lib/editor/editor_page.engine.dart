@@ -671,6 +671,12 @@ extension _EditorEngine on _EditorPageState {
       messenger.showSnackBar(SnackBar(content: Text(reason)));
     }
     _refusalSeqSeen = seq;
+    // The edit was made, but it pushed art past the off-canvas area, where it is lost.
+    final cuts = (_state['art_cuts'] as num?)?.toInt() ?? 0;
+    if (_artCutsSeen >= 0 && cuts > _artCutsSeen) {
+      messenger.showSnackBar(SnackBar(content: Text(context.l10n.artCutOff)));
+    }
+    _artCutsSeen = cuts;
   }
 
   void _refreshState() {

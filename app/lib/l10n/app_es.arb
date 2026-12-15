@@ -1820,6 +1820,7 @@
   "memLargeBanner": "Este dibujo es muy grande ({used} de {limit} MB). Cerca del límite se bloquearán los cambios que lo hagan crecer.",
   "commonDismiss": "Cerrar",
   "memBlocked": "Bloqueado: ese cambio haría que el dibujo superara el límite de memoria. Reduce fotogramas, capas o el tamaño del lienzo para seguir ampliándolo.",
+  "artCutOff": "Una parte del dibujo salió demasiado del lienzo y se recortó. Con Deshacer vuelve.",
   "engineRefusedFallback": "El editor rechazó este cambio",
   "colorModelRgb": "RGB",
   "colorLetterR": "R",
