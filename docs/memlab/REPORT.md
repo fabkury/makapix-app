@@ -236,12 +236,30 @@ selected frame in ONE `DocStructure` record. That record's before-side pins the 
 changed layer; since ADR 0031 history bills the record by exactly those retained tables and tiles
 (`history::frames_delta_bytes`, the checkpoint store's census), so the 96 MiB budget evicts it
 like any other — but the `MIN_RECORDS` floor still keeps the newest eight records regardless of
-size, and the document census walks only live frames. The transient peak of a whole-roll flip is
+size (until 2026-12-15, see the next addendum), and the document census walks only live frames. The transient peak of a whole-roll flip is
 therefore ~2× the selected frames' unique payload (old tiles in the record + new tiles live),
 invisible to the document gate. By decision the batch is never refused; the More sheet warns
 above 64 MiB. **To measure on the Pixel:** a 512² × 300-frame noise document, select all, Flip H,
 watch `mem.os` and the retained-history figure; the expectation is a peak well under the wall for
 any document the loader admits, but the number belongs in this report.
+
+## Addendum — history past its budget (2026-12-15, ADR 0091)
+
+Noise documents at 512², `mkpx run` on the Pixel 10 Pro XL, the engine before and after ADR 0091.
+"Abort" is `memory allocation of 4112 bytes failed`, exit 134.
+
+| Script | Before | After: steps kept | After: peak resident |
+|---|---|---|---|
+| 1 frame × 10 layers, 140 whole-frame moves | abort | 8 | 133 MB |
+| 60 frames, 12 × `FlipCanvasH` | survives, peak 1,150 MB | 7 | 960 MB |
+| 200 frames, 9 × `FlipCanvasH` | abort | 1 | 1,152 MB |
+| 240 frames, 20 × `FlipCanvasH` | not run | not read | 1,629 MB |
+| 270 frames, 20 × `FlipCanvasH` | not run | not read | 2,097 MB |
+| 310 frames, 6 × `FlipCanvasH` | abort | 1 | 3,019 MB |
+| 310 frames, 20 × `FlipCanvasH` | not run | not read | 3,019 MB |
+
+The last rows are the open margin: one edit peaks at about three times the document in the fatal
+class (930 MiB at 310 frames), and resident memory climbs faster than that. Not measured in the app.
 
 ## Reproducing
 

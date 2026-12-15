@@ -71,7 +71,7 @@ Gate B are deliberately parked with pickup notes in the RECOMMENDATIONS ledger.
   SIGABRT not LMK) long before the nominal 1024×64 frame/layer limits; `.mkpx` save transient 6–7× doc;
   scripted frame-adding retains O(frames²·layers) undo tables. **Enforcement SHIPPED 2026-07-16**
   (memory-budget-enforcement M1–M6; the plan file is retired to git history): COW tile
-  tables, 96 MiB history byte budget, 256/320 MiB document budget on unique payload (rollback at the three
+  tables, 96 MiB history byte budget (and 512 MiB shared with the document, ADR 0091, 2026-12-15, unreleased), 256/320 MiB document budget on unique payload (rollback at the three
   mutation chokepoints + loader refusal + editor banner/snackbar), clone-free `.mkpx` save (byte-identical,
   peak 6.2×→3.2×). Invariant: a session is never over the hard budget — the Android SIGABRT workloads now
   end as graceful refusals (device-re-validated).

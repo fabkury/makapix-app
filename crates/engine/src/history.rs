@@ -16,9 +16,15 @@ use std::sync::Arc;
 /// plus tiles absent from `base`'s tile set (deduped within `other` as well). One
 /// O(base tiles + other tiles) pointer walk — the census the replay checkpoint store uses for
 /// its per-checkpoint delta, and the history budget for a `DocStructure` record's retained
-/// payload (ADR 0031): `frames_delta_bytes(&live, &before)` is what the record pins alive.
+/// payload (ADR 0031; `FrameContent` too since ADR 0091): `frames_delta_bytes(&live, &before)` is
+/// what the record pins alive.
 pub(crate) fn frames_delta_bytes(base: &[Frame], other: &[Frame]) -> usize {
     const TILE_BYTES: usize = 4096;
+    // Most frame edits (a rename, an opacity, a reorder) replace no pixels: every table is
+    // shared, and the answer is 0 without walking a tile.
+    if table_ptrs(other).is_subset(&table_ptrs(base)) {
+        return 0;
+    }
     let mut base_tables: HashSet<usize> = HashSet::new();
     let mut base_tiles: HashSet<usize> = HashSet::new();
     // A layer's cached look (ADR 0064) is a buffer like its pixels and is billed the same way.
@@ -52,6 +58,10 @@ pub(crate) fn frames_delta_bytes(base: &[Frame], other: &[Frame]) -> usize {
     bytes
 }
 
+fn table_ptrs(frames: &[Frame]) -> HashSet<usize> {
+    frames.iter().flat_map(|f| &f.layers).flat_map(|l| l.buffers()).map(|b| b.table_ptr() as usize).collect()
+}
+
 pub const PER_FRAME_CAP: usize = 128;
 pub const TOTAL_CAP: usize = 8192;
 /// Byte budget for retained history (undo + redo), enforced by evicting the oldest undo records.
@@ -61,9 +71,16 @@ pub const TOTAL_CAP: usize = 8192;
 /// records scale with the whole document. 96 MiB keeps the engine's share well under the ~1 GiB Android
 /// allocator wall with the document budget (SPEC §8.2b).
 pub const HISTORY_BYTE_BUDGET: usize = 96 * 1024 * 1024;
-/// Never evict below this many records, even over budget — undo must not silently vanish
-/// entirely because one record is huge.
+/// Over the byte budget, still keep this many records, as long as the document and the history
+/// together fit [`SHARED_LIMIT`]. Past that only the newest record is kept whatever its size:
+/// undo must never vanish entirely because one step is huge (ADR 0091).
 pub const MIN_RECORDS: usize = 8;
+/// What the document (its budgeted bytes) and the history may hold together while the
+/// [`MIN_RECORDS`] floor overrides the byte budget (ADR 0091). Without it eight whole-animation
+/// steps could retain eight documents: 1.8 GiB for a 200 MiB animation.
+/// A step is checked once it exists, so an edit peaks higher for a moment: its new pixels are
+/// made while the steps it will push out are still held.
+pub const SHARED_LIMIT: usize = 512 * 1024 * 1024;
 
 /// What made a history record, for the History list (ADR 0063). A coarse, stable vocabulary:
 /// one value per tool, one per adjustment, and a handful for layer and frame operations. The
@@ -323,7 +340,14 @@ pub enum Edit {
     /// A pixel edit on one layer of one frame (the common case).
     Pixels { frame_id: u32, layer_id: u32, patch: TilePatch },
     /// A within-frame structural/attribute/duration change (layer add/remove/reorder/…).
-    FrameContent { frame_id: u32, before: Box<Frame>, after: Box<Frame> },
+    FrameContent {
+        frame_id: u32,
+        before: Box<Frame>,
+        after: Box<Frame>,
+        /// As `DocStructure::retained_bytes`: what `before` keeps alive beyond the live frame.
+        /// A whole-frame Move or Rotate replaces every tile of the frame (ADR 0091).
+        retained_bytes: usize,
+    },
     /// A cross-frame or frame-collection change (add/remove/reorder/duplicate frame, bulk
     /// durations, cross-frame layer ops, import).
     DocStructure {
@@ -435,6 +459,8 @@ pub struct History {
     bytes: usize,
     /// Test/stress-lab override of [`HISTORY_BYTE_BUDGET`]; `None` = the default.
     byte_budget: Option<usize>,
+    /// Test/stress-lab override of [`SHARED_LIMIT`]; `None` = the default.
+    shared_limit: Option<usize>,
 }
 
 /// Deterministic approximate retained bytes of one record, computed identically at push and
@@ -449,8 +475,8 @@ fn weight_of(rec: &Record) -> usize {
     let mask = |m: &Option<Arc<Mask>>| m.as_ref().map(|m| m.memory_bytes()).unwrap_or(0);
     let edit = match &rec.edit {
         Edit::Pixels { patch, .. } => patch.len() * 2 * TILE_W,
-        Edit::FrameContent { before, after, .. } => {
-            (before.layers.len() + after.layers.len()) * LAYER_W
+        Edit::FrameContent { before, after, retained_bytes, .. } => {
+            (before.layers.len() + after.layers.len()) * LAYER_W + retained_bytes
         }
         Edit::DocStructure { before, after, retained_bytes, .. } => {
             let layers: usize =
@@ -510,6 +536,12 @@ impl History {
         self.enforce_byte_budget();
     }
 
+    /// Override the shared limit (tests / stress lab). `None` restores the default. Takes
+    /// effect at the next recorded step.
+    pub fn set_shared_limit(&mut self, limit: Option<usize>) {
+        self.shared_limit = limit;
+    }
+
     /// Approximate retained bytes across undo + redo (see [`weight_of`]).
     pub fn retained_bytes(&self) -> usize {
         self.bytes
@@ -518,9 +550,27 @@ impl History {
     fn enforce_byte_budget(&mut self) {
         let budget = self.byte_budget();
         while self.bytes > budget && self.undo.len() > MIN_RECORDS {
-            let removed = self.undo.remove(0);
-            self.dec(&removed);
-            self.bytes = self.bytes.saturating_sub(weight_of(&removed));
+            self.evict_oldest();
+        }
+    }
+
+    fn evict_oldest(&mut self) {
+        let removed = self.undo.remove(0);
+        self.dec(&removed);
+        self.bytes = self.bytes.saturating_sub(weight_of(&removed));
+    }
+
+    /// Whether the [`MIN_RECORDS`] floor is holding the history over its byte budget.
+    fn floor_over_budget(&self) -> bool {
+        self.bytes > self.byte_budget() && self.undo.len() > 1
+    }
+
+    /// The second half of the byte budget (ADR 0091): the floor records that are over it stay
+    /// only while they and the document (`doc_bytes`) fit the shared limit.
+    fn enforce_shared_limit(&mut self, doc_bytes: usize) {
+        let room = self.shared_limit.unwrap_or(SHARED_LIMIT).saturating_sub(doc_bytes);
+        while self.floor_over_budget() && self.bytes > room {
+            self.evict_oldest();
         }
     }
 
@@ -548,9 +598,7 @@ impl History {
         }
         // Global safety cap.
         while self.undo.len() > TOTAL_CAP {
-            let removed = self.undo.remove(0);
-            self.dec(&removed);
-            self.bytes = self.bytes.saturating_sub(weight_of(&removed));
+            self.evict_oldest();
         }
         // Byte budget (memlab M2): count caps bound records, this bounds what they retain.
         self.enforce_byte_budget();
@@ -561,6 +609,17 @@ impl Document {
     /// The current selection as a cheap COW snapshot for a record's "after" side.
     fn sel_now(&self) -> Option<Arc<Mask>> {
         self.selection.clone()
+    }
+
+    /// Every new undo step goes through here: the history's own caps first, then the limit it
+    /// shares with the document (ADR 0091). Checking when a step is made is enough: Undo and
+    /// Redo only move pixels between the document and the history, never add to the two.
+    fn push_record(&mut self, rec: Record) {
+        self.history.push(rec);
+        if self.history.floor_over_budget() {
+            let doc_bytes = self.budgeted_bytes(); // a tile walk, so only when it decides something
+            self.history.enforce_shared_limit(doc_bytes);
+        }
     }
 
     /// Record a pixel edit produced by diffing a layer buffer against an earlier snapshot, together
@@ -579,8 +638,7 @@ impl Document {
             return;
         }
         let sel_after = self.sel_now();
-        self.history
-            .push(Record { edit: Edit::Pixels { frame_id, layer_id, patch }, sel_before, sel_after, op, detail });
+        self.push_record(Record { edit: Edit::Pixels { frame_id, layer_id, patch }, sel_before, sel_after, op, detail });
     }
 
     /// Record a within-frame content change given before/after frame snapshots.
@@ -599,8 +657,14 @@ impl Document {
         before.drop_looks();
         after.drop_looks();
         let sel_after = self.sel_now();
-        self.history.push(Record {
-            edit: Edit::FrameContent { frame_id, before: Box::new(before), after: Box::new(after) },
+        let retained_bytes = frames_delta_bytes(std::slice::from_ref(&after), std::slice::from_ref(&before));
+        self.push_record(Record {
+            edit: Edit::FrameContent {
+                frame_id,
+                before: Box::new(before),
+                after: Box::new(after),
+                retained_bytes,
+            },
             sel_before,
             sel_after,
             op,
@@ -629,7 +693,7 @@ impl Document {
         let sel_after = self.sel_now();
         // What `before` retains beyond the live frames: replaced/removed layers' tables + tiles.
         let retained_bytes = frames_delta_bytes(&after, &before);
-        self.history.push(Record {
+        self.push_record(Record {
             edit: Edit::DocStructure {
                 label: label.into(),
                 before,
@@ -651,7 +715,7 @@ impl Document {
     pub fn record_selection(&mut self, sel_before: Option<Arc<Mask>>, tag: impl Into<Tag>) {
         let Tag { op, detail } = tag.into();
         let sel_after = self.sel_now();
-        self.history.push(Record { edit: Edit::Selection, sel_before, sel_after, op, detail });
+        self.push_record(Record { edit: Edit::Selection, sel_before, sel_after, op, detail });
     }
 
     /// The History list (ADR 0063) as JSON: `{"pos":N,"steps":[["brush",2],["add_frame",0],...]}`.
@@ -737,7 +801,7 @@ impl Document {
                     }
                 }
             }
-            Edit::FrameContent { frame_id, before, after } => {
+            Edit::FrameContent { frame_id, before, after, .. } => {
                 if let Some(fi) = self.frame_index_by_id(*frame_id) {
                     let target = if forward { after.as_ref() } else { before.as_ref() };
                     self.frames[fi] = target.clone();

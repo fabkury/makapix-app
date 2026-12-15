@@ -595,6 +595,97 @@ fn history_byte_budget_evicts_oldest_but_keeps_floor() {
     assert!(s2.doc.history.retained_bytes() > 10 * 1024 * 1024);
 }
 
+/// What the history really keeps alive beyond the document: the pointer-deduped census.
+fn history_held(s: &Session) -> usize {
+    makapix_engine::probe::mem_report(&s.doc, &[]).history_tiles * 4096
+}
+
+/// ADR 0091: a verb that replaces a whole frame is billed for the pixels its step keeps. It was
+/// billed 256 bytes per layer, so 128 whole-frame moves of a 10 MiB drawing held 1.3 GiB while
+/// the history counted 0.6 MiB.
+#[test]
+fn whole_frame_steps_are_billed_for_the_pixels_they_keep() {
+    const BUDGET: usize = 4 * 1024 * 1024;
+    let verbs = [
+        "MoveDraftBeginFrame(); MoveDraftMove(1,0); MoveDraftCommit()",
+        "RotateFrame(1)",
+        "ScaleFrame(900,900); FillNoise(3)",
+        "InvertFrame()",
+        "FlipFrameH()",
+    ];
+    for verb in verbs {
+        let mut s = run("NewDocument(128,128); FillNoise(1); AddLayer(); FillNoise(2); ClearHistory()");
+        s.doc.history.set_byte_budget(Some(BUDGET));
+        for _ in 0..60 {
+            s.run_script(verb).unwrap();
+            let held = history_held(&s);
+            assert!(held <= BUDGET, "{verb}: the history holds {held} bytes over a {BUDGET} budget");
+            assert!(
+                s.doc.history.retained_bytes() >= held,
+                "{verb}: billed {} for {held} held",
+                s.doc.history.retained_bytes()
+            );
+        }
+        let depth = s.doc.history.undo.len();
+        assert!(depth >= 8, "{verb}: only {depth} steps left");
+        for _ in 0..depth {
+            assert!(s.doc.undo(), "{verb}: every step kept must undo");
+        }
+        assert!(!s.doc.undo());
+        for _ in 0..depth {
+            assert!(s.doc.redo(), "{verb}: and redo");
+        }
+    }
+}
+
+/// The other side of that bill: a frame edit that replaces no pixels costs next to nothing, so a
+/// long run of them still reaches the 128-step cap.
+#[test]
+fn frame_steps_that_keep_no_pixels_stay_cheap() {
+    let mut s = run("NewDocument(256,256); FillNoise(1); ClearHistory()");
+    s.doc.history.set_byte_budget(Some(1024 * 1024));
+    for i in 0..200 {
+        s.run_script(&format!("SetLayerOpacity(0,{})", 10 + i)).unwrap();
+    }
+    assert_eq!(s.doc.history.undo.len(), makapix_engine::history::PER_FRAME_CAP);
+    assert!(s.doc.history.retained_bytes() < 256 * 1024);
+}
+
+/// ADR 0091: the eight-step floor may pass the byte budget only while the document and the
+/// history fit the shared limit; past that the newest step alone is sure to stay.
+#[test]
+fn history_floor_yields_to_the_limit_shared_with_the_document() {
+    const MB: usize = 1024 * 1024;
+    // Eight frames of noise at 128x128: 512 KiB of pixels, all replaced by every flip.
+    let build = |limit: usize| {
+        let mut s = run("NewDocument(128,128); FillNoise(1)");
+        for i in 2..=8 {
+            s.run_script(&format!("AddFrame(); FillNoise({i})")).unwrap();
+        }
+        s.run_script("ClearHistory()").unwrap();
+        s.doc.history.set_byte_budget(Some(MB / 4));
+        s.doc.history.set_shared_limit(Some(limit));
+        for _ in 0..12 {
+            s.run_script("FlipCanvasH()").unwrap();
+            let total = s.doc.budgeted_bytes() + s.doc.history.retained_bytes();
+            assert!(total <= limit || s.doc.history.undo.len() == 1, "{total} over {limit}");
+        }
+        s
+    };
+    // Room for all: the floor of eight. Room for a few: as many as fit. No room: the last one.
+    assert_eq!(build(64 * MB).doc.history.undo.len(), 8);
+    let some = build(3 * MB).doc.history.undo.len();
+    assert!((2..8).contains(&some), "{some} steps");
+    let mut one = build(MB / 2);
+    assert_eq!(one.doc.history.undo.len(), 1);
+    let flipped = one.doc.frames[0].content_hash();
+    assert!(one.doc.undo(), "the newest step always undoes");
+    assert_ne!(one.doc.frames[0].content_hash(), flipped);
+    assert!(!one.doc.undo());
+    assert!(one.doc.redo());
+    assert_eq!(one.doc.frames[0].content_hash(), flipped);
+}
+
 // ---- document memory budget (SPEC §8.2b, enforcement M3) ----
 
 #[test]
