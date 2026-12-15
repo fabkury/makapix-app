@@ -116,6 +116,18 @@ autosave, and item 5. On the Pixel 10 Pro XL, engine alone, one painted 2048x204
 | Rotate 90 | 1,539 ms | 409 ms |
 | Resize 150% | 1,929 ms | 861 ms |
 
-Still to measure: the refresh inside the app, which adds the upload to the graphics chip. That is the
-number the 100 ms rule is about. Not built: zoom, timelapse, the busy sign, the off-canvas area, the
+**The refresh target is met, so the area limit is 4 megapixels.** Measured inside the app, in a release
+build with the cap raised, over 60 refreshes of a diagonal stroke with a 16-pixel brush:
+
+| Canvas | One painted layer, median / slowest | Five painted layers |
+|---|---|---|
+| 512x512 | 16 / 23 ms | 16 / 28 ms |
+| 1024x1024 | 25 / 54 ms | 25 / 43 ms |
+| 2048x2048 | 50 / 72 ms | 50 / 76 ms |
+| 4096x1024 | 50 / 91 ms | 51 / 70 ms |
+
+At 2048x2048 the engine takes 15 ms of that and making the image 27 ms. The strokes were scripted; real
+touches were checked by eye only.
+
+Not built: zoom, timelapse, the busy sign, the off-canvas area, the
 cut-off message, the limits and their dialogs, and ADR 0093.
