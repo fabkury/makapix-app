@@ -51,13 +51,24 @@ opacity, palette, and timing survive the trip. A file either Opens true to the s
 refused; only representational details the Editor lacks may degrade, and the artist is told
 when the look changes. Applies to .mkpx and Aseprite files, and to plain raster files (PNG, GIF,
 APNG, WebP, JPEG, BMP), which Open as a new drawing at their own size with one frame per animation
-frame; a raster larger than the canvas cap is refused toward Import, which scales or crops.
+frame. A raster too large to Open true to the source is offered as a **smaller copy**, never shrunk
+without the artist's yes.
 _Avoid_: import (that is a different gesture), load (reserve for engine internals)
 
 **Import**:
 Bringing outside pixels into the current drawing — flattened, scaled or cropped to the
 canvas, placed as new frames or as a new layer. Import converts; Open preserves.
 _Avoid_: open (when pixels join an existing drawing)
+
+**Smaller copy**:
+A new drawing Opened from a raster that is too large at its own size: the whole picture, with its
+proportions and all its frames, at a size the artist picks.
+_Avoid_: import, thumbnail, resize (that changes a drawing already open)
+
+**Off-canvas area**:
+The band around the canvas where art pushed off the canvas is **parked**, so it can be brought back.
+Not exported or published. Art pushed past its outer edge is cut off.
+_Avoid_: gutter, storage area, surround, overscan (that is the view that shows this area)
 
 **Airbrush mode**:
 One of the Airbrush's three ways of laying paint — Dots, Soft, or Mist — toggled in the tool's

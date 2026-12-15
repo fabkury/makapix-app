@@ -1,5 +1,7 @@
 # The canvas cap is 512×512; the byte budgets, not the cap, bound memory
 
+*The cap is superseded by ADR 0092 (accepted 2026-12-15, not built yet).*
+
 **Decided 2026-09-03.** Engine: `geom::MAX_DIM` 256 → 512 and `io::MAX_SEL_BYTES` derived from it
 (1536² storage plane). Shell: `Engine.minDim` / `Engine.maxDim` in `app/lib/engine_ffi.dart`, used by
 the New-document and Resize-canvas dialogs (512² preset chip added) and the share gate in
