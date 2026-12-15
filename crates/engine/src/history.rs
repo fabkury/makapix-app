@@ -82,6 +82,10 @@ pub const MIN_RECORDS: usize = 8;
 /// made while the steps it will push out are still held.
 pub const SHARED_LIMIT: usize = 512 * 1024 * 1024;
 
+/// The most that the document, the history and the new pixels of a whole-animation edit may hold at
+/// once (ADR 0092). Such an edit drops undo steps before it starts if it must.
+pub const REWRITE_PEAK: usize = 768 * 1024 * 1024;
+
 /// What made a history record, for the History list (ADR 0063). A coarse, stable vocabulary:
 /// one value per tool, one per adjustment, and a handful for layer and frame operations. The
 /// shell turns the [`code`](Op::code) into a translated name; the engine never shows it.
@@ -461,6 +465,8 @@ pub struct History {
     byte_budget: Option<usize>,
     /// Test/stress-lab override of [`SHARED_LIMIT`]; `None` = the default.
     shared_limit: Option<usize>,
+    /// Test override of [`REWRITE_PEAK`]; `None` = the default.
+    rewrite_peak: Option<usize>,
 }
 
 /// Deterministic approximate retained bytes of one record, computed identically at push and
@@ -534,6 +540,25 @@ impl History {
     pub fn set_byte_budget(&mut self, budget: Option<usize>) {
         self.byte_budget = budget;
         self.enforce_byte_budget();
+    }
+
+    /// Let go of steps until they fit beside `other` bytes under [`REWRITE_PEAK`]: the undone ones
+    /// first (the coming edit clears them anyway), then the oldest. May let go of every step.
+    pub fn make_room(&mut self, other: usize) {
+        let room = self.rewrite_peak.unwrap_or(REWRITE_PEAK).saturating_sub(other);
+        if self.bytes > room {
+            for r in self.redo.drain(..) {
+                self.bytes = self.bytes.saturating_sub(weight_of(&r));
+            }
+        }
+        while self.bytes > room && !self.undo.is_empty() {
+            self.evict_oldest();
+        }
+    }
+
+    /// Override [`REWRITE_PEAK`] (tests). `None` restores the default.
+    pub fn set_rewrite_peak(&mut self, peak: Option<usize>) {
+        self.rewrite_peak = peak;
     }
 
     /// Override the shared limit (tests / stress lab). `None` restores the default. Takes

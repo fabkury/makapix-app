@@ -112,25 +112,23 @@ impl Session {
         let new_margin = crate::document::Document::gutter_for(new_size);
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
         let mut rasterized = 0;
+        self.make_room_for_rewrite(None);
         self.edit_doc("rotate", |s| {
             rasterized = s.rasterize_all_live(); // they cannot be left behind (ADR 0064)
-            for f in &mut s.doc.frames {
-                for l in &mut f.layers {
-                    let src = std::mem::replace(&mut l.pixels, RgbaBuffer::from_size(new_storage));
-                    let Some(b) = src.opaque_bounds() else { continue };
-                    let window = match q {
-                        1 => IRect::new(oh - b.bottom(), b.x, b.h, b.w),
-                        2 => IRect::new(ow - b.right(), oh - b.bottom(), b.w, b.h),
-                        _ => IRect::new(b.y, ow - b.right(), b.h, b.w),
-                    };
-                    l.pixels =
-                        RgbaBuffer::from_fn(new_storage.w as u32, new_storage.h as u32, window, |x, y| match q {
-                            1 => src.get(y, oh - 1 - x),
-                            2 => src.get(ow - 1 - x, oh - 1 - y),
-                            _ => src.get(ow - 1 - y, x),
-                        });
-                }
-            }
+            rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| {
+                let (w, h) = (new_storage.w as u32, new_storage.h as u32);
+                let Some(b) = src.opaque_bounds() else { return RgbaBuffer::new(w, h) };
+                let window = match q {
+                    1 => IRect::new(oh - b.bottom(), b.x, b.h, b.w),
+                    2 => IRect::new(ow - b.right(), oh - b.bottom(), b.w, b.h),
+                    _ => IRect::new(b.y, ow - b.right(), b.h, b.w),
+                };
+                RgbaBuffer::from_fn(w, h, window, |x, y| match q {
+                    1 => src.get(y, oh - 1 - x),
+                    2 => src.get(ow - 1 - x, oh - 1 - y),
+                    _ => src.get(ow - 1 - y, x),
+                })
+            });
             s.doc.set_canvas_size(new_size);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
@@ -147,13 +145,10 @@ impl Session {
         let storage = self.doc.storage();
         let (w, h) = (storage.w as i32, storage.h as i32);
         let mut rasterized = 0;
+        self.make_room_for_rewrite(None);
         self.edit_doc("flip", |s| {
             rasterized = s.rasterize_all_live(); // they cannot be left behind (ADR 0064)
-            for f in &mut s.doc.frames {
-                for l in &mut f.layers {
-                    flip_storage(&mut l.pixels, w, h, horizontal);
-                }
-            }
+            rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| flipped(src, w, h, horizontal));
             if let Some(m) = s.selection_clone() {
                 let mut nm = Mask::new(w as u32, h as u32);
                 for y in 0..h {
@@ -249,12 +244,11 @@ impl Session {
         );
         let dx = new_margin.w as i32 + coff.0 - old_origin.x;
         let dy = new_margin.h as i32 + coff.1 - old_origin.y;
+        self.make_room_for_rewrite(None);
         self.edit_doc("resize", |s| {
-            for f in &mut s.doc.frames {
-                for l in &mut f.layers {
-                    l.pixels = l.pixels.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy);
-                }
-            }
+            rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| {
+                src.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy)
+            });
             s.doc.set_canvas_size(new_size);
             // The canvas origin moved under the drawing: Live layers and Gradient overlays
             // keep their place in the picture and stay editable (ADR 0064).
@@ -337,12 +331,11 @@ impl Session {
         let new_storage = Size::new(new_size.w + 2 * new_margin.w, new_size.h + 2 * new_margin.h);
         let dx = new_margin.w as i32 - bounds.x;
         let dy = new_margin.h as i32 - bounds.y;
+        self.make_room_for_rewrite(None);
         self.edit_doc("crop", |s| {
-            for f in &mut s.doc.frames {
-                for l in &mut f.layers {
-                    l.pixels = l.pixels.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy);
-                }
-            }
+            rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| {
+                src.shifted(new_storage.w as u32, new_storage.h as u32, dx, dy)
+            });
             s.doc.set_canvas_size(new_size);
             // As `resize_canvas`: the new canvas origin is the crop's corner.
             s.shift_canvas_anchored(old_origin.x - bounds.x, old_origin.y - bounds.y);
@@ -379,13 +372,12 @@ impl Session {
         let use_clean = clean && new_size.w >= old.w && new_size.h >= old.h;
         let width = self.settings.scale_clean_edge_width;
         let mut rasterized = 0;
+        self.make_room_for_rewrite(None);
         self.edit_doc("scale image", |s| {
             rasterized = s.rasterize_all_live(); // a figure or text cannot be rescaled in place (ADR 0064)
-            for f in &mut s.doc.frames {
-                for l in &mut f.layers {
-                    l.pixels = scale_storage(&l.pixels, old_storage, new_storage, use_clean, width);
-                }
-            }
+            rewrite_layers(s.doc.frames.iter_mut().flat_map(|f| &mut f.layers), |src| {
+                scale_storage(src, old_storage, new_storage, use_clean, width)
+            });
             s.doc.set_canvas_size(new_size);
             s.doc.selection = None; // the old mask is wrong-sized now; clearing rides this undo step
         });
@@ -1366,6 +1358,28 @@ fn rotate_resample(d: &RotateDraft, src: &RgbaBuffer, cw: i32, ch: i32, fold: Fo
         }
     });
     fold_placed(out, out_mask, fold)
+}
+
+/// Replace the pixels of every layer with `f` of them. Layers that share pixels, as the copies of a
+/// duplicated frame do, share the result: a flip of a thousand held frames is one flip, and makes
+/// one picture instead of a thousand before the memory budget can look (ADR 0092).
+pub(super) fn rewrite_layers<'a>(
+    layers: impl Iterator<Item = &'a mut crate::document::Layer>,
+    mut f: impl FnMut(&RgbaBuffer) -> RgbaBuffer,
+) {
+    // By tile table. The old pixels are kept too, so that no address is used twice.
+    let mut done: std::collections::HashMap<*const (), (RgbaBuffer, RgbaBuffer)> = Default::default();
+    for l in layers {
+        let (_, new) = done.entry(l.pixels.table_ptr()).or_insert_with(|| (l.pixels.clone(), f(&l.pixels)));
+        l.pixels = new.clone();
+    }
+}
+
+/// [`flip_storage`] into a new buffer.
+pub(super) fn flipped(src: &RgbaBuffer, w: i32, h: i32, horizontal: bool) -> RgbaBuffer {
+    let mut out = src.clone();
+    flip_storage(&mut out, w, h, horizontal);
+    out
 }
 
 /// Mirror a storage-sized layer buffer in place across the X axis (`horizontal`) or the Y axis:

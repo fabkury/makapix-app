@@ -651,6 +651,43 @@ fn frame_steps_that_keep_no_pixels_stay_cheap() {
     assert!(s.doc.history.retained_bytes() < 256 * 1024);
 }
 
+/// ADR 0092: a whole-animation edit lets undo steps go before it starts when the document, the
+/// history and its new pixels would not fit together; its own step is always there after.
+#[test]
+fn a_whole_animation_edit_makes_room_first() {
+    const MB: usize = 1024 * 1024;
+    let build = |peak: usize| {
+        let mut s = run("NewDocument(128,128); FillNoise(1); AddFrame(); FillNoise(2); ClearHistory()");
+        s.doc.history.set_rewrite_peak(Some(peak));
+        s.run_script("FlipCanvasH(); FlipFramesV(0-1); RotateFrames(0-1,1); InvertFrames(0-1)").unwrap();
+        s
+    };
+    assert_eq!(build(64 * MB).doc.history.undo.len(), 4, "room for all");
+    let mut s = build(MB / 4);
+    assert_eq!(s.doc.history.undo.len(), 1, "no room: each edit dropped the step before it");
+    assert!(s.doc.undo());
+    // A step that rewrites nothing keeps the ones before it.
+    let mut s = build(MB / 4);
+    s.run_script("SetAllDurations(50)").unwrap();
+    assert_eq!(s.doc.history.undo.len(), 2);
+}
+
+/// ADR 0092: frames that share their pixels still share them after a whole-animation edit.
+#[test]
+fn held_frames_stay_shared_through_canvas_transforms() {
+    let mut s = run("NewDocument(64,96); FillNoise(1)");
+    for _ in 0..30 {
+        s.run_script("DuplicateFrame(0)").unwrap();
+    }
+    let one = s.doc.unique_payload_bytes();
+    for verb in ["FlipCanvasH()", "FlipFramesV(0-30)", "Rotate(1)", "CropCanvas(0,0,64,64)", "ResizeCanvas(96,96,1,1)", "ScaleImage(48,48)"] {
+        s.run_script(verb).unwrap();
+        assert!(s.doc.unique_payload_bytes() <= one * 2, "{verb} unshared them");
+        let first = s.doc.frames[0].content_hash();
+        assert!(s.doc.frames.iter().all(|f| f.content_hash() == first), "{verb}");
+    }
+}
+
 /// ADR 0091: the eight-step floor may pass the byte budget only while the document and the
 /// history fit the shared limit; past that the newest step alone is sure to stay.
 #[test]

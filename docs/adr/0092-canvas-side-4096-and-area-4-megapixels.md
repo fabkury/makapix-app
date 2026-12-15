@@ -1,6 +1,6 @@
 # The canvas is limited by side (4096) and by area (4 megapixels), not by 512x512
 
-**Accepted 2026-12-15 after a design interview; not built yet.** Every choice below is the user's
+**Accepted 2026-12-15 after a design interview; partly built (see Progress).** Every choice below is the user's
 unless it says otherwise. Supersedes the cap of ADR 0021 and amends ADR 0091 (item 5). How a file
 that is too large Opens is ADR 0093.
 
@@ -104,3 +104,18 @@ tiled presentation and background processing, and gets its own ADR.
 - One painted layer is up to 16 MiB on disk, rewritten by autosave while drawing.
 - A 4096-wide canvas needs a graphics chip that takes 4096-pixel images, 5120 with Overscan on.
 - iOS stops apps by memory rules that were never measured here. The user accepted that risk.
+
+## Progress
+
+Built 2026-12-15, with the cap still at 512: the canvas refresh, the transforms, the background
+autosave, and item 5. On the Pixel 10 Pro XL, engine alone, one painted 2048x2048 layer:
+
+| | Before | After |
+|---|---|---|
+| Refresh during a stroke | 215 ms (2026-09-18) | 7 ms, and 8 ms with five layers |
+| Rotate 90 | 1,539 ms | 409 ms |
+| Resize 150% | 1,929 ms | 861 ms |
+
+Still to measure: the refresh inside the app, which adds the upload to the graphics chip. That is the
+number the 100 ms rule is about. Not built: zoom, timelapse, the busy sign, the off-canvas area, the
+cut-off message, the limits and their dialogs, and ADR 0093.

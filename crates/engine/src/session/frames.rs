@@ -437,12 +437,12 @@ impl Session {
         }
         let storage = self.doc.storage();
         let (w, h) = (storage.w as i32, storage.h as i32);
+        self.make_room_for_rewrite(Some(set));
         self.edit_doc("flip_frames", |s| {
-            for &j in set.indices() {
-                for l in &mut s.doc.frames[j].layers {
-                    super::canvas::flip_storage(&mut l.pixels, w, h, horizontal);
-                }
-            }
+            let members = s.doc.frames.iter_mut().enumerate().filter(|(j, _)| set.indices().contains(j));
+            super::canvas::rewrite_layers(members.flat_map(|(_, f)| &mut f.layers), |src| {
+                super::canvas::flipped(src, w, h, horizontal)
+            });
         });
     }
 
@@ -462,6 +462,7 @@ impl Session {
             let s = self.doc.storage();
             (s.w as i32, s.h as i32)
         };
+        self.make_room_for_rewrite(Some(set));
         self.edit_doc("rotate_frames", |s| {
             for &j in set.indices() {
                 let mut d = s.frame_rotate_draft(j);
@@ -478,12 +479,14 @@ impl Session {
         if !self.frame_set_ok("InvertFrames", set) || self.members_all_empty(set) {
             return;
         }
+        self.make_room_for_rewrite(Some(set));
         self.edit_doc("map_frames", |s| {
-            for &j in set.indices() {
-                for l in &mut s.doc.frames[j].layers {
-                    tool::map_region(&mut l.pixels, None, &f);
-                }
-            }
+            let members = s.doc.frames.iter_mut().enumerate().filter(|(j, _)| set.indices().contains(j));
+            super::canvas::rewrite_layers(members.flat_map(|(_, f)| &mut f.layers), |src| {
+                let mut out = src.clone();
+                tool::map_region(&mut out, None, &f);
+                out
+            });
         });
     }
 

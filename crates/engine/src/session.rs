@@ -2149,6 +2149,31 @@ impl Session {
         self.mem_recalibrate() > hard || stopped
     }
 
+    /// Before an edit that rewrites the pixels of `set` (every frame when `None`): such an edit
+    /// holds the document, its history and the new pixels at once, so if that would pass
+    /// [`REWRITE_PEAK`](crate::history::REWRITE_PEAK), undo steps are let go first, the newest
+    /// included (ADR 0092). Only documents above 256 MiB get there.
+    pub(crate) fn make_room_for_rewrite(&mut self, set: Option<&frames::FrameSet>) {
+        if self.doc.history.retained_bytes() == 0 {
+            return;
+        }
+        let doc = self.doc.budgeted_bytes();
+        let rewritten = match set {
+            None => doc,
+            Some(set) => {
+                let tiles: usize = set
+                    .indices()
+                    .iter()
+                    .filter_map(|&j| self.doc.frames.get(j))
+                    .flat_map(|f| &f.layers)
+                    .map(|l| l.pixels.memory_bytes())
+                    .sum();
+                tiles.min(doc)
+            }
+        };
+        self.doc.history.make_room(doc + rewritten);
+    }
+
     // ---- undo-recording helpers ----
 
     fn begin_edit(&mut self) -> EditScope {
