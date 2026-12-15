@@ -1019,7 +1019,7 @@
   "helpOnionFront": "Os outros quadros aparecem sobre este. Use quando o quadro não tem partes transparentes.",
   "helpOnionTint": "Tinge de vermelho os quadros anteriores e de azul os seguintes. Sem tingir, aparecem as cores deles.",
   "helpOnionPeek": "Segure para ver só o quadro anterior. Solte para voltar.",
-  "cmdOnionToggle": "Papel cebola (sim/não)",
+  "cmdOnionToggle": "Papel cebola (liga/desliga)",
   "optLayer": "Camada",
   "optSelection": "Seleção",
   "optFrame": "Quadro",

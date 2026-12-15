@@ -1,4 +1,4 @@
 New:
-• With the frame options open, the frame strip keeps working: tap another frame, or add or duplicate one.
-• Hold a nudge arrow to keep moving: it speeds up, and the whole hold is one undo step.
+• Onion skin is now a tool with options of its own: how many frames before and after, opacity, whole frame or same layer, behind or in front, Tint, and a Peek button.
+• The palette row can be hidden (menu > View). Tap the current color to choose from the palette's swatches.
 Plus polishes.

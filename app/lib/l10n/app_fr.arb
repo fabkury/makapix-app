@@ -1019,7 +1019,7 @@
   "helpOnionFront": "Les autres images apparaissent par-dessus. Utile quand l'image n'a aucune zone transparente.",
   "helpOnionTint": "Teinte en rouge les images d'avant et en bleu celles d'après. Sinon, leurs couleurs s'affichent.",
   "helpOnionPeek": "Maintenez pour voir seulement l'image précédente. Relâchez pour revenir.",
-  "cmdOnionToggle": "Pelure d'oignon (oui/non)",
+  "cmdOnionToggle": "Activer ou désactiver la pelure",
   "optLayer": "Calque",
   "optSelection": "Sélection",
   "optFrame": "Image",
