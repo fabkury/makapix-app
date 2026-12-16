@@ -106,6 +106,7 @@ pub enum Op {
     Blur,
     Move,
     Line,
+    Curve,
     Rectangle,
     Ellipse,
     Triangle,
@@ -152,7 +153,7 @@ pub enum Op {
 
 impl Op {
     /// Every value, for tests that check the shell names each one.
-    pub const ALL: [Op; 51] = [
+    pub const ALL: [Op; 52] = [
         Op::Edit,
         Op::Pencil,
         Op::Brush,
@@ -165,6 +166,7 @@ impl Op {
         Op::Blur,
         Op::Move,
         Op::Line,
+        Op::Curve,
         Op::Rectangle,
         Op::Ellipse,
         Op::Triangle,
@@ -254,6 +256,7 @@ impl Op {
             Op::Blur => "blur",
             Op::Move => "move",
             Op::Line => "line",
+            Op::Curve => "curve",
             Op::Rectangle => "rectangle",
             Op::Ellipse => "ellipse",
             Op::Triangle => "triangle",

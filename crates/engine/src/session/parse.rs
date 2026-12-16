@@ -2,6 +2,7 @@
 //! (SPEC §9). The same DSL drives the CLI harness, unit tests, and recorded sessions.
 
 use super::mask::BitMask;
+use super::curve::Curve;
 use super::sprite::{parse_scale, Sprite};
 use super::{EchoSpan, FrameSet, LayerSet, ReplaceScope, Session};
 use crate::color::Rgba8;
@@ -250,6 +251,13 @@ pub enum Action {
     /// Stamp a color sprite at canvas (x, y), enlarged by the scale: self-contained, one
     /// undo step.
     SpriteStamp(i32, i32, u32, Sprite),
+    /// The curve draft (ADR 0094): open/replace, discard. A display-only preview the shell
+    /// never journals.
+    CurveDraft(Curve),
+    CurveDraftCancel,
+    /// Draw a chain of cubic segments in the primary color, the line width and AA:
+    /// self-contained, one undo step.
+    CurveStamp(Curve),
     MoveDraftBegin,
     MoveDraftBeginFrame,
     MoveDraftMove(i32, i32),
@@ -386,6 +394,7 @@ impl Session {
             BlurLayer => Op::Blur,
             MaskStamp(..) | MaskKeepLive(..) => Op::Text,
             SpriteStamp(..) | SpriteKeepLive(..) => Op::Emoji,
+            CurveStamp(_) => Op::Curve,
             SelectAll | SelectNone | InvertSelection | ExpandSelection(..) | ContractSelection(..)
             | SelectByAlpha(_) | SelectColorCursor | MoveSelection(..) | MoveSelectionBegin
             | MoveSelectionCommit => Op::Select,
@@ -451,6 +460,7 @@ impl Session {
             | SetScaleCleanEdge(_) | SetScaleCleanEdgeWidth(_) | SetEyedropSource(_)
             | SetSelectColorSource(_) | SetCopySource(_) | SetEraseIntensity(_)
             | SetEraseScope(_) | EyedropCursor | Copy | MaskDraft(..) | MaskDraftMove(..)
+            | CurveDraft(_) | CurveDraftCancel
             | MaskDraftCancel | SpriteDraft(..) | SpriteDraftMove(..) | SpriteDraftCancel
             | PreviewEffect(..) | CancelEffectPreview | CopyEffects(_)
             | LiveRedrawMask(..) | LiveRedrawSprite(..)
@@ -502,6 +512,10 @@ impl Session {
             SpriteStamp(..) | SpriteKeepLive(..) => {
                 vec![note.as_deref().filter(|n| !n.is_empty()).map(words)]
             }
+            CurveStamp(_) => vec![
+                Some(format!("c:{}", self.settings.primary.to_hex())),
+                Some(format!("px:{}", self.settings.line_width)),
+            ],
             ClearLayers(s) => vec![layers(s)],
             Outline(color, _, _, width, _) => {
                 vec![Some(format!("c:{}", color.to_hex())), Some(format!("px:{}", width))]
@@ -799,6 +813,9 @@ impl Session {
             SpriteDraftMove(dx, dy) => self.sprite_draft_move(dx, dy),
             SpriteDraftCancel => self.sprite_draft_cancel(),
             SpriteStamp(x, y, scale, sprite) => self.sprite_stamp(x, y, scale, sprite),
+            CurveDraft(c) => self.curve_draft_set(c),
+            CurveDraftCancel => self.curve_draft_cancel(),
+            CurveStamp(c) => self.curve_stamp(c),
             MoveDraftBegin => self.move_draft_begin(),
             MoveDraftBeginFrame => self.move_draft_begin_frame(),
             MoveDraftMove(dx, dy) => self.move_draft_move(dx, dy),
@@ -1530,6 +1547,9 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "SpriteDraftMove" => SpriteDraftMove(i32a(0)?, i32a(1)?),
         "SpriteDraftCancel" => SpriteDraftCancel,
         "SpriteStamp" => SpriteStamp(i32a(0)?, i32a(1)?, parse_scale(u32a(2)?)?, spritea(3)?),
+        "CurveDraft" => CurveDraft(Curve::parse(&args)?),
+        "CurveDraftCancel" => CurveDraftCancel,
+        "CurveStamp" => CurveStamp(Curve::parse(&args)?),
         "MoveDraftBegin" => MoveDraftBegin,
         "MoveDraftBeginFrame" => MoveDraftBeginFrame,
         "MoveDraftMove" => MoveDraftMove(i32a(0)?, i32a(1)?),

@@ -222,6 +222,10 @@ enum DraftAct {
     SpriteDraftMove(i8, i8),
     SpriteDraftCancel,
     SpriteStamp(i8, i8, u8, u8, u8, [u8; 8]),
+    /// A curve (ADR 0094): whether it closes, a start, and up to three segments of byte pairs.
+    CurveDraft(bool, [i8; 2], [[i8; 6]; 3], u8),
+    CurveDraftCancel,
+    CurveStamp(bool, [i8; 2], [[i8; 6]; 3], u8),
     /// Text and Emoji layers (ADR 0064): the Draft kept live, with two bytes of shell data,
     /// and the shell's redraw of a layer (which acts only while the history is empty).
     MaskKeepLive(i8, i8, u8, u8, [u8; 4], u32, [u8; 2]),
@@ -538,6 +542,21 @@ fn sprite_args(scale: u8, w: u8, h: u8, px: &[u8; 8]) -> String {
     format!("{},{},{},{}", 1 + scale % 4, w, h, hex)
 }
 
+/// The flat coordinate list of a curve (ADR 0094): `n % 4` segments, in quarter-pixel steps so
+/// a byte reaches past a small canvas; a closed one ends where it began.
+fn curve_args(closed: bool, p: &[i8; 2], segs: &[[i8; 6]; 3], n: u8) -> String {
+    let n = n as usize % 4;
+    let mut v: Vec<i32> = p.iter().map(|&c| c as i32 * 4).collect();
+    for s in &segs[..n] {
+        v.extend(s.iter().map(|&c| c as i32 * 4));
+    }
+    if closed && n > 0 {
+        let e = v.len() - 2;
+        (v[e], v[e + 1]) = (v[0], v[1]);
+    }
+    v.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",")
+}
+
 fn set(s: Set, n: usize) -> String {
     let lo = idx(s.0, n);
     let hi = lo + (s.1 % 4) as usize;
@@ -695,6 +714,9 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::SpriteDraftMove(dx, dy) => l(format!("SpriteDraftMove({},{})", dx, dy)),
             DraftAct::SpriteDraftCancel => l("SpriteDraftCancel()".into()),
             DraftAct::SpriteStamp(x, y, s, w, h, px) => l(format!("SpriteStamp({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
+            DraftAct::CurveDraft(c, p, s, n) => l(format!("CurveDraft({})", curve_args(*c, p, s, *n))),
+            DraftAct::CurveDraftCancel => l("CurveDraftCancel()".into()),
+            DraftAct::CurveStamp(c, p, s, n) => l(format!("CurveStamp({})", curve_args(*c, p, s, *n))),
             DraftAct::MaskKeepLive(x, y, w, h, bits, c, d) => l(format!(
                 "MaskKeepLive({},{},{},#{:08X},{:02x}{:02x}{})",
                 x,

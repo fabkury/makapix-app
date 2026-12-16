@@ -24,6 +24,7 @@ mod effects; // the Effect verbs and their unjournaled preview (ADR 0064)
 mod checkpoint; // replay checkpoints (Journal scrubbing) — same private-state seam as canvas
 mod frames; // frame-set batch verbs (ADR 0031) — same seam
 mod layers; // layer-set batch verbs (ADR 0033) — same seam
+mod curve; // the curve stamp and its unjournaled draft (ADR 0094)
 mod sprite; // the sprite stamp and its unjournaled draft (ADR 0059)
 mod onion; // onion skin ghosts and the flip (ADR 0087): view state, no verbs
 mod mask; // the mask stamp and its unjournaled draft (ADR 0039) — same seam
@@ -270,6 +271,9 @@ enum RepeatOp {
     /// A sprite stamp (ADR 0060): the sprite, its scale, and its CANVAS position. Symmetry and
     /// the selection are live at Repeat time, as for the mask stamp.
     Sprite { sprite: sprite::Sprite, scale: u32, pos: Point },
+    /// A curve (ADR 0094): its CANVAS points, color, Width and AA frozen at the commit. The
+    /// selection, Mirror and Wrap are live.
+    Curve { curve: curve::Curve, color: Rgba8, lw: u16, aa: bool },
     /// A Move tool commit (ADR 0042): the draft's total offset, its scope (Frame or Layer mode),
     /// and Wrap, all frozen at the commit. What moves is live: the active frame and layer, the
     /// Move group, the locks, and the selection WHERE IT IS at Repeat time (after a selection
@@ -486,6 +490,7 @@ impl RepeatOp {
             RepeatOp::Outline { .. } => "Outline",
             RepeatOp::Mask { .. } => "Stamp",
             RepeatOp::Sprite { .. } => "Sprite",
+            RepeatOp::Curve { .. } => "Curve",
             RepeatOp::Move { .. } => "Move",
             RepeatOp::Erase { .. } => "Erase",
             RepeatOp::Invert { .. } => "Invert",
@@ -543,6 +548,7 @@ impl RepeatOp {
             ),
             RepeatOp::Erase { intensity, .. } if *intensity != 255 => format!("kv:intensity,{}", intensity),
             RepeatOp::Mask { color, .. } => format!("c:{}", color.to_hex()),
+            RepeatOp::Curve { color, lw, .. } => detail_of(&[format!("c:{}", color.to_hex()), format!("px:{}", lw)]),
             RepeatOp::Effect(kind) => format!("fx:{}", kind.name()),
             _ => String::new(),
         }
@@ -565,6 +571,7 @@ impl RepeatOp {
             RepeatOp::Outline { .. } => Op::Outline,
             RepeatOp::Mask { .. } => Op::Text,
             RepeatOp::Sprite { .. } => Op::Emoji,
+            RepeatOp::Curve { .. } => Op::Curve,
             RepeatOp::Move { .. } => Op::Move,
             RepeatOp::Erase { .. } => Op::Eraser,
             RepeatOp::Invert { .. } => Op::Invert,
@@ -629,6 +636,9 @@ impl RepeatOp {
                 colors[..] == a[..] && scope == b && dither == c
             }
             (Sprite { sprite, scale, pos }, Sprite { sprite: a, scale: b, pos: c }) => sprite == a && scale == b && pos == c,
+            (Curve { curve, color, lw, aa }, Curve { curve: a, color: b, lw: c, aa: d }) => {
+                curve == a && color == b && lw == c && aa == d
+            }
             (Effect(k), Effect(a)) => k == a,
             (KeepLive(s), KeepLive(a)) => s.same(a),
             _ => false,
@@ -644,7 +654,8 @@ impl RepeatOp {
             RepeatOp::Scale { sx, sy, .. } => (vec![*sx, *sy], vec![]),
             RepeatOp::Flip { horizontal } => (vec![*horizontal as u8 as f32], vec![]),
             RepeatOp::Sprite { scale, .. } => (vec![*scale as f32], vec![]),
-            RepeatOp::Bucket { color, .. } | RepeatOp::Outline { color, .. } | RepeatOp::Mask { color, .. } => {
+            RepeatOp::Bucket { color, .. } | RepeatOp::Outline { color, .. } | RepeatOp::Mask { color, .. }
+            | RepeatOp::Curve { color, .. } => {
                 (vec![], vec![*color])
             }
             RepeatOp::Shape { color, kind, .. } => (
@@ -894,6 +905,8 @@ pub struct Session {
     /// The open sprite draft (ADR 0059): the same kind of display-only preview, for a color
     /// sprite. See `session/sprite.rs`.
     sprite_draft: Option<sprite::SpriteDraft>,
+    /// The open curve draft (ADR 0094): likewise, for the Curve tool. See `session/curve.rs`.
+    curve_draft: Option<curve::Curve>,
     rng: SeededRng,
     clock: VirtualClock,
     playing: bool,
@@ -1053,6 +1066,7 @@ impl Session {
             paste_draft: None,
             mask_draft: None,
             sprite_draft: None,
+            curve_draft: None,
             rng: SeededRng::default(),
             clock: VirtualClock::default(),
             playing: false,
@@ -1384,6 +1398,7 @@ impl Session {
             .or_else(|| self.held_edit_preview_frame()) // likewise a Text or Emoji layer
             .or_else(|| self.mask_draft_preview_frame())
             .or_else(|| self.sprite_draft_preview_frame())
+            .or_else(|| self.curve_draft_preview_frame())
             .or_else(|| self.move_draft_preview_frame())
             .or_else(|| self.rotate_draft_preview_frame())
             .or_else(|| self.scale_draft_preview_frame())
@@ -1411,6 +1426,7 @@ impl Session {
         self.draw_tool_preview(&mut buf, frame);
         self.mask_draft_paint_raw(&mut buf); // only on an uneditable layer (see session/mask.rs)
         self.sprite_draft_paint_raw(&mut buf); // likewise (see session/sprite.rs)
+        self.curve_draft_paint_raw(&mut buf); // likewise (see session/curve.rs)
         self.finish_display(buf)
     }
 
@@ -1920,7 +1936,7 @@ impl Session {
         let st = self.doc.storage();
         let og = self.doc.origin();
         let extra = format!(
-            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"sprite_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\",\"can_paste_effects\":{}",
+            ",\"has_clipboard\":{},\"clipboard_gen\":{},\"clipboard_size\":{},\"paste\":{},\"move_draft\":{},\"rotate_draft\":{},\"scale_draft\":{},\"mask_draft\":{},\"sprite_draft\":{},\"curve_draft\":{},\"stroke_draft\":{},\"storage\":[{},{}],\"origin\":[{},{}],\"overscan\":{},\"can_repeat\":{},\"repeat_label\":{},\"echo\":{},\"symmetry\":\"{}\",\"wrap\":\"{}\",\"can_paste_effects\":{}",
             self.clipboard.is_some(),
             self.clipboard_gen,
             match self.clipboard_size() {
@@ -1933,6 +1949,7 @@ impl Session {
             scale_draft,
             rect(self.mask_draft_rect()),
             rect(self.sprite_draft_rect()),
+            self.curve_draft_segments().map_or("null".to_string(), |n| n.to_string()),
             self.coat_draft_steps.len(), // strokes in the open Stroke Draft; 0 = none (ADR 0046)
             st.w,
             st.h,
@@ -4617,6 +4634,12 @@ impl Session {
                 }
                 self.stamp_sprite_recorded(&sprite, scale, pos);
             }
+            RepeatOp::Curve { curve, color, lw, aa } => {
+                if !self.active_writable() {
+                    return;
+                }
+                self.stamp_curve_recorded(&curve, color, lw, aa);
+            }
             RepeatOp::KeepLive(seed) => self.plant_live(&seed, "Repeat"),
             RepeatOp::Effect(kind) => self.give_effect(kind),
             RepeatOp::Move { off, frame_scope, wrap } => {
@@ -6115,6 +6138,7 @@ impl Session {
         self.paste_draft = None;
         self.mask_draft = None;
         self.sprite_draft = None;
+        self.curve_draft = None;
         // A Stroke Draft's coat is laid out over the old canvas rect (ADR 0046).
         self.coat_draft = None;
         self.coat_draft_steps.clear();

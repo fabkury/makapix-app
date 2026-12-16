@@ -614,6 +614,157 @@ pub fn thick_line_aa(a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i3
     plot_aa(bb, &inside, None, &mut plot);
 }
 
+/// How finely the curve verbs place a point: steps per pixel (ADR 0094).
+pub const CURVE_UNIT: i32 = 16;
+
+/// One cubic segment of a curve, in pixels. Plain f64 arithmetic in a fixed order, so every
+/// platform lands on the same pixels.
+struct Cubic([(f64, f64); 4]);
+
+impl Cubic {
+    fn all(pts: &[Point]) -> impl Iterator<Item = Cubic> + '_ {
+        let f = |p: Point| (p.x as f64 / CURVE_UNIT as f64, p.y as f64 / CURVE_UNIT as f64);
+        (0..(pts.len().max(1) - 1) / 3).map(move |i| Cubic([0, 1, 2, 3].map(|k| f(pts[i * 3 + k]))))
+    }
+    fn at(&self, t: f64) -> (f64, f64) {
+        let u = 1.0 - t;
+        let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+        let p = &self.0;
+        (a * p[0].0 + b * p[1].0 + c * p[2].0 + d * p[3].0, a * p[0].1 + b * p[1].1 + c * p[2].1 + d * p[3].1)
+    }
+    /// An upper bound of the distance covered per unit of `t`.
+    fn speed(&self) -> f64 {
+        let p = &self.0;
+        let leg = |i: usize| { let (x, y) = (p[i + 1].0 - p[i].0, p[i + 1].1 - p[i].1); (x * x + y * y).sqrt() };
+        3.0 * leg(0).max(leg(1)).max(leg(2))
+    }
+    /// An upper bound of the second derivative: how hard the segment bends.
+    fn bend(&self) -> f64 {
+        let p = &self.0;
+        let d = |i: usize| {
+            let (x, y) = (p[i].0 - 2.0 * p[i + 1].0 + p[i + 2].0, p[i].1 - 2.0 * p[i + 1].1 + p[i + 2].1);
+            (x * x + y * y).sqrt()
+        };
+        6.0 * d(0).max(d(1))
+    }
+}
+
+/// The pixels a curve passes through, in order, one step of at most one pixel apart. A pixel
+/// that only turns a corner between two diagonal neighbors is left out, so the line stays one
+/// pixel thin; what remains is 8-connected and still holds a 4-connected fill.
+fn curve_cells(pts: &[Point]) -> Vec<Point> {
+    let cell = |(x, y): (f64, f64)| Point::new((x + 0.5).floor() as i32, (y + 0.5).floor() as i32);
+    let Some(&first) = pts.first() else { return Vec::new() };
+    let mut out = vec![cell((first.x as f64 / CURVE_UNIT as f64, first.y as f64 / CURVE_UNIT as f64))];
+    let corner = |a: Point, b: Point, c: Point| {
+        (a.x - c.x).abs() == 1 && (a.y - c.y).abs() == 1 && (b.x == a.x || b.y == a.y)
+    };
+    for s in Cubic::all(pts) {
+        // Four samples a pixel: fine enough that no pixel the curve really crosses is missed.
+        let n = (s.speed() * 4.0).ceil().max(1.0) as u32;
+        for i in 1..=n {
+            let c = cell(s.at(i as f64 / n as f64));
+            if out[out.len() - 1] == c {
+                continue;
+            }
+            if out.len() >= 2 && corner(out[out.len() - 2], out[out.len() - 1], c) {
+                out.pop();
+            }
+            out.push(c);
+        }
+    }
+    // A loop starts and ends on one pixel, which may be such a corner too.
+    let n = out.len();
+    if n > 3 && out[0] == out[n - 1] && corner(out[n - 2], out[0], out[1]) {
+        out.pop();
+        out.remove(0);
+    }
+    out
+}
+
+/// A curve `thickness` pixels wide: the round stamp of that size swept along [`curve_cells`].
+/// `pts` is a chain of cubic segments in [`CURVE_UNIT`] steps (one point, then three per
+/// segment); one point alone is a dot. A pixel may be plotted more than once.
+pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
+    let cells = curve_cells(pts);
+    if thickness <= 1 {
+        for c in cells {
+            plot(c.x, c.y);
+        }
+        return;
+    }
+    let span = Span::of(thickness);
+    // The stamp as one run of pixels per row.
+    let mut rows: Vec<(i32, i32)> = vec![(i32::MAX, i32::MIN); span.width() as usize];
+    stamp_disc(Point::new(0, 0), span, span, |x, y| {
+        let r = &mut rows[(y - span.lo) as usize];
+        *r = (r.0.min(x), r.1.max(x));
+    });
+    let mut prev: Option<Point> = None;
+    for c in cells {
+        for (j, &(lo, hi)) in rows.iter().enumerate() {
+            if lo > hi {
+                continue;
+            }
+            let y = c.y + span.lo + j as i32;
+            // Only what the stamp one pixel back did not already cover.
+            let old = prev
+                .and_then(|p: Point| rows.get(usize::try_from(y - span.lo - p.y).ok()?).map(|r| (r.0, r.1, p.x)))
+                .filter(|r| r.0 <= r.1)
+                .map(|(a, b, x)| (a + x, b + x));
+            for x in c.x + lo..=c.x + hi {
+                if old.is_none_or(|(a, b)| x < a || x > b) {
+                    plot(x, y);
+                }
+            }
+        }
+        prev = Some(c);
+    }
+}
+
+/// The anti-aliased twin of [`curve`]: coverage falls off over the one pixel around the edge
+/// of a band `thickness` wide, round at both ends. Even widths lean toward +x/+y as the round
+/// stamp does. A pixel may be plotted more than once; the highest coverage is the right one.
+pub fn curve_aa(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+    let t = thickness.max(1);
+    let r = t as f64 / 2.0;
+    let lean = if t % 2 == 0 { 0.5 } else { 0.0 };
+    let mut piece = |a: (f64, f64), b: (f64, f64)| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let l2 = dx * dx + dy * dy;
+        let reach = r + 0.5;
+        for y in (a.1.min(b.1) - reach).floor() as i32..=(a.1.max(b.1) + reach).ceil() as i32 {
+            for x in (a.0.min(b.0) - reach).floor() as i32..=(a.0.max(b.0) + reach).ceil() as i32 {
+                let (px, py) = (x as f64 - a.0, y as f64 - a.1);
+                let k = if l2 > 0.0 { ((px * dx + py * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                let (ex, ey) = (px - k * dx, py - k * dy);
+                let c = (reach - (ex * ex + ey * ey).sqrt()).min(1.0);
+                if c > 0.0 {
+                    plot(x, y, (c * 255.0 + 0.5) as u8);
+                }
+            }
+        }
+    };
+    let at = |(x, y): (f64, f64)| (x + lean, y + lean);
+    if let [p, ..] = pts {
+        let p = at((p.x as f64 / CURVE_UNIT as f64, p.y as f64 / CURVE_UNIT as f64));
+        piece(p, p);
+    }
+    for s in Cubic::all(pts) {
+        // Straight pieces within 1/16 px of the curve, none much longer than the band is wide
+        // (a long diagonal piece would visit a whole square of pixels it never touches).
+        let flat = (s.bend() * 2.0).sqrt().ceil();
+        let short = (s.speed() / (t.max(8) as f64)).ceil();
+        let n = flat.max(short).max(1.0) as u32;
+        let mut a = at(s.at(0.0));
+        for i in 1..=n {
+            let b = at(s.at(i as f64 / n as f64));
+            piece(a, b);
+            a = b;
+        }
+    }
+}
+
 /// Shared geometry of the AA Rectangle/Ellipse: continuous center (pixel centers), det-rotated
 /// local frame, half-extents padded +0.5, and the world AABB. Mirrors [`rotated_shape`]'s
 /// derivation (including the 0.5 floor) with `det_sincos` in place of libm.
