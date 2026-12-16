@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/wall-hero.png" alt="Nothing left out: a complete pixel art and animation studio, with a 512 px canvas, 1,024 frames, 128 layers and 34 tools" width="240">&nbsp;
+  <img src="docs/media/wall-hero.png" alt="Nothing left out: a complete pixel art and animation studio, with a 2,048 px canvas, 1,024 frames, 128 layers and 34 tools" width="240">&nbsp;
   <img src="docs/media/wall-animation.png" alt="1,024 frames with 128 layers on each: onion skin, per-frame timing, 128 undos per frame, batch edit" width="240">&nbsp;
   <img src="docs/media/wall-club.png" alt="Then show it: post from the Makapix Editor to Makapix Club, react and remix" width="240">
 </p>
@@ -40,7 +40,7 @@ it follows your phone's language, and Settings → Language picks another one.
 The built-in **Makapix Editor** is a serious tool for making animated pixel art:
 
 - **Animation first** — up to 1024 frames on a thumbnail timeline, with live playback while you edit.
-- **Room to work** — canvases up to 512×512, up to 128 layers, and deep undo (128 steps per frame).
+- **Room to work** — canvases up to 2048×2048 (or longer and narrower, up to 4096 on a side), up to 128 layers, and deep undo (128 steps per frame).
 - **A full toolbox** — pencil, brush, airbrush, eraser, fill, gradient, dodge & burn, blur, HSV and
   brightness adjustment, flip, rotate, resize, rectangle/oval/lasso selections, move & copy, a color
   picker, and a ruler that measures distances and angles.
