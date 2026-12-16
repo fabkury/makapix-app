@@ -1515,7 +1515,7 @@ impl Session {
             }
         }
         match self.tool {
-            ToolKind::Line => crate::raster::thick_line(a, b, lw, |x, y| buf.blend_over(x, y, color)),
+            ToolKind::Line => crate::raster::round_line(a, b, lw, |x, y| buf.blend_over(x, y, color)),
             ToolKind::Rectangle => {
                 if fill {
                     crate::raster::rect_filled(a, b, |x, y| buf.blend_over(x, y, color));
@@ -10250,7 +10250,7 @@ AddLayer()")).unwrap();
         let mut s = Session::new(16, 16);
         s.settings.primary = Rgba8::WHITE;
         s.tool = ToolKind::Line;
-        s.settings.line_width = 3; // square stamp radius 1 → 3px-thick line
+        s.settings.line_width = 3; // a 3 px round stamp → 3px-thick line
         s.shape_set(2, 8, 12, 8); // horizontal line at y=8
         s.shape_commit();
         // a 3px-thick horizontal line covers y = 7, 8, 9 at the interior

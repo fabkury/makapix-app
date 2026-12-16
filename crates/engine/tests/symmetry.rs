@@ -327,7 +327,8 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "line_aa_v_explicit_axis",
         "NewDocument(24,24)\nSelectTool(Line); SetPrimaryColor(#00FF00FF); SetLineWidth(2); SetAA(true); SetSymmetry(v,c,9)\nShapeSet(1,1,22,3); ShapeCommit()",
-        "24ec2b8bdfb0a1ed622e1c77ed4bc44d",
+        // Re-pinned 2026-12-16: the Line tool sweeps a round stamp (ADR 0094, announced).
+        "942401e775c372255e854a28f4bfea09",
     ),
     (
         "ellipse_outline_both",

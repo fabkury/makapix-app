@@ -85,7 +85,8 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "line_w4",
         "NewDocument(24,24)\nSelectTool(Line); SetPrimaryColor(#FF0000FF); SetLineWidth(4)\nPointerDown(3,20); PointerMove(20,5); PointerUp()",
-        "f49fb9750a528504ad290c52dc83adda",
+        // Re-pinned 2026-12-16: the Line tool sweeps a round stamp (ADR 0094, announced).
+        "97af9ecdf9be6124e40e9e415fc68816",
     ),
     (
         "rect_fill",

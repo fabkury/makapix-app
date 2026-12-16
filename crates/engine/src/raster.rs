@@ -31,7 +31,8 @@ pub fn line(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
 }
 
 /// A line of the given pixel `thickness`: a `thickness × thickness` block swept along the Bresenham
-/// line (thickness 1 = a plain hairline). Used by the Line tool's Width and the outline stroker.
+/// line (thickness 1 = a plain hairline). Used by the outline stroker; the Line tool is round
+/// ([`round_line`]).
 /// The block is sized to the *exact* thickness so every unit adds one pixel of width — a centered
 /// odd-radius stamp (side `2r+1`) would instead collapse each even thickness onto the odd below it.
 /// Even widths bias half a pixel toward +x/+y, the closest the integer grid allows to centered.
@@ -569,49 +570,69 @@ pub fn stamp_disc_aa(c: Point, sx: Span, sy: Span, mut plot: impl FnMut(i32, i32
     plot_aa(bb, &inside, None, &mut plot);
 }
 
-/// AA thick line: an oriented rectangle around the segment's pixel centers — perpendicular
-/// half-widths carry [`thick_line`]'s asymmetric `lo = -(t-1)/2, hi = t/2` convention (+0.5
-/// pad each side), ends extended 0.5 past the endpoint centers (square caps, matching the
-/// binary silhouette's reach). `a == b` degenerates to the binary point-block's box.
-pub fn thick_line_aa(a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
-    let t = thickness.max(1);
-    let (wl, wr) = (((t - 1) / 2) as f64 + 0.5, (t / 2) as f64 + 0.5);
-    let (ax, ay) = (a.x as f64 + 0.5, a.y as f64 + 0.5);
-    let (dxw, dyw) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
-    let d2 = dxw * dxw + dyw * dyw;
-    if d2 == 0.0 {
-        // The binary point stamp is the block a+lo ..= a+hi in both axes.
-        let (lo, hi) = (-((t - 1) / 2) as f64, (t / 2) as f64);
-        let inside = move |sx: f64, sy: f64| {
-            sx - ax >= lo - 0.5 && sx - ax <= hi + 0.5 && sy - ay >= lo - 0.5 && sy - ay <= hi + 0.5
-        };
-        let bb = (
-            (ax + lo - 0.5).floor() as i32,
-            (ay + lo - 0.5).floor() as i32,
-            (ax + hi + 0.5).ceil() as i32,
-            (ay + hi + 0.5).ceil() as i32,
-        );
-        plot_aa(bb, &inside, None, &mut plot);
+/// The Line tool's line (ADR 0094, amended 2026-12-16): the round stamp of `thickness` swept
+/// along the Bresenham line, so the line is as wide at every angle and round at both ends.
+/// Thickness 1 is the plain hairline. Every pixel is plotted once.
+pub fn round_line(a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i32, i32)) {
+    if thickness <= 1 {
+        line(a, b, plot);
         return;
     }
-    let len = d2.sqrt();
-    let inside = move |sx: f64, sy: f64| {
-        let (px, py) = (sx - ax, sy - ay);
-        let along = px * dxw + py * dyw; // ∈ [0, d2] between the endpoint centers
-        if along < -0.5 * len || along > d2 + 0.5 * len {
-            return false;
+    let span = Span::of(thickness);
+    let top = a.y.min(b.y) + span.lo;
+    // The stamp is convex and the line straight, so each row it covers is one run of pixels.
+    let mut rows = vec![(i32::MAX, i32::MIN); ((a.y - b.y).abs() + span.width()) as usize];
+    let stamp = disc_rows(span);
+    line(a, b, |x, y| {
+        for (j, &(lo, hi)) in stamp.iter().enumerate() {
+            let r = &mut rows[(y + span.lo - top) as usize + j];
+            *r = (r.0.min(x + lo), r.1.max(x + hi));
         }
-        let cross = px * dyw - py * dxw; // signed: + toward one perpendicular, − the other
-        cross <= wl * len && cross >= -wr * len
-    };
-    let w = wl.max(wr) + 0.5;
-    let bb = (
-        (ax.min(ax + dxw) - w - 1.0).floor() as i32,
-        (ay.min(ay + dyw) - w - 1.0).floor() as i32,
-        (ax.max(ax + dxw) + w + 1.0).ceil() as i32,
-        (ay.max(ay + dyw) + w + 1.0).ceil() as i32,
-    );
-    plot_aa(bb, &inside, None, &mut plot);
+    });
+    for (j, (lo, hi)) in rows.into_iter().enumerate() {
+        for x in lo..=hi {
+            plot(x, top + j as i32);
+        }
+    }
+}
+
+/// The anti-aliased twin of [`round_line`], drawn as [`curve_aa`] draws its pieces. Every pixel
+/// is plotted once.
+pub fn round_line_aa(a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32, u8)) {
+    band_aa((a.x as f64, a.y as f64), (b.x as f64, b.y as f64), thickness, plot);
+}
+
+/// The round stamp over `span` as one run of pixels, `(lo, hi)` from the anchor, per row.
+fn disc_rows(span: Span) -> Vec<(i32, i32)> {
+    let mut rows = vec![(i32::MAX, i32::MIN); span.width() as usize];
+    stamp_disc(Point::new(0, 0), span, span, |x, y| {
+        let r = &mut rows[(y - span.lo) as usize];
+        *r = (r.0.min(x), r.1.max(x));
+    });
+    rows
+}
+
+/// A straight band from `a` to `b` (pixel coordinates, a whole number is a pixel's center),
+/// `thickness` wide and round at both ends. Coverage falls off over the one pixel around its
+/// edge. An even thickness leans toward +x/+y as the round stamp does.
+fn band_aa(a: (f64, f64), b: (f64, f64), thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+    let t = thickness.max(1);
+    let lean = if t % 2 == 0 { 0.5 } else { 0.0 };
+    let (a, b) = ((a.0 + lean, a.1 + lean), (b.0 + lean, b.1 + lean));
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let l2 = dx * dx + dy * dy;
+    let reach = t as f64 / 2.0 + 0.5;
+    for y in (a.1.min(b.1) - reach).floor() as i32..=(a.1.max(b.1) + reach).ceil() as i32 {
+        for x in (a.0.min(b.0) - reach).floor() as i32..=(a.0.max(b.0) + reach).ceil() as i32 {
+            let (px, py) = (x as f64 - a.0, y as f64 - a.1);
+            let k = if l2 > 0.0 { ((px * dx + py * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            let (ex, ey) = (px - k * dx, py - k * dy);
+            let c = (reach - (ex * ex + ey * ey).sqrt()).min(1.0);
+            if c > 0.0 {
+                plot(x, y, (c * 255.0 + 0.5) as u8);
+            }
+        }
+    }
 }
 
 /// How finely the curve verbs place a point: steps per pixel (ADR 0094).
@@ -694,12 +715,7 @@ pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
         return;
     }
     let span = Span::of(thickness);
-    // The stamp as one run of pixels per row.
-    let mut rows: Vec<(i32, i32)> = vec![(i32::MAX, i32::MIN); span.width() as usize];
-    stamp_disc(Point::new(0, 0), span, span, |x, y| {
-        let r = &mut rows[(y - span.lo) as usize];
-        *r = (r.0.min(x), r.1.max(x));
-    });
+    let rows = disc_rows(span);
     let mut prev: Option<Point> = None;
     for c in cells {
         for (j, &(lo, hi)) in rows.iter().enumerate() {
@@ -726,40 +742,20 @@ pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
 /// of a band `thickness` wide, round at both ends. Even widths lean toward +x/+y as the round
 /// stamp does. A pixel may be plotted more than once; the highest coverage is the right one.
 pub fn curve_aa(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
-    let t = thickness.max(1);
-    let r = t as f64 / 2.0;
-    let lean = if t % 2 == 0 { 0.5 } else { 0.0 };
-    let mut piece = |a: (f64, f64), b: (f64, f64)| {
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let l2 = dx * dx + dy * dy;
-        let reach = r + 0.5;
-        for y in (a.1.min(b.1) - reach).floor() as i32..=(a.1.max(b.1) + reach).ceil() as i32 {
-            for x in (a.0.min(b.0) - reach).floor() as i32..=(a.0.max(b.0) + reach).ceil() as i32 {
-                let (px, py) = (x as f64 - a.0, y as f64 - a.1);
-                let k = if l2 > 0.0 { ((px * dx + py * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
-                let (ex, ey) = (px - k * dx, py - k * dy);
-                let c = (reach - (ex * ex + ey * ey).sqrt()).min(1.0);
-                if c > 0.0 {
-                    plot(x, y, (c * 255.0 + 0.5) as u8);
-                }
-            }
-        }
-    };
-    let at = |(x, y): (f64, f64)| (x + lean, y + lean);
     if let [p, ..] = pts {
-        let p = at((p.x as f64 / CURVE_UNIT as f64, p.y as f64 / CURVE_UNIT as f64));
-        piece(p, p);
+        let p = (p.x as f64 / CURVE_UNIT as f64, p.y as f64 / CURVE_UNIT as f64);
+        band_aa(p, p, thickness, &mut plot);
     }
     for s in Cubic::all(pts) {
         // Straight pieces within 1/16 px of the curve, none much longer than the band is wide
         // (a long diagonal piece would visit a whole square of pixels it never touches).
         let flat = (s.bend() * 2.0).sqrt().ceil();
-        let short = (s.speed() / (t.max(8) as f64)).ceil();
+        let short = (s.speed() / (thickness.max(8) as f64)).ceil();
         let n = flat.max(short).max(1.0) as u32;
-        let mut a = at(s.at(0.0));
+        let mut a = s.at(0.0);
         for i in 1..=n {
-            let b = at(s.at(i as f64 / n as f64));
-            piece(a, b);
+            let b = s.at(i as f64 / n as f64);
+            band_aa(a, b, thickness, &mut plot);
             a = b;
         }
     }
@@ -1058,17 +1054,40 @@ mod tests {
     }
 
     #[test]
-    fn thick_line_aa_horizontal_matches_the_binary_band() {
-        // A horizontal w1 line: the center row is full, the rows above/below empty (the
-        // continuous band edge lands exactly on pixel boundaries — no smear on the axis).
-        let m = covers(|p| thick_line_aa(Point::new(2, 5), Point::new(9, 5), 1, |x, y, cv| p(x, y, cv)));
+    fn round_line_aa_horizontal_matches_the_binary_band() {
+        // A horizontal w1 line: the center row is full, the rows above/below empty (no smear on
+        // the axis).
+        let m = covers(|p| round_line_aa(Point::new(2, 5), Point::new(9, 5), 1, |x, y, cv| p(x, y, cv)));
         for x in 2..=9 {
             assert_eq!(m.get(&(x, 5)).copied(), Some(255), "center row full at x={x}");
         }
         assert!(m.get(&(5, 4)).is_none() && m.get(&(5, 6)).is_none(), "w1 stays one row on-axis");
         // The diagonal case does anti-alias.
-        let d = covers(|p| thick_line_aa(Point::new(0, 0), Point::new(9, 6), 1, |x, y, cv| p(x, y, cv)));
+        let d = covers(|p| round_line_aa(Point::new(0, 0), Point::new(9, 6), 1, |x, y, cv| p(x, y, cv)));
         assert!(d.values().any(|&c| c > 0 && c < 255), "diagonal line has partial rim coverage");
+    }
+
+    /// The Line tool's line is exactly the round stamp swept along Bresenham's line, each pixel
+    /// plotted once (a translucent color must not deepen), at every width and angle.
+    #[test]
+    fn round_line_is_the_swept_round_stamp() {
+        use std::collections::BTreeSet;
+        let a = Point::new(40, 40);
+        for t in 1..=12 {
+            let s = Span::of(t);
+            for (dx, dy) in [(0, 0), (17, 0), (0, -17), (15, 15), (-15, 15), (19, 7), (-19, 7), (5, -21), (-1, 13), (23, -1)] {
+                let b = Point::new(a.x + dx, a.y + dy);
+                let mut swept = BTreeSet::new();
+                line(a, b, |x, y| stamp_disc(Point::new(x, y), s, s, |x, y| {
+                    swept.insert((x, y));
+                }));
+                let mut got = Vec::new();
+                round_line(a, b, t, |x, y| got.push((x, y)));
+                let set: BTreeSet<_> = got.iter().copied().collect();
+                assert_eq!(set.len(), got.len(), "width {t} to {dx},{dy}: a pixel twice");
+                assert_eq!(set, swept, "width {t} to {dx},{dy}");
+            }
+        }
     }
 
     #[test]

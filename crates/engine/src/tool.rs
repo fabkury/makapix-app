@@ -1614,7 +1614,7 @@ pub fn shape_cover_aa(
 ) {
     let lw = line_width.max(1) as i32;
     match kind {
-        ToolKind::Line => raster::thick_line_aa(a, b, lw, plot),
+        ToolKind::Line => raster::round_line_aa(a, b, lw, plot),
         ToolKind::Rectangle => raster::rect_aa(a, b, rot, fill, lw, plot),
         ToolKind::Ellipse => raster::ellipse_aa(a, b, rot, fill, lw, plot),
         ToolKind::Triangle => raster::triangle_aa(a, b, rot, tip, fill, lw, plot),
@@ -1670,7 +1670,7 @@ pub fn shape_plots(
         }
     }
     match kind {
-        ToolKind::Line => raster::thick_line(a, b, lw, &mut f),
+        ToolKind::Line => raster::round_line(a, b, lw, &mut f),
         ToolKind::Rectangle => {
             if fill {
                 raster::rect_filled(a, b, &mut f)
@@ -1823,7 +1823,7 @@ pub fn draw_shape(
         }
     }
     match kind {
-        ToolKind::Line => raster::thick_line(a, b, lw, &mut f),
+        ToolKind::Line => raster::round_line(a, b, lw, &mut f),
         ToolKind::Rectangle => {
             if fill {
                 raster::rect_filled(a, b, &mut f)

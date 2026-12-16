@@ -59,12 +59,25 @@ Width. The curve is a Draft, with the Commit pill. One rule covers the canvas:
 - **Each pixel is covered once**, so a translucent curve does not deepen where it crosses itself.
 - **Width 1 stays one pixel thin:** a pixel that only turns a corner between two diagonal neighbors is
   left out. What remains still holds a fill, at every width.
-- The line is the round stamp of the Width (ADR 0036) swept along the curve, where Line sweeps a square
-  one: a square makes a curve's thickness vary with its direction.
+- The line is the round stamp of the Width (ADR 0036) swept along the curve: a square one would make
+  its thickness vary with its direction.
 - **AA** is the distance to the curve, not the sixteen-by-sixteen sampling of ADR 0008, which would cost
   a full sweep of the pixels for every short piece. An even Width leans toward +x/+y either way.
 - Plain f64 arithmetic in a fixed order, no libm: the same pixels on every platform.
 - At most 256 stretches; the shell stops at 200 points. Points reach one canvas past an edge, arms two.
+
+## The Line tool is round too
+
+**User decision, 2026-12-16**, the same day: the Line tool swept a square brush, so a line was up to 1.4
+times as thick on a diagonal as on the axes, and square-ended. It now sweeps the round stamp, like the
+Curve (`raster::round_line`, `round_line_aa`).
+
+- Width 1 without AA is the same line as before, pixel for pixel. Every other line changes.
+- **Old Journals replay differently**, accepted by the user. The Journal epoch is 13 (ADR 0015).
+- Shape outlines are not the Line tool and keep the square brush and their sharp corners.
+- A Live Line layer takes the new look the next time it is redrawn from its settings.
+- Each pixel is now painted once. The square sweep painted most pixels of a wide line several times, so
+  a translucent one came out darker than its color.
 
 ## Mine, not asked
 
