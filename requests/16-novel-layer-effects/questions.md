@@ -1,0 +1,47 @@
+# Questions and answers
+
+Asked 2026-12-16, after reading `docs/live-layers/DESIGN.md`, ADR 0064, `crates/engine/src/fx.rs`
+and `docs/editor-gaps/INVENTORY.md`. The beta has ten Effects: Outline, Drop shadow, Color overlay,
+Gradient overlay, Transform, HSV, Levels, Brightness/Contrast, Invert, Palettize.
+
+## Round 1
+
+**1. Limits.** Today an Effect is a pure function of its own layer's pixels. Which limits may the
+brainstorm cross? Options: see time (recommended), see the layers below, see other frames, none.
+
+**A.** See time, see the layers below, and see other frames.
+
+**2. Priority.** What should ideas be judged by first? Options: saves tedious handwork
+(recommended), novelty, instant fun, balanced mix.
+
+**A.** Novelty.
+
+**3. Colors.** How strict is "pixel-art-ready" about colors? Options: few colors always
+(recommended), prefer few but allow blends, no color rule.
+
+**A.** No color rule: pixel-sharp shapes are enough; Palettize can be added after.
+
+**4. Deliverable.** Options: doc with before/after pictures (recommended), written doc only, short
+list in chat.
+
+**A.** Doc with before/after pictures, drawn by a throwaway script in this folder.
+
+## Round 2
+
+**5. Still art.** What does a moving Effect do on a drawing with one frame? Options: offer to make
+frames (recommended), show one still moment, leave it open.
+
+**A.** Show one still moment.
+
+**6. Controls.** Options: simple plus a canvas handle (recommended), sheet only, deep is fine.
+
+**A.** Simple (three or four settings), plus a handle on the canvas where position matters.
+
+**7. Pictures.** Options: same few sprites throughout (recommended), best subject per Effect.
+
+**A.** Best subject per Effect.
+
+**8. Breadth.** Options: about 25 ideas with 10 pictured (recommended), about 12 all pictured, 40
+or more.
+
+**A.** About 25 ideas, 10 pictured.
