@@ -165,7 +165,7 @@ impl CurveCtx {
         // two: that bounds the work, and the shell keeps to the same limits.
         let (w, h) = (self.size.x * CURVE_UNIT, self.size.y * CURVE_UNIT);
         let place = |i: usize, p: &Point| {
-            let m = if i % 3 == 0 { 1 } else { 2 };
+            let m = if i.is_multiple_of(3) { 1 } else { 2 };
             Point::new(
                 p.x.clamp(-m * w, (m + 1) * w) + self.origin.x * CURVE_UNIT,
                 p.y.clamp(-m * h, (m + 1) * h) + self.origin.y * CURVE_UNIT,
