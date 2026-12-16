@@ -163,10 +163,11 @@ blank layer is not such a change for the figure, paste, and marquee families (AD
 _Avoid_: preview (that is what a Draft shows), pending edit, uncommitted change
 
 **Canvas pill**:
-A small rounded group of round buttons floating over the canvas. Three sit in a corner and show
+A small rounded group of round buttons floating over the canvas. Four sit in a corner and show
 only while they have something to act on: the **Commit pill** (bottom-left; cancel or commit
 the open Draft), the **Selection pill** (bottom-right; deselect or invert, while a selection
-exists), and the **Constrain pill** (top-left). The fourth, the **Frame pill** (previous frame,
+exists), and the **Constrain pill** (top-left). The **Point pill** (top-right; corner or delete) shows
+while a point of a Curve Draft is selected. The **Frame pill** (previous frame,
 play, next frame; ADR 0084), is switched on by a chip of the Play tool and sits wherever the
 artist drags it, under every tool. A pill holds symbols, never text.
 _Avoid_: overlay chip, floating menu, commit-menu, selection-menu ("chip" is a row-1 toggle
@@ -372,6 +373,36 @@ _Avoid_: sticker, floating emoji, emoji layer
 The page that chooses the current emoji: a tab per Unicode group, the recently used emoji, and
 a search by name in the app's language. Emoji names are data from Unicode CLDR, not UI strings.
 _Avoid_: emoji keyboard, sticker sheet
+
+### Curve vocabulary (Editor)
+
+**Curve tool**:
+The editor tool that draws a smooth line through points, open or closed (ADR 0094). On its canvas a
+tap adds and a drag moves.
+_Avoid_: Bézier tool (in UI copy), pen tool, path tool, spline
+
+**Curve Draft**:
+A curve not yet committed: its points and their arms. Undo takes back its latest change, and it
+dies like any Draft. Commit turns it into ordinary pixels; it is never a curve again.
+_Avoid_: path, curve layer
+
+**Stretch**:
+The part of a curve between two neighboring points. A drag on it **pulls** it: the stretch bends
+to stay under the finger.
+_Avoid_: segment (in UI copy), edge
+
+**Arm**:
+One of the two handles of a point that set the direction and strength of the curve there: a
+Bézier control point, shown while the Arms chip is on.
+_Avoid_: control point, tangent, lever
+
+**Corner** (Curve tool):
+A point where the curve turns sharply, its arms independent. Every other point is smooth.
+_Avoid_: cusp, sharp node
+
+**Loop**:
+A closed curve: its last point is joined to its first.
+_Avoid_: closed path, ring
 
 ### Animator vocabulary
 

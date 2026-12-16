@@ -201,7 +201,7 @@ signed-in from the cached identity (`AuthState.stale` until revalidated) and the
 state renders `ClubResolvingPage`, not a spinner. There is no persistent pillar-switching chrome.
 
 - **Editor UI** (`app/lib/editor/`): `editor_page.dart` + its part files
-  (`editor_page.{canvas,controls,engine,fileio,frames,keyboard,layers,persistence,replay,sheets,text,timeline,toolgrid}.dart`) — the
+  (`editor_page.{canvas,controls,curve,engine,fileio,frames,keyboard,layers,persistence,replay,sheets,text,timeline,toolgrid}.dart`) — the
   three-row UI (tool options · palette · tools) over canvas/timeline/layers · `tools.dart` (tool catalog) ·
   `palette_page.dart` + `palette_io.dart` · `text/` (the Text tool: bitmap font reader, whole-pixel
   layout, font picker; with `editor_page.text.dart`, ADR 0039) · `gallery/` (local drawings) · `persistence/` (autosave +
