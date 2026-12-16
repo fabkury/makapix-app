@@ -1,5 +1,5 @@
 Beta: capas dinámicas y efectos.
 • Mantener dinámico: el botón azul junto a Confirmar deja forma, línea, texto, emoji o degradado en capa propia, siempre editable.
-• Nuevo: Rotar, Escalar y Transformación sirven en capas de forma. La superposición de degradado se coloca en el lienzo. Degradados de hasta 32 colores.
+• Nuevo: lienzos de hasta 4 megapíxeles, como 2048×2048 o 4096×1024. Las imágenes demasiado grandes se abren como copia más pequeña. Prueba dibujos grandes.
 • Efectos: mantén presionada una capa y toca Efectos.
 Aviso: la versión normal no abre dibujos de esta beta hasta que salga la función. Lo publicado aquí va sin archivo de capas.
