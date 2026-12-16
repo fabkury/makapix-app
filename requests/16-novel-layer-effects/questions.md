@@ -51,3 +51,10 @@ or more.
 - `IDEAS.md`: the brainstorm (25 ideas, 10 pictured, a suggested order, open questions).
 - `mockups.py`, `kit.py`: the throwaway script behind the pictures (`python mockups.py`; needs
   numpy and Pillow). `pictures/`: its output.
+
+## Afterward
+
+**User:** asked for an HTML artifact, easier to read and see.
+
+- `page/`: the web page (`build_page.py` + `page_template.html` write it), with a Pick button per
+  idea. Private artifact: https://claude.ai/artifact/U3v5G7dMowj5t3AaUyR45Z
