@@ -129,7 +129,7 @@ build with the cap raised, over 60 refreshes of a diagonal stroke with a 16-pixe
 At 2048x2048 the engine takes 15 ms of that and making the image 27 ms. The strokes were scripted; real
 touches were checked by eye only.
 
-**The rest is built too, on `main` and unreleased** (2026-12-15): zoom, timelapse, the busy sign, the
+**The rest is built too, shipped in 1.30.0** (built 2026-12-15, released 2026-12-16): zoom, timelapse, the busy sign, the
 off-canvas area, the cut-off message, the limits and their dialogs, and ADR 0093. Image scaling now maps
 canvas to canvas; up to 512 it is byte-identical to the engine before it (9,600 random operations).
 Small choices made while building, not from the interview:

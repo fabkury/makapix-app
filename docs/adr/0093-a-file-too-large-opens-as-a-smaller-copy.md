@@ -1,6 +1,6 @@
 # A file too large to Open is offered as a smaller copy, and may be tried anyway
 
-**Accepted 2026-12-15 in the interview for ADR 0092; built the same day, unreleased.** Every choice is the user's.
+**Accepted 2026-12-15 in the interview for ADR 0092; built the same day, shipped in 1.30.0.** Every choice is the user's.
 
 Open preserves or refuses (CONTEXT.md). Over the canvas limit it refused and pointed to Import, but
 Import fits a picture to the *current* canvas: a phone photo imported into a 64x64 drawing is 64x64.

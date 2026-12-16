@@ -123,10 +123,10 @@ a subset. A full build takes a few minutes.
 
 ## Release day
 
-**Waiting for a release (2026-12-16):** slide 01 and the Play descriptions say 2,048 px in place of 512
-(ADR 0092). Upload them with the version that carries the larger canvas, not before. The number is the
-largest square canvas; 4,096 is the longest side and would read as 4096x4096, which the app refuses. On
-the App Store only slide 01 changes: its texts never named the canvas size.
+**Last upload: 1.30.0 (2026-12-16).** Slide 01 and the descriptions say 2,048 px in place of 512 (ADR 0092):
+the largest square canvas, since 4,096 is the longest side and would read as 4096x4096, which the app
+refuses. The App Store takes its description from `distribution/listings/play/`, and got the slide 08 of
+2026-12-07 with the same version.
 
 1. Rebuild (`build.py`), then `python tools/play_publish.py listings --dry-run` and without
    `--dry-run`: text, screenshots and feature graphic of every Play language in one edit.
