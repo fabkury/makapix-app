@@ -35,7 +35,7 @@ extension _EditorCanvas on _EditorPageState {
     final tool = tools.firstWhere((t) => t.dsl == _tool, orElse: () => tools.first);
     return HelpBand(
       icon: tool.iconWidget(size: HelpBand.iconSize, color: _kHelpIconColor),
-      tip: toolTip(l10n, _tool),
+      tip: toolTip(l10n, _isCurveTool ? _curveTipId : _tool),
       compact: compact,
     );
   }
@@ -55,7 +55,8 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.hold => _isPrecision,
       HelpTopic.diagonal => _contiguous,
       HelpTopic.ratio => _tool == 'Shape' ? _lockRatio : _selLockRatio,
-      HelpTopic.width => _tool == 'Line' || !_shapeFill,
+      HelpTopic.width => _tool == 'Line' || _isCurveTool || !_shapeFill,
+      HelpTopic.curveCorner => _curvePillPoint != null,
       HelpTopic.cleanEdgeLine => _tool == 'Rotate' ? _cleanEdge : _resizeCleanEdge,
       HelpTopic.scaleX || HelpTopic.scaleY => _hasResizeDraft,
       HelpTopic.resizeLock => _hasResizeDraft || _tf != null,
@@ -94,6 +95,7 @@ extension _EditorCanvas on _EditorPageState {
       HelpTopic.constrainIsometric => constrain(ConstrainMode.isometric),
       HelpTopic.selectLayer => const MakapixIcon(MpxIcons.selLyr, size: size, color: color),
       HelpTopic.echoAdvance => const Icon(Icons.skip_next, size: size, color: color),
+      HelpTopic.curveCorner => const Icon(Icons.expand_less, size: size, color: color),
       HelpTopic.transformBox => const Icon(Icons.transform, size: size, color: color),
       _ => toolIcon(),
     };
@@ -280,6 +282,8 @@ extension _EditorCanvas on _EditorPageState {
       _commitText();
     } else if (_isEmojiTool && _emoji != null) {
       _commitEmoji();
+    } else if (_curveDraftOpen) {
+      _commitCurve();
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCommit()');
     } else if (_hasStrokeDraft) {
@@ -314,6 +318,8 @@ extension _EditorCanvas on _EditorPageState {
       _cancelText();
     } else if (_isEmojiTool && _emoji != null) {
       _cancelEmoji();
+    } else if (_curveDraftOpen) {
+      _cancelCurve();
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCancel()');
     } else if (_hasStrokeDraft) {
@@ -595,6 +601,7 @@ extension _EditorCanvas on _EditorPageState {
                 if (_tf != null) ..._tfOverlays(vScale, vOff), // the Transform box (ADR 0086)
                 if (_isTextTool) ..._textOverlays(vScale, vOff),
                 if (_isEmojiTool) ..._emojiOverlays(vScale, vOff),
+                if (_isCurveTool) ..._curveOverlays(vScale, vOff),
                 if (_isRuler && _hasRuler)
                   // measurement line + endpoint coords + length (never drawn to the canvas);
                   // in Angle mode a second arm A→C plus the angle at the vertex
@@ -762,6 +769,10 @@ extension _EditorCanvas on _EditorPageState {
       _beginEmoji(pos, box);
       return;
     }
+    if (_isCurveTool) {
+      _beginCurve(pos, box);
+      return;
+    }
     if (_isDraftTool) {
       _beginShape(pos, box);
       return;
@@ -879,6 +890,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isEmojiTool) {
       _continueEmoji(pos, box);
+      return;
+    }
+    if (_isCurveTool) {
+      _continueCurve(pos, box);
       return;
     }
     if (_isDraftTool) {
@@ -1081,6 +1096,10 @@ extension _EditorCanvas on _EditorPageState {
       _endEmoji(_lastCanvasBox);
       return;
     }
+    if (_isCurveTool) {
+      _endCurve(_lastCanvasBox);
+      return;
+    }
     if (_isDraftTool) {
       _endShape();
       return;
@@ -1252,6 +1271,10 @@ extension _EditorCanvas on _EditorPageState {
     }
     if (_isEmojiTool) {
       _cancelEmojiGesture();
+      return;
+    }
+    if (_isCurveTool) {
+      _cancelCurveGesture();
       return;
     }
     if (_isCopyPaste) {

@@ -96,7 +96,7 @@ const Set<String> _kAlwaysEvent = {
   'Rotate', 'RotateFrame', 'RotateLayer', 'ScaleFrame', 'ScaleLayer',
   // Draft commits + adjustment applies (the moment pixels land).
   'ShapeCommit', 'PasteCommit', 'MoveDraftCommit', 'RotateDraftCommit', 'ScaleDraftCommit',
-  'MaskStamp', 'SpriteStamp',
+  'MaskStamp', 'SpriteStamp', 'CurveStamp',
   'ApplyHsvShift', 'ApplyBrightnessContrast', 'ApplyLevels',
   // Clipboard / selected-pixel operations.
   'Cut', 'Paste', 'PasteToFrame', 'FillSelection', 'ClearSelection',

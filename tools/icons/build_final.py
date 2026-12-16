@@ -19,6 +19,7 @@ FINAL = [
     ("eraser", "Eraser", g.S["eraser"]),
     ("fill", "Bucket", g.S["fill"]),
     ("line", "Line", g.S["line"]),
+    ("curve", "Curve", g.S["curve"]),  # approved with the Curve tool's mockup, 2026-12-16
     ("pick", "Eyedropper", g.S["pick"]),
     ("selColor", "SelectByColor", g.S["selcolor"]),
     ("selLyr", "SelectLayer", g.S["sellyr"]),

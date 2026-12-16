@@ -43,6 +43,7 @@ const Map<String, String> _iconTool = {
   'blur': 'Blur',
   'move': 'Move',
   'line': 'Line',
+  'curve': 'Curve',
   'rectangle': 'Shape',
   'ellipse': 'Shape',
   'triangle': 'Shape',

@@ -74,6 +74,7 @@ const toolCommandIds = <String, String>{
   'Outline': 'tool.outline',
   'Gradient': 'tool.gradient',
   'Line': 'tool.line',
+  'Curve': 'tool.curve',
   'Shape': 'tool.shape',
   'Ruler': 'tool.ruler',
   'Text': 'tool.text',

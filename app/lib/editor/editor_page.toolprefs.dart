@@ -87,6 +87,7 @@ extension _EditorToolPrefs on _EditorPageState {
         'onionFront': _onionFront,
         'onionTint': _onionTint,
         'slowDrafts': _slowDrafts,
+        'curveArms': _curveArms,
         'strokeDraft': _strokeDraft,
         'moveSelectionMode': _moveSelectionMode,
         'moveFrameMode': _moveFrameMode,
@@ -181,6 +182,7 @@ extension _EditorToolPrefs on _EditorPageState {
     _onionFront = r.boolean('onionFront', _onionFront);
     _onionTint = r.boolean('onionTint', _onionTint);
     _slowDrafts = r.boolean('slowDrafts', _slowDrafts);
+    _curveArms = r.boolean('curveArms', _curveArms);
     _strokeDraft = r.boolean('strokeDraft', _strokeDraft);
     _moveSelectionMode = r.boolean('moveSelectionMode', _moveSelectionMode);
     _moveFrameMode = r.boolean('moveFrameMode', _moveFrameMode);

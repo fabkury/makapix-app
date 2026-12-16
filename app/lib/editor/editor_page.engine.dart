@@ -1182,6 +1182,7 @@ extension _EditorEngine on _EditorPageState {
     // geometry change like the other drafts.
     if (_text != null) _cancelText();
     if (_emoji != null) _cancelEmoji();
+    if (_curve != null) _cancelCurve();
     if (_hasPasteDraft) {
       _send('PasteCancel()');
       _hasPasteDraft = false;
@@ -1233,6 +1234,7 @@ extension _EditorEngine on _EditorPageState {
     // A Text Draft dies with its tool like every Draft (ADR 0011); the words are remembered.
     if (_text != null) _cancelText();
     if (_emoji != null) _cancelEmoji();
+    if (_curve != null) _cancelCurve();
     // Likewise, a pending Select Shape draft is discarded (and its ants erased) when leaving the tool.
     if (_hasSelDraft) _cancelSelDraft();
     if (_hasPolyDraft) _cancelPolyDraft();
@@ -1272,8 +1274,8 @@ extension _EditorEngine on _EditorPageState {
     } else if (t == 'SelectShape') {
       // 'SelectShape' is a shell grouping over the engine's SelectRect/SelectEllipse/SelectFree.
       _send('SelectTool(${selectShapeEngineTool(_selShapeKind)})');
-    } else if (t != 'Ruler' && t != 'Text' && t != 'Emoji') {
-      _send('SelectTool($t)'); // Ruler, Text and Emoji have no engine draw tool (the last two stamp)
+    } else if (t != 'Ruler' && t != 'Text' && t != 'Emoji' && t != 'Curve') {
+      _send('SelectTool($t)'); // Ruler, Text, Emoji and Curve have no engine draw tool (the last three stamp)
     }
     // Entering a tool that remembers precision-on keeps the reticle where it is while it is on
     // screen, and brings it into view otherwise.
@@ -1334,7 +1336,7 @@ extension _EditorEngine on _EditorPageState {
   // groups, Play, Ruler) that have no engine draw tool. Resolves the shell groupings ('Shape',
   // 'SelectShape') to the concrete engine tool their mode toggle points at.
   String? get _engineToolName {
-    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Onion' || _tool == 'Ruler' || _tool == 'Text' || _tool == 'Emoji') {
+    if (_transformTools.contains(_tool) || _tool == 'PlayPause' || _tool == 'Hand' || _tool == 'Echo' || _tool == 'Mirror' || _tool == 'Wrap' || _tool == 'Onion' || _tool == 'Ruler' || _tool == 'Text' || _tool == 'Emoji' || _tool == 'Curve') {
       return null;
     }
     if (_tool == 'Shape') return _shapeKind;
@@ -1668,8 +1670,8 @@ extension _EditorEngine on _EditorPageState {
     if (_tool == 'Gradient') {
       // The gradient's first color IS the primary, so re-push the stops (refreshes a draft too).
       _sendGradientStops();
-    } else if (_hasShapeDraft || _text != null || _hasStrokeDraft) {
-      // A pending figure draft (Line/Rect/Ellipse), Text Draft, or Stroke Draft is drawn in the primary color —
+    } else if (_hasShapeDraft || _text != null || _curve != null || _hasStrokeDraft) {
+      // A pending figure draft (Line/Rect/Ellipse), Text Draft, Curve Draft, or Stroke Draft is drawn in the primary color —
       // refresh its preview now instead of waiting for the next drag.
       _redraw();
     }

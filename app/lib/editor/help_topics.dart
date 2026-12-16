@@ -70,6 +70,10 @@ enum HelpTopic {
   selectLayer,
   // Shape and selection drafts.
   lockRatio,
+  // Curve (ADR 0094).
+  curveArms,
+  curveLoop,
+  curveCorner,
   // Gradient.
   gradLinear,
   gradReflected,
@@ -178,6 +182,9 @@ String helpTopicName(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.fillAllLayers => l.optAllLayers,
       HelpTopic.selectLayer => l.toolSelectLayer,
       HelpTopic.lockRatio => l.optLockRatio,
+      HelpTopic.curveArms => l.optArms,
+      HelpTopic.curveLoop => l.optLoop,
+      HelpTopic.curveCorner => l.optCorner,
       HelpTopic.gradLinear => l.optLinear,
       HelpTopic.gradReflected => l.optReflected,
       HelpTopic.gradRadial => l.optRadial,
@@ -275,6 +282,9 @@ String helpTopicTip(AppLocalizations l, HelpTopic topic) => switch (topic) {
       HelpTopic.fillAllLayers => l.helpFillAllLayers,
       HelpTopic.selectLayer => l.helpSelectLayer,
       HelpTopic.lockRatio => l.helpLockRatio,
+      HelpTopic.curveArms => l.helpCurveArms,
+      HelpTopic.curveLoop => l.helpCurveLoop,
+      HelpTopic.curveCorner => l.helpCurveCorner,
       HelpTopic.gradLinear => l.helpGradLinear,
       HelpTopic.gradReflected => l.helpGradReflected,
       HelpTopic.gradRadial => l.helpGradRadial,

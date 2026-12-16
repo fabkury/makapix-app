@@ -52,6 +52,7 @@ import 'layers/layer_model.dart';
 import 'layers/layer_names.dart';
 import 'layers/layers_host.dart';
 import 'layers/layers_page.dart';
+import 'curve_shape.dart';
 import 'emoji/emoji_library.dart';
 import 'emoji/emoji_picker_page.dart';
 import 'gallery/gallery_page.dart';
@@ -133,6 +134,7 @@ part 'editor_page.keyboard.dart';
 part 'editor_page.frames.dart';
 part 'editor_page.layers.dart';
 part 'editor_page.text.dart';
+part 'editor_page.curve.dart';
 part 'editor_page.emoji.dart';
 part 'editor_page.live.dart';
 part 'editor_page.tfbox.dart';
@@ -225,7 +227,7 @@ const _kPatternTools = {'Pencil', 'Brush', 'Eraser', 'Bucket', 'Text'}; // l10n-
 // The tools that paint with the primary color: what the Color picker returns to after a pick
 // (its Return chip, user decision 2026-11-23). Eraser, Dodge/Burn, Move, the selections and the
 // adjustments are not here: none of them can use the color that was just picked.
-const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Shape', 'Gradient', 'Text'}; // l10n-ignore: tool ids
+const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Curve', 'Shape', 'Gradient', 'Text'}; // l10n-ignore: tool ids
 // The tools whose writes mirror under Symmetry (ADR 0026). The mode itself is set in the Mirror
 // tool (ADR 0054); these tools only show the axis lines and the ghost cursor.
 // Gradient, Move/Paste, the selections, Eyedropper, Ruler, the adjustments, and the transforms
@@ -241,7 +243,7 @@ const _kPixelTapTools = {'Pencil', 'Brush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; 
 // rolls as it lands and lifts; a mouse or stylus does not.
 const double _kPixelTapSlopTouch = 12.0;
 const double _kPixelTapSlopPrecise = 3.0;
-const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Blur', 'Bucket', 'Line', 'Shape', 'Text', 'Emoji'}; // l10n-ignore: tool ids
+const _kMirrorTools = {'Pencil', 'Brush', 'Eraser', 'Airbrush', 'Dodge', 'Burn', 'Blur', 'Bucket', 'Line', 'Curve', 'Shape', 'Text', 'Emoji'}; // l10n-ignore: tool ids
 
 class EditorPage extends ConsumerStatefulWidget {
   const EditorPage({super.key});
@@ -784,6 +786,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
     return _tool == 'Move' ||
         _isFreehandStroke ||
         _tool == 'Line' ||
+        _isCurveTool ||
         _tool == 'Gradient' ||
         _isRuler ||
         (_tool == 'Shape' && _hasShapeDraft) ||
@@ -950,7 +953,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool get _precisionCapable => _precisionTools.contains(_tool);
   // Whether the current tool offers the AA toggle: the shape tools always; Brush and Eraser
   // only in Round mode (the engine ignores AA for Square, so the chip hides with it).
-  bool get _aaCapable => _tool == 'Line' || _tool == 'Shape' || ((_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur') && _round);
+  bool get _aaCapable => _tool == 'Line' || _isCurveTool || _tool == 'Shape' || ((_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur') && _round);
   // Whether the current tool paints through the pattern right now (ADR 0025).
   bool get _patternActive => _kPatternTools.contains(_tool) && (_patternOn[_tool] ?? false) && _pattern != null;
   // The pattern line the engine needs for the current tool — what _pushToolSettings emits.
@@ -1084,6 +1087,21 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // too: the engine only hears of the color sprite an emoji is. `_emoji` is the open Emoji
   // Draft; the current emoji, the scale and the recents persist editor-wide.
   bool get _isEmojiTool => _tool == 'Emoji';
+  // The Curve tool (ADR 0094, editor_page.curve.dart) is shell-only too: `_curve` is the open
+  // Curve Draft, and the engine only hears of the finished chain.
+  bool get _isCurveTool => _tool == 'Curve';
+  CurveShape? _curve;
+  // The Draft before each of its changes, with the point then selected: what Undo steps back
+  // through. A null shape = before the first point.
+  final List<(CurveShape?, int?)> _curveUndo = [];
+  int? _curveSel; // the selected point: the Point pill acts on it
+  int _curveLast = 0; // the point touched last: its arms show when none is selected
+  bool _curveArms = false; // the Arms chip (remembered, ADR 0068)
+  _CurveDrag? _curveDrag; // the touch in progress
+  bool get _curveDraftOpen => _isCurveTool && _curve != null;
+  // Drafts made of points placed one by one: Undo steps back inside them, and there is no Redo,
+  // Repeat or History list until they end.
+  bool get _pointDraftOpen => _polyDraftOpen || _curveDraftOpen;
   EmojiLibrary? _emojiLib; // null until the bundled emoji have loaded
   String? _emojiId; // the current emoji (EmojiLibrary.ids)
   int _emojiScale = 1;
@@ -1200,6 +1218,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
       (_isCopyPaste && _hasPasteDraft) ||
       (_isTextTool && _text != null) ||
       (_isEmojiTool && _emoji != null) ||
+      _curveDraftOpen ||
       (_tool == 'Move' && _hasMoveDraft) ||
       _hasStrokeDraft ||
       (_tool == 'Rotate' && _hasRotateDraft) ||
@@ -1519,6 +1538,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
         if (_selectionEdges.isNotEmpty) Positioned(right: 10, bottom: 10, child: _selectionPill()),
         if (_hasAnyDraft) Positioned(left: 10, bottom: 10, child: _commitPill()),
         if (_constrainPillVisible) Positioned(left: 10, top: 10, child: _constrainPill()),
+        if (_curvePillPoint case final i?) Positioned(right: 10, top: 10, child: _pointPill(i)),
       ]),
     );
   }

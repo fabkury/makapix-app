@@ -33,8 +33,10 @@ selColor, selLyr, flip, select, lasso, onion — 12 approved glyphs; the other
 row-3 tools still use Material. (`lasso` stays in the set but no longer has its
 own row-3 tile — Lasso is a mode of the Select tool since 2026-07-20.)
 
+`curve` (2026-12-16, ADR 0094) was approved with the Curve tool's mockup.
+
 Layer Effect symbols (2026-12-14): `fxShadow`, `fxColor`, `fxTransform`,
 `fxPalettize`, designed in the `FX` table of `gen_icons.py`. They are the cards
 of the Add effect sheet for the four Effects with no matching tool; the other
 six Effects wear their tool's icon (`fxKindIcon` in
-`app/lib/editor/live/live_l10n.dart`). 16 glyphs in all.
+`app/lib/editor/live/live_l10n.dart`). 17 glyphs in all.

@@ -34,13 +34,13 @@ extension _EditorToolgrid on _EditorPageState {
     // A pending move draft makes Undo/Redo live so either can discard it (see _doToolAction), even
     // when there's no committed history to step through.
     // A Stroke Draft likewise: Undo takes back its latest stroke (ADR 0046).
-    // A Poly draft too: Undo takes back its last corner.
-    if (dsl == 'Undo') return _hasMoveDraft || _hasStrokeDraft || _polyDraftOpen || _state['can_undo'] == true;
+    // A Poly draft too: Undo takes back its last corner; and a Curve Draft, its last change.
+    if (dsl == 'Undo') return _hasMoveDraft || _hasStrokeDraft || _pointDraftOpen || _state['can_undo'] == true;
     // The Redo tile is also the Repeat tile (ADR 0017): live when there's a move draft to
     // discard, history to redo, or — with the redo stack empty — a repeatable op to re-execute.
     if (dsl == 'Redo') {
       if (_hasStrokeDraft) return false; // no Redo or Repeat inside a Stroke Draft (ADR 0046)
-      if (_polyDraftOpen) return false; // nor inside a Poly draft
+      if (_pointDraftOpen) return false; // nor inside a Poly or Curve draft
       return _hasMoveDraft || _state['can_redo'] == true || _state['can_repeat'] == true;
     }
     return true;
@@ -52,7 +52,7 @@ extension _EditorToolgrid on _EditorPageState {
   bool get _redoTileShowsRepeat =>
       !_hasMoveDraft &&
       !_hasStrokeDraft &&
-      !_polyDraftOpen &&
+      !_pointDraftOpen &&
       _state['can_redo'] != true &&
       _state['can_repeat'] == true;
 
@@ -70,6 +70,8 @@ extension _EditorToolgrid on _EditorPageState {
           _undoStrokeDraft();
         } else if (_polyDraftOpen) {
           _undoPolyCorner();
+        } else if (_curveDraftOpen) {
+          _undoCurve();
         } else if (_state['can_undo'] == true) {
           _act('Undo()');
         }
@@ -79,8 +81,8 @@ extension _EditorToolgrid on _EditorPageState {
           _closeTfBox(commit: false, back: false);
         } else if (_hasMoveDraft) {
           _cancelMoveDraft();
-        } else if (_hasStrokeDraft || _polyDraftOpen) {
-          // Nothing: a Stroke Draft or a Poly draft has no redo (the tile is disabled).
+        } else if (_hasStrokeDraft || _pointDraftOpen) {
+          // Nothing: a Stroke Draft, a Poly draft or a Curve Draft has no redo (the tile is disabled).
         } else if (_state['can_redo'] == true) {
           _act('Redo()');
         } else if (_state['can_repeat'] == true) {
@@ -189,7 +191,7 @@ extension _EditorToolgrid on _EditorPageState {
   // (it discards the draft, or takes back the Draft's last stroke), so there is no list to
   // offer until the draft is settled.
   void _openHistory() {
-    if (!_engineReady || _hasMoveDraft || _hasStrokeDraft || _polyDraftOpen) return;
+    if (!_engineReady || _hasMoveDraft || _hasStrokeDraft || _pointDraftOpen) return;
     _finishInteraction(); // a stroke in flight becomes a step before the list is read
     if (_playing) _pause();
     showAppSheet<void>(

@@ -45,6 +45,7 @@ BindingTable defaultBindings() {
     'tool.outline': [c(LogicalKeyboardKey.keyQ)], // the last unbound letter (2026-09-04 rider)
     'tool.gradient': [s(LogicalKeyboardKey.keyG)],
     'tool.line': [c(LogicalKeyboardKey.keyL)],
+    'tool.curve': [s(LogicalKeyboardKey.keyC)], // C alone is Copy
     'tool.shape': [c(LogicalKeyboardKey.keyU)],
     'tool.ruler': [c(LogicalKeyboardKey.keyK)],
     // T and Shift+T were taken long before the Text tool (ADR 0039); Shift+A reads as "Aa".

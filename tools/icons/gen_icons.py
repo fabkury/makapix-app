@@ -371,6 +371,7 @@ S["eraser"] = '''<path d="M13.2 4.3 19.7 10.8a1.9 1.9 0 0 1 0 2.7L14.5 18.7H10L4
 S["fill"] = '''<path d="M11 3.5l8 8-6.9 6.3a3.3 3.3 0 0 1-4.4 0L4 14.2 11 3.5Z"/><path d="M5.6 12.2h11.7"/><path fill="currentColor" stroke="none" d="M20.3 15.2c1.1 1.6 1.8 2.7 1.8 3.7a1.95 1.95 0 1 1-3.9 0c0-1 .9-2.1 2.1-3.7Z"/>'''
 S["gradient"] = '''<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path fill="currentColor" stroke="none" d="M4.6 14h14.8v3.9a2.6 2.6 0 0 1-2.6 2.6H7.2a2.6 2.6 0 0 1-2.6-2.6Z"/><path d="M7 11h10" stroke-dasharray="2.6 2.4"/><path d="M7.2 7.8h9.6" stroke-dasharray="0.1 3.4"/>'''
 S["line"] = '''<path d="M6.6 17.4 17.4 6.6"/><circle cx="5.4" cy="18.6" r="1.9" fill="currentColor" stroke="none"/><circle cx="18.6" cy="5.4" r="1.9" fill="currentColor" stroke="none"/>'''
+S["curve"] = '''<path d="M6.2 16.8C7.6 8.6 16.4 15.4 17.8 7.2"/><circle cx="5.4" cy="18.6" r="1.9" fill="currentColor" stroke="none"/><circle cx="18.6" cy="5.4" r="1.9" fill="currentColor" stroke="none"/>'''
 S["shape"] = '''<path d="M12 3.2 16.4 10.4H7.6Z"/><rect x="3.8" y="14" width="6.4" height="6.4" rx="1.3"/><circle cx="16.9" cy="17.2" r="3.4"/>'''
 S["ruler"] = '''<path d="M3 15.8 15.8 3 21 8.2 8.2 21 3 15.8Z"/><path d="M7.4 14.6l1.9 1.9M10.9 11.1l1.9 1.9M14.4 7.6l1.9 1.9"/>'''
 S["dodge"] = '''<circle cx="12" cy="12" r="4.1"/><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8"/>'''

@@ -40,6 +40,11 @@ class MpxIcons {
     MpxSeg(true, [0, 7.3, 18.6, 2, 7.3, 19.65, 6.45, 20.5, 5.4, 20.5, 2, 4.35, 20.5, 3.5, 19.65, 3.5, 18.6, 2, 3.5, 17.55, 4.35, 16.7, 5.4, 16.7, 2, 6.45, 16.7, 7.3, 17.55, 7.3, 18.6, 3]),
     MpxSeg(true, [0, 20.5, 5.4, 2, 20.5, 6.45, 19.65, 7.3, 18.6, 7.3, 2, 17.55, 7.3, 16.7, 6.45, 16.7, 5.4, 2, 16.7, 4.35, 17.55, 3.5, 18.6, 3.5, 2, 19.65, 3.5, 20.5, 4.35, 20.5, 5.4, 3]),
   ]);
+  static const curve = MpxIcon._([
+    MpxSeg(false, [0, 6.2, 16.8, 2, 7.6, 8.6, 16.4, 15.4, 17.8, 7.2]),
+    MpxSeg(true, [0, 7.3, 18.6, 2, 7.3, 19.65, 6.45, 20.5, 5.4, 20.5, 2, 4.35, 20.5, 3.5, 19.65, 3.5, 18.6, 2, 3.5, 17.55, 4.35, 16.7, 5.4, 16.7, 2, 6.45, 16.7, 7.3, 17.55, 7.3, 18.6, 3]),
+    MpxSeg(true, [0, 20.5, 5.4, 2, 20.5, 6.45, 19.65, 7.3, 18.6, 7.3, 2, 17.55, 7.3, 16.7, 6.45, 16.7, 5.4, 2, 16.7, 4.35, 17.55, 3.5, 18.6, 3.5, 2, 19.65, 3.5, 20.5, 4.35, 20.5, 5.4, 3]),
+  ]);
   static const pick = MpxIcon._([
     MpxSeg(false, [0, 14.2, 6.8, 1, 5.8, 15.2, 1, 4.8, 19.2, 1, 8.8, 18.2, 1, 17.2, 9.8]),
     MpxSeg(false, [0, 13.2, 5.8, 1, 14.8, 4.2, 2, 15.77, 3.25, 17.33, 3.25, 18.3, 4.2, 1, 19.8, 5.7, 2, 20.75, 6.67, 20.75, 8.23, 19.8, 9.2, 1, 18.2, 10.8]),
@@ -96,5 +101,5 @@ class MpxIcons {
   ]);
 
   /// Every generated icon, for tests and previews.
-  static const all = <MpxIcon>[pencil, airbrush, eraser, fill, line, pick, selColor, selLyr, flip, select, lasso, onion, fxShadow, fxColor, fxTransform, fxPalettize];
+  static const all = <MpxIcon>[pencil, airbrush, eraser, fill, line, curve, pick, selColor, selLyr, flip, select, lasso, onion, fxShadow, fxColor, fxTransform, fxPalettize];
 }

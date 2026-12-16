@@ -262,6 +262,9 @@ class JournalRecorder {
         t.startsWith('SpriteDraft(') ||
         t.startsWith('SpriteDraftMove(') ||
         t == 'SpriteDraftCancel()' ||
+        // The Curve Draft's preview (ADR 0094), likewise: the commit is one `CurveStamp`.
+        t.startsWith('CurveDraft(') ||
+        t == 'CurveDraftCancel()' ||
         // The Effects sheet's live preview (ADR 0064): the commit is one `SetEffect` or
         // `AddEffect`.
         t.startsWith('PreviewEffect(') ||

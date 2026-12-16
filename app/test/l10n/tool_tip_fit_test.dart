@@ -27,8 +27,10 @@ void main() {
     final catalog = {for (final t in tools) t.dsl};
     // Onion skin was the one tool without a tip while it was a bare toggle (until ADR 0087).
     expect(catalog.difference(toolsWithTips.toSet()), isEmpty);
-    // Two tips are kept for engine tools that are reached through the Select tool's modes.
-    expect(toolsWithTips.toSet().difference(catalog), {'SelectCircle', 'SelectPoly'});
+    // Two tips are kept for engine tools that are reached through the Select tool's modes, and
+    // the Curve tool has one for each state of its Draft (ADR 0094).
+    expect(toolsWithTips.toSet().difference(catalog),
+        {'SelectCircle', 'SelectPoly', 'CurveDraft', 'CurveClose', 'CurveLoop'});
   });
 
   for (final locale in allLocales) {

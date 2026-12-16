@@ -42,6 +42,9 @@ const tools = <ToolDef>[
   ToolDef('Outline', Icons.border_outer),
   ToolDef('Gradient', Icons.gradient),
   ToolDef.custom('Line', MpxIcons.line),
+  // Curve (ADR 0094): a shell-only tool. The canvas places and bends a Curve Draft; the engine
+  // only ever stamps the finished chain of Bezier stretches.
+  ToolDef.custom('Curve', MpxIcons.curve),
   ToolDef('Shape', Icons.category_outlined),
   ToolDef('Ruler', Icons.straighten),
   // Text (ADR 0039): a shell-only tool. The canvas places and moves a Text Draft; the words

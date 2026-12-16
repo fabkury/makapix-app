@@ -495,7 +495,7 @@ extension _EditorControls on _EditorPageState {
                     _send('SetAA($_aa)');
                     _persistAa();
                     _showHelp(HelpTopic.aa);
-                    if (_hasShapeDraft) _redraw(); // the pending shape preview re-renders AA'd live
+                    if (_hasShapeDraft || _curve != null) _redraw(); // the pending preview re-renders AA'd live
                   },
           ),
         ),
@@ -569,13 +569,14 @@ extension _EditorControls on _EditorPageState {
       _labeledSlider(children, help: HelpTopic.width, l10n.optWidth, _lineWidth.toDouble(), 1, _kLineWidthSliderMax, (v) {
         setState(() => _lineWidth = v.round());
         _send('SetLineWidth($_lineWidth)');
-        if (_hasShapeDraft) _redraw(); // the pending preview reflects the new width live
+        if (_hasShapeDraft || _curve != null) _redraw(); // the pending preview reflects the new width live
       }, typedMax: _kTypedSizeMax, gearRatio: _kSizeSliderGearRatio);
     }
 
-    if (_tool == 'Line') {
+    if (_tool == 'Line' || _isCurveTool) {
       addWidth();
     }
+    if (_isCurveTool) _buildCurveOptions(children);
     if (_tool == 'Shape') {
       // Which shape to draw. Switching the kind keeps any pending draft (re-previews it live).
       // The glyphs render filled or hollow to track the Fill/Outline mode below; the names
@@ -622,7 +623,7 @@ extension _EditorControls on _EditorPageState {
       }
     }
     // AA rides at the END of the figure tools' row (user placement decision, 2026-08-15).
-    if (_aaCapable && (_tool == 'Line' || _tool == 'Shape')) {
+    if (_aaCapable && (_tool == 'Line' || _isCurveTool || _tool == 'Shape')) {
       addAaChip();
     }
     if (_tool == 'Gradient') {
@@ -1705,6 +1706,7 @@ extension _EditorControls on _EditorPageState {
     'Invert': 'Invert',
     'Gradient': 'Gradient',
     'Line': 'Line',
+    'Curve': 'Curve',
     'Shape': 'Shape',
     // Keep live (ADR 0066): a Live layer wears its tool; an Effect, the tool it was kept from.
     'live-shape': 'Shape',

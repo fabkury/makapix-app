@@ -19,6 +19,7 @@ const Map<String, _Msg> _names = {
   'blur': _blur,
   'move': _move,
   'line': _line,
+  'curve': _curve,
   'rectangle': _rectangle,
   'ellipse': _ellipse,
   'triangle': _triangle,
@@ -81,6 +82,7 @@ String _burn(AppLocalizations l) => l.toolBurn;
 String _blur(AppLocalizations l) => l.toolBlur;
 String _move(AppLocalizations l) => l.toolMove;
 String _line(AppLocalizations l) => l.toolLine;
+String _curve(AppLocalizations l) => l.toolCurve;
 String _rectangle(AppLocalizations l) => l.optRectangle;
 String _ellipse(AppLocalizations l) => l.optEllipse;
 String _triangle(AppLocalizations l) => l.optTriangle;

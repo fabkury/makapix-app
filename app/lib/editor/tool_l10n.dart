@@ -20,6 +20,7 @@ const Map<String, (_Msg short, _Msg name)> _names = {
   'Outline': (_outlineShort, _outline),
   'Gradient': (_gradientShort, _gradient),
   'Line': (_lineShort, _line),
+  'Curve': (_curveShort, _curve),
   'Shape': (_shapeShort, _shape),
   'Ruler': (_rulerShort, _ruler),
   'Text': (_textShort, _text),
@@ -62,6 +63,11 @@ const Map<String, _Msg> _tips = {
   'Outline': _tipOutline,
   'Gradient': _tipGradient,
   'Line': _tipLine,
+  'Curve': _tipCurve,
+  // What the open Curve Draft can do next (ADR 0094): not tools, but states of one.
+  'CurveDraft': _tipCurveDraft,
+  'CurveClose': _tipCurveClose,
+  'CurveLoop': _tipCurveLoop,
   'Shape': _tipShape,
   'Ruler': _tipRuler,
   'Text': _tipText,
@@ -99,6 +105,10 @@ String _tipBucket(AppLocalizations l) => l.tipBucket;
 String _tipOutline(AppLocalizations l) => l.tipOutline;
 String _tipGradient(AppLocalizations l) => l.tipGradient;
 String _tipLine(AppLocalizations l) => l.tipLine;
+String _tipCurve(AppLocalizations l) => l.tipCurve;
+String _tipCurveDraft(AppLocalizations l) => l.tipCurveDraft;
+String _tipCurveClose(AppLocalizations l) => l.tipCurveClose;
+String _tipCurveLoop(AppLocalizations l) => l.tipCurveLoop;
 String _tipShape(AppLocalizations l) => l.tipShape;
 String _tipRuler(AppLocalizations l) => l.tipRuler;
 String _tipText(AppLocalizations l) => l.tipText;
@@ -160,6 +170,8 @@ String _gradient(AppLocalizations l) => l.toolGradient;
 String _gradientShort(AppLocalizations l) => l.toolGradientShort;
 String _line(AppLocalizations l) => l.toolLine;
 String _lineShort(AppLocalizations l) => l.toolLineShort;
+String _curve(AppLocalizations l) => l.toolCurve;
+String _curveShort(AppLocalizations l) => l.toolCurveShort;
 String _shape(AppLocalizations l) => l.toolShape;
 String _shapeShort(AppLocalizations l) => l.toolShapeShort;
 String _ruler(AppLocalizations l) => l.toolRuler;

@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
+import '../curve_shape.dart';
 import '../keyboard/constrain.dart' show ConstrainMode;
 import '../levels_math.dart';
 import '../live/effect_model.dart' show FxTransform, TfHandles;
@@ -432,6 +433,96 @@ class PolyDraftPainter extends CustomPainter {
   @override
   bool shouldRepaint(PolyDraftPainter old) =>
       old.points != points || old.scale != scale || old.off != off || old.active != active;
+}
+
+/// Screen-px radius of the knob at the end of a curve's arm.
+const double kCurveArmRadius = 11.0;
+
+/// The Curve tool's Draft (ADR 0094), over the engine's preview of the line itself: a ring on
+/// every point, an amber grip on every stretch with room for one, and the arms of the points in
+/// [armed]. A free end wears the figure handles' large ring, the end that grows a plus, and the
+/// start turns green once a tap on it closes the loop. Drawn in SCREEN space.
+class CurveDraftPainter extends CustomPainter {
+  final CurveShape curve;
+  final double scale;
+  final Offset off;
+  final List<int> armed;
+  final int? selected;
+  final bool grows; // whether the last point shows its plus (not while a point is dragged)
+  final bool joining; // one end is held over the other: both light up green
+  const CurveDraftPainter(this.curve, this.scale, this.off,
+      {this.armed = const [], this.selected, this.grows = true, this.joining = false});
+
+  static const _blue = Color(0xFF4DA3FF);
+  static const _green = Color(0xFF30A050);
+  static const _amber = Color(0xFFFFB02E);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (scale <= 0) return;
+    Offset at(Offset p) => Offset(off.dx + (p.dx + 0.5) * scale, off.dy + (p.dy + 0.5) * scale);
+    double radius(int i) => curve.isEnd(i) ? handleRadius(scale) : polyCornerRadius(scale);
+    Paint line(Color c, double w) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..isAntiAlias = true;
+    void ring(Offset c, double r, Color color, {bool filled = false}) {
+      if (filled) canvas.drawCircle(c, r, Paint()..color = color.withValues(alpha: 0.4));
+      canvas.drawCircle(c, r, line(Colors.black, 4.5));
+      canvas.drawCircle(c, r, line(color, 3));
+    }
+
+    for (final i in armed) {
+      for (final side in const [-1, 1]) {
+        final v = curve.arm(i, side);
+        if (v == null) continue;
+        final a = at(curve.nodes[i].p), b = at(curve.nodes[i].p + v);
+        canvas.drawLine(a, b, line(const Color(0xAA000000), 4.5));
+        canvas.drawLine(a, b, line(_amber, 2));
+        ring(b, kCurveArmRadius, _amber);
+        canvas.drawCircle(b, 2.5, Paint()..color = Colors.white);
+      }
+    }
+    final single = curve.length == 2;
+    final grip = single ? 9.0 : 6.5, room = single ? 9.0 : 14.0;
+    for (var i = 0; i < curve.stretches; i++) {
+      final g = at(curve.pointAt(i, 0.5)), j = (i + 1) % curve.length;
+      if ((g - at(curve.nodes[i].p)).distance < radius(i) + room) continue;
+      if ((g - at(curve.nodes[j].p)).distance < radius(j) + room) continue;
+      canvas.drawCircle(g, grip, Paint()..color = _amber);
+      canvas.drawCircle(g, grip, line(Colors.black, 2));
+    }
+    for (var i = 0; i < curve.length; i++) {
+      final end = curve.isEnd(i);
+      final c = at(curve.nodes[i].p);
+      final closes = i == 0 && !curve.closed && curve.length > 2;
+      ring(c, radius(i), closes || (joining && end) ? _green : _blue, filled: i == selected);
+      if (grows && end && i == curve.length - 1) {
+        for (final (w, color) in const [(5.0, Colors.black), (2.5, Colors.white)]) {
+          canvas.drawLine(c - const Offset(6, 0), c + const Offset(6, 0), line(color, w));
+          canvas.drawLine(c - const Offset(0, 6), c + const Offset(0, 6), line(color, w));
+        }
+      } else if (curve.nodes[i].join == CurveJoin.corner) {
+        final r = Rect.fromCenter(center: c, width: 8, height: 8);
+        canvas.drawRect(r, Paint()..color = Colors.white);
+        canvas.drawRect(r, line(Colors.black, 1.5));
+      } else {
+        canvas.drawCircle(c, 3, Paint()..color = Colors.white);
+        canvas.drawCircle(c, 3, line(Colors.black, 1));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(CurveDraftPainter old) =>
+      !identical(old.curve, curve) ||
+      old.scale != scale ||
+      old.off != off ||
+      old.selected != selected ||
+      old.grows != grows ||
+      old.joining != joining ||
+      !listEquals(old.armed, armed);
 }
 
 /// The Shape tool's rotate handle: a line from the box center out to a draggable reticle, drawn in
