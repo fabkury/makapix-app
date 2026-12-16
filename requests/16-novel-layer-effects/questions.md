@@ -45,3 +45,9 @@ frames (recommended), show one still moment, leave it open.
 or more.
 
 **A.** About 25 ideas, 10 pictured.
+
+## Files
+
+- `IDEAS.md`: the brainstorm (25 ideas, 10 pictured, a suggested order, open questions).
+- `mockups.py`, `kit.py`: the throwaway script behind the pictures (`python mockups.py`; needs
+  numpy and Pillow). `pictures/`: its output.
