@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Novel layer effects</title>
-<meta name="claude:search" content="An illustrated brainstorm of 25 ideas for layer effects in a pixel-art editor. Ten have before-and-after pictures, most of them animated. A reader filters ideas by what each effect must see, picks favorites and copies the list. Also covers cost, build order and open questions.">
+<meta name="claude:search" content="An illustrated brainstorm of 25 ideas for layer effects in a pixel-art editor, each with a before-and-after picture, most of them animated. A reader filters ideas by what each effect must see, picks favorites and copies the list. Also covers cost, build order and open questions.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;600&display=swap">
 <style>
 /* Layout: wide picture beside its words, one idea per row; small ideas in a grid; a pick bar at the foot. */
@@ -49,8 +49,9 @@ article header{display:flex;justify-content:space-between;align-items:start;gap:
 .facts li{border:1px solid var(--line);padding:0 8px;color:var(--ink)}
 .nov{font-weight:700;margin-right:8px;color:var(--ink)} .n-low{color:var(--soft);font-weight:400}
 dl{margin:0;display:grid;gap:2px;font-size:.98rem} dt{font-weight:700} dd{margin:0 0 8px;color:var(--soft)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:16px}
-.mini{background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;gap:12px;grid-template-rows:auto 1fr auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:20px}
+.wide{grid-column:1/-1}
+.mini{background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;gap:12px;align-content:start}
 .mini h3{font-size:1.2rem}
 .scroll{overflow-x:auto} table{border-collapse:collapse;width:100%;min-width:600px}
 th,td{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid var(--line)}
@@ -71,9 +72,9 @@ ol,ul.plain{margin:0;padding-left:1.3em;display:grid;gap:10px;max-width:68ch}
 <main>
 <div class="intro">
 <h1>Novel layer effects for the Makapix Editor</h1>
-<p class="lead">25 ideas, ten of them pictured. I would build three first: Body light, Each on its own, and Painted water.</p>
+<p class="lead">25 ideas, each with a picture. I would build three first: Body light, Each on its own, and Painted water.</p>
 <p class="soft">A brainstorm from December 16, 2026. Nothing here is decided or built. A script computed every “after” from its “before”, on one small drawing made to suit it. Nothing was tried on a phone or a large canvas.</p>
-<p>Press <strong>Pick</strong> on the ideas you like, then copy the list at the bottom of the page and paste it back to me.</p>
+<p>In each picture the drawing as painted is on the left. Press <strong>Pick</strong> on the ideas you like, then copy the list at the bottom of the page and paste it back to me.</p>
 <div class="filter" role="group" aria-label="Show ideas by what the Effect must see">
 <span>What the Effect must see:</span>
 <button type="button" id="f-all" data-f="all" aria-pressed="true">All 25</button>
@@ -102,7 +103,7 @@ ol,ul.plain{margin:0;padding-left:1.3em;display:grid;gap:10px;max-width:68ch}
 <dl><dt>Settings</dt><dd>ripple size, ripple speed, how much of your color shows, glints</dd><dt>Watch out</dt><dd>It mirrors a flat picture, so things nearer or farther than the shore reflect at the wrong height. A waterline handle would fix most cases.</dd></dl></div></article>
 </div></section>
 
-<section data-ideas><h2>Seven more with pictures</h2><div class="ideas">
+<section data-ideas><h2>Seven more in detail</h2><div class="ideas">
 <article class="idea" id="idea-4" data-needs="below">
 <figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/04-lamp-still.png"><img src="pictures/04-lamp.gif" width="676" height="280" alt="One daytime drawing gives you the night version, flicker included."></picture></div><figcaption>One daytime drawing gives you the night version, flicker included.</figcaption></figure>
 <div class="words"><header><h3><span class="num">4</span> Lamp</h3><button type="button" class="pick" id="pick-4" aria-pressed="false" data-name="4. Lamp">Pick<span class="vh"> Lamp</span></button></header>
@@ -141,36 +142,81 @@ ol,ul.plain{margin:0;padding-left:1.3em;display:grid;gap:10px;max-width:68ch}
 </div></section>
 
 <section data-ideas><h2>Fifteen more in short</h2><div class="grid">
-<article class="mini" id="idea-11" data-needs="time"><header><h3><span class="num">11</span> Grow in</h3><button type="button" class="pick" id="pick-11" aria-pressed="false" data-name="11. Grow in">Pick<span class="vh"> Grow in</span></button></header>
-<p>The drawing spreads from a point you place, through connected pixels. Vines climb, lightning strikes, handwriting writes itself.</p><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
-<article class="mini" id="idea-12" data-needs="own"><header><h3><span class="num">12</span> Crowd</h3><button type="button" class="pick" id="pick-12" aria-pressed="false" data-name="12. Crowd">Pick<span class="vh"> Crowd</span></button></header>
-<p>One tree becomes a forest: the content repeats across an area, nearer copies in front, each slightly different in tint.</p><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
-<article class="mini" id="idea-13" data-needs="own"><header><h3><span class="num">13</span> Craft</h3><button type="button" class="pick" id="pick-13" aria-pressed="false" data-name="13. Craft">Pick<span class="vh"> Craft</span></button></header>
-<p>The layer is rebuilt in beads, cross-stitch, bricks or knitting. It suits the larger canvas of 1.30.0.</p><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
-<article class="mini" id="idea-14" data-needs="below"><header><h3><span class="num">14</span> Peek-through</h3><button type="button" class="pick" id="pick-14" aria-pressed="false" data-name="14. Peek-through">Pick<span class="vh"> Peek-through</span></button></header>
-<p>Put it on a wall. Wherever the layer right below has content, the wall opens in a dither pattern, as games do when the hero walks behind a house.</p><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
-<article class="mini" id="idea-15" data-needs="frames"><header><h3><span class="num">15</span> Train</h3><button type="button" class="pick" id="pick-15" aria-pressed="false" data-name="15. Train">Pick<span class="vh"> Train</span></button></header>
-<p>The layer is drawn again as it was a few frames ago, several times. One drawn head becomes a snake; a dash leaves ghosts.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Other frames</li></ul></div></article>
-<article class="mini" id="idea-16" data-needs="below"><header><h3><span class="num">16</span> Landing shadow</h3><button type="button" class="pick" id="pick-16" aria-pressed="false" data-name="16. Landing shadow">Pick<span class="vh"> Landing shadow</span></button></header>
-<p>The silhouette lies flat on a ground line and falls only on art beneath it. Lift the figure and the shadow shrinks.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
-<article class="mini" id="idea-17" data-needs="below"><header><h3><span class="num">17</span> Lens</h3><button type="button" class="pick" id="pick-17" aria-pressed="false" data-name="17. Lens">Pick<span class="vh"> Lens</span></button></header>
-<p>Painted pixels bend what is under them: heat haze, glass brick, ripples, or a 2× magnifier.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
-<article class="mini" id="idea-18" data-needs="time"><header><h3><span class="num">18</span> Boil</h3><button type="button" class="pick" id="pick-18" aria-pressed="false" data-name="18. Boil">Pick<span class="vh"> Boil</span></button></header>
-<p>The outline wobbles by a pixel every few frames, like hand-traced animation, while the inside stays calm.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
-<article class="mini" id="idea-19" data-needs="below"><header><h3><span class="num">19</span> Readable edge</h3><button type="button" class="pick" id="pick-19" aria-pressed="false" data-name="19. Readable edge">Pick<span class="vh"> Readable edge</span></button></header>
-<p>An outline that turns light or dark, pixel by pixel, to stand out from whatever lies under it.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
-<article class="mini" id="idea-20" data-needs="own"><header><h3><span class="num">20</span> Gem cut</h3><button type="button" class="pick" id="pick-20" aria-pressed="false" data-name="20. Gem cut">Pick<span class="vh"> Gem cut</span></button></header>
-<p>The shape is cut into flat facets, each one step of the ramp. With time, a glint jumps from facet to facet.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
-<article class="mini" id="idea-21" data-needs="time"><header><h3><span class="num">21</span> Burn away</h3><button type="button" class="pick" id="pick-21" aria-pressed="false" data-name="21. Burn away">Pick<span class="vh"> Burn away</span></button></header>
-<p>A ragged front with a hot edge eats the layer. Other looks: acid, ice, teleport.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
-<article class="mini" id="idea-22" data-needs="own"><header><h3><span class="num">22</span> Wallpaper</h3><button type="button" class="pick" id="pick-22" aria-pressed="false" data-name="22. Wallpaper">Pick<span class="vh"> Wallpaper</span></button></header>
-<p>The content tiles the canvas in mirrored, turned or brick-shifted arrangements. Paint one tile and watch the pattern.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
-<article class="mini" id="idea-23" data-needs="time"><header><h3><span class="num">23</span> Sway</h3><button type="button" class="pick" id="pick-23" aria-pressed="false" data-name="23. Sway">Pick<span class="vh"> Sway</span></button></header>
-<p>Grass, hair and flags bend, more the farther they are from a line you place.</p><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
-<article class="mini" id="idea-24" data-needs="time"><header><h3><span class="num">24</span> Color cycle</h3><button type="button" class="pick" id="pick-24" aria-pressed="false" data-name="24. Color cycle">Pick<span class="vh"> Color cycle</span></button></header>
-<p>Colors march along a ramp: waterfalls, fire, neon. The classic trick of 1990s landscape art.</p><div class="facts"><span class="nov n-low">Low novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
-<article class="mini" id="idea-25" data-needs="own"><header><h3><span class="num">25</span> Selective outline</h3><button type="button" class="pick" id="pick-25" aria-pressed="false" data-name="25. Selective outline">Pick<span class="vh"> Selective outline</span></button></header>
-<p>An outline in a darker step of whatever it touches. Aseprite scripts do it already, yet it may be the most used idea here.</p><div class="facts"><span class="nov n-low">Low novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
+<article class="mini" id="idea-11" data-needs="time">
+<header><h3><span class="num">11</span> Grow in</h3><button type="button" class="pick" id="pick-11" aria-pressed="false" data-name="11. Grow in">Pick<span class="vh"> Grow in</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/11-grow-in-still.png"><img src="pictures/11-grow-in.gif" width="612" height="312" alt="The finished vine, then the same vine growing from its root."></picture></div><figcaption>The finished vine, then the same vine growing from its root.</figcaption></figure>
+<p>The drawing spreads from a point you place, through connected pixels. Vines climb, lightning strikes, handwriting writes itself.</p>
+<dl><dt>Settings</dt><dd>start (handle), speed, soft or sharp tip, stay or leave</dd></dl><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
+<article class="mini" id="idea-12" data-needs="own">
+<header><h3><span class="num">12</span> Crowd</h3><button type="button" class="pick" id="pick-12" aria-pressed="false" data-name="12. Crowd">Pick<span class="vh"> Crowd</span></button></header>
+<figure><div class="stage"><picture><img src="pictures/12-crowd.png" width="804" height="312" alt="One tree on its layer, then a forest from that one tree."></picture></div><figcaption>One tree on its layer, then a forest from that one tree.</figcaption></figure>
+<p>The content repeats across an area, nearer copies in front, each slightly different in tint and mirrored at random.</p>
+<dl><dt>Settings</dt><dd>area (handle), how many, variation, shuffle</dd></dl><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
+<article class="mini wide" id="idea-13" data-needs="own">
+<header><h3><span class="num">13</span> Craft</h3><button type="button" class="pick" id="pick-13" aria-pressed="false" data-name="13. Craft">Pick<span class="vh"> Craft</span></button></header>
+<figure><div class="stage"><picture><img src="pictures/13-craft.png" width="1068" height="276" alt="The drawing, then in beads, in cross-stitch and in bricks."></picture></div><figcaption>The drawing, then in beads, in cross-stitch and in bricks.</figcaption></figure>
+<p>Each small cell becomes one bead, stitch, brick or knitted loop in the cell’s color. It suits the larger canvas of 1.30.0, since the result needs room.</p>
+<dl><dt>Settings</dt><dd>material, cell size, background</dd></dl><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
+<article class="mini" id="idea-14" data-needs="below">
+<header><h3><span class="num">14</span> Peek-through</h3><button type="button" class="pick" id="pick-14" aria-pressed="false" data-name="14. Peek-through">Pick<span class="vh"> Peek-through</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/14-peek-through-still.png"><img src="pictures/14-peek-through.gif" width="740" height="280" alt="Someone walks behind the house: hidden on the left, visible on the right."></picture></div><figcaption>Someone walks behind the house: hidden on the left, visible on the right.</figcaption></figure>
+<p>Put it on a wall. Wherever the layer right below has content, the wall opens in a dither pattern, as games do when the hero walks behind a house.</p>
+<dl><dt>Settings</dt><dd>hole size, pattern, outline only</dd></dl><div class="facts"><span class="nov n-high">High novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
+<article class="mini" id="idea-15" data-needs="frames">
+<header><h3><span class="num">15</span> Train</h3><button type="button" class="pick" id="pick-15" aria-pressed="false" data-name="15. Train">Pick<span class="vh"> Train</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/15-train-still.png"><img src="pictures/15-train.gif" width="676" height="280" alt="One animated head, then the same head followed by its own past."></picture></div><figcaption>One animated head, then the same head followed by its own past.</figcaption></figure>
+<p>The layer is drawn again as it was a few frames ago, several times. One drawn head becomes a caterpillar; a dash leaves ghosts.</p>
+<dl><dt>Settings</dt><dd>how many, how late, fading colors</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Other frames</li></ul></div></article>
+<article class="mini" id="idea-16" data-needs="below">
+<header><h3><span class="num">16</span> Landing shadow</h3><button type="button" class="pick" id="pick-16" aria-pressed="false" data-name="16. Landing shadow">Pick<span class="vh"> Landing shadow</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/16-landing-shadow-still.png"><img src="pictures/16-landing-shadow.gif" width="676" height="280" alt="A jumping cat, then the same jump with a shadow on the platform."></picture></div><figcaption>A jumping cat, then the same jump with a shadow on the platform.</figcaption></figure>
+<p>The shadow lies on a ground line and falls only on art beneath it, so it is cut off at the platform’s edge. It shrinks and lightens as the figure rises.</p>
+<dl><dt>Settings</dt><dd>ground line and light (handle), flatness, darkness in ramp steps</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
+<article class="mini" id="idea-17" data-needs="below">
+<header><h3><span class="num">17</span> Lens</h3><button type="button" class="pick" id="pick-17" aria-pressed="false" data-name="17. Lens">Pick<span class="vh"> Lens</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/17-lens-still.png"><img src="pictures/17-lens.gif" width="816" height="280" alt="The painted disc, then as a 2× magnifier, then as ripples."></picture></div><figcaption>The painted disc, then as a 2× magnifier, then as ripples.</figcaption></figure>
+<p>Painted pixels disappear and bend what is under them: magnifier, ripples, glass brick or heat haze.</p>
+<dl><dt>Settings</dt><dd>mode, strength, tint</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
+<article class="mini" id="idea-18" data-needs="time">
+<header><h3><span class="num">18</span> Boil</h3><button type="button" class="pick" id="pick-18" aria-pressed="false" data-name="18. Boil">Pick<span class="vh"> Boil</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/18-boil-still.png"><img src="pictures/18-boil.gif" width="548" height="280" alt="A still ghost, then one whose edge trembles."></picture></div><figcaption>A still ghost, then one whose edge trembles.</figcaption></figure>
+<p>The outline wobbles every few frames, like hand-traced animation, while the inside stays calm.</p>
+<dl><dt>Settings</dt><dd>amount, how long each drawing holds, number of drawings</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
+<article class="mini" id="idea-19" data-needs="below">
+<header><h3><span class="num">19</span> Readable edge</h3><button type="button" class="pick" id="pick-19" aria-pressed="false" data-name="19. Readable edge">Pick<span class="vh"> Readable edge</span></button></header>
+<figure><div class="stage"><picture><img src="pictures/19-readable-edge.png" width="804" height="248" alt="Words lost in a busy background, then with an edge that adapts."></picture></div><figcaption>Words lost in a busy background, then with an edge that adapts.</figcaption></figure>
+<p>An outline that turns light or dark, pixel by pixel, to stand out from whatever lies under it.</p>
+<dl><dt>Settings</dt><dd>the two colors, width, how easily it switches</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Layers below</li></ul></div></article>
+<article class="mini" id="idea-20" data-needs="own">
+<header><h3><span class="num">20</span> Gem cut</h3><button type="button" class="pick" id="pick-20" aria-pressed="false" data-name="20. Gem cut">Pick<span class="vh"> Gem cut</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/20-gem-cut-still.png"><img src="pictures/20-gem-cut.gif" width="548" height="280" alt="A flat heart, then the same heart cut into facets. The jumping glint needs time."></picture></div><figcaption>A flat heart, then the same heart cut into facets. The jumping glint needs time.</figcaption></figure>
+<p>The shape is cut into flat facets, each one step of the ramp. With time, a glint jumps from facet to facet.</p>
+<dl><dt>Settings</dt><dd>facet size, light (handle), shuffle</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
+<article class="mini" id="idea-21" data-needs="time">
+<header><h3><span class="num">21</span> Burn away</h3><button type="button" class="pick" id="pick-21" aria-pressed="false" data-name="21. Burn away">Pick<span class="vh"> Burn away</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/21-burn-away-still.png"><img src="pictures/21-burn-away.gif" width="612" height="264" alt="A map, then the same map eaten by fire."></picture></div><figcaption>A map, then the same map eaten by fire.</figcaption></figure>
+<p>A ragged front with a hot edge and a charred border crosses the layer. Other looks: acid, ice, teleport.</p>
+<dl><dt>Settings</dt><dd>direction (handle), look, raggedness</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
+<article class="mini" id="idea-22" data-needs="own">
+<header><h3><span class="num">22</span> Wallpaper</h3><button type="button" class="pick" id="pick-22" aria-pressed="false" data-name="22. Wallpaper">Pick<span class="vh"> Wallpaper</span></button></header>
+<figure><div class="stage"><picture><img src="pictures/22-wallpaper.png" width="1084" height="280" alt="One small tile, then mirrored, turned, and shifted like bricks."></picture></div><figcaption>One small tile, then mirrored, turned, and shifted like bricks.</figcaption></figure>
+<p>The content tiles the canvas in a choice of arrangements. Paint one tile and watch the pattern change.</p>
+<dl><dt>Settings</dt><dd>arrangement, tile area (handle)</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
+<article class="mini" id="idea-23" data-needs="time">
+<header><h3><span class="num">23</span> Sway</h3><button type="button" class="pick" id="pick-23" aria-pressed="false" data-name="23. Sway">Pick<span class="vh"> Sway</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/23-sway-still.png"><img src="pictures/23-sway.gif" width="740" height="264" alt="A still meadow, then the same meadow in the wind."></picture></div><figcaption>A still meadow, then the same meadow in the wind.</figcaption></figure>
+<p>Grass, hair and flags bend. Rows of pixels shift, more the farther they are from a line you place.</p>
+<dl><dt>Settings</dt><dd>anchor line (handle), reach, waves, speed</dd></dl><div class="facts"><span class="nov n-medium">Medium novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
+<article class="mini" id="idea-24" data-needs="time">
+<header><h3><span class="num">24</span> Color cycle</h3><button type="button" class="pick" id="pick-24" aria-pressed="false" data-name="24. Color cycle">Pick<span class="vh"> Color cycle</span></button></header>
+<figure><div class="stage"><picture><source media="(prefers-reduced-motion: reduce)" srcset="pictures/24-color-cycle-still.png"><img src="pictures/24-color-cycle.gif" width="612" height="312" alt="A painted waterfall, then the same pixels with their colors marching along."></picture></div><figcaption>A painted waterfall, then the same pixels with their colors marching along.</figcaption></figure>
+<p>No pixel moves; a run of colors steps one place each frame. The classic trick of 1990s landscape art.</p>
+<dl><dt>Settings</dt><dd>first and last color, speed, direction, there and back</dd></dl><div class="facts"><span class="nov n-low">Low novelty</span><span class="sees">Sees:</span><ul><li>Time</li></ul></div></article>
+<article class="mini" id="idea-25" data-needs="own">
+<header><h3><span class="num">25</span> Selective outline</h3><button type="button" class="pick" id="pick-25" aria-pressed="false" data-name="25. Selective outline">Pick<span class="vh"> Selective outline</span></button></header>
+<figure><div class="stage"><picture><img src="pictures/25-selective-outline.png" width="816" height="280" alt="No outline, then today’s one-color Outline, then a selective one."></picture></div><figcaption>No outline, then today’s one-color Outline, then a selective one.</figcaption></figure>
+<p>The outline is a darker step of whatever it touches, lighter and broken on the lit side. Aseprite scripts do it already, yet it may be the most used idea here.</p>
+<dl><dt>Settings</dt><dd>steps darker, light side</dd></dl><div class="facts"><span class="nov n-low">Low novelty</span><span class="sees">Sees:</span><ul><li>Only its layer</li></ul></div></article>
 </div></section>
 
 <section><h2>What each permission costs</h2>

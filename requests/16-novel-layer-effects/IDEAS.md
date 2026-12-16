@@ -4,8 +4,8 @@
 [`questions.md`](questions.md): judge by novelty first, no limit on colors, three or four settings
 plus a handle on the canvas, and Effects may see time, the layers below, and other frames.
 
-The pictures show the layer before on the left and the Effect on the right. A throwaway script
-(`mockups.py`) drew them, and each "after" is computed from its "before" by a rule, not drawn by
+The pictures show the layer before on the left and the Effect on the right. Throwaway scripts
+(`mockups.py`, `mockups2.py`) drew them, and each "after" is computed from its "before" by a rule, not drawn by
 hand. They move in any viewer that plays GIFs.
 
 ## The short version
@@ -53,7 +53,7 @@ the Effect must see besides its own layer.
 | 24 | **Color cycle** | Colors march along a ramp: waterfalls, fire, neon | time | Low |
 | 25 | **Selective outline** | An outline that takes its color from the pixels it touches | nothing | Low |
 
-## The ten pictured ideas
+## Ten ideas in detail
 
 ### 1. Body light
 
@@ -176,54 +176,84 @@ next, the Effect fills the way with streaks that thin out behind it. Slow frames
 
 ## The other fifteen
 
+![The finished vine, then the same vine growing from its root.](pictures/11-grow-in.gif)
+
 **11. Grow in.** The drawing appears from a point you place and spreads through connected pixels.
 Vines climb, lightning strikes, handwriting writes itself. *Settings:* start (handle), speed, soft
 or sharp tip, stay or leave.
+
+![One tree on its layer, then a forest from that one tree.](pictures/12-crowd.png)
 
 **12. Crowd.** The layer's content is repeated across an area, with those farther down in front and
 each slightly different in tint and mirrored at random. *Settings:* area (handle), how many,
 variation, shuffle.
 
+![The drawing, then in beads, in cross-stitch and in bricks.](pictures/13-craft.png)
+
 **13. Craft.** Each small cell becomes one bead, stitch, brick or knitted loop in the cell's color.
 It suits the larger canvas of 1.30.0, since the result needs room. *Settings:* material, cell size,
 background.
+
+![Someone walks behind the house: hidden on the left, visible on the right.](pictures/14-peek-through.gif)
 
 **14. Peek-through.** Put it on a wall or a tree. Wherever the layer right below has content, the
 wall opens in a dither pattern, as games do when the hero walks behind a house. *Settings:* hole
 size, pattern, outline only.
 
+![One animated head, then the same head followed by its own past.](pictures/15-train.gif)
+
 **15. Train.** The layer is drawn again as it was a few frames ago, several times. One drawn head
 becomes a snake; a dash leaves ghosts. *Settings:* how many, how late, fading colors.
+
+![A jumping cat, then the same jump with a shadow on the platform.](pictures/16-landing-shadow.gif)
 
 **16. Landing shadow.** The silhouette is flattened onto a ground line and falls only on art that
 exists beneath it. Lift the figure and the shadow shrinks. *Settings:* ground line and light
 (handle), flatness, darkness in ramp steps.
 
+![The painted disc, then as a 2× magnifier, then as ripples.](pictures/17-lens.gif)
+
 **17. Lens.** Painted pixels disappear and bend what is under them. Modes: heat haze, glass brick,
 ripples, 2× magnifier. *Settings:* mode, strength, tint.
 
+![A still ghost, then one whose edge trembles.](pictures/18-boil.gif)
+
 **18. Boil.** The outline wobbles by a pixel every few frames, like traced animation, while the
 inside stays calm. *Settings:* amount, how many frames each drawing holds, number of drawings.
+
+![Words lost in a busy background, then with an edge that adapts.](pictures/19-readable-edge.png)
 
 **19. Readable edge.** An outline that picks its light or dark color pixel by pixel, depending on
 what lies under it. Useful for text and characters over busy scenes. *Settings:* the two colors,
 width, how easily it switches.
 
+![A flat heart, then the same heart cut into facets. The jumping glint needs time.](pictures/20-gem-cut.gif)
+
 **20. Gem cut.** The shape is divided into flat facets, each one step of the ramp, as if cut from
 stone. With time, a glint jumps from facet to facet. *Settings:* facet size, light (handle), shuffle.
+
+![A map, then the same map eaten by fire.](pictures/21-burn-away.gif)
 
 **21. Burn away.** A ragged front crosses the layer with a hot edge and a charred border. Other
 looks: acid, ice, teleport. *Settings:* direction (handle), look, raggedness.
 
+![One small tile, then mirrored, turned, and shifted like bricks.](pictures/22-wallpaper.png)
+
 **22. Wallpaper.** The content tiles the canvas, with a choice of mirrored, turned and brick-shifted
 arrangements. You paint one tile and watch the pattern. *Settings:* arrangement, tile area (handle).
+
+![A still meadow, then the same meadow in the wind.](pictures/23-sway.gif)
 
 **23. Sway.** Pixels shift in whole rows or columns, more the farther they are from a line you place.
 *Settings:* anchor line (handle), reach, waves, speed.
 
+![A painted waterfall, then the same pixels with their colors marching along.](pictures/24-color-cycle.gif)
+
 **24. Color cycle.** A run of colors moves one place along each frame. The classic trick of 1990s
 landscape art; the gaps inventory lists it as D8. Pixel Composer has a Palette Shift node.
 *Settings:* first and last color, speed, direction, there and back.
+
+![No outline, then today’s one-color Outline, then a selective one.](pictures/25-selective-outline.png)
 
 **25. Selective outline.** The outline is a darker step of whatever it touches and breaks open on
 the lit side. Not new: Aseprite scripts do it. It is here because it may be the most **used** idea

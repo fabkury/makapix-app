@@ -59,22 +59,38 @@ BIG = [
   "length, raggedness, how far a jump must be to count, colors of the tail",
   "It must find the same layer in the frame before, which the editor cannot do yet."),
 ]
+# number, name, novelty, needs, picture, caption, text, settings
 SMALL = [
- (11, "Grow in", "High", ["time"], "The drawing spreads from a point you place, through connected pixels. Vines climb, lightning strikes, handwriting writes itself."),
- (12, "Crowd", "High", ["own"], "One tree becomes a forest: the content repeats across an area, nearer copies in front, each slightly different in tint."),
- (13, "Craft", "High", ["own"], "The layer is rebuilt in beads, cross-stitch, bricks or knitting. It suits the larger canvas of 1.30.0."),
- (14, "Peek-through", "High", ["below"], "Put it on a wall. Wherever the layer right below has content, the wall opens in a dither pattern, as games do when the hero walks behind a house."),
- (15, "Train", "Medium", ["frames"], "The layer is drawn again as it was a few frames ago, several times. One drawn head becomes a snake; a dash leaves ghosts."),
- (16, "Landing shadow", "Medium", ["below"], "The silhouette lies flat on a ground line and falls only on art beneath it. Lift the figure and the shadow shrinks."),
- (17, "Lens", "Medium", ["below"], "Painted pixels bend what is under them: heat haze, glass brick, ripples, or a 2× magnifier."),
- (18, "Boil", "Medium", ["time"], "The outline wobbles by a pixel every few frames, like hand-traced animation, while the inside stays calm."),
- (19, "Readable edge", "Medium", ["below"], "An outline that turns light or dark, pixel by pixel, to stand out from whatever lies under it."),
- (20, "Gem cut", "Medium", ["own"], "The shape is cut into flat facets, each one step of the ramp. With time, a glint jumps from facet to facet."),
- (21, "Burn away", "Medium", ["time"], "A ragged front with a hot edge eats the layer. Other looks: acid, ice, teleport."),
- (22, "Wallpaper", "Medium", ["own"], "The content tiles the canvas in mirrored, turned or brick-shifted arrangements. Paint one tile and watch the pattern."),
- (23, "Sway", "Medium", ["time"], "Grass, hair and flags bend, more the farther they are from a line you place."),
- (24, "Color cycle", "Low", ["time"], "Colors march along a ramp: waterfalls, fire, neon. The classic trick of 1990s landscape art."),
- (25, "Selective outline", "Low", ["own"], "An outline in a darker step of whatever it touches. Aseprite scripts do it already, yet it may be the most used idea here."),
+ (11, "Grow in", "High", ["time"], "11-grow-in.gif", "The finished vine, then the same vine growing from its root.",
+  "The drawing spreads from a point you place, through connected pixels. Vines climb, lightning strikes, handwriting writes itself.", "start (handle), speed, soft or sharp tip, stay or leave"),
+ (12, "Crowd", "High", ["own"], "12-crowd.png", "One tree on its layer, then a forest from that one tree.",
+  "The content repeats across an area, nearer copies in front, each slightly different in tint and mirrored at random.", "area (handle), how many, variation, shuffle"),
+ (13, "Craft", "High", ["own"], "13-craft.png", "The drawing, then in beads, in cross-stitch and in bricks.",
+  "Each small cell becomes one bead, stitch, brick or knitted loop in the cell’s color. It suits the larger canvas of 1.30.0, since the result needs room.", "material, cell size, background"),
+ (14, "Peek-through", "High", ["below"], "14-peek-through.gif", "Someone walks behind the house: hidden on the left, visible on the right.",
+  "Put it on a wall. Wherever the layer right below has content, the wall opens in a dither pattern, as games do when the hero walks behind a house.", "hole size, pattern, outline only"),
+ (15, "Train", "Medium", ["frames"], "15-train.gif", "One animated head, then the same head followed by its own past.",
+  "The layer is drawn again as it was a few frames ago, several times. One drawn head becomes a caterpillar; a dash leaves ghosts.", "how many, how late, fading colors"),
+ (16, "Landing shadow", "Medium", ["below"], "16-landing-shadow.gif", "A jumping cat, then the same jump with a shadow on the platform.",
+  "The shadow lies on a ground line and falls only on art beneath it, so it is cut off at the platform’s edge. It shrinks and lightens as the figure rises.", "ground line and light (handle), flatness, darkness in ramp steps"),
+ (17, "Lens", "Medium", ["below"], "17-lens.gif", "The painted disc, then as a 2× magnifier, then as ripples.",
+  "Painted pixels disappear and bend what is under them: magnifier, ripples, glass brick or heat haze.", "mode, strength, tint"),
+ (18, "Boil", "Medium", ["time"], "18-boil.gif", "A still ghost, then one whose edge trembles.",
+  "The outline wobbles every few frames, like hand-traced animation, while the inside stays calm.", "amount, how long each drawing holds, number of drawings"),
+ (19, "Readable edge", "Medium", ["below"], "19-readable-edge.png", "Words lost in a busy background, then with an edge that adapts.",
+  "An outline that turns light or dark, pixel by pixel, to stand out from whatever lies under it.", "the two colors, width, how easily it switches"),
+ (20, "Gem cut", "Medium", ["own"], "20-gem-cut.gif", "A flat heart, then the same heart cut into facets. The jumping glint needs time.",
+  "The shape is cut into flat facets, each one step of the ramp. With time, a glint jumps from facet to facet.", "facet size, light (handle), shuffle"),
+ (21, "Burn away", "Medium", ["time"], "21-burn-away.gif", "A map, then the same map eaten by fire.",
+  "A ragged front with a hot edge and a charred border crosses the layer. Other looks: acid, ice, teleport.", "direction (handle), look, raggedness"),
+ (22, "Wallpaper", "Medium", ["own"], "22-wallpaper.png", "One small tile, then mirrored, turned, and shifted like bricks.",
+  "The content tiles the canvas in a choice of arrangements. Paint one tile and watch the pattern change.", "arrangement, tile area (handle)"),
+ (23, "Sway", "Medium", ["time"], "23-sway.gif", "A still meadow, then the same meadow in the wind.",
+  "Grass, hair and flags bend. Rows of pixels shift, more the farther they are from a line you place.", "anchor line (handle), reach, waves, speed"),
+ (24, "Color cycle", "Low", ["time"], "24-color-cycle.gif", "A painted waterfall, then the same pixels with their colors marching along.",
+  "No pixel moves; a run of colors steps one place each frame. The classic trick of 1990s landscape art.", "first and last color, speed, direction, there and back"),
+ (25, "Selective outline", "Low", ["own"], "25-selective-outline.png", "No outline, then today’s one-color Outline, then a selective one.",
+  "The outline is a darker step of whatever it touches, lighter and broken on the lit side. Aseprite scripts do it already, yet it may be the most used idea here.", "steps darker, light side"),
 ]
 e = html.escape
 
@@ -90,21 +106,30 @@ def pick(n, name):
     return f'<button type="button" class="pick" id="pick-{n}" aria-pressed="false" data-name="{n}. {e(name)}">Pick<span class="vh"> {e(name)}</span></button>'
 
 
-def big(i):
-    n, name, nov, needs, note, pic, cap, text, sets, warn = i
+def figure(pic, cap):
     w, h = Image.open(os.path.join(PAGE, "pictures", pic)).size
     still = f'<source media="(prefers-reduced-motion: reduce)" srcset="pictures/{pic[:-4]}-still.png">' if pic.endswith("gif") else ""
+    return (f'<figure><div class="stage"><picture>{still}<img src="pictures/{pic}" width="{w}" height="{h}" alt="{e(cap)}"></picture></div>'
+            f'<figcaption>{e(cap)}</figcaption></figure>')
+
+
+def big(i):
+    n, name, nov, needs, note, pic, cap, text, sets, warn = i
     return f'''<article class="idea" id="idea-{n}" data-needs="{' '.join(needs)}">
-<figure><div class="stage"><picture>{still}<img src="pictures/{pic}" width="{w}" height="{h}" alt="{e(cap)}"></picture></div><figcaption>{e(cap)}</figcaption></figure>
+{figure(pic, cap)}
 <div class="words"><header><h3><span class="num">{n}</span> {e(name)}</h3>{pick(n, name)}</header>
 {tags(nov, needs, note)}<p>{e(text)}</p>
 <dl><dt>Settings</dt><dd>{e(sets)}</dd><dt>Watch out</dt><dd>{e(warn)}</dd></dl></div></article>'''
 
 
 def small(i):
-    n, name, nov, needs, text = i
-    return f'''<article class="mini" id="idea-{n}" data-needs="{' '.join(needs)}"><header><h3><span class="num">{n}</span> {e(name)}</h3>{pick(n, name)}</header>
-<p>{e(text)}</p>{tags(nov, needs)}</article>'''
+    n, name, nov, needs, pic, cap, text, sets = i
+    wide = " wide" if pic.startswith("13") else ""
+    return f'''<article class="mini{wide}" id="idea-{n}" data-needs="{' '.join(needs)}">
+<header><h3><span class="num">{n}</span> {e(name)}</h3>{pick(n, name)}</header>
+{figure(pic, cap)}
+<p>{e(text)}</p>
+<dl><dt>Settings</dt><dd>{e(sets)}</dd></dl>{tags(nov, needs)}</article>'''
 
 
 os.makedirs(os.path.join(PAGE, "pictures"), exist_ok=True)

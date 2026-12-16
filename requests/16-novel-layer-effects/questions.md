@@ -58,3 +58,7 @@ or more.
 
 - `page/`: the web page (`build_page.py` + `page_template.html` write it), with a Pick button per
   idea. Private artifact: https://claude.ai/artifact/U3v5G7dMowj5t3AaUyR45Z
+
+**User:** asked for the artifact again with every idea illustrated.
+
+- `mockups2.py`: the pictures for ideas 11 to 25. The page and `IDEAS.md` now show all 25.

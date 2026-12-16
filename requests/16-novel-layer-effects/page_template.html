@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Novel layer effects</title>
-<meta name="claude:search" content="An illustrated brainstorm of 25 ideas for layer effects in a pixel-art editor. Ten have before-and-after pictures, most of them animated. A reader filters ideas by what each effect must see, picks favorites and copies the list. Also covers cost, build order and open questions.">
+<meta name="claude:search" content="An illustrated brainstorm of 25 ideas for layer effects in a pixel-art editor, each with a before-and-after picture, most of them animated. A reader filters ideas by what each effect must see, picks favorites and copies the list. Also covers cost, build order and open questions.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;600&display=swap">
 <style>
 /* Layout: wide picture beside its words, one idea per row; small ideas in a grid; a pick bar at the foot. */
@@ -49,8 +49,9 @@ article header{display:flex;justify-content:space-between;align-items:start;gap:
 .facts li{border:1px solid var(--line);padding:0 8px;color:var(--ink)}
 .nov{font-weight:700;margin-right:8px;color:var(--ink)} .n-low{color:var(--soft);font-weight:400}
 dl{margin:0;display:grid;gap:2px;font-size:.98rem} dt{font-weight:700} dd{margin:0 0 8px;color:var(--soft)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:16px}
-.mini{background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;gap:12px;grid-template-rows:auto 1fr auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:20px}
+.wide{grid-column:1/-1}
+.mini{background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;gap:12px;align-content:start}
 .mini h3{font-size:1.2rem}
 .scroll{overflow-x:auto} table{border-collapse:collapse;width:100%;min-width:600px}
 th,td{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid var(--line)}
@@ -71,9 +72,9 @@ ol,ul.plain{margin:0;padding-left:1.3em;display:grid;gap:10px;max-width:68ch}
 <main>
 <div class="intro">
 <h1>Novel layer effects for the Makapix Editor</h1>
-<p class="lead">25 ideas, ten of them pictured. I would build three first: Body light, Each on its own, and Painted water.</p>
+<p class="lead">25 ideas, each with a picture. I would build three first: Body light, Each on its own, and Painted water.</p>
 <p class="soft">A brainstorm from December 16, 2026. Nothing here is decided or built. A script computed every “after” from its “before”, on one small drawing made to suit it. Nothing was tried on a phone or a large canvas.</p>
-<p>Press <strong>Pick</strong> on the ideas you like, then copy the list at the bottom of the page and paste it back to me.</p>
+<p>In each picture the drawing as painted is on the left. Press <strong>Pick</strong> on the ideas you like, then copy the list at the bottom of the page and paste it back to me.</p>
 <div class="filter" role="group" aria-label="Show ideas by what the Effect must see">
 <span>What the Effect must see:</span>
 <button type="button" id="f-all" data-f="all" aria-pressed="true">All 25</button>
@@ -88,7 +89,7 @@ ol,ul.plain{margin:0;padding-left:1.3em;display:grid;gap:10px;max-width:68ch}
 <!--FIRST-->
 </div></section>
 
-<section data-ideas><h2>Seven more with pictures</h2><div class="ideas">
+<section data-ideas><h2>Seven more in detail</h2><div class="ideas">
 <!--REST-->
 </div></section>
 
