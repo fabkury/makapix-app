@@ -219,7 +219,7 @@ void main() {
       const spec = 'transform,10,-7,3,-2,1500,750,785,250,-125,both,clean,1250';
       expect(ed(spec).spec, spec);
       final wide = ed(plain).copyWith(sx: 5, sy: 99999, rot: -1571, ox: 9000);
-      expect((wide.sx, wide.sy, wide.rot, wide.ox), (100, 16000, 4712, 2048));
+      expect((wide.sx, wide.sy, wide.rot, wide.ox), (100, 16000, 4712, 8192));
       expect(TfEdit.parse('outline,#000000FF,outside,round,2'), isNull);
     });
 

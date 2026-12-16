@@ -84,6 +84,10 @@ void main() {
     await _settleDialog(tester);
 
     await closeEditor(tester);
+    // The last lines follow the final save, a few steps after the editor is gone.
+    for (var i = 0; i < 25 && !_journalActions(dir).any((l) => l.contains('ContractSelection(')); i++) {
+      await settleReal(tester, rounds: 1);
+    }
     final actions = _journalActions(dir);
     expect(actions.where((l) => l.contains('ExpandSelection(')).length, 1, reason: 'the cancelled dialog sent nothing');
     expect(actions.any((l) => l.contains('ExpandSelection(3, Square)')), isTrue);
