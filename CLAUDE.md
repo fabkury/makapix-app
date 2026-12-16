@@ -178,8 +178,9 @@ native/`-sys` crate in the core), determinism (byte-identical goldens), and memo
 dev-deps are unconstrained.
 
 Invariants to preserve: 8-bit RGBA sRGB, premultiplied internally, **integer-exact** (deterministic
-`util::det_*` transcendentals, never libm) so goldens never fork per platform; canvas 1×1–512×512 (256
-until 2026-09-03, ADR 0021 — the byte budgets, not the canvas cap, bound memory); frames ≤1024; layers
+`util::det_*` transcendentals, never libm) so goldens never fork per platform; canvas sides 1–4096
+and at most 4 megapixels (512×512 until 2026-12-15, ADR 0092: the byte budgets bound what a document
+stores, the area bounds the buffers no budget counts); frames ≤1024; layers
 ≤128 (64 until 2026-09-14, ADR 0032); 32×32 tiling + COW + lazy alloc mandatory; per-frame 128-state
 undo with auto-compaction.
 

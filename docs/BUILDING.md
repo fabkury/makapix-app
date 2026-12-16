@@ -40,7 +40,7 @@ One Flutter binary with two co-equal pillars:
 - Rust core, first-class & up front; Flutter shell over a hand-written C-ABI FFI (`dart:ffi`).
 - Deterministic, headless engine is the source of truth; CPU reference compositor is canonical.
 - 8-bit RGBA sRGB; premultiplied internal; integer-exact (goldens never fork per platform).
-- Canvas 1×1–512×512 (256 until 2026-09-03, ADR 0021); frames 1–1024; layers 1–64; per-frame
+- Canvas sides 1–4096 and at most 4 megapixels (512×512 until 2026-12-15, ADR 0092); frames 1–1024; layers 1–64; per-frame
   128-state undo with auto-compaction.
 - Tiling (32×32) + copy-on-write + lazy alloc are mandatory; enforced memory budgets keep worst-case
   documents inside real device limits ([`docs/memlab/REPORT.md`](memlab/REPORT.md)).

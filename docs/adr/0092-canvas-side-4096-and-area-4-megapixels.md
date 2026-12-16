@@ -107,7 +107,7 @@ tiled presentation and background processing, and gets its own ADR.
 
 ## Progress
 
-Built 2026-12-15, with the cap still at 512: the canvas refresh, the transforms, the background
+Built 2026-12-15, first with the cap still at 512: the canvas refresh, the transforms, the background
 autosave, and item 5. On the Pixel 10 Pro XL, engine alone, one painted 2048x2048 layer:
 
 | | Before | After |
@@ -129,5 +129,14 @@ build with the cap raised, over 60 refreshes of a diagonal stroke with a 16-pixe
 At 2048x2048 the engine takes 15 ms of that and making the image 27 ms. The strokes were scripted; real
 touches were checked by eye only.
 
-Not built: zoom, timelapse, the busy sign, the off-canvas area, the
-cut-off message, the limits and their dialogs, and ADR 0093.
+**The rest is built too, on `main` and unreleased** (2026-12-15): zoom, timelapse, the busy sign, the
+off-canvas area, the cut-off message, the limits and their dialogs, and ADR 0093. Image scaling now maps
+canvas to canvas; up to 512 it is byte-identical to the engine before it (9,600 random operations).
+Small choices made while building, not from the interview:
+
+- The size sliders span 1 to 512 until a side is larger, then 1 to 4096. Typing reaches every size.
+- Above 512, export offers only the factors whose picture stays within 64 million pixels.
+- The busy sign goes by size (3 megapixels of rewritten layers), not by a clock: the engine works on
+  the UI thread, so the sign has to be up before the work starts.
+
+Owed before release: the full test suites, and the check on the small phone.

@@ -1,6 +1,6 @@
 # A file too large to Open is offered as a smaller copy, and may be tried anyway
 
-**Accepted 2026-12-15 in the interview for ADR 0092; not built yet.** Every choice is the user's.
+**Accepted 2026-12-15 in the interview for ADR 0092; built the same day, unreleased.** Every choice is the user's.
 
 Open preserves or refuses (CONTEXT.md). Over the canvas limit it refused and pointed to Import, but
 Import fits a picture to the *current* canvas: a phone photo imported into a 64x64 drawing is 64x64.
@@ -43,3 +43,19 @@ comparison took 30 ms beside 1.4 s of loading when 99% repeated, and 1 ms when n
 - Without the 384 MiB total, the guard against files built to exhaust memory is the document budget,
   checked after every frame, with the 1024-frame and 4096-per-side limits of the decoder.
 - A picture over 4096 on a side, such as a 50-megapixel photo, is still refused.
+
+## As built
+
+- The shell prepares the frames on a background isolate (`mkpx_import_prepare`) and hands them to the
+  drawing in one step (`mkpx_import_apply`). Open, Import and Club edits share this.
+- The "Importing…" sign has a Cancel button, which stops before the next frame.
+- Photos that carry a rotation note open upright. The engine's decoder used to ignore it.
+
+Measured in the app on the Pixel 10 Pro XL, 2026-12-15:
+
+| File | Estimate | Result |
+|---|---|---|
+| 200 frames at 2048x2048, a small sprite over a still picture | 3,200 MB | opens in 5.7 s, 37 MB |
+| 30 frames at 2048x2048, nothing repeated | 480 MB | refused after 0.8 s, the open drawing unchanged |
+| The same, over a 289 MB drawing with undo history | 480 MB | refused after 1.0 s, unchanged, 1,540 MB resident at the peak |
+| A 12-megapixel photo as a 2364x1773 copy | 16 MB | 0.2 s |
