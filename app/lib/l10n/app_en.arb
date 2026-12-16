@@ -2879,7 +2879,7 @@
   "@smallerCopySmoothHint": {"description": "What the Smooth choice does when a picture is made smaller."},
   "smallerCopySharpHint": "Keeps the exact colors. Best for pixel art.",
   "@smallerCopySharpHint": {"description": "What the Sharp choice does when a picture is made smaller."},
-  "smallerCopyEstimate": "Needs up to {size} MB of the {limit} MB a drawing can use.",
+  "smallerCopyEstimate": "Needs up to {size} MB of the {limit} MB a drawing can use.",
   "@smallerCopyEstimate": {"description": "In the smaller-copy dialog: the most memory the chosen size can need, and the limit.", "placeholders": {"size": {"type": "int"}, "limit": {"type": "int"}}},
   "smallerCopyOpen": "Open copy",
   "@smallerCopyOpen": {"description": "Button of the smaller-copy dialog when the chosen size is sure to fit."},
