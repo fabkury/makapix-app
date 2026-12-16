@@ -90,6 +90,7 @@ class AutosaveController {
   bool _hasSaved = false;
   ({Uint8List bytes, DrawingMeta meta, int fnv, SaveMarker? marker})? _pending; // latest write waiting (latest-wins)
   SaveMarker? _encoding; // the marker of the save being encoded in the background, if any
+  Future<void>? _backgroundSave; // the last save that was encoded in the background
   bool _draining = false;
   Future<void> _drainDone = Future<void>.value(); // the drain in flight (or the last one)
   bool _stopped = false;
@@ -108,7 +109,7 @@ class AutosaveController {
     _activity = false;
     if (_refuseStale()) return;
     final marker = encodeInBackground == null ? null : reserveMarker?.call();
-    if (marker != null) return _saveInBackground(marker);
+    if (marker != null) return _backgroundSave = _saveInBackground(marker);
     final bytes = serialize();
     if (bytes.isEmpty) return;
     final h = fnv1a64(bytes);
@@ -140,6 +141,46 @@ class AutosaveController {
       _activity = true; // try again next cycle
       onError?.call(e);
     }
+  }
+
+  /// [flushNow] for a document so large that encoding it here would freeze the screen: the same cycle
+  /// the timer runs, now. Resolves once the document as of this call, or a newer one, is on disk.
+  /// The engine must stay alive and keep this document until then. Falls back to [flushNow] when the
+  /// background encode fails.
+  Future<void> saveInBackground() async {
+    while (_encoding != null) {
+      await _backgroundSave; // that one may predate the latest edit
+    }
+    _activity = true;
+    await _runCycle();
+    if (_activity && !_stopped) await flushNow();
+  }
+
+  /// Nothing has happened since the last save, and none is under way: leaving needs no work.
+  bool get isSettled => _hasSaved && !_activity && _encoding == null;
+
+  /// The last save of a document too large for [flushNow], when the engine is about to be freed. The
+  /// engine is read before this returns and never again. Ends the controller like [stop], and
+  /// resolves once the document is on disk.
+  Future<void> finishInBackground() {
+    if (_stopped) return _drain();
+    Future<void>? save;
+    if (_encoding != null && !_activity) {
+      save = _backgroundSave; // it already holds everything
+    } else if (_activity || !_hasSaved) {
+      _abandonEncoding(); // older than what is there now
+      final marker = _refuseStale() || encodeInBackground == null ? null : reserveMarker?.call();
+      if (marker == null) {
+        save = flushNow(); // the Journal is not ready: the plain way, or nothing when stale
+      } else {
+        _activity = false;
+        save = _backgroundSave = _saveInBackground(marker);
+      }
+    }
+    _stopped = true;
+    _timer?.cancel();
+    _timer = null;
+    return Future.wait([?save, _drain()]);
   }
 
   void _abandonEncoding() {
@@ -240,8 +281,8 @@ class AutosaveController {
   /// Stop the timer and let any pending write finish; later [flushNow] calls write nothing.
   /// Idempotent.
   Future<void> stop() async {
+    if (!_stopped) _abandonEncoding(); // one that [finishInBackground] left running is the last word
     _stopped = true;
-    _abandonEncoding();
     _timer?.cancel();
     _timer = null;
     await _drain();

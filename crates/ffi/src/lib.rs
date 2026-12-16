@@ -669,7 +669,8 @@ pub extern "C" fn mkpx_save_meta(
 
 /// Take a snapshot of the document for a save on another thread (ADR 0092). It shares pixels with
 /// the session but is an object of its own: the session can be edited, or freed, at any time
-/// after. Hand it to exactly one of [`mkpx_snapshot_save`] or [`mkpx_snapshot_free`].
+/// after. Hand it to exactly one of [`mkpx_snapshot_save`], [`mkpx_snapshot_save_compact`] or
+/// [`mkpx_snapshot_free`].
 #[no_mangle]
 pub extern "C" fn mkpx_snapshot(ptr: *mut Session) -> *mut Document {
     fn may_cross_threads<T: Send>(t: T) -> T {
@@ -699,6 +700,23 @@ pub extern "C" fn mkpx_snapshot_save(
         unsafe { *out_len = len as u64 };
     }
     Box::into_raw(bytes) as *mut u8
+}
+
+/// [`mkpx_save_compact_meta`] for a snapshot, from any thread. Frees the snapshot, whatever it returns.
+#[no_mangle]
+pub extern "C" fn mkpx_snapshot_save_compact(
+    snapshot: *mut Document,
+    meta: *const u8,
+    meta_len: usize,
+    out_len: *mut u64,
+) -> *mut u8 {
+    if snapshot.is_null() {
+        return std::ptr::null_mut();
+    }
+    let doc = unsafe { Box::from_raw(snapshot) };
+    let plain = with_meta(makapix_engine::io::save_to_bytes(&doc), meta, meta_len);
+    drop(doc); // compressing is the long part: give the pixels back first
+    bytes_out(makapix_codec::mkpx_compact::compress(&plain), out_len)
 }
 
 /// Free a snapshot that will not be saved.

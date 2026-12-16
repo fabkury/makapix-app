@@ -800,6 +800,16 @@ class Engine {
     return _encodeSnapshot(snapshot, packMkpxMeta(meta), hash);
   }
 
+  /// [saveCompact] on a background isolate: the document as of the call, as [saveInBackground].
+  Future<Uint8List> saveCompactInBackground() {
+    final snapshot = _snapshot(_s).address;
+    if (snapshot == 0) return Future.value(Uint8List(0));
+    return _compactSnapshot(snapshot);
+  }
+
+  static Future<Uint8List> _compactSnapshot(int snapshot) => Isolate.run(() => _withPackedMeta(
+      '', (meta, n, outLen) => _sSnapshotSaveCompact(Pointer<Void>.fromAddress(snapshot), meta, n, outLen)));
+
   // Static, so the closure carries the address and the strings and nothing of the engine.
   static Future<(Uint8List, int)> _encodeSnapshot(int snapshot, String packed, int Function(Uint8List) hash) =>
       Isolate.run(() {
@@ -808,6 +818,8 @@ class Engine {
         return (bytes, hash(bytes));
       });
 
+  static final _SaveMetaD _sSnapshotSaveCompact =
+      _staticLib.lookupFunction<_SaveMetaC, _SaveMetaD>('mkpx_snapshot_save_compact');
   static final _SaveMetaD _sSnapshotSave =
       _staticLib.lookupFunction<_SaveMetaC, _SaveMetaD>('mkpx_snapshot_save');
 

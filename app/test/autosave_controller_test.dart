@@ -342,6 +342,60 @@ void main() {
       expect(plain, 0);
     });
 
+    test('saveInBackground waits for an older encode, then saves what is there now', () async {
+      c.markActivity();
+      final cycle = c.debugCycle(); // snapshots v1
+      current = bytesOf('v2');
+      final saved = c.saveInBackground();
+      encoded.complete();
+      await saved;
+      await cycle;
+      expect(await store.readDoc('d1'), bytesOf('v2'));
+      expect(markers, hasLength(2));
+      expect(plain, 0);
+    });
+
+    test('finishInBackground reads the document at once and outlives stop', () async {
+      c.markActivity();
+      final older = c.debugCycle(); // snapshots v1
+      current = bytesOf('v2');
+      c.markActivity();
+      final done = c.finishInBackground();
+      current = bytesOf('gone'); // the engine is freed right after
+      await c.stop.call().timeout(const Duration(seconds: 1));
+      encoded.complete();
+      await done;
+      await older;
+      expect(await store.readDoc('d1'), bytesOf('v2'));
+      expect(plain, 0);
+    });
+
+    test('finishInBackground keeps a save under way that already holds everything', () async {
+      c.markActivity();
+      final cycle = c.debugCycle();
+      final done = c.finishInBackground();
+      encoded.complete();
+      await Future.wait([done, cycle]);
+      expect(await store.readDoc('d1'), bytesOf('v1'));
+      expect(markers, hasLength(1));
+    });
+
+    test('isSettled only once the latest activity is saved', () async {
+      expect(c.isSettled, isFalse);
+      encoded.complete();
+      await c.saveInBackground();
+      expect(c.isSettled, isTrue);
+      c.markActivity();
+      expect(c.isSettled, isFalse);
+    });
+
+    test('saveInBackground falls back to a plain save when the encode fails', () async {
+      encoded.completeError(StateError('no memory'));
+      await c.saveInBackground();
+      expect(await store.readDoc('d1'), bytesOf('v1'));
+      expect(plain, 1);
+    });
+
     test('a cycle during an encode waits for the next one and keeps the activity', () async {
       c.markActivity();
       final first = c.debugCycle();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -359,6 +360,51 @@ void main() {
       final bytes = Uint8List.fromList(utf8.encode('mkpx test bytes'));
       final fnv = AutosaveController.fnv1a64(bytes);
       expect(parseMarkerLine(markerLine(fnv)), fnv);
+    });
+  });
+
+  group('a chapter base still being encoded (ADR 0092)', () {
+    List<String> linesOf(String s) => const LineSplitter().convert(s);
+
+    test('lines recorded meanwhile land behind the chapter, and markers too', () async {
+      final j = recorder();
+      final bytes = Completer<Uint8List>();
+      final attached = j.attachFreshWithBase(bytes.future, reason: 'open');
+      j.record('Tap(1,1)');
+      final m = j.reserveMarker()!;
+      final saved = m.commit(42);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(journalFile().existsSync(), isFalse, reason: 'nothing before its base');
+      bytes.complete(base(9));
+      await attached;
+      await saved;
+      expect(await File(p.join(dir.path, chapterBaseFileName(1))).readAsBytes(), base(9));
+      final lines = linesOf(await journalText());
+      expect(parseChapterHeaderLine(lines[1])!.base, chapterBaseFileName(1));
+      expect(parseActionLine(lines[2])!.dsl, 'Tap(1,1)');
+      expect(parseMarkerLine(lines[3]), 42);
+    });
+
+    test('a cut keeps its place between the lines around it', () async {
+      final j = recorder();
+      await j.attachFresh();
+      j.record('Tap(1,1)');
+      final bytes = Completer<Uint8List>();
+      final cut = j.cutChapter(bytes.future, reason: 'import');
+      j.record('Tap(2,2)');
+      bytes.complete(base(3));
+      await cut;
+      final lines = linesOf(await journalText());
+      expect(parseActionLine(lines[2])!.dsl, 'Tap(1,1)');
+      expect(parseChapterHeaderLine(lines[3])!.seq, 2);
+      expect(parseActionLine(lines[4])!.dsl, 'Tap(2,2)');
+    });
+
+    test('an encode that fails re-anchors on the next open instead of blocking', () async {
+      final j = recorder();
+      await j.attachFreshWithBase(Future<Uint8List>.error(StateError('no memory')), reason: 'open');
+      await j.markerBeforeSave(7);
+      expect(await recorder().attachResume(docFnv: 7), JournalAttachOutcome.reanchorNeeded);
     });
   });
 

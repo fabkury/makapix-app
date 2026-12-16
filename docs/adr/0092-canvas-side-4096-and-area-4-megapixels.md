@@ -139,4 +139,20 @@ Small choices made while building, not from the interview:
 - The busy sign goes by size (3 megapixels of rewritten layers), not by a clock: the engine works on
   the UI thread, so the sign has to be up before the work starts.
 
-Owed before release: the full test suites, and the check on the small phone.
+**The small phone** (Galaxy A15 5G, 3.6 GB of memory, 2026-12-15) runs all of it without a crash:
+
+| | |
+|---|---|
+| Refresh while drawing at 2048x2048, median / slowest | 56 / 77 ms |
+| Rotate layer, blur layer, fill at 2048x2048 | 1.1 s, 1.5 s, 0.5 s |
+| Whole-animation rotate and flips, 70 painted frames at 1024x1024 | 1.4 to 3.7 s |
+| Highest memory, a 289 MB drawing open and a file that does not fit | 1.3 GB resident |
+
+It also found a real fault: **leaving the app with a 317 MB drawing got it killed.** The save on the way
+to the background encoded the whole document on the UI thread, and Android ends an app that does not
+answer for ten seconds. Opening such a file froze for 15 seconds for the same reason. Documents above
+8 MiB are now never encoded on the UI thread: the first save after Open and Import, the save on leaving
+the app or the editor, and the anchor of the Journal, whose place in the file is taken at once so that
+drawing can go on. Opening now takes under two seconds.
+
+Owed before release: the full test suites.

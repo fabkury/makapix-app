@@ -165,11 +165,11 @@ extension _EditorFileIo on _EditorPageState {
     // Every pixel came from outside: the sticky import bit (artwork-provenance 0001 §1) carries
     // the format, exactly as an Import would. A failed fill holds a blank document — claim nothing.
     _provenance = ok ? (DocProvenance.fresh()..markImported(importedFormatFromFileName(name))) : DocProvenance.unknown();
-    await _createFreshDrawing(title: titleFromFileName(name), contentFromBytes: true, reason: 'open');
-    if (!mounted) return;
-    _toast(ok ? appL10n.openedFrames(name, engine.frameCount) : appL10n.openNoMemory(name));
-    _refreshState();
+    final saved = _createFreshDrawing(title: titleFromFileName(name), contentFromBytes: true, reason: 'open');
+    _refreshState(); // the drawing is on screen, and can be drawn on, while it is being saved
     _redraw();
+    _toast(ok ? appL10n.openedFrames(name, engine.frameCount) : appL10n.openNoMemory(name));
+    await saved;
   }
 
   Future<void> _openMkpx(String name, Uint8List bytes) async {
@@ -185,8 +185,11 @@ extension _EditorFileIo on _EditorPageState {
       }
       _clubSource = null;
       _restoreProvenance(bytes);
-      await _createFreshDrawing(title: titleFromFileName(name), contentFromBytes: true, reason: 'open');
-      if (mounted) _toast(appL10n.opened(name));
+      final saved = _createFreshDrawing(title: titleFromFileName(name), contentFromBytes: true, reason: 'open');
+      _refreshState(); // on screen while it is being saved
+      _redraw();
+      _toast(appL10n.opened(name));
+      await saved;
     } else {
       // Load failed; resume autosaving (and journaling) the still-current drawing. The
       // release above detached the journal; re-attach in resume mode — the keep-branch's
@@ -459,10 +462,12 @@ extension _EditorFileIo on _EditorPageState {
         _provenance.markImported(fileName.split('.').last.toLowerCase());
         // A successful import is a non-DSL document mutation: close the Journal chapter and
         // anchor the next one on the post-import content (ADR 0003). [replay]
-        await _journalCutAndBaseline('import');
+        final cut = _journalCutAndBaseline('import');
         _refreshState();
         _redraw();
         _toast(appL10n.importedFrames(fileName, engine.frameCount));
+        await cut;
+        if (!mounted) return;
       case ImportStatus.refused:
         _toast(appL10n.importRefused);
       case ImportStatus.canceled:
@@ -480,7 +485,7 @@ extension _EditorFileIo on _EditorPageState {
   // pop against the dialog having gone away with the whole route.
   // [cancelable] offers Cancel, for work that is all [Engine.prepareImport]: a long animation can take
   // minutes. The sign stays until the work has really stopped.
-  Future<T> _runWithImportSpinner<T>(Future<T> Function() work, {bool cancelable = false}) async {
+  Future<T> _runWithImportSpinner<T>(Future<T> Function() work, {bool cancelable = false, String? label}) async {
     var dialogOpen = true;
     unawaited(showDialog<void>(
       context: context,
@@ -491,7 +496,7 @@ extension _EditorFileIo on _EditorPageState {
           content: Row(children: [
             const CircularProgressIndicator(),
             const SizedBox(width: 20),
-            Expanded(child: Text(ctx.l10n.importing)),
+            Expanded(child: Text(label ?? ctx.l10n.importing)),
           ]),
           actions: [
             if (cancelable) TextButton(onPressed: Engine.cancelImport, child: Text(ctx.l10n.commonCancel)),

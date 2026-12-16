@@ -145,6 +145,10 @@ const double _kMaxZoomDp = 32.0;
 // From this many rewritten pixels a resample is slow enough to say so (see _busyThen): about 300 ms
 // on a Pixel 10 Pro XL, at 100 ns a pixel. A full-canvas 512 layer is a twelfth of it.
 const int _kBusyPixels = 3 * 1024 * 1024;
+
+// From this size a document is never encoded on the UI thread: a Galaxy A15 took over ten seconds for
+// 314 MiB while the app was going to the background, and Android ended it (see _heavyDocument).
+const int _kHeavyDocumentBytes = 8 * 1024 * 1024;
 // One zoom step: the keyboard Commands, the Hand tool's row-1 buttons, and its double tap.
 const double _kZoomStep = 1.5;
 // Hand tool (ADR 0048): a touch that stays within this many screen pixels of where it landed is
@@ -1329,8 +1333,15 @@ class _EditorPageState extends ConsumerState<EditorPage>
     // under the drawing folder's single-writer lock, so the next editor mount cannot read or
     // re-anchor underneath these writes.
     final teardownId = _drawingId;
-    final teardownFlush = _engineReady ? _autosave?.flushNow() : null;
-    _autosave?.stop();
+    // A large document is snapshotted here and encoded in the background instead: on this thread it
+    // would freeze the switch for seconds, and Android ends an app that stops answering for ten.
+    final Future<void>? teardownFlush;
+    if (_engineReady && _heavyDocument) {
+      teardownFlush = _autosave?.finishInBackground();
+    } else {
+      teardownFlush = _engineReady ? _autosave?.flushNow() : null;
+      _autosave?.stop();
+    }
     // The journal's lines were captured synchronously as strings at record() time, so this
     // fire-and-forget drain never touches the engine. The flushNow above already routed the
     // final marker through preWrite; this catches lines recorded since the last autosave delta.
@@ -1396,7 +1407,14 @@ class _EditorPageState extends ConsumerState<EditorPage>
       final now = DateTime.now().millisecondsSinceEpoch;
       if (now - _lastLifecycleFlushMs > 2000) {
         _lastLifecycleFlushMs = now;
-        _autosave?.flushNow();
+        final autosave = _autosave;
+        if (autosave != null && _heavyDocument) {
+          // Off this thread: a small phone takes ten seconds over a full drawing, and Android then
+          // ends the app for not answering. The process lives on long enough to finish.
+          if (!autosave.isSettled) unawaited(autosave.saveInBackground());
+        } else {
+          autosave?.flushNow();
+        }
       }
       // The 5 s autosave timer buys nothing while backgrounded (the flush above captured the
       // state); `inactive` keeps it — the app is still visible. [battery F12]

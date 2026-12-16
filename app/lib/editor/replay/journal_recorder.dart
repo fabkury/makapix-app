@@ -74,8 +74,9 @@ class JournalRecorder {
   }
 
   /// Brand-new drawing whose content arrived as bytes (external `.mkpx` open, Club
-  /// edit/remix): chapter 1 anchored on [baseBytes]. The caller then emits the baseline.
-  Future<void> attachFreshWithBase(Uint8List baseBytes, {required String reason}) async {
+  /// edit/remix): chapter 1 anchored on [baseBytes]. The caller then emits the baseline. The
+  /// bytes may still be on their way, as in [cutChapter].
+  Future<void> attachFreshWithBase(FutureOr<Uint8List> baseBytes, {required String reason}) async {
     final t = _clock();
     _chapterSeq = 1;
     _lastEventWallMs = t.millisecondsSinceEpoch;
@@ -273,8 +274,10 @@ class JournalRecorder {
 
   /// Close the current chapter and open the next, anchored on [baseBytes]. The header is
   /// enqueued synchronously — any [record] issued after this call lands in the new
-  /// chapter — and the base file write is ordered BEFORE the header's append.
-  Future<void> cutChapter(Uint8List baseBytes, {required String reason}) async {
+  /// chapter — and the base file write is ordered BEFORE the header's append. The bytes may still
+  /// be on their way (a large document is encoded in the background, ADR 0092): what is recorded
+  /// meanwhile waits behind them.
+  Future<void> cutChapter(FutureOr<Uint8List> baseBytes, {required String reason}) async {
     if (!_attached) return;
     final t = _clock();
     _chapterSeq += 1;
@@ -358,7 +361,7 @@ class JournalRecorder {
             // tmp → rename, the store's atomic-write pattern; the base is immutable after.
             await dir.create(recursive: true);
             final tmp = File(p.join(dir.path, '$name.tmp'));
-            await tmp.writeAsBytes(bytes, flush: true);
+            await tmp.writeAsBytes(await bytes, flush: true);
             await tmp.rename(p.join(dir.path, name));
           case _AppendOp(:final text):
             await _appendToFile(text.toString());
@@ -420,7 +423,10 @@ class _ReservedMarker implements SaveMarker {
 }
 
 class _ChapterFileOp extends _Op {
-  _ChapterFileOp(this.name, this.bytes);
+  _ChapterFileOp(this.name, this.bytes) {
+    // A failure is met where the bytes are awaited, which may be after it happened.
+    if (bytes case final Future<Uint8List> b) b.ignore();
+  }
   final String name;
-  final Uint8List bytes;
+  final FutureOr<Uint8List> bytes;
 }

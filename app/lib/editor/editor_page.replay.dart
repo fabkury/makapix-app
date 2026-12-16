@@ -49,10 +49,12 @@ extension _EditorReplay on _EditorPageState {
           final outcome = await j.attachResume(docFnv: fnv);
           if (!mounted || !_engineReady) return;
           _journal = _journalWriter = j;
-          if (outcome == JournalAttachOutcome.reanchorNeeded) {
-            await j.cutChapter(engine.saveCompact(), reason: 'reanchor');
-          }
+          // Not awaited before the baseline goes out: lines recorded from here on wait behind it.
+          final cut = outcome == JournalAttachOutcome.reanchorNeeded
+              ? j.cutChapter(engine.saveCompactInBackground(), reason: 'reanchor')
+              : null;
           _emitReplayBaseline();
+          await cut;
         case _JournalMode.freshBlank:
           if (!mounted || !_engineReady) return;
           if (_isBlankDocument()) {
@@ -69,15 +71,12 @@ extension _EditorReplay on _EditorPageState {
             _resendEngineTool();
           } else {
             // The user outran persistence init and already drew — anchor on reality.
-            await j.attachFreshWithBase(engine.saveCompact(), reason: 'fresh');
-            _journal = _journalWriter = j;
+            return _anchorOnDocument(j, 'fresh');
           }
           _emitReplayBaseline();
         case _JournalMode.freshFromBytes:
           if (!mounted || !_engineReady) return;
-          await j.attachFreshWithBase(engine.saveCompact(), reason: reason);
-          _journal = _journalWriter = j;
-          _emitReplayBaseline();
+          await _anchorOnDocument(j, reason);
       }
     } catch (e) {
       // A journal failure must never break editing; the next attach self-heals.
@@ -86,17 +85,38 @@ extension _EditorReplay on _EditorPageState {
     }
   }
 
+  /// Start [j] on the document as it is now. The document is encoded in the background (compressing a
+  /// full one takes ten seconds on a small phone), but its place in the Journal is taken at once, so
+  /// drawing can go on: what is recorded meanwhile lands after it.
+  Future<void> _anchorOnDocument(JournalRecorder j, String reason) {
+    final anchored = j.attachFreshWithBase(engine.saveCompactInBackground(), reason: reason);
+    _journal = _journalWriter = j;
+    _emitReplayBaseline();
+    return anchored;
+  }
+
   /// Cut a chapter at a non-DSL mutation that just landed in the CURRENT drawing (today:
   /// a successful mid-session image import), anchoring on the post-mutation document.
   Future<void> _journalCutAndBaseline(String reason) async {
     final j = _journal;
     if (j == null || !_engineReady) return;
-    try {
-      await j.cutChapter(engine.saveCompact(), reason: reason);
-    } catch (e) {
-      debugPrint('journal chapter cut failed: $e');
-    }
+    final cut = j.cutChapter(engine.saveCompactInBackground(), reason: reason);
     _emitReplayBaseline();
+    await _beforeNextAutosave(cut);
+  }
+
+  /// Wait for [work] with the periodic autosave held back, so that a large document is not encoded
+  /// twice at once: each encode needs its size in memory again.
+  Future<void> _beforeNextAutosave(Future<void>? work) async {
+    final autosave = _autosave;
+    autosave?.pause();
+    try {
+      await work;
+    } catch (e) {
+      debugPrint('journal chapter failed: $e');
+    } finally {
+      autosave?.resume();
+    }
   }
 
   /// ☰ → "Watch replay": open the read-only Replay viewer over this drawing's Journal.
@@ -112,7 +132,7 @@ extension _EditorReplay on _EditorPageState {
     final l10n = context.l10n;
     // Flush doc + journal (the drain's preWrite appends the final marker), so the viewer
     // reads a journal that includes everything up to this moment.
-    await _autosave?.flushNow();
+    await _flushDocument();
     await _journal?.flush();
     final dir = store.dirFor(id);
     String journalText;

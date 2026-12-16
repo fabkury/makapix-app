@@ -228,7 +228,12 @@ extension _EditorPersistence on _EditorPageState {
     _adopt(DrawingStore.newId(), title, DateTime.now(),
         journalMode: contentFromBytes ? _JournalMode.freshFromBytes : _JournalMode.freshBlank,
         journalReason: reason);
-    await _autosave?.flushNow();
+    final autosave = _autosave;
+    if (!contentFromBytes) return autosave?.flushNow();
+    // What arrived as bytes can be as large as a drawing gets, and the editor stays usable while
+    // it is written: first the Journal's anchor, then the document.
+    await _beforeNextAutosave(_journalAttaching);
+    await autosave?.saveInBackground();
   }
 
   // Every editor `engine.load` goes through here: replacing the engine's document ends the
@@ -280,12 +285,25 @@ extension _EditorPersistence on _EditorPageState {
     }
   }
 
+  // Whether the document is too large to encode on this thread (ADR 0092).
+  bool get _heavyDocument => ((_state['mem_budgeted_bytes'] as num?) ?? 0) > _kHeavyDocumentBytes;
+
+  // Put the document on disk before going on. A large one is encoded in the background behind a modal
+  // sign: an edit made after its snapshot would not be in it.
+  Future<void> _flushDocument() async {
+    final autosave = _autosave;
+    if (autosave == null) return;
+    if (!mounted || !_heavyDocument) return autosave.flushNow();
+    if (autosave.isSettled) return;
+    await _runWithImportSpinner(autosave.saveInBackground, label: context.l10n.working);
+  }
+
   // Stop everything that writes the outgoing drawing's folder — autosave and Journal — while the
   // engine still holds its document. Must run BEFORE the engine's content changes: the autosave
   // serializes whatever the engine holds, under the outgoing drawing's id (ADR 0014, amended
   // 2026-09-22).
   Future<void> _quiesceOutgoing({required bool flush}) async {
-    if (flush) await _autosave?.flushNow();
+    if (flush) await _flushDocument();
     await _autosave?.stop(); // waits for any in-flight write before a delete pulls the folder
     _autosave = null;
     // Detach the Journal before any delete pulls the folder (Windows file locks); the
