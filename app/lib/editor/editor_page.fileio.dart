@@ -89,52 +89,76 @@ extension _EditorFileIo on _EditorPageState {
 
   // Open a raster file (PNG / GIF / APNG / WebP / JPEG / BMP) as a new drawing at its own size:
   // one frame per animation frame with its duration, nothing scaled, cropped, or placed. A source
-  // over the canvas cap cannot open true to the source and is refused toward Import. The decode
-  // happens BEFORE the outgoing drawing is released, so a corrupt or refused file leaves the
-  // current drawing untouched; only the memory-budget refusal can still land after the switch
-  // (the Club-edit path's situation — the new drawing is then blank and says so).
+  // that cannot be a drawing at its own size, or may need more memory than one can use, is offered
+  // as a smaller copy (ADR 0093). Everything that can fail happens BEFORE the outgoing drawing is
+  // released, so a corrupt, refused or canceled file leaves the current drawing untouched.
   Future<void> _openRaster(String name, Uint8List bytes) async {
-    // Dimensions only (the Import flow's probe): the Flutter decode is cheap next to the engine
-    // decode and answers "is this an image at all?" and "does it fit the cap?" first.
-    int w, h;
-    try {
-      final probe = await _decodeBytes(bytes);
-      w = probe.width;
-      h = probe.height;
-      probe.dispose();
-    } catch (_) {
-      if (mounted) _toast(appL10n.openNotSupported(name));
+    final src = await _probeImage(bytes);
+    if (!mounted) return;
+    if (src == null) {
+      _toast(appL10n.openNotSupported(name));
       return;
     }
-    if (!mounted) return;
-    final refusal = openRasterRefusal(w, h, maxDim: Engine.maxDim, maxArea: Engine.maxArea);
+    final refusal = openRasterRefusal(name, src.w, src.h, src.frames, maxDim: Engine.maxDim);
     if (refusal != null) {
       _toast(refusal, duration: const Duration(seconds: 4));
       return;
     }
-    // Full decode on a background isolate under the modal spinner [audit #3] — the expensive
-    // half for a many-frame GIF.
-    final (img, decodeStatus) = await _runWithImportSpinner(() => Engine.decodeImageInBackground(bytes));
-    if (!mounted) {
-      img?.dispose();
-      return;
-    }
-    if (img == null) {
-      _toast(decodeStatus == ImportStatus.tooLarge
-          ? appL10n.openTooLarge(name)
-          : appL10n.openUnsupported(name));
-      return;
+    var copy = SmallerCopy(src.w, src.h, ImportShrink.smooth);
+    var ask = !Engine.canvasAllowed(src.w, src.h) ||
+        paintedLayersThatFit(src.w, src.h, _memHardBudget) < src.frames;
+    SmallerCopy? failed; // the last size that turned out not to fit
+    PreparedImport? frames;
+    while (frames == null) {
+      if (ask) {
+        final choice = await showSmallerCopyDialog(context,
+            srcW: src.w,
+            srcH: src.h,
+            frames: src.frames,
+            memBudget: _memHardBudget,
+            failed: failed,
+            shrink: copy.shrink,
+            editNumber: (name, value, max, set) =>
+                _editSliderValue(name, value.toDouble(), 1, max.toDouble(), (v) => set(v.round()), integer: true));
+        if (choice == null || !mounted) return;
+        copy = choice;
+      }
+      final (w, h) = (copy.w, copy.h);
+      final ImportStatus status;
+      (frames, status) = await _runWithImportSpinner(
+          () => Engine.prepareImport(bytes,
+              canvasW: w,
+              canvasH: h,
+              mode: 1, // Stretch: onto a canvas of its own size that is the identity
+              shrink: (w, h) == (src.w, src.h) ? ImportShrink.none : copy.shrink),
+          cancelable: true);
+      if (!mounted) {
+        frames?.dispose();
+        return;
+      }
+      switch (status) {
+        case ImportStatus.ok:
+          break;
+        case ImportStatus.refused:
+          (ask, failed) = (true, copy);
+        case ImportStatus.canceled:
+          return;
+        case ImportStatus.tooLarge:
+          _toast(appL10n.openTooLarge(name));
+          return;
+        case ImportStatus.failed:
+          _toast(appL10n.openUnsupported(name));
+          return;
+      }
     }
     var ok = false;
     try {
       if (!await _releaseOutgoingDrawingInteractive(name)) return;
       if (!mounted) return;
-      // A fresh canvas at the source size, then a 1:1 fill: Stretch onto an equal-sized canvas
-      // is the identity (the Club-edit path's idiom), and every frame lands as a new frame.
-      _send('NewDocument($w,$h)');
-      ok = engine.importDecoded(img, mode: 1, asLayer: false, startFrame: 0) == ImportStatus.ok;
+      _send('NewDocument(${copy.w},${copy.h})');
+      ok = engine.applyImport(frames, asLayer: false) == ImportStatus.ok;
     } finally {
-      img.dispose();
+      frames.dispose();
     }
     _resendEngineTool();
     _clubSource = null;
@@ -186,12 +210,13 @@ extension _EditorFileIo on _EditorPageState {
     if (res == null || res.files.single.path == null) return;
     final bytes = await File(res.files.single.path!).readAsBytes();
 
-    // Decoded only for its dimensions (dialog title, crop bounds, placement math); disposed at
-    // once — it is unbounded (a phone photo is tens of MB) and was once leaked. [audit]
-    final srcImg = await _decodeBytes(bytes);
-    final srcW = srcImg.width, srcH = srcImg.height;
-    srcImg.dispose();
+    final src = await _probeImage(bytes);
     if (!mounted) return;
+    if (src == null) {
+      _toast(appL10n.importFailed);
+      return;
+    }
+    final srcW = src.w, srcH = src.h;
     // The animated preview both the Crop and the Place pages draw: decoded once, disposed once
     // when the flow ends (the finally below), whichever pages were visited.
     final preview = RasterPreview(bytes, srcW: srcW, srcH: srcH);
@@ -401,24 +426,24 @@ extension _EditorFileIo on _EditorPageState {
       // modal also keeps the document from changing under the import — a frame tap mid-decode
       // would retarget startFrame.
       final status = await _runWithImportSpinner(() async {
-        final (img, decodeStatus) = await Engine.decodeImageInBackground(bytes);
-        if (img == null) return decodeStatus; // failed, or tooLarge for a valid-but-huge file
+        final (frames, status) = await Engine.prepareImport(bytes,
+            canvasW: engine.width,
+            canvasH: engine.height,
+            mode: placement.mode,
+            cropX: placement.crop?.left.toInt() ?? 0,
+            cropY: placement.crop?.top.toInt() ?? 0,
+            cropW: placement.crop?.width.toInt() ?? 0,
+            cropH: placement.crop?.height.toInt() ?? 0,
+            placeX: place?.$1,
+            placeY: place?.$2);
+        if (frames == null) return status;
         try {
           if (!mounted) return ImportStatus.failed; // engine may be gone; skip the apply
-          return engine.importDecoded(img,
-              mode: placement.mode,
-              asLayer: asLayer,
-              startFrame: engine.activeFrame,
-              cropX: placement.crop?.left.toInt() ?? 0,
-              cropY: placement.crop?.top.toInt() ?? 0,
-              cropW: placement.crop?.width.toInt() ?? 0,
-              cropH: placement.crop?.height.toInt() ?? 0,
-              placeX: place?.$1,
-              placeY: place?.$2);
+          return engine.applyImport(frames, asLayer: asLayer, startFrame: engine.activeFrame);
         } finally {
-          img.dispose();
+          frames.dispose();
         }
-      });
+      }, cancelable: true);
       if (!mounted) return;
       await _finishImport(status, res.files.single.name);
     } finally {
@@ -440,6 +465,8 @@ extension _EditorFileIo on _EditorPageState {
         _toast(appL10n.importedFrames(fileName, engine.frameCount));
       case ImportStatus.refused:
         _toast(appL10n.importRefused);
+      case ImportStatus.canceled:
+        break; // the user knows
       case ImportStatus.tooLarge:
         _toast(appL10n.importTooLarge);
       case ImportStatus.failed:
@@ -451,7 +478,9 @@ extension _EditorFileIo on _EditorPageState {
   // Run `work` (a decode + import) under a modal, non-dismissible "Importing…" spinner. Mirrors
   // the share flow's progress-dialog idiom (image_share.dart): `dialogOpen` guards the closing
   // pop against the dialog having gone away with the whole route.
-  Future<T> _runWithImportSpinner<T>(Future<T> Function() work) async {
+  // [cancelable] offers Cancel, for work that is all [Engine.prepareImport]: a long animation can take
+  // minutes. The sign stays until the work has really stopped.
+  Future<T> _runWithImportSpinner<T>(Future<T> Function() work, {bool cancelable = false}) async {
     var dialogOpen = true;
     unawaited(showDialog<void>(
       context: context,
@@ -464,6 +493,9 @@ extension _EditorFileIo on _EditorPageState {
             const SizedBox(width: 20),
             Expanded(child: Text(ctx.l10n.importing)),
           ]),
+          actions: [
+            if (cancelable) TextButton(onPressed: Engine.cancelImport, child: Text(ctx.l10n.commonCancel)),
+          ],
         ),
       ),
     ).whenComplete(() => dialogOpen = false));
@@ -576,14 +608,13 @@ extension _EditorFileIo on _EditorPageState {
       ok = await _runWithImportSpinner(() async {
         // Club artworks are server-capped at 256×256, so a tooLarge decode can't legitimately
         // happen here — the generic failure toast below covers it.
-        final (img, _) = await Engine.decodeImageInBackground(req.bytes);
-        if (img == null) return false;
+        final (frames, _) = await Engine.prepareImport(req.bytes, canvasW: req.width, canvasH: req.height, mode: 1);
+        if (frames == null) return false;
         try {
           if (!mounted) return false;
-          return engine.importDecoded(img, mode: 1, asLayer: false, startFrame: 0) ==
-              ImportStatus.ok;
+          return engine.applyImport(frames, asLayer: false) == ImportStatus.ok;
         } finally {
-          img.dispose();
+          frames.dispose();
         }
       });
       if (!mounted) return;

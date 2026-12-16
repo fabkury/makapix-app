@@ -137,6 +137,31 @@ impl RgbaBuffer {
         Arc::make_mut(&mut self.tiles)
     }
 
+    /// Store every tile that equals `prev`'s at the same place once, for two frames of an animation
+    /// (ADR 0093); nothing about the picture changes. Returns the bytes this buffer still holds of
+    /// its own, as the memory budget counts them.
+    pub fn share_with(&mut self, prev: &RgbaBuffer) -> usize {
+        if (self.w, self.h) != (prev.w, prev.h) {
+            return self.present_tiles() * std::mem::size_of::<Tile>() + self.tile_table_bytes();
+        }
+        let (mut own, mut same) = (0, true);
+        for (mine, theirs) in Arc::make_mut(&mut self.tiles).iter_mut().zip(prev.tiles.iter()) {
+            match (mine.as_mut(), theirs) {
+                (Some(a), Some(b)) if Arc::ptr_eq(a, b) || a.0 == b.0 => *a = b.clone(),
+                (None, None) => {}
+                (a, _) => {
+                    own += a.is_some() as usize;
+                    same = false;
+                }
+            }
+        }
+        if same {
+            self.tiles = prev.tiles.clone(); // a held frame: one table too
+            return 0;
+        }
+        own * std::mem::size_of::<Tile>() + self.tile_table_bytes()
+    }
+
     pub fn from_size(s: Size) -> Self {
         RgbaBuffer::new(s.w as u32, s.h as u32)
     }

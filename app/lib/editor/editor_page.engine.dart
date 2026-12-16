@@ -813,13 +813,24 @@ extension _EditorEngine on _EditorPageState {
     return decodeRgbaImage(bytes, w, h, premultiplied: premultiplied);
   }
 
-  Future<ui.Image> _decodeBytes(Uint8List bytes) async {
-    final codec = await ui.instantiateImageCodec(bytes);
+  /// What an image file holds, read without decoding the picture: its size the right way up (a phone
+  /// photo may be stored turned) and how many frames it has. Null when it is not an image Flutter
+  /// knows. The engine's decoder, which does the real loading, agrees on both.
+  Future<({int w, int h, int frames})?> _probeImage(Uint8List bytes) async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? image;
+    ui.Codec? codec;
     try {
-      final frame = await codec.getNextFrame();
-      return frame.image;
+      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      image = await ui.ImageDescriptor.encoded(buffer);
+      codec = await image.instantiateCodec();
+      return (w: image.width, h: image.height, frames: codec.frameCount);
+    } catch (_) {
+      return null;
     } finally {
-      codec.dispose(); // release the codec's decode state (a whole animation for GIF/APNG) [audit]
+      codec?.dispose();
+      image?.dispose();
+      buffer?.dispose();
     }
   }
 

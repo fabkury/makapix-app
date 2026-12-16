@@ -52,7 +52,8 @@ const MAX_DECODE_FRAMES: usize = makapix_engine::document::MAX_FRAMES;
 /// tiny sub-frames on a huge canvas into N × w × h × 4 bytes of accumulation. A 24 KB GIF measured
 /// 1.7→6.5 GB in 7 s on-device before this cap (see `docs/memory-audit/REPORT.md` addendum, P-3; doc retired to git history 2026-09-16).
 /// 384 MiB clears the largest legitimate import (1024 × 256² = 256 MiB) with headroom while killing
-/// a bomb within a handful of frames.
+/// a bomb within a handful of frames. Only for [`decode`], which hands back every frame at once; the
+/// app loads through [`decode_each`], where the document's budget takes its place (ADR 0093).
 const MAX_DECODE_TOTAL_BYTES: usize = 384 * 1024 * 1024;
 
 /// Decode limits applied to every decoder so over-size input fails *during* decode, before a huge
@@ -65,23 +66,50 @@ fn limits() -> image::Limits {
     l
 }
 
-/// Decode an image file (by content) into one or more `DecodedFrame`s.
+/// Takes the frames of a file as they are decoded. An error from it ends the decode and is returned.
+pub type FrameSink<'a> = &'a mut dyn FnMut(DecodedFrame) -> Result<(), CodecError>;
+
+/// Decode an image file (by content) into one or more `DecodedFrame`s, all held at once.
 pub fn decode(bytes: &[u8]) -> Result<Vec<DecodedFrame>, CodecError> {
+    collect_capped(MAX_DECODE_TOTAL_BYTES, |sink| decode_each(bytes, sink))
+}
+
+/// Gather what `run` decodes, up to `total_cap` bytes over all frames. At most one frame of
+/// overshoot. [P-3]
+fn collect_capped(
+    total_cap: usize,
+    run: impl FnOnce(FrameSink) -> Result<(), CodecError>,
+) -> Result<Vec<DecodedFrame>, CodecError> {
+    let (mut out, mut total) = (Vec::new(), 0usize);
+    run(&mut |f| {
+        total = total.saturating_add(f.rgba.len());
+        if total > total_cap {
+            return Err(CodecError::TooLarge("animation too large"));
+        }
+        out.push(f);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+/// Decode an image file (by content), handing over each frame as soon as it is ready and keeping
+/// none, so a long animation needs the memory of one frame here (ADR 0093).
+pub fn decode_each(bytes: &[u8], sink: FrameSink) -> Result<(), CodecError> {
     let format = image::guess_format(bytes).map_err(|e| CodecError::Decode(e.to_string()))?;
     match format {
         ImageFormat::Gif => {
             let mut dec = GifDecoder::new(Cursor::new(bytes)).map_err(de)?;
             dec.set_limits(limits()).map_err(de)?;
-            decode_animated(dec)
+            decode_animated(dec, sink)
         }
         ImageFormat::WebP => {
             // Try animated; fall back to static.
             match image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)) {
                 Ok(mut dec) if dec.has_animation() => {
                     dec.set_limits(limits()).map_err(de)?;
-                    decode_animated(dec)
+                    decode_animated(dec, sink)
                 }
-                _ => decode_static(bytes),
+                _ => sink(decode_static(bytes)?),
             }
         }
         ImageFormat::Png => {
@@ -89,12 +117,12 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<DecodedFrame>, CodecError> {
             let mut dec = image::codecs::png::PngDecoder::new(Cursor::new(bytes)).map_err(de)?;
             dec.set_limits(limits()).map_err(de)?;
             if dec.is_apng().map_err(de)? {
-                decode_animated(dec.apng().map_err(de)?)
+                decode_animated(dec.apng().map_err(de)?, sink)
             } else {
-                decode_static(bytes)
+                sink(decode_static(bytes)?)
             }
         }
-        _ => decode_static(bytes),
+        _ => sink(decode_static(bytes)?),
     }
 }
 
@@ -106,37 +134,32 @@ fn de(e: image::ImageError) -> CodecError {
     }
 }
 
-fn decode_static(bytes: &[u8]) -> Result<Vec<DecodedFrame>, CodecError> {
+fn decode_static(bytes: &[u8]) -> Result<DecodedFrame, CodecError> {
     // Decode through an ImageReader carrying `limits()` so dimensions/allocation are bounded
     // *during* decode rather than checked after a full materialization. [audit F-3]
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| CodecError::Decode(e.to_string()))?;
     reader.limits(limits());
-    let img = reader.decode().map_err(de)?;
-    let rgba = img.to_rgba8();
+    let mut dec = reader.into_decoder().map_err(de)?;
+    limits().reserve(dec.total_bytes()).map_err(de)?;
+    // Phones store a photo as the sensor saw it, with a note on how to turn it upright. Flutter,
+    // which the shell asks for the size, follows the note, so this has to as well.
+    let turn = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(dec).map_err(de)?;
+    img.apply_orientation(turn);
+    let rgba = img.into_rgba8();
     let (w, h) = (rgba.width(), rgba.height());
     if w > MAX_DIM || h > MAX_DIM {
         return Err(CodecError::TooLarge("image too large"));
     }
-    Ok(vec![DecodedFrame { rgba: rgba.into_raw(), w, h, duration_us: 100_000 }])
+    Ok(DecodedFrame { rgba: rgba.into_raw(), w, h, duration_us: 100_000 })
 }
 
-fn decode_animated<'a>(decoder: impl AnimationDecoder<'a>) -> Result<Vec<DecodedFrame>, CodecError> {
-    decode_animated_capped(decoder, MAX_DECODE_TOTAL_BYTES)
-}
-
-/// [`decode_animated`] with an explicit aggregate-bytes cap — the cap is a parameter so the test
-/// suite can exercise the bomb path with a tiny cap and tiny frames instead of allocating the real
-/// 384 MiB. Production always uses [`MAX_DECODE_TOTAL_BYTES`].
-fn decode_animated_capped<'a>(
-    decoder: impl AnimationDecoder<'a>,
-    total_cap: usize,
-) -> Result<Vec<DecodedFrame>, CodecError> {
+fn decode_animated<'a>(decoder: impl AnimationDecoder<'a>, sink: FrameSink) -> Result<(), CodecError> {
     // Decode frames lazily, one at a time, capping the count BEFORE materializing more — never
     // `collect_frames()`, which would eagerly decode every frame of a bomb into memory. [F-3]
-    let mut out = Vec::new();
-    let mut total_bytes = 0usize; // running sum of decoded RGBA, capped to stop bombs [P-3]
+    let mut any = false;
     for (i, frame) in decoder.into_frames().enumerate() {
         if i >= MAX_DECODE_FRAMES {
             return Err(CodecError::TooLarge("too many frames"));
@@ -149,26 +172,20 @@ fn decode_animated_capped<'a>(
         if w > MAX_DIM || h > MAX_DIM {
             return Err(CodecError::TooLarge("frame too large"));
         }
-        // Aggregate cap: bound the SUM across frames, not just each one. The per-frame check above
-        // (≤4096²·4 = 64 MiB/frame) and `image`'s own per-frame `max_alloc` both reset each frame,
-        // so only this running total stops an N-frame bomb. At most one frame of overshoot. [P-3]
-        total_bytes = total_bytes.saturating_add((w as usize) * (h as usize) * 4);
-        if total_bytes > total_cap {
-            return Err(CodecError::TooLarge("animation too large"));
-        }
-        out.push(DecodedFrame {
+        any = true;
+        sink(DecodedFrame {
             rgba: buf.into_raw(),
             w,
             h,
             // Saturating: a hostile frame delay near u32::MAX ms must not overflow (the engine
             // clamps the duration on import anyway). [fuzz FZ-8]
             duration_us: dur_ms.max(1).saturating_mul(1000),
-        });
+        })?;
     }
-    if out.is_empty() {
+    if !any {
         return Err(CodecError::Decode("no frames".into()));
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Shrink to `dw`×`dh` (each at most the source's side): every pixel is the average of the area it
@@ -214,6 +231,21 @@ pub fn shrink_average(w: u32, h: u32, rgba: &[u8], dw: u32, dh: u32) -> Vec<u8> 
                 out.extend([0, 1, 2].map(|c| ((acc[c] + a / 2) / a) as u8));
                 out.push(alpha as u8);
             }
+        }
+    }
+    out
+}
+
+/// Shrink to `dw`×`dh` by taking the pixel under the center of each new one: no new colors.
+pub fn shrink_nearest(w: u32, h: u32, rgba: &[u8], dw: u32, dh: u32) -> Vec<u8> {
+    let (dw, dh) = (dw.clamp(1, w), dh.clamp(1, h));
+    let at = |d: u32, n: u32, dn: u32| ((2 * d as u64 + 1) * n as u64 / (2 * dn as u64)) as usize;
+    let columns: Vec<usize> = (0..dw).map(|x| at(x, w, dw) * 4).collect();
+    let mut out = Vec::with_capacity(dw as usize * dh as usize * 4);
+    for y in 0..dh {
+        let row = &rgba[at(y, h, dh) * w as usize * 4..][..w as usize * 4];
+        for &x in &columns {
+            out.extend_from_slice(&row[x..x + 4]);
         }
     }
     out
@@ -997,7 +1029,7 @@ mod tests {
             encode_gif(w, h, &[(frame.clone(), 50_000), (frame.clone(), 50_000), (frame, 50_000)]).unwrap();
 
         let dec = GifDecoder::new(Cursor::new(&gif)).unwrap();
-        let tripped = decode_animated_capped(dec, 24 * 1024);
+        let tripped = collect_capped(24 * 1024, |sink| decode_animated(dec, sink));
         assert!(
             matches!(tripped, Err(CodecError::TooLarge("animation too large"))),
             "aggregate cap must trip on the second frame (got {})",
@@ -1009,7 +1041,7 @@ mod tests {
 
         let dec2 = GifDecoder::new(Cursor::new(&gif)).unwrap();
         assert_eq!(
-            decode_animated_capped(dec2, MAX_DECODE_TOTAL_BYTES).unwrap().len(),
+            collect_capped(MAX_DECODE_TOTAL_BYTES, |sink| decode_animated(dec2, sink)).unwrap().len(),
             3,
             "the same animation decodes fully under the production cap"
         );
@@ -1348,5 +1380,31 @@ mod tests {
         assert_eq!(shrink_average(2, 1, &edge, 1, 1), [255, 0, 0, 128]);
         // Never grows.
         assert_eq!(shrink_average(2, 1, &two, 9, 9), two);
+    }
+
+    #[test]
+    fn shrink_nearest_undoes_an_enlargement() {
+        let art: Vec<u8> = (0..5 * 3 * 4).map(|v| v as u8 * 3).collect();
+        for k in [1, 2, 3, 8] {
+            assert_eq!(shrink_nearest(5 * k, 3 * k, &upscale_nearest(5, 3, &art, k), 5, 3), art, "{k}x");
+        }
+    }
+
+    #[test]
+    fn a_photo_is_turned_upright() {
+        // A 16x8 JPEG, left half red, right half blue, whose EXIF says "turn it 90 degrees clockwise".
+        let img = RgbaImage::from_fn(16, 8, |x, _| image::Rgba(if x < 8 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }));
+        let mut jpeg = Vec::new();
+        image::DynamicImage::ImageRgba8(img).to_rgb8().write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg).unwrap();
+        let tiff = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        let mut app1 = vec![0xFF, 0xE1];
+        app1.extend(((tiff.len() + 2) as u16).to_be_bytes());
+        app1.extend(tiff);
+        jpeg.splice(2..2, app1);
+        let f = &decode(&jpeg).unwrap()[0];
+        assert_eq!((f.w, f.h), (8, 16));
+        let at = |x: usize, y: usize| (f.rgba[(y * 8 + x) * 4], f.rgba[(y * 8 + x) * 4 + 2]);
+        assert!(at(4, 2).0 > 200 && at(4, 2).1 < 60, "red on top: {:?}", at(4, 2));
+        assert!(at(4, 13).1 > 200 && at(4, 13).0 < 60, "blue below: {:?}", at(4, 13));
     }
 }

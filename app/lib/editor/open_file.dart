@@ -3,9 +3,9 @@
 // flow itself lives in editor_page.fileio.dart (`_open`, `_openMkpx`, `_openRaster`).
 //
 // Open brings a WHOLE file in as a new drawing, true to the source: an `.mkpx` with everything
-// intact, a raster file at its own size with one frame per animation frame. It never scales,
-// crops, or places — that is Import, into the current drawing. A raster larger than the canvas
-// cap therefore cannot Open and is refused toward Import (2026-09-03).
+// intact, a raster file at its own size with one frame per animation frame. It never crops or
+// places (that is Import, into the current drawing), and it never scales without being told to: a
+// raster that cannot be a drawing at its own size is offered as a smaller copy (ADR 0093).
 
 import 'package:makapix_club/l10n/l10n.dart';
 
@@ -47,11 +47,13 @@ String importedFormatFromFileName(String name) {
   return dot <= 0 || dot == name.length - 1 ? 'image' : name.substring(dot + 1).toLowerCase();
 }
 
-/// Why a `w`×`h` raster cannot Open (a side over [maxDim] — the canvas cap), as the message to
-/// show, or `null` when it can. Import is the gesture that scales or crops, so the message
-/// points there.
-String? openRasterRefusal(int w, int h, {required int maxDim, int? maxArea}) {
-  if (w >= 1 && h >= 1 && w <= maxDim && h <= maxDim && w * h <= (maxArea ?? maxDim * maxDim)) return null;
+/// The most frames a drawing has, and so the most a file may have (the engine's `MAX_FRAMES`).
+const int kOpenMaxFrames = 1024;
+
+/// Why a `w`×`h` raster cannot Open even as a smaller copy, as the message to show, or `null` when it
+/// can: it is larger than the decoder takes ([maxDim] on a side) or has too many frames.
+String? openRasterRefusal(String name, int w, int h, int frames, {required int maxDim}) {
   if (w < 1 || h < 1) return appL10n.openEmptyImage;
-  return appL10n.openOverMax(w, h, maxDim);
+  if (w > maxDim || h > maxDim) return appL10n.openOverMax(w, h, maxDim);
+  return frames > kOpenMaxFrames ? appL10n.openTooLarge(name) : null;
 }

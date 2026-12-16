@@ -756,16 +756,58 @@ pub extern "C" fn mkpx_read_meta(data: *const u8, len: usize) -> *mut c_char {
     }
 }
 
-/// Shared tail of the two import entry points: build the `ImportConfig` and apply decoded frames
-/// to the live session. Returns 0 on success, -1 on empty input, -2 when the memory-budget gate
-/// rolled the import back (a refusal is registered on the session).
+/// Why [`load_frames`] gave nothing, as the status codes of the import entry points.
+fn load_status(e: &makapix_codec::CodecError) -> c_int {
+    match e {
+        makapix_codec::CodecError::TooLarge(_) => -3,
+        makapix_codec::CodecError::Canceled => -4,
+        _ => -1,
+    }
+}
+
+/// Set by `mkpx_import_cancel`, cleared when a load starts. Process-wide, like the export progress:
+/// the shell loads one file at a time, behind a modal sign.
+static LOAD_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Decode `bytes` and place each frame on a `canvas`-sized drawing as it comes (ADR 0093), shrinking
+/// it to the canvas first when `shrink` says so: 1 averages, 2 takes the nearest pixel. `Err(-2)` as
+/// soon as the frames hold more than a document may.
+fn load_frames(
+    bytes: &[u8],
+    canvas: Size,
+    cfg: makapix_engine::import::ImportConfig,
+    shrink: c_int,
+) -> Result<makapix_engine::import::LoadedFrames, c_int> {
+    use std::sync::atomic::Ordering::Relaxed;
+    LOAD_CANCEL.store(false, Relaxed);
+    let (cw, ch) = (canvas.w as u32, canvas.h as u32);
+    let mut loader =
+        makapix_engine::import::FrameLoader::new(canvas, cfg, makapix_engine::document::MEM_HARD_BUDGET);
+    let mut over = false;
+    makapix_codec::decode_each(bytes, &mut |mut f| {
+        if LOAD_CANCEL.load(Relaxed) {
+            return Err(makapix_codec::CodecError::Canceled);
+        }
+        if shrink != 0 && (f.w, f.h) != (cw, ch) {
+            let by = if shrink == 1 { makapix_codec::shrink_average } else { makapix_codec::shrink_nearest };
+            f.rgba = by(f.w, f.h, &f.rgba, cw, ch);
+            (f.w, f.h) = (cw.min(f.w), ch.min(f.h));
+        }
+        if loader.push(&f) {
+            Ok(())
+        } else {
+            over = true;
+            Err(makapix_codec::CodecError::Canceled)
+        }
+    })
+    .map_err(|e| if over { -2 } else { load_status(&e) })?;
+    Ok(loader.finish())
+}
+
+/// The `ImportConfig` the import entry points' arguments describe.
 #[allow(clippy::too_many_arguments)]
-fn import_frames_into(
-    s: &mut Session,
-    frames: &[makapix_engine::import::DecodedFrame],
+fn import_config(
     mode: c_int,
-    as_layer: c_int,
-    start_frame: u32,
     crop_x: i32,
     crop_y: i32,
     crop_w: i32,
@@ -773,18 +815,10 @@ fn import_frames_into(
     place: c_int,
     place_x: i32,
     place_y: i32,
-) -> c_int {
+) -> makapix_engine::import::ImportConfig {
     use makapix_engine::geom::IRect;
     use makapix_engine::import::{Anchor, ImportConfig, ScaleMode};
-    if frames.is_empty() {
-        return -1;
-    }
-    let crop_rect = if crop_w > 0 && crop_h > 0 {
-        Some(IRect::new(crop_x, crop_y, crop_w as u32, crop_h as u32))
-    } else {
-        None
-    };
-    let cfg = ImportConfig {
+    ImportConfig {
         mode: match mode {
             1 => ScaleMode::Stretch,
             2 => ScaleMode::Crop,
@@ -792,15 +826,9 @@ fn import_frames_into(
             _ => ScaleMode::Fit,
         },
         anchor: Anchor::Center,
-        start_frame: start_frame as usize,
-        as_layer: as_layer != 0,
-        crop_rect,
-        placement: if place != 0 { Some((place_x, place_y)) } else { None },
-    };
-    if s.import_decoded(frames, cfg) {
-        0
-    } else {
-        -2
+        crop_rect: (crop_w > 0 && crop_h > 0).then(|| IRect::new(crop_x, crop_y, crop_w as u32, crop_h as u32)),
+        placement: (place != 0).then_some((place_x, place_y)),
+        ..ImportConfig::default()
     }
 }
 
@@ -837,84 +865,42 @@ pub extern "C" fn mkpx_import(
         None => return -1,
     };
     let bytes = unsafe { slice::from_raw_parts(data, len) };
-    let frames = match makapix_codec::decode(bytes) {
-        Ok(f) => f,
-        Err(makapix_codec::CodecError::TooLarge(_)) => return -3,
-        Err(_) => return -1,
-    };
-    import_frames_into(s, &frames, mode, as_layer, start_frame, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y)
+    let cfg = import_config(mode, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y);
+    let (w, h) = s.size();
+    match load_frames(bytes, Size::new(w, h), cfg, 0) {
+        Ok(f) => {
+            if s.import_loaded(f, as_layer != 0, start_frame as usize) {
+                0
+            } else {
+                -2
+            }
+        }
+        Err(status) => status,
+    }
 }
 
-// ---- background-decode import (audit #3, off-isolate half) ----
+// ---- background import (audit #3, ADR 0093) ----
 //
-// The decode is the expensive part of an image import (LZW/inflate/VP8L over up to 1024 frames,
-// capped at 384 MiB decoded), and `mkpx_import` runs it synchronously on whichever thread calls
-// it — on the shell's UI isolate that froze the editor for seconds. These two functions split the
-// seam: `mkpx_decode_image` needs NO session, so the shell runs it on a background isolate and
-// hands the resulting native buffer's ADDRESS back to the UI isolate (both isolates load this
-// same library, so the buffer lives in shared process memory — the same property the export
-// progress atomics rely on); `mkpx_import_decoded` then applies it to the live session, which is
-// only placement blits. The opaque session pointer still never crosses isolates (audit F-12).
+// Decoding is the expensive part of an import, and `mkpx_import` runs it on the calling thread. These
+// split it: `mkpx_import_prepare` needs NO session, so the shell runs it on a background isolate and
+// hands the resulting ADDRESS back (both isolates load this same library, so it lives in shared
+// process memory); `mkpx_import_apply` then puts the finished frames into the live session at once.
+// The opaque session pointer still never crosses isolates (audit F-12).
 
-/// Decode an image file (GIF/PNG/APNG/JPEG/BMP/WebP) into a flat decoded-frames blob, with no
-/// session involved. Blob layout (all integers little-endian u32):
-/// `[frame_count]` then per frame `[w][h][duration_us][w*h*4 straight-RGBA bytes]`.
-/// Returns a malloc'd buffer (free with `mkpx_free_bytes`) or null on decode failure. When
-/// `out_status` is non-null it receives 0 on success, -1 on decode failure (undecodable or
-/// corrupt input), or -3 when the input is valid but exceeds the codec's decode size limits —
-/// the same codes `mkpx_import` returns, so callers can tell "too large" apart from "corrupt".
-#[no_mangle]
-pub extern "C" fn mkpx_decode_image(
-    data: *const u8,
-    len: usize,
-    out_len: *mut u64,
-    out_status: *mut c_int,
-) -> *mut u8 {
-    let set_status = |s: c_int| {
-        if !out_status.is_null() {
-            unsafe { *out_status = s };
-        }
-    };
-    set_status(-1);
-    if data.is_null() {
-        return std::ptr::null_mut();
-    }
-    let bytes = unsafe { slice::from_raw_parts(data, len) };
-    let frames = match makapix_codec::decode(bytes) {
-        Ok(f) => f,
-        Err(makapix_codec::CodecError::TooLarge(_)) => {
-            set_status(-3);
-            return std::ptr::null_mut();
-        }
-        Err(_) => return std::ptr::null_mut(),
-    };
-    set_status(0);
-    let total: usize = 4 + frames.iter().map(|f| 12 + f.rgba.len()).sum::<usize>();
-    let mut v = Vec::with_capacity(total);
-    v.extend_from_slice(&(frames.len() as u32).to_le_bytes());
-    for f in &frames {
-        v.extend_from_slice(&f.w.to_le_bytes());
-        v.extend_from_slice(&f.h.to_le_bytes());
-        v.extend_from_slice(&f.duration_us.to_le_bytes());
-        v.extend_from_slice(&f.rgba);
-    }
-    bytes_out(v, out_len)
-}
-
-/// Apply a `mkpx_decode_image` blob to the document — the placement half of `mkpx_import`, same
-/// `mode`/`as_layer`/crop semantics. The blob is parsed defensively (strict lengths, checked
-/// arithmetic), so a corrupt buffer fails cleanly instead of panicking across the boundary.
-/// Returns 0 on success, -1 on a malformed blob, -2 when the memory-budget gate refused the
-/// import (document unchanged). The caller still owns the blob (free with `mkpx_free_bytes`).
+/// Decode an image file and place every frame for a `canvas_w`x`canvas_h` drawing. The arguments are
+/// `mkpx_import`'s; `shrink` (0 no, 1 averaged, 2 nearest pixel) first brings each frame down to the
+/// canvas size, for opening a smaller copy. Returns an opaque pointer for `mkpx_import_apply` or
+/// `mkpx_import_free`, or null. `out_status`: 0 ok, -1 undecodable, -2 over the memory budget, -3 over
+/// the decoder's size limits, -4 canceled.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
-pub extern "C" fn mkpx_import_decoded(
-    ptr: *mut Session,
-    blob: *const u8,
+pub extern "C" fn mkpx_import_prepare(
+    data: *const u8,
     len: usize,
+    canvas_w: u16,
+    canvas_h: u16,
     mode: c_int,
-    as_layer: c_int,
-    start_frame: u32,
+    shrink: c_int,
     crop_x: i32,
     crop_y: i32,
     crop_w: i32,
@@ -922,50 +908,58 @@ pub extern "C" fn mkpx_import_decoded(
     place: c_int,
     place_x: i32,
     place_y: i32,
+    out_status: *mut c_int,
+) -> *mut makapix_engine::import::LoadedFrames {
+    let canvas = Size::new(canvas_w, canvas_h);
+    let loaded = if data.is_null() || !canvas.in_range() {
+        Err(-1)
+    } else {
+        let bytes = unsafe { slice::from_raw_parts(data, len) };
+        load_frames(bytes, canvas, import_config(mode, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y), shrink)
+    };
+    if !out_status.is_null() {
+        unsafe { *out_status = *loaded.as_ref().err().unwrap_or(&0) };
+    }
+    loaded.map_or(std::ptr::null_mut(), |f| Box::into_raw(Box::new(f)))
+}
+
+/// Ask a running `mkpx_import_prepare` to stop; it does before its next frame, with status -4.
+#[no_mangle]
+pub extern "C" fn mkpx_import_cancel() {
+    LOAD_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Put prepared frames into the document, from `start_frame` on, as new layers or not, in one undo
+/// step. Consumes `frames` whatever the outcome. Returns 0, -1 on a bad pointer or a canvas that is no
+/// longer the size they were prepared for, -2 when the memory budget refused them (nothing changed).
+#[no_mangle]
+pub extern "C" fn mkpx_import_apply(
+    ptr: *mut Session,
+    frames: *mut makapix_engine::import::LoadedFrames,
+    as_layer: c_int,
+    start_frame: u32,
 ) -> c_int {
-    use makapix_engine::import::DecodedFrame;
-    let s = match session(ptr) {
-        Some(s) => s,
-        None => return -1,
-    };
-    if blob.is_null() {
+    if frames.is_null() {
         return -1;
     }
-    let b = unsafe { slice::from_raw_parts(blob, len) };
-    let read_u32 = |at: usize| -> Option<u32> {
-        b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-    };
-    let count = match read_u32(0) {
-        Some(c) => c as usize,
-        None => return -1,
-    };
-    let mut frames = Vec::new();
-    let mut at = 4usize;
-    for _ in 0..count {
-        let (w, h, duration_us) = match (read_u32(at), read_u32(at + 4), read_u32(at + 8)) {
-            (Some(w), Some(h), Some(d)) => (w, h, d),
-            _ => return -1,
-        };
-        let px = match (w as u64).checked_mul(h as u64).and_then(|n| n.checked_mul(4)) {
-            Some(n) if w > 0 && h > 0 && n <= (len as u64) => n as usize,
-            _ => return -1,
-        };
-        at += 12;
-        let end = match at.checked_add(px) {
-            Some(e) => e,
-            None => return -1,
-        };
-        let rgba = match b.get(at..end) {
-            Some(s) => s.to_vec(),
-            None => return -1,
-        };
-        at = end;
-        frames.push(DecodedFrame { rgba, w, h, duration_us });
+    let frames = *unsafe { Box::from_raw(frames) };
+    let Some(s) = session(ptr) else { return -1 };
+    let refusals = s.mem_refusal_state().0;
+    if s.import_loaded(frames, as_layer != 0, start_frame as usize) {
+        0
+    } else if s.mem_refusal_state().0 != refusals {
+        -2
+    } else {
+        -1
     }
-    if at != len {
-        return -1;
+}
+
+/// Free prepared frames that were not applied.
+#[no_mangle]
+pub extern "C" fn mkpx_import_free(frames: *mut makapix_engine::import::LoadedFrames) {
+    if !frames.is_null() {
+        drop(unsafe { Box::from_raw(frames) });
     }
-    import_frames_into(s, &frames, mode, as_layer, start_frame, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y)
 }
 
 /// Upscale (nearest-neighbor) then encode one frame's RGBA as PNG or lossless WebP, with coarse
@@ -1086,7 +1080,7 @@ fn shown_frames(s: &Session) -> Vec<usize> {
 /// len via `out_len`. Progress via `mkpx_export_progress`; null on failure OR `mkpx_export_cancel`.
 /// GIF holds 1-bit transparency, so alpha is thresholded at 128; when `out_flags` is non-null,
 /// bit 0 of `*out_flags` is set iff semi-transparent pixels were flattened — the shell uses it
-/// to tell the artist the look changed (mkpx_decode_image's out-param pattern).
+/// to tell the artist the look changed (mkpx_import_prepare's out-param pattern).
 #[no_mangle]
 pub extern "C" fn mkpx_export_gif(
     ptr: *mut Session,
@@ -1745,98 +1739,86 @@ mod tests {
         .unwrap()
     }
 
-    #[test]
-    fn ffi_decode_blob_import_matches_direct() {
-        // The split path (decode_image → import_decoded) must produce the exact document the
-        // fused mkpx_import produces — .mkpx saves are byte-deterministic, so compare those.
-        let gif = three_frame_gif();
+    /// `mkpx_import_prepare` with no crop and no placement.
+    fn prepare(file: &[u8], w: u16, h: u16, shrink: c_int) -> (*mut makapix_engine::import::LoadedFrames, c_int) {
+        let mut status = 9;
+        let p = mkpx_import_prepare(file.as_ptr(), file.len(), w, h, 1, shrink, 0, 0, 0, 0, 0, 0, 0, &mut status);
+        (p, status)
+    }
 
+    fn saved(p: *mut Session) -> Vec<u8> {
+        let mut len = 0u64;
+        let b = mkpx_save(p, &mut len);
+        let v = unsafe { slice::from_raw_parts(b, len as usize) }.to_vec();
+        mkpx_free_bytes(b, len);
+        v
+    }
+
+    #[test]
+    fn ffi_prepared_import_matches_direct() {
+        // The split path must produce the exact document the fused mkpx_import produces — .mkpx
+        // saves are byte-deterministic, so compare those.
+        let gif = three_frame_gif();
         let direct = mkpx_new(16, 16);
         assert_eq!(mkpx_import(direct, gif.as_ptr(), gif.len(), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0);
-
-        let mut blob_len: u64 = 0;
-        let blob = mkpx_decode_image(gif.as_ptr(), gif.len(), &mut blob_len, std::ptr::null_mut());
-        assert!(!blob.is_null() && blob_len > 0);
         let split = mkpx_new(16, 16);
-        assert_eq!(mkpx_import_decoded(split, blob, blob_len as usize, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0);
-        mkpx_free_bytes(blob, blob_len);
+        let (f, status) = prepare(&gif, 16, 16, 0);
+        assert_eq!(status, 0);
+        assert_eq!(mkpx_import_apply(split, f, 0, 0), 0);
         assert_eq!(mkpx_frame_count(split), 3);
-
-        let (mut la, mut lb) = (0u64, 0u64);
-        let (sa, sb) = (mkpx_save(direct, &mut la), mkpx_save(split, &mut lb));
-        assert!(!sa.is_null() && !sb.is_null());
-        let (ba, bb) = unsafe {
-            (slice::from_raw_parts(sa, la as usize), slice::from_raw_parts(sb, lb as usize))
-        };
-        assert_eq!(ba, bb, "split-path document must be byte-identical to the direct import");
-        mkpx_free_bytes(sa, la);
-        mkpx_free_bytes(sb, lb);
+        assert_eq!(saved(direct), saved(split));
+        // Prepared for another canvas size: nothing changes.
+        let before = saved(split);
+        assert_eq!(mkpx_import_apply(split, prepare(&gif, 8, 8, 0).0, 0, 0), -1);
+        assert_eq!(saved(split), before);
+        assert_eq!(mkpx_import_apply(split, std::ptr::null_mut(), 0, 0), -1);
+        mkpx_import_free(prepare(&gif, 16, 16, 0).0);
+        mkpx_import_free(std::ptr::null_mut());
         mkpx_free(direct);
         mkpx_free(split);
     }
 
     #[test]
-    fn ffi_decode_image_rejects_garbage() {
-        let junk = [0u8; 64];
-        let mut len: u64 = 0;
-        let mut status: c_int = 0;
-        assert!(mkpx_decode_image(junk.as_ptr(), junk.len(), &mut len, &mut status).is_null());
-        assert_eq!(status, -1, "undecodable input reports a plain decode failure");
-    }
-
-    #[test]
-    fn ffi_decode_image_reports_too_large() {
-        // A 4097-wide single-frame GIF trips the codec's MAX_DIM gate: null blob, status -3 —
-        // a valid-but-oversized file must be distinguishable from garbage (-1 above) so the
-        // shell can say "too large" instead of "corrupt".
-        let w = 4097u32;
-        let gif =
-            makapix_codec::encode_gif(w, 1, &[(vec![0u8; (w * 4) as usize], 100_000)]).unwrap();
-        let mut len: u64 = 0;
-        let mut status: c_int = 0;
-        assert!(mkpx_decode_image(gif.as_ptr(), gif.len(), &mut len, &mut status).is_null());
-        assert_eq!(status, -3);
-        // The fused entry point reports the same condition as its own return code.
+    fn ffi_prepare_tells_garbage_from_too_large() {
+        assert_eq!(prepare(&[0u8; 64], 16, 16, 0), (std::ptr::null_mut(), -1));
+        // A 4097-wide GIF trips the codec's side limit: the shell can then say "too large".
+        let gif = makapix_codec::encode_gif(4097, 1, &[(vec![0u8; 4097 * 4], 100_000)]).unwrap();
+        assert_eq!(prepare(&gif, 16, 16, 0), (std::ptr::null_mut(), -3));
+        assert_eq!(prepare(&three_frame_gif(), 4096, 4096, 0), (std::ptr::null_mut(), -1), "no such canvas");
         let p = mkpx_new(16, 16);
         assert_eq!(mkpx_import(p, gif.as_ptr(), gif.len(), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), -3);
         mkpx_free(p);
     }
 
     #[test]
-    fn ffi_import_decoded_rejects_malformed_blob() {
-        let gif = three_frame_gif();
-        let mut blob_len: u64 = 0;
-        let blob = mkpx_decode_image(gif.as_ptr(), gif.len(), &mut blob_len, std::ptr::null_mut());
-        assert!(!blob.is_null());
-        let p = mkpx_new(16, 16);
-        // Truncated blob (header intact, pixel data cut short) must fail cleanly, no import.
-        assert_eq!(mkpx_import_decoded(p, blob, blob_len as usize - 7, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), -1);
-        // Trailing garbage past the last frame is rejected too (strict length).
-        assert_eq!(mkpx_import_decoded(p, blob, blob_len as usize, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), 0);
-        assert_eq!(mkpx_frame_count(p), 3);
-        mkpx_free_bytes(blob, blob_len);
-        mkpx_free(p);
+    fn ffi_prepare_makes_a_smaller_copy() {
+        // Columns of black and white: averaged they are gray, by nearest pixel they stay pure.
+        let px: Vec<u8> = (0..8 * 4).flat_map(|i| if i % 2 == 0 { [0, 0, 0, 255] } else { [255, 255, 255, 255] }).collect();
+        let png = makapix_codec::encode_png(8, 4, &px).unwrap();
+        for (shrink, want) in [(1, 128u8), (2, 255)] {
+            let p = mkpx_new(4, 2);
+            let (f, status) = prepare(&png, 4, 2, shrink);
+            assert_eq!(status, 0);
+            assert_eq!(mkpx_import_apply(p, f, 0, 0), 0);
+            let s = session(p).unwrap();
+            assert_eq!(s.pixel(0, 0, 2, 1).r, want);
+            mkpx_free(p);
+        }
     }
 
     #[test]
     fn ffi_import_refused_over_budget_returns_minus_two() {
         let gif = three_frame_gif();
-        let mut blob_len: u64 = 0;
-        let blob = mkpx_decode_image(gif.as_ptr(), gif.len(), &mut blob_len, std::ptr::null_mut());
-        assert!(!blob.is_null());
         let p = mkpx_new(16, 16);
-        let script = b"SetMemBudget(1,1)";
-        let err = mkpx_run(p, script.as_ptr(), script.len());
-        assert!(err.is_null());
+        run_ok(p, "SetMemBudget(1,1)");
         assert_eq!(
-            mkpx_import_decoded(p, blob, blob_len as usize, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            mkpx_import_apply(p, prepare(&gif, 16, 16, 0).0, 0, 0),
             -2,
             "budget refusal must be distinguishable from a decode failure"
         );
         assert_eq!(mkpx_frame_count(p), 1, "refused import leaves the document unchanged");
         // The fused entry point reports the refusal the same way.
         assert_eq!(mkpx_import(p, gif.as_ptr(), gif.len(), 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), -2);
-        mkpx_free_bytes(blob, blob_len);
         mkpx_free(p);
     }
 

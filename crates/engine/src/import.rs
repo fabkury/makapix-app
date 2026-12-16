@@ -14,7 +14,7 @@
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::{Document, Frame};
-use crate::geom::IRect;
+use crate::geom::{IRect, Size};
 use crate::session::Session;
 
 /// A decoded source frame (straight RGBA, row-major). Produced by the codec crate.
@@ -161,6 +161,13 @@ pub fn frame_to_storage(df: &DecodedFrame, cw: u32, ch: u32, gutter: (u32, u32),
         return out;
     }
     match cfg.mode {
+        ScaleMode::Stretch if (df.w, df.h) == (cw, ch) => {
+            // At its own size, as Open loads every frame: the same pixels, built tile by tile.
+            return RgbaBuffer::from_fn(out.width(), out.height(), IRect::new(org.0, org.1, cw, ch), |x, y| {
+                let c = src_get(&df.rgba, df.w, df.h, x - org.0, y - org.1);
+                if c.a != 0 { c } else { Rgba8::TRANSPARENT }
+            });
+        }
         ScaleMode::Stretch => {
             for y in 0..ch as i32 {
                 for x in 0..cw as i32 {
@@ -220,6 +227,47 @@ pub fn frame_to_storage(df: &DecodedFrame, cw: u32, ch: u32, gutter: (u32, u32),
     out
 }
 
+/// Places the frames of a file one at a time, so the full-size pictures never pile up, and stores
+/// what a frame repeats from the one before it once (ADR 0093). Needs no document: the shell runs it
+/// on a background isolate and hands the result to the session at the end.
+pub struct FrameLoader {
+    canvas: Size,
+    cfg: ImportConfig,
+    limit: usize,
+    held: usize,
+    frames: Vec<(RgbaBuffer, u32)>,
+}
+
+/// The frames of a [`FrameLoader`], ready for [`Session::import_loaded`].
+pub struct LoadedFrames {
+    canvas: Size,
+    frames: Vec<(RgbaBuffer, u32)>,
+}
+
+impl FrameLoader {
+    /// For a canvas of this size. `limit` bounds the bytes the frames may hold together.
+    pub fn new(canvas: Size, cfg: ImportConfig, limit: usize) -> FrameLoader {
+        FrameLoader { canvas, cfg, limit, held: 0, frames: Vec::new() }
+    }
+
+    /// Place the next frame. `false` when the frames no longer fit the limit.
+    pub fn push(&mut self, df: &DecodedFrame) -> bool {
+        let gutter = Document::gutter_for(self.canvas);
+        let (cw, ch) = (self.canvas.w as u32, self.canvas.h as u32);
+        let mut buf = frame_to_storage(df, cw, ch, (gutter.w as u32, gutter.h as u32), &self.cfg);
+        self.held += match self.frames.last() {
+            Some((prev, _)) => buf.share_with(prev),
+            None => buf.present_tiles() * std::mem::size_of::<crate::buffer::Tile>() + buf.tile_table_bytes(),
+        };
+        self.frames.push((buf, Document::clamp_duration(df.duration_us.max(1))));
+        self.held <= self.limit
+    }
+
+    pub fn finish(self) -> LoadedFrames {
+        LoadedFrames { canvas: self.canvas, frames: self.frames }
+    }
+}
+
 impl Session {
     /// Import decoded frames into the document (SPEC §13). Structural & undoable.
     ///
@@ -233,27 +281,30 @@ impl Session {
     /// gate rolled the whole import back (a refusal is registered) — so the shell can tell
     /// "nothing happened" apart from success instead of reading a refusal as an import.
     pub fn import_decoded(&mut self, frames: &[DecodedFrame], cfg: ImportConfig) -> bool {
-        if frames.is_empty() {
+        let mut loader = FrameLoader::new(self.doc.size, cfg, usize::MAX);
+        for df in frames {
+            loader.push(df);
+        }
+        self.import_loaded(loader.finish(), cfg.as_layer, cfg.start_frame)
+    }
+
+    /// [`import_decoded`](Self::import_decoded) for frames that are already placed. Also `false` when
+    /// they were placed for a canvas of another size.
+    pub fn import_loaded(&mut self, loaded: LoadedFrames, as_layer: bool, start_frame: usize) -> bool {
+        if loaded.frames.is_empty() || loaded.canvas != self.doc.size {
             return false;
         }
-        let (cw, ch) = (self.doc.size.w as u32, self.doc.size.h as u32);
         let storage = self.doc.storage();
-        let margin = self.doc.margin();
-        // Rasterize straight into a storage-sized layer buffer (ADR 0030): the canvas sits at the
-        // document origin and the placed image's overhang lands in the gutter around it.
-        let gutter = (margin.w as u32, margin.h as u32);
 
         let refusals_before = self.mem_refusal_state().0;
         self.op = crate::history::Op::Import; // not a DSL verb: name the step here (ADR 0063)
         self.detail.clear();
         self.detail_tool = None;
         self.edit_doc("import", |s| {
-            for (i, df) in frames.iter().enumerate() {
-                let target = cfg.start_frame + i;
-                let buf = frame_to_storage(df, cw, ch, gutter, &cfg);
-                let dur = Document::clamp_duration(df.duration_us.max(1));
+            for (i, (buf, dur)) in loaded.frames.into_iter().enumerate() {
+                let target = start_frame + i;
 
-                if cfg.as_layer && target < s.doc.frames.len() {
+                if as_layer && target < s.doc.frames.len() {
                     if s.doc.frames[target].layers.len() < crate::document::MAX_LAYERS {
                         let id = s.doc.layer_ids.alloc();
                         let mut layer =
@@ -279,7 +330,7 @@ impl Session {
                     }
                 }
             }
-            s.doc.active_frame = cfg.start_frame.min(s.doc.frames.len() - 1);
+            s.doc.active_frame = start_frame.min(s.doc.frames.len() - 1);
         });
         self.mem_refusal_state().0 == refusals_before
     }
@@ -599,5 +650,42 @@ mod tests {
         assert!(s.doc.unique_payload_bytes() > 0, "import materialized pixels");
         assert!(s.doc.can_undo(), "a committed import is undoable");
         assert_eq!(s.mem_refusal_state().0, 0, "no refusal for a within-budget import");
+    }
+
+    #[test]
+    fn repeated_areas_are_stored_once_and_the_limit_counts_what_is_left() {
+        let (w, h) = (96u32, 64u32);
+        let mut a = solid(w, h);
+        a.rgba[0] = 7; // not all one color
+        let mut b = a.clone();
+        let at = ((40 * w + 70) * 4) as usize;
+        b.rgba[at] = 99; // one tile differs
+        let cfg = ImportConfig { mode: ScaleMode::Stretch, as_layer: false, ..Default::default() };
+        let tile = std::mem::size_of::<crate::buffer::Tile>();
+        let mut l = FrameLoader::new(Size::new(96, 64), cfg, usize::MAX);
+        l.push(&a);
+        let (table, first) = (l.frames[0].0.tile_table_bytes(), l.held);
+        assert_eq!(first, 6 * tile + table);
+        l.push(&a.clone());
+        assert_eq!(l.held, first, "a held frame costs nothing");
+        assert_eq!(l.frames[0].0.table_ptr(), l.frames[1].0.table_ptr());
+        l.push(&b);
+        assert_eq!(l.held, first + tile + table);
+
+        // The document holds exactly what the loader counted, and the pictures are right.
+        let held = l.held;
+        let mut s = Session::new(96, 64);
+        assert!(s.import_loaded(l.finish(), false, 0));
+        assert_eq!(s.doc.budgeted_bytes(), held);
+        for (i, f) in [&a, &a, &b].into_iter().enumerate() {
+            assert_eq!(s.layer_rgba_bytes(i, 0), f.rgba, "frame {i}");
+        }
+
+        // Over the limit: it stops there.
+        let mut l = FrameLoader::new(Size::new(96, 64), cfg, first);
+        assert!(l.push(&a) && l.push(&a));
+        assert!(!l.push(&b));
+        // Placed for another canvas: refused.
+        assert!(!Session::new(64, 64).import_loaded(l.finish(), false, 0));
     }
 }

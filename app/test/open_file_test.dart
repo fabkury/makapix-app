@@ -47,22 +47,21 @@ void main() {
   });
 
   group('openRasterRefusal', () {
-    test('accepts anything within the cap, including the cap itself', () {
-      expect(openRasterRefusal(1, 1, maxDim: 512), isNull);
-      expect(openRasterRefusal(512, 512, maxDim: 512), isNull);
-      expect(openRasterRefusal(64, 512, maxDim: 512), isNull);
+    String? refusal(int w, int h, [int frames = 1]) => openRasterRefusal('a.gif', w, h, frames, maxDim: 4096);
+
+    test('accepts what the decoder takes, even when only a smaller copy can open', () {
+      expect(refusal(1, 1), isNull);
+      expect(refusal(4096, 4096, 1024), isNull);
     });
 
-    test('refuses a side over the cap and points to Import', () {
-      final m = openRasterRefusal(1920, 1080, maxDim: 512)!;
-      expect(m, contains('1920×1080'));
-      expect(m, contains('512×512'));
-      expect(m, contains('Import image'));
-      expect(openRasterRefusal(513, 8, maxDim: 512), isNotNull);
+    test('refuses a side or a frame count over the limits', () {
+      expect(refusal(8064, 6048), allOf(contains('8064×6048'), contains('4096')));
+      expect(refusal(4097, 8), isNotNull);
+      expect(refusal(8, 8, 1025), contains('a.gif'));
     });
 
     test('refuses an empty image', () {
-      expect(openRasterRefusal(0, 10, maxDim: 512), contains('empty'));
+      expect(refusal(0, 10), contains('empty'));
     });
   });
 

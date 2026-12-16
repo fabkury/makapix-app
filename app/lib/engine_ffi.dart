@@ -82,8 +82,12 @@ typedef _FreeBytesD = void Function(Pointer<Uint8>, int);
 typedef _ImportC = Int32 Function(
     Pointer<Void>, Pointer<Uint8>, IntPtr, Int32, Int32, Uint32, Int32, Int32, Int32, Int32, Int32, Int32, Int32);
 typedef _ImportD = int Function(Pointer<Void>, Pointer<Uint8>, int, int, int, int, int, int, int, int, int, int, int);
-typedef _DecodeImageC = Pointer<Uint8> Function(Pointer<Uint8>, IntPtr, Pointer<Uint64>, Pointer<Int32>);
-typedef _DecodeImageD = Pointer<Uint8> Function(Pointer<Uint8>, int, Pointer<Uint64>, Pointer<Int32>);
+typedef _PrepareC = Pointer<Void> Function(Pointer<Uint8>, IntPtr, Uint16, Uint16, Int32, Int32, Int32, Int32, Int32,
+    Int32, Int32, Int32, Int32, Pointer<Int32>);
+typedef _PrepareD = Pointer<Void> Function(
+    Pointer<Uint8>, int, int, int, int, int, int, int, int, int, int, int, int, Pointer<Int32>);
+typedef _ApplyC = Int32 Function(Pointer<Void>, Pointer<Void>, Int32, Uint32);
+typedef _ApplyD = int Function(Pointer<Void>, Pointer<Void>, int, int);
 typedef _ExportPngC = Pointer<Uint8> Function(Pointer<Void>, Uint32, Uint32, Pointer<Uint64>);
 typedef _ExportPngD = Pointer<Uint8> Function(Pointer<Void>, int, int, Pointer<Uint64>);
 typedef _ExportLayerPngC = Pointer<Uint8> Function(Pointer<Void>, Uint32, Uint32, Uint32, Pointer<Uint64>);
@@ -147,12 +151,15 @@ DynamicLibrary _open() {
   throw Exception('Could not locate makapix_ffi.dll. Build it with: cargo build -p makapix-ffi --release');
 }
 
-/// Outcome of an image import (decode or apply). [failed] = undecodable or corrupt input;
-/// [tooLarge] = valid input refused by the codec's decode size gates (4096×4096 per frame,
-/// 1024 frames, 384 MiB decoded — crates/codec); [refused] = the engine's memory-budget gate
-/// rolled the whole import back (the document is unchanged). All three are worth telling the
-/// user apart.
-enum ImportStatus { ok, failed, tooLarge, refused }
+/// Outcome of an image import (preparing or applying). [failed] = undecodable or corrupt input;
+/// [tooLarge] = valid input refused by the decoder's size gates (4096×4096 per frame, 1024
+/// frames — crates/codec); [refused] = more than the memory budget allows (the document is
+/// unchanged); [canceled] = the user stopped it. All are worth telling apart.
+enum ImportStatus { ok, failed, tooLarge, refused, canceled }
+
+/// How a smaller copy of a picture is made (ADR 0093): not at all, by averaging, or by taking the
+/// nearest pixel. The order is the engine's codes.
+enum ImportShrink { none, smooth, sharp }
 
 /// Outcome of loading a `.mkpx` into the engine — mirrors mkpx_load's return codes
 /// (crates/ffi/src/lib.rs; keep the two in sync).
@@ -224,20 +231,20 @@ LoadStatus loadStatusFromRc(int rc) => switch (rc) {
       _ => LoadStatus.failed,
     };
 
-/// A decoded-frames blob produced by [Engine.decodeImageInBackground], living in the engine
-/// library's native heap (NOT GC-tracked). Apply it with [Engine.importDecoded] and ALWAYS
-/// [dispose] it in a `finally` — on every path, including when the import is never applied.
-class DecodedImage {
-  final int _addr;
-  final int _len;
-  bool _freed = false;
-  DecodedImage._(this._addr, this._len);
+/// The frames of a file, decoded and placed by [Engine.prepareImport], living in the engine library's
+/// native heap (NOT GC-tracked). [Engine.applyImport] consumes it; ALWAYS [dispose] it in a `finally`
+/// all the same, for the paths where it is never applied.
+class PreparedImport {
+  int _addr;
+  PreparedImport._(this._addr);
 
-  void dispose() {
-    if (_freed) return;
-    _freed = true;
-    Engine._sFreeBytes(Pointer<Uint8>.fromAddress(_addr), _len);
+  Pointer<Void> _take() {
+    final p = Pointer<Void>.fromAddress(_addr);
+    _addr = 0;
+    return p;
   }
+
+  void dispose() => Engine._sImportFree(_take()); // null is fine
 }
 
 class Engine {
@@ -325,8 +332,7 @@ class Engine {
   late final _FreeStringD _freeStr = _lib.lookupFunction<_FreeStringC, _FreeStringD>('mkpx_free_string');
   late final _FreeBytesD _freeBytes = _lib.lookupFunction<_FreeBytesC, _FreeBytesD>('mkpx_free_bytes');
   late final _ImportD _import = _lib.lookupFunction<_ImportC, _ImportD>('mkpx_import');
-  // Same C signature as mkpx_import, but takes a mkpx_decode_image blob instead of file bytes.
-  late final _ImportD _importDecoded = _lib.lookupFunction<_ImportC, _ImportD>('mkpx_import_decoded');
+  late final _ApplyD _importApply = _lib.lookupFunction<_ApplyC, _ApplyD>('mkpx_import_apply');
   late final _ExportPngD _exportPng = _lib.lookupFunction<_ExportPngC, _ExportPngD>('mkpx_export_png');
   late final _ExportLayerPngD _exportLayerPng = _lib.lookupFunction<_ExportLayerPngC, _ExportLayerPngD>('mkpx_export_layer_png');
   // The still-WebP twins share the PNG exports' C signatures.
@@ -882,32 +888,19 @@ class Engine {
     return ok;
   }
 
-  /// Apply a [DecodedImage] (from [decodeImageInBackground]) to the document — the placement
-  /// half of [importImage], same `mode`/`asLayer`/crop semantics (`mode` 0 Fit · 1 Stretch ·
-  /// 2 Crop · 3 Native, the whole source 1:1 — ADR 0030; the part of a placement outside the
-  /// canvas is parked in the off-canvas gutter). Runs on the calling isolate
-  /// against the live session, so it belongs on the UI isolate; the expensive decode already
-  /// happened in the background. The caller still owns `img` (dispose it in a `finally`).
-  ImportStatus importDecoded(DecodedImage img,
-      {int mode = 0,
-      bool asLayer = true,
-      int startFrame = 0,
-      int cropX = 0,
-      int cropY = 0,
-      int cropW = 0,
-      int cropH = 0,
-      int? placeX,
-      int? placeY}) {
-    if (img._freed) return ImportStatus.failed;
-    final place = placeX != null && placeY != null;
-    final rc = _importDecoded(_s, Pointer<Uint8>.fromAddress(img._addr), img._len, mode,
-        asLayer ? 1 : 0, startFrame, cropX, cropY, cropW, cropH, place ? 1 : 0, placeX ?? 0, placeY ?? 0);
-    return switch (rc) {
-      0 => ImportStatus.ok,
-      -2 => ImportStatus.refused,
-      _ => ImportStatus.failed,
-    };
-  }
+  /// Put [prepared] frames (from [prepareImport]) into the document, as new layers or in new frames.
+  /// Runs on the calling isolate against the live session, so it belongs on the UI isolate; the
+  /// expensive part already happened in the background. Uses [prepared] up.
+  ImportStatus applyImport(PreparedImport prepared, {bool asLayer = true, int startFrame = 0}) =>
+      _importStatus(_importApply(_s, prepared._take(), asLayer ? 1 : 0, startFrame));
+
+  static ImportStatus _importStatus(int rc) => switch (rc) {
+        0 => ImportStatus.ok,
+        -2 => ImportStatus.refused,
+        -3 => ImportStatus.tooLarge,
+        -4 => ImportStatus.canceled,
+        _ => ImportStatus.failed,
+      };
 
   // `scale` on every export is an integer nearest-neighbor upscale (1..=32, clamped engine-side).
   Uint8List exportPng(int frame, {int scale = 1}) {
@@ -1036,10 +1029,11 @@ class Engine {
   static void resetExportProgressStatic() => _sProgressReset();
   static void cancelExportStatic() => _sCancel();
 
-  // Session-free decode + free, bound on the static library handle so a background isolate
-  // (and DecodedImage.dispose) can call them without owning an Engine instance.
-  static final _DecodeImageD _sDecodeImage =
-      _staticLib.lookupFunction<_DecodeImageC, _DecodeImageD>('mkpx_decode_image');
+  // Session-free import + free, bound on the static library handle so a background isolate
+  // (and PreparedImport.dispose) can call them without owning an Engine instance.
+  static final _PrepareD _sImportPrepare = _staticLib.lookupFunction<_PrepareC, _PrepareD>('mkpx_import_prepare');
+  static final void Function(Pointer<Void>) _sImportFree =
+      _staticLib.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>('mkpx_import_free');
   static final _FreeBytesD _sFreeBytes =
       _staticLib.lookupFunction<_FreeBytesC, _FreeBytesD>('mkpx_free_bytes');
   static final _FreeStringD _sFreeString =
@@ -1047,42 +1041,55 @@ class Engine {
   static final _ReadMetaD _sReadMeta =
       _staticLib.lookupFunction<_ReadMetaC, _ReadMetaD>('mkpx_read_meta');
 
-  /// Decode an image file (GIF/PNG/APNG/JPEG/BMP/WebP) into engine-native decoded frames **off
-  /// the UI thread** — the expensive half of an import (audit #3). Only the resulting buffer's
-  /// native ADDRESS crosses back from the isolate: both isolates load the same engine library,
-  /// so the buffer lives in shared process memory (the same property the export progress
-  /// atomics rely on), and the opaque session pointer still never crosses [audit F-12]. Falls
-  /// back to a synchronous decode if the isolate can't run. Returns the decoded image plus
-  /// [ImportStatus.ok], or a null image plus the failure kind: [ImportStatus.tooLarge] when
-  /// the file is valid but over the codec's decode size limits, [ImportStatus.failed]
-  /// otherwise. The caller owns the image — dispose it in a `finally`.
-  static Future<(DecodedImage?, ImportStatus)> decodeImageInBackground(Uint8List bytes) async {
-    (int, int, int) r;
+  /// Decode an image file (GIF/PNG/APNG/JPEG/BMP/WebP) and place its frames for a canvas of
+  /// [canvasW]×[canvasH], **off the UI thread** (audit #3). One frame is decoded at a time and areas
+  /// that repeat from frame to frame are stored once (ADR 0093). `mode`, the crop rect and the
+  /// placement are [importImage]'s (`mode` 3 = Native, ADR 0030); [shrink] first brings every frame
+  /// down to the canvas size, for a smaller copy.
+  ///
+  /// Only the native ADDRESS of the result crosses back from the isolate: both isolates load the same
+  /// engine library, so it lives in shared process memory, and the opaque session pointer still never
+  /// crosses [audit F-12]. Falls back to a synchronous run if the isolate can't start. Returns the
+  /// frames plus [ImportStatus.ok], or null plus what went wrong. The caller owns the frames.
+  static Future<(PreparedImport?, ImportStatus)> prepareImport(Uint8List bytes,
+      {required int canvasW,
+      required int canvasH,
+      int mode = 0,
+      ImportShrink shrink = ImportShrink.none,
+      int cropX = 0,
+      int cropY = 0,
+      int cropW = 0,
+      int cropH = 0,
+      int? placeX,
+      int? placeY}) async {
+    final args = [
+      canvasW, canvasH, mode, shrink.index, cropX, cropY, cropW, cropH, //
+      placeX != null && placeY != null ? 1 : 0, placeX ?? 0, placeY ?? 0,
+    ];
+    (int, int) r;
     try {
-      r = await Isolate.run(() => _decodeImageNative(bytes));
+      r = await Isolate.run(() => _prepareNative(bytes, args));
     } catch (_) {
-      r = _decodeImageNative(bytes);
+      r = _prepareNative(bytes, args);
     }
-    if (r.$1 == 0) {
-      return (null, r.$3 == -3 ? ImportStatus.tooLarge : ImportStatus.failed);
-    }
-    return (DecodedImage._(r.$1, r.$2), ImportStatus.ok);
+    return (r.$1 == 0 ? null : PreparedImport._(r.$1), _importStatus(r.$2));
   }
 
-  /// (address, length, status) of a malloc'd decoded-frames blob; address 0 on failure with
-  /// mkpx_decode_image's status code (-1 undecodable, -3 too large).
-  static (int, int, int) _decodeImageNative(Uint8List bytes) {
+  /// Ask a running [prepareImport] to stop before its next frame; it then ends as canceled.
+  static void cancelImport() => _staticLib.lookupFunction<_ExportVoidC, _ExportVoidD>('mkpx_import_cancel')();
+
+  /// (address, status) of mkpx_import_prepare's result; address 0 on failure.
+  static (int, int) _prepareNative(Uint8List bytes, List<int> a) {
     final p = malloc<Uint8>(bytes.length);
-    final lenPtr = malloc<Uint64>();
-    final statusPtr = malloc<Int32>();
+    final status = malloc<Int32>();
     try {
       p.asTypedList(bytes.length).setAll(0, bytes);
-      final out = _sDecodeImage(p, bytes.length, lenPtr, statusPtr);
-      return out == nullptr ? (0, 0, statusPtr.value) : (out.address, lenPtr.value, 0);
+      final out = _sImportPrepare(
+          p, bytes.length, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], status);
+      return (out.address, status.value);
     } finally {
       malloc.free(p);
-      malloc.free(lenPtr);
-      malloc.free(statusPtr);
+      malloc.free(status);
     }
   }
 

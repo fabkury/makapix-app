@@ -115,6 +115,7 @@ import 'dialogs/raster_preview.dart';
 import 'color_picker_page.dart';
 import 'frames/frame_duration_page.dart';
 import 'dialogs/rename_drawing_dialog.dart';
+import 'dialogs/smaller_copy_dialog.dart';
 
 // The editor screen's implementation is split across part files (each a private
 // `extension _Editor* on _EditorPageState`) to keep every file focused and under
