@@ -1,4 +1,5 @@
 Beta: Live layers and Effects.
+• New Curve tool: drag, then pull the line to bend it. Tap to add points; close it into a loop. Wide lines are now round.
 • Keep live: the blue button beside Commit keeps a shape, line, text, emoji or gradient on a layer of its own. Edit it again any time.
 • Effects on any layer: hold a layer tile, then Effects.
 Warning: the regular version cannot open drawings this beta saves until the feature launches. Posts from the beta carry no layers file.
