@@ -2158,6 +2158,7 @@
   "refuseLiveText": "Ceci est un calque de texte. Pixellisez-le pour peindre dessus.",
   "refuseLiveEmoji": "Ceci est un calque d'emoji. Pixellisez-le pour peindre dessus.",
   "refuseLiveGradient": "Ceci est un calque de dégradé. Pixellisez-le pour peindre dessus.",
+  "refuseLiveCurve": "Ceci est un calque de courbe. Pixellisez-le pour peindre dessus.",
   "refuseOneTransform": "Ce calque a déjà une transformation. Modifiez plutôt celle-ci.",
   "liveKeepLive": "Garder dynamique",
   "fxTitle": "Effets",

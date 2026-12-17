@@ -9,7 +9,9 @@ part of 'editor_page.dart';
 // does (curve_shape.dart holds the geometry). The engine only ever receives a finished chain:
 //   * `CurveDraft` / `CurveDraftCancel` while the Draft is open: a display-only preview the
 //     Journal drops (JournalRecorder);
-//   * one self-contained `CurveStamp` at commit: the single journal line a curve leaves.
+//   * one self-contained `CurveStamp` at commit: the single journal line a curve leaves;
+//   * or one `CurveKeepLive` (ADR 0095): the curve kept as a Curve layer, or written back to
+//     the Curve layer it was opened from.
 //
 // 'Curve' is a shell-only tool id (like 'Text'): the engine has no such ToolKind and is never
 // sent `SelectTool(Curve)`.
@@ -53,12 +55,19 @@ extension _EditorCurve on _EditorPageState {
   /// Journal or re-arms the autosave.
   void _syncCurveDraft({bool full = true}) {
     final c = _curve;
-    _send(c == null ? 'CurveDraftCancel()' : 'CurveDraft(${c.dslArgs})', activity: false);
+    _send(c == null ? 'CurveDraftCancel()' : 'CurveDraft(${_curveChain(c)})', activity: false);
     _redraw(full: full, refetchSelection: false);
   }
 
+  /// The chain of [c] as the engine takes it. A layer that was opened and not changed yet gives
+  /// back its own: after a turn its points lie between the steps the arms are worked out in.
+  String _curveChain(CurveShape c) => identical(c, _curveKept?.shape) ? _curveKept!.chain : c.dslArgs;
+
+  String _curveNodes(CurveShape c) => identical(c, _curveKept?.shape) ? _curveKept!.nodes : c.nodeDigits;
+
   void _dropCurve() {
     _curve = null;
+    _curveKept = null;
     _curveUndo.clear();
     _curveSel = null;
     _curveLast = 0;
@@ -67,10 +76,29 @@ extension _EditorCurve on _EditorPageState {
 
   /// Commit the curve: one `CurveStamp` (one undo step, one journal line). On a hidden or
   /// locked layer the Draft stays open and the editor says why. Over a Live layer the engine
-  /// draws it on a new layer above (ADR 0073).
-  void _commitCurve() {
+  /// draws it on a new layer above (ADR 0073). With [live], and for a curve opened from a Curve
+  /// layer, the curve stays a curve (ADR 0095).
+  void _commitCurve({bool live = false}) {
     final c = _curve;
     if (c == null) return;
+    final inPlace = _liveEditOpen && (_activeLive?.isCurve ?? false);
+    if (live || inPlace) {
+      if (inPlace && _activeLayerMap?['locked'] == true) {
+        _toast(context.l10n.refuseLayerLocked);
+        return;
+      }
+      final layers = _layerList().length;
+      _act('CurveKeepLive(${_curveNodes(c)},${_curveChain(c)})');
+      if (!inPlace && _layerList().length == layers) {
+        _syncCurveDraft(); // refused (the layer cap), and the engine has said why: nothing is lost
+        return;
+      }
+      setState(_dropCurve);
+      _endLiveEdit();
+      _redraw();
+      _revealActiveLayerAfterLayout();
+      return;
+    }
     final above = _activeLive != null;
     final hidden = (_activeLayerMap ?? const {})['visible'] == false;
     if (above ? hidden : !_activeLayerEditable) {
@@ -83,25 +111,29 @@ extension _EditorCurve on _EditorPageState {
     if (above) _revealActiveLayerAfterLayout();
   }
 
-  /// Discard the curve.
+  /// Discard the curve. A Curve layer under edit stays as it was.
   void _cancelCurve() {
     if (_curve == null) return;
     setState(_dropCurve);
     _syncCurveDraft();
+    if (!_liveReopening && _liveEditOpen) {
+      _endLiveEdit();
+      _redraw();
+    }
   }
 
   /// Undo inside the Draft takes back its latest change; the first one ends the Draft.
   void _undoCurve() {
     if (_curve == null) return;
+    final (shape, sel) = _curveUndo.isEmpty ? (null, null) : _curveUndo.removeLast();
+    if (shape == null) {
+      _cancelCurve();
+      return;
+    }
     setState(() {
-      final (shape, sel) = _curveUndo.isEmpty ? (null, null) : _curveUndo.removeLast();
-      if (shape == null) {
-        _dropCurve();
-      } else {
-        _curveDrag = null;
-        _curve = shape;
-        _curveSel = sel;
-      }
+      _curveDrag = null;
+      _curve = shape;
+      _curveSel = sel;
     });
     _syncCurveDraft();
   }
@@ -179,7 +211,7 @@ extension _EditorCurve on _EditorPageState {
     if (c == null) return const [];
     return [
       CustomPaint(
-        painter: CurveDraftPainter(c, vScale, vOff,
+        painter: CurveDraftPainter(_curveVia == null ? c : c.mapped(_curveOut), vScale, vOff,
             armed: _curveArmed,
             selected: _curveSel,
             grows: _curveDrag?.grab != _CurveGrab.point,
@@ -191,18 +223,51 @@ extension _EditorCurve on _EditorPageState {
 
   // ---- canvas gestures (routed from _beginDraw / _continueDraw / _endDraw / _cancelDraw) ----------
 
+  // A Curve layer under edit may be shown through a Transform (ADR 0076): its handles are drawn
+  // and touched where the Transform shows them, and a drag is read back through it.
+  FxTransform? get _curveVia => _liveEditOpen && _curveDraftOpen ? _layerTransform : null;
+
+  /// Where the curve's point [c] is shown.
+  Offset _curveOut(Offset c) {
+    final via = _curveVia;
+    if (via == null) return c;
+    final (x, y) = via.applyCell(c.dx, c.dy);
+    return Offset(x, y);
+  }
+
+  /// The curve's point that is shown at [c].
+  Offset _curveIn(Offset c) {
+    final via = _curveVia;
+    if (via == null) return c;
+    final (x, y) = via.unapplyCell(c.dx, c.dy);
+    return Offset(x, y);
+  }
+
+  /// The move of the curve that is seen as the move [d].
+  Offset _curveInBy(Offset d) {
+    final via = _curveVia;
+    if (via == null) return d;
+    final (x, y) = via.unapplyVec(d.dx, d.dy);
+    return Offset(x, y);
+  }
+
   // The curve counts whole cells from pixel centers; the canvas, from pixel corners.
-  Offset _curveAt(Offset pos, Size box) => _toCanvasRaw(pos, box) - const Offset(0.5, 0.5);
+  Offset _curveAt(Offset pos, Size box) => _curveIn(_toCanvasRaw(pos, box) - const Offset(0.5, 0.5));
   Offset _curveCell(Offset p) => _clampGenerous(Offset(p.dx.roundToDouble(), p.dy.roundToDouble()));
 
-  // A new or dragged end, held by Constrain around the point it is joined to (ADR 0050).
-  Offset _curvePlace(Offset p, Offset anchor) =>
-      _curveCell(constrainEndpoint(anchor, p, _endpointConstrain, pixelSpan: true));
+  // A new or dragged end, held by Constrain around the point it is joined to (ADR 0050), along
+  // the directions that are seen.
+  Offset _curvePlace(Offset p, Offset anchor) => _curveCell(
+      _curveIn(constrainEndpoint(_curveOut(anchor), _curveOut(p), _endpointConstrain, pixelSpan: true)));
 
   void _beginCurve(Offset pos, Size box) {
     final (s, off) = _view(box);
     final c = _curve;
-    Offset screen(Offset p) => Offset(off.dx + (p.dx + 0.5) * s, off.dy + (p.dy + 0.5) * s);
+    Offset screen(Offset made) {
+      final p = _curveOut(made);
+      return Offset(off.dx + (p.dx + 0.5) * s, off.dy + (p.dy + 0.5) * s);
+    }
+
     _CurveDrag hold(_CurveGrab g, {int index = 0, int side = 0, double t = 0.5, double rawT = 0.5}) =>
         _CurveDrag(g, pos, c, _curveSel, index: index, side: side, t: t, rawT: rawT);
     if (c == null) {
@@ -281,9 +346,14 @@ extension _EditorCurve on _EditorPageState {
     }
     final from = g.from ?? g.before!;
     final (s, _) = _view(box);
-    final d = (pos - g.down) / s;
+    final seen = (pos - g.down) / s;
+    final d = _curveInBy(seen);
+    final held = _curveInBy(constrainTotal(seen, _moveConstrain));
+    // The engine holds a fresh curve's arms to two canvases; a Curve layer's reach much further.
     final wf = engine.width.toDouble(), hf = engine.height.toDouble();
-    final arms = Rect.fromLTRB(-2 * wf, -2 * hf, 3 * wf, 3 * hf);
+    final arms = _liveEditOpen
+        ? const Rect.fromLTRB(-kCurveKeptMax, -kCurveKeptMax, kCurveKeptMax, kCurveKeptMax)
+        : Rect.fromLTRB(-2 * wf, -2 * hf, 3 * wf, 3 * hf);
     final CurveShape next;
     switch (g.grab) {
       case _CurveGrab.start:
@@ -296,12 +366,12 @@ extension _EditorCurve on _EditorPageState {
         if (from.isEnd(i) && n > 1) {
           q = _curvePlace(p + d, from.nodes[i == 0 ? 1 : i - 1].p);
           final other = from.nodes[i == 0 ? n - 1 : 0].p;
-          if (n > 2 && (q - other).distance * s < _kCurveJoin) {
+          if (n > 2 && (_curveOut(q) - _curveOut(other)).distance * s < _kCurveJoin) {
             q = other;
             g.joins = true;
           }
         } else {
-          q = _curveCell(p + constrainTotal(d, _moveConstrain));
+          q = _curveCell(p + held);
         }
         next = from.withPoint(i, q);
         _curveLast = i;
@@ -310,12 +380,11 @@ extension _EditorCurve on _EditorPageState {
         next = from.withArm(g.index, g.side, from.arm(g.index, g.side)! + d).armsWithin(arms);
         _curveSel = g.index;
       case _CurveGrab.stretch:
-        next = from.pulled(g.index, g.t, constrainTotal(d, _moveConstrain)).armsWithin(arms);
+        next = from.pulled(g.index, g.t, held).armsWithin(arms);
         _curveSel = null;
       case _CurveGrab.whole:
-        final t = constrainTotal(d, _moveConstrain);
         final (lo, hi) = from.corners;
-        final (dx, dy) = _rigidDelta(Offset(t.dx.roundToDouble(), t.dy.roundToDouble()), lo, hi);
+        final (dx, dy) = _rigidDelta(Offset(held.dx.roundToDouble(), held.dy.roundToDouble()), lo, hi);
         next = from.moved(Offset(dx, dy));
     }
     setState(() => _curve = next);

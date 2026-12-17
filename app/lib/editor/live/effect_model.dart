@@ -34,19 +34,25 @@ class FxItem {
   String get kind => spec.split(',').first;
 }
 
-/// What a Live layer is: `shape`, `line`, `text`, `emoji` or `gradient`, and its spec.
+/// What a Live layer is: `shape`, `line`, `text`, `emoji`, `gradient` or `curve`, and its spec.
 class LiveInfo {
-  const LiveInfo(this.kind, this.spec);
+  const LiveInfo(this.kind, this.spec, {this.center2});
   final String kind;
   final String spec;
+
+  /// The point the layer turns and scales about, in half pixels; null where the engine names
+  /// none (a Text or Emoji layer).
+  final (int, int)? center2;
 
   bool get isFigure => kind == 'shape' || kind == 'line';
 
   bool get isGradient => kind == 'gradient';
 
+  bool get isCurve => kind == 'curve';
+
   /// Whether the engine draws the layer from its settings: the shell never redraws it, and
-  /// Rotate and Resize change those settings instead of pixels (ADR 0072, 0074).
-  bool get engineDrawn => isFigure || isGradient;
+  /// Rotate and Resize change those settings instead of pixels (ADR 0072, 0074, 0095).
+  bool get engineDrawn => isFigure || isGradient || isCurve;
 }
 
 /// The Effects of a `frame_detail` layer entry, in list order. Tolerant of anything malformed.
@@ -65,7 +71,9 @@ LiveInfo? layerLive(Object? layer) {
   if (layer is! Map) return null;
   final raw = layer['live'];
   if (raw is! Map || raw['kind'] is! String || raw['spec'] is! String) return null;
-  return LiveInfo(raw['kind'] as String, raw['spec'] as String);
+  final c = raw['c2'];
+  return LiveInfo(raw['kind'] as String, raw['spec'] as String,
+      center2: c is List && c.length == 2 && c[0] is int && c[1] is int ? (c[0] as int, c[1] as int) : null);
 }
 
 /// [spec] with token [i] replaced by [value].
@@ -245,6 +253,30 @@ class FxTransform {
   (double, double) unapply(double x, double y) {
     final (vx, vy) = unapplyVec(x - px2 / 2 - ox, y - py2 / 2 - oy);
     return (px2 / 2 + vx, py2 / 2 + vy);
+  }
+
+  // The translation of pixel indices: whole under a quarter turn or a flip, where the engine
+  // keeps whole pixels whole.
+  (double, double) get _cellShift {
+    final m = matrix;
+    final cx = px2 / 2 - 0.5, cy = py2 / 2 - 0.5;
+    final x = cx + ox - (m[0] * cx + m[1] * cy), y = cy + oy - (m[2] * cx + m[3] * cy);
+    if (m.any((v) => v != 0 && v.abs() != 1)) return (x, y);
+    return ((x + 0.5).floorToDouble(), (y + 0.5).floorToDouble());
+  }
+
+  /// Where the curve's point ([x], [y]) is shown, both as pixel indices (a whole number is a
+  /// pixel's center): a port of the engine's `CurveLive::transformed` (ADR 0095).
+  (double, double) applyCell(double x, double y) {
+    final (vx, vy) = applyVec(x, y);
+    final (sx, sy) = _cellShift;
+    return (vx + sx, vy + sy);
+  }
+
+  /// The inverse of [applyCell].
+  (double, double) unapplyCell(double x, double y) {
+    final (sx, sy) = _cellShift;
+    return unapplyVec(x - sx, y - sy);
   }
 
   /// The angle (radians, clockwise) a figure whose own angle is [rot] is shown at: what the
@@ -650,6 +682,54 @@ class HeldEmoji {
   }
 }
 
+/// The tool settings every layer drawn by the engine from one color carries: what its tool
+/// takes over while the layer is under edit. Mirror and Wrap are the shell's mode indexes: 0
+/// off, 1 h, 2 v, 3 both.
+class LiveLook {
+  const LiveLook(this.color, this.lineWidth, this.aa, this.symMode, this.symAx, this.symAy, this.wrapMode);
+
+  /// `#RRGGBBAA`.
+  final String color;
+  final int lineWidth;
+  final bool aa;
+  final int symMode, wrapMode;
+  final int? symAx, symAy;
+
+  static const _modes = ['off', 'h', 'v', 'both'];
+
+  /// From the spec's tokens: `#color`, the line width, `aa|crisp`, `sym,ax,ay`, `wrap`.
+  static LiveLook? read(String color, String width, String aa, List<String> sym, String wrap) {
+    final lw = int.tryParse(width);
+    final mode = _modes.indexOf(sym[0]), w = _modes.indexOf(wrap);
+    if (lw == null || mode < 0 || w < 0) return null;
+    return LiveLook(color, lw, aa == 'aa', mode, int.tryParse(sym[1]), int.tryParse(sym[2]), w);
+  }
+}
+
+/// A Curve layer's spec taken apart (ADR 0095):
+/// `curve,nodes,#color,lw,aa|crisp,sym,ax,ay,wrap,x,y,…`.
+class LiveCurve {
+  const LiveCurve(this.look, this.nodes, this.chain);
+  final LiveLook look;
+
+  /// One digit per point: how the curve passes through it (`CurveShape.nodeDigits`).
+  final String nodes;
+
+  /// The flat coordinate list, as the curve verbs take it.
+  final List<int> chain;
+
+  static LiveCurve? parse(String spec) {
+    final t = spec.split(',');
+    if (t.length < 11 || t[0] != 'curve') return null;
+    final look = LiveLook.read(t[2], t[3], t[4], t.sublist(5, 8), t[8]);
+    final v = [for (final s in t.skip(9)) int.tryParse(s)];
+    if (look == null || v.contains(null) || v.length % 6 != 2) return null;
+    final segments = v.length ~/ 6;
+    if (t[1].length != segments + 1 && (segments == 0 || t[1].length != segments)) return null;
+    return LiveCurve(look, t[1], v.cast<int>());
+  }
+}
+
 /// A Shape or Line layer's spec taken apart
 /// (`shape,Kind,ax,ay,bx,by,rot,tip,#color,fill|hollow,lw,aa|crisp,sym,ax,ay,wrap`).
 class LiveShape {
@@ -661,36 +741,22 @@ class LiveShape {
     required this.by,
     required this.rotMrad,
     required this.tipMilli,
-    required this.color,
     required this.fill,
-    required this.lineWidth,
-    required this.aa,
-    required this.symMode,
-    required this.symAx,
-    required this.symAy,
-    required this.wrapMode,
+    required this.look,
   });
 
   final String kind;
   final int ax, ay, bx, by, rotMrad, tipMilli;
-  final String color;
-  final bool fill, aa;
-  final int lineWidth;
-
-  /// 0 off, 1 h, 2 v, 3 both (the shell's mode index).
-  final int symMode, wrapMode;
-  final int? symAx, symAy;
-
-  static const _modes = ['off', 'h', 'v', 'both'];
+  final bool fill;
+  final LiveLook look;
 
   static LiveShape? parse(String spec) {
     final t = spec.split(',');
     if (t.length != 16 || t[0] != 'shape') return null;
     int? n(int i) => int.tryParse(t[i]);
     final v = [for (var i = 2; i <= 7; i++) n(i)];
-    final lw = n(10);
-    final sym = _modes.indexOf(t[12]), wrap = _modes.indexOf(t[15]);
-    if (v.contains(null) || lw == null || sym < 0 || wrap < 0) return null;
+    final look = LiveLook.read(t[8], t[10], t[11], t.sublist(12, 15), t[15]);
+    if (v.contains(null) || look == null) return null;
     return LiveShape(
       kind: t[1],
       ax: v[0]!,
@@ -699,14 +765,8 @@ class LiveShape {
       by: v[3]!,
       rotMrad: v[4]!,
       tipMilli: v[5]!,
-      color: t[8],
       fill: t[9] == 'fill',
-      lineWidth: lw,
-      aa: t[11] == 'aa',
-      symMode: sym,
-      symAx: n(13),
-      symAy: n(14),
-      wrapMode: wrap,
+      look: look,
     );
   }
 }

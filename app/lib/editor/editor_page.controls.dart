@@ -1714,6 +1714,7 @@ extension _EditorControls on _EditorPageState {
     'live-text': 'Text',
     'live-emoji': 'Emoji',
     'live-gradient': 'Gradient',
+    'live-curve': 'Curve',
     'fx-hsv': 'HsvShift',
     'fx-bc': 'BrightnessContrast',
     'fx-levels': 'Levels',

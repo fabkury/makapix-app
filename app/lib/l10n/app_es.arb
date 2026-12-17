@@ -2158,6 +2158,7 @@
   "refuseLiveText": "Esta es una capa de texto. Rasterízala para pintar en ella.",
   "refuseLiveEmoji": "Esta es una capa de emoji. Rasterízala para pintar en ella.",
   "refuseLiveGradient": "Esta es una capa de degradado. Rasterízala para pintar en ella.",
+  "refuseLiveCurve": "Esta es una capa de curva. Rasterízala para pintar en ella.",
   "refuseOneTransform": "Esta capa ya tiene una transformación. Modifica esa.",
   "liveKeepLive": "Mantener dinámico",
   "fxTitle": "Efectos",

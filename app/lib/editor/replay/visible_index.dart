@@ -128,7 +128,7 @@ const Set<String> _kAlwaysEvent = {
   'AddEffect', 'SetEffect', 'RemoveEffect', 'MoveEffect', 'SetEffectOn', 'PasteEffects', 'ClearEffects',
   // Keep live (ADR 0064): the Draft lands as a Live layer or as an Effect. `RasterizeLayer`,
   // like `ApplyEffects`, changes nothing a viewer sees.
-  'ShapeKeepLive', 'MaskKeepLive', 'SpriteKeepLive', 'RotateDraftKeepLive', 'ScaleDraftKeepLive',
+  'ShapeKeepLive', 'MaskKeepLive', 'SpriteKeepLive', 'CurveKeepLive', 'RotateDraftKeepLive', 'ScaleDraftKeepLive',
   'HsvKeepLive', 'BcKeepLive', 'LevelsKeepLive', 'GradientKeepLive',
 };
 

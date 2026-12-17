@@ -109,6 +109,53 @@ void main() {
     expect(args.sublist(args.length - 2), args.sublist(0, 2));
   });
 
+  test('a curve kept live opens as it was', () {
+    List<int> chain(CurveShape c) => [for (final a in c.dslArgs.split(',')) int.parse(a)];
+    final wave = _through(const [Offset(2, 20), Offset(10, 4), Offset(22, 18), Offset(30, 6)]);
+    for (final c in [
+      _through(const [Offset(3, 4)]),
+      wave,
+      wave.pulled(1, 0.5, const Offset(3, -7)),
+      wave.cornerToggled(1),
+      wave.cornerToggled(1).withArm(1, 1, const Offset(4, 4)),
+      wave.withClosed(true),
+      wave.withClosed(true).pulled(3, 0.4, const Offset(0, 9)),
+      wave.withClosed(true).pulled(3, 0.4, const Offset(0, 9)).withClosed(false),
+    ]) {
+      final k = CurveShape.kept(c.nodeDigits, chain(c));
+      expect((k.closed, k.length), (c.closed, c.length));
+      // A free end leans on its neighbor's arm, which was kept to a sixteenth of a pixel.
+      final was = chain(c), now = chain(k);
+      for (var i = 0; i < was.length; i++) {
+        expect((was[i] - now[i]).abs(), lessThan(3), reason: '${c.dslArgs} is not ${k.dslArgs}');
+      }
+      expect([for (final a in k.nodes) a.join], [for (final a in c.nodes) a.join]);
+      // Arms nobody set are not set by the trip: they still follow their neighbors.
+      for (var i = 0; i < c.length; i++) {
+        for (final side in const [-1, 1]) {
+          if (c.arm(i, side) == null) continue;
+          final (own, back) = side < 0 ? (c.nodes[i].into, k.nodes[i].into) : (c.nodes[i].out, k.nodes[i].out);
+          expect(back == null, own == null, reason: 'point $i side $side of ${c.nodeDigits}');
+        }
+      }
+    }
+    expect(wave.nodeDigits, '0000');
+    expect(wave.pulled(1, 0.5, const Offset(3, -7)).nodeDigits, '0330');
+    expect(wave.cornerToggled(1).nodeDigits, '0400');
+  });
+
+  test('a mapped curve runs where each of its points is sent', () {
+    final c = _through(const [Offset(2, 20), Offset(10, 4), Offset(22, 18)]).cornerToggled(1);
+    Offset f(Offset p) => Offset(2 * p.dx + 0.5 * p.dy - 3, 7 - p.dy); // a stretch, a skew, a flip
+    final m = c.mapped(f);
+    for (var i = 0; i < c.stretches; i++) {
+      for (final t in const [0.0, 0.3, 0.5, 1.0]) {
+        _near(m.pointAt(i, t), f(c.pointAt(i, t)));
+      }
+    }
+    expect(m.nodes[1].join, CurveJoin.corner);
+  });
+
   test('no sequence of edits breaks the numbers', () {
     final r = math.Random(7);
     Offset cell() => Offset(r.nextInt(65) - 1.0, r.nextInt(65) - 1.0);

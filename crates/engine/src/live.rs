@@ -951,9 +951,11 @@ impl Live {
         }
     }
 
-    /// `{"kind":"shape","spec":"shape,…"}` for the state probe.
+    /// `{"kind":"shape","spec":"shape,…","c2":[x,y]}` for the state probe; `c2` is
+    /// [`center2`](Self::center2), on the kinds that have one.
     pub fn json(&self) -> String {
-        format!("{{\"kind\":\"{}\",\"spec\":\"{}\"}}", self.name(), self.spec())
+        let c2 = self.center2().map_or(String::new(), |(x, y)| format!(",\"c2\":[{},{}]", x, y));
+        format!("{{\"kind\":\"{}\",\"spec\":\"{}\"{}}}", self.name(), self.spec(), c2)
     }
 }
 

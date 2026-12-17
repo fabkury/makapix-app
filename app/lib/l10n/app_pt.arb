@@ -2158,6 +2158,7 @@
   "refuseLiveText": "Esta é uma camada de texto. Rasterize-a para pintar nela.",
   "refuseLiveEmoji": "Esta é uma camada de emoji. Rasterize-a para pintar nela.",
   "refuseLiveGradient": "Esta é uma camada de gradiente. Rasterize-a para pintar nela.",
+  "refuseLiveCurve": "Esta é uma camada de curva. Rasterize-a para pintar nela.",
   "refuseOneTransform": "Esta camada já tem uma Transformação. Altere a existente.",
   "liveKeepLive": "Manter dinâmico",
   "fxTitle": "Efeitos",

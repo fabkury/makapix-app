@@ -157,8 +157,9 @@ extension _EditorLive on _EditorPageState {
     }
     if (_isTextTool && _text != null) return !_liveEditOpen && _text!.layout.mask != null;
     if (_isEmojiTool && _emoji != null) return !_liveEditOpen;
-    // On a Shape, Line or Gradient layer these two Drafts change the layer's own settings
-    // (ADR 0072, 0074): Commit already keeps it live.
+    if (_curveDraftOpen) return !_liveEditOpen; // a Curve layer (ADR 0095)
+    // On a layer the engine draws these two Drafts change the layer's own settings
+    // (ADR 0072, 0074, 0095): Commit already keeps it live.
     final figure = live?.engineDrawn ?? false;
     if (_tool == 'Rotate' && _hasRotateDraft) return !_rotateFrame && !_hasSelection && !figure;
     if (_tool == 'Resize' && _hasResizeDraft) return !_resizeFrame && !_hasSelection && !figure;
@@ -189,6 +190,8 @@ extension _EditorLive on _EditorPageState {
       _commitText(live: true);
     } else if (_isEmojiTool && _emoji != null) {
       _commitEmoji(live: true);
+    } else if (_curveDraftOpen) {
+      _commitCurve(live: true);
     } else if (_tool == 'Rotate') {
       _send('RotateDraftKeepLive()');
       _rotateDragging = false;
@@ -276,6 +279,11 @@ extension _EditorLive on _EditorPageState {
         if (!selectTool && _tool != 'Gradient') return false;
         _openGradient(g);
         return true;
+      case 'curve':
+        final c = LiveCurve.parse(live.spec);
+        if (c == null || (!selectTool && _tool != 'Curve')) return false;
+        _openCurve(c);
+        return true;
       case 'text':
         if (!selectTool && _tool != 'Text') return false;
         final h = HeldSpec.parse(live.spec);
@@ -292,7 +300,38 @@ extension _EditorLive on _EditorPageState {
     return false;
   }
 
-  void _openFigure(LiveShape s, String tool) {
+  void _openFigure(LiveShape s, String tool) => _openDrawn(tool, s.look, shape: s, () {
+        setState(() {
+          _shapeA = Offset(s.ax.toDouble(), s.ay.toDouble());
+          _shapeB = Offset(s.bx.toDouble(), s.by.toDouble());
+          _shapeRot = s.rotMrad / 1000;
+          _triTip = s.tipMilli / 1000;
+          _shapeDrag = 0;
+        });
+        _pushShape();
+        _send('LiveEdit()'); // this Draft is the layer under edit, not a new figure (ADR 0073)
+        _redraw();
+      });
+
+  /// Open a Curve layer as a Draft of the Curve tool (ADR 0095), its points, arms and corners as
+  /// they were kept.
+  void _openCurve(LiveCurve k) => _openDrawn('Curve', k.look, () {
+        final shape = CurveShape.kept(k.nodes, k.chain);
+        setState(() {
+          _curve = shape;
+          _curveKept = (shape: shape, nodes: k.nodes, chain: k.chain.join(','));
+          _curveUndo.clear();
+          _curveSel = null;
+          _curveLast = 0;
+        });
+        _send('LiveEdit()'); // as `_openFigure`
+        _syncCurveDraft();
+      });
+
+  /// Open a layer the engine draws with one color as a Draft of [tool]: the tool takes the
+  /// layer's settings ([look], and [shape]'s kind and fill), [place] puts the Draft on the canvas,
+  /// and the artist's own settings come back when the edit ends.
+  void _openDrawn(String tool, LiveLook look, VoidCallback place, {LiveShape? shape}) {
     _endLiveEdit(); // an edit still open gives its tools back first: `prev` must be the artist's own
     final prev = (
       primary: _primary,
@@ -309,29 +348,20 @@ extension _EditorLive on _EditorPageState {
     _liveReopening = true;
     try {
       setState(() {
-        if (tool == 'Shape') _shapeKind = s.kind;
-        _shapeFill = s.fill;
-        _lineWidth = s.lineWidth;
-        _aa = s.aa;
+        if (tool == 'Shape') _shapeKind = shape!.kind;
+        if (shape != null) _shapeFill = shape.fill;
+        _lineWidth = look.lineWidth;
+        _aa = look.aa;
       });
       _selectTool(tool); // cancels any other Draft, selects the engine tool, pushes the settings
-      final argb = argbOfHex(s.color);
+      final argb = argbOfHex(look.color);
       if (argb != null) {
         setState(() => _primary = Color(argb));
-        _send('SetPrimaryColor(${s.color})');
+        _send('SetPrimaryColor(${look.color})');
       }
-      _setSymmetry(s.symMode, ax: s.symAx, ay: s.symAy, keepAxes: false);
-      _setWrapMode(s.wrapMode);
-      setState(() {
-        _shapeA = Offset(s.ax.toDouble(), s.ay.toDouble());
-        _shapeB = Offset(s.bx.toDouble(), s.by.toDouble());
-        _shapeRot = s.rotMrad / 1000;
-        _triTip = s.tipMilli / 1000;
-        _shapeDrag = 0;
-      });
-      _pushShape();
-      _send('LiveEdit()'); // this Draft is the layer under edit, not a new figure (ADR 0073)
-      _redraw();
+      _setSymmetry(look.symMode, ax: look.symAx, ay: look.symAy, keepAxes: false);
+      _setWrapMode(look.wrapMode);
+      place();
     } finally {
       _liveReopening = false;
     }
@@ -914,8 +944,8 @@ extension _EditorLive on _EditorPageState {
         final fh = flip == 'h' || flip == 'both', fv = flip == 'v' || flip == 'both';
         String flipOf(bool a, bool b) => a && b ? 'both' : (a ? 'h' : (b ? 'v' : 'none'));
         // A Shape or Line layer takes the Transform into its own settings and is drawn afresh
-        // (ADR 0072), which a skew or an uneven scale would prevent: those are not offered
-        // there, and one Scale drives both axes. A Transform that arrived with them (a paste,
+        // (ADR 0072), which a skew or an uneven scale would prevent (a curve takes those too,
+        // ADR 0095): those are not offered there, and one Scale drives both axes. A Transform that arrived with them (a paste,
         // an older drawing) shows every setting, so they can be taken out.
         final plain = figure && fxTransformFitsFigure(spec);
         // No offset sliders (user decision, 2026-12-07): moving the layer shows the same
@@ -1081,7 +1111,7 @@ extension _EditorLive on _EditorPageState {
         final list = layerFx(map);
         final locked = map is Map && map['locked'] == true;
         final figureLive = layerLive(map);
-        final figure = figureLive != null && figureLive.isFigure ? LiveShape.parse(figureLive.spec) : null;
+        final figure = figureLive?.isFigure ?? false;
         if (open != null && open! >= list.length) open = null;
         openKind = open == null ? null : list[open!].kind;
 
@@ -1107,8 +1137,8 @@ extension _EditorLive on _EditorPageState {
             h: _canvasH,
             gradient: _gradientSeed,
             palette: (_state['active_palette'] as int?) ?? 0,
-            // A figure turns and scales about its own center, as under its own tools.
-            pivot2: figure == null ? null : (figure.ax + figure.bx + 1, figure.ay + figure.by + 1));
+            // A figure or a curve turns and scales about its own center, as under its own tools.
+            pivot2: figure || (figureLive?.isCurve ?? false) ? figureLive!.center2 : null);
 
         Future<void> add() async {
           final hasTransform = list.any((e) => e.kind == 'transform');
@@ -1213,7 +1243,7 @@ extension _EditorLive on _EditorPageState {
                 padding: const EdgeInsetsDirectional.only(start: 12, bottom: 6),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   ..._fxEditor(ctx, setS, drag, list[i], (spec, {required commit}) => put(i, spec, commit: commit),
-                      figure: figure != null,
+                      figure: figure,
                       onEditOnCanvas: switch (list[i].kind) {
                         'gradient' => () {
                             Navigator.pop(ctx);

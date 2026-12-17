@@ -101,10 +101,41 @@ void main() {
   test('a Shape layer spec is taken apart', () {
     final s = LiveShape.parse('shape,Triangle,0,1,5,6,785,-250,#0000FF80,hollow,2,aa,both,7,c,h')!;
     expect((s.kind, s.ax, s.ay, s.bx, s.by, s.rotMrad, s.tipMilli), ('Triangle', 0, 1, 5, 6, 785, -250));
-    expect((s.color, s.fill, s.lineWidth, s.aa, s.symMode, s.symAx, s.symAy, s.wrapMode), ('#0000FF80', false, 2, true, 3, 7, null, 1));
+    final k = s.look;
+    expect((k.color, s.fill, k.lineWidth, k.aa, k.symMode, k.symAx, k.symAy, k.wrapMode), ('#0000FF80', false, 2, true, 3, 7, null, 1));
     expect(LiveShape.parse('shape,Rectangle,1,2'), isNull);
     expect(argbOfHex('#0000FF80'), 0x800000FF);
     expect(argbOfHex('0000FF80'), isNull);
+  });
+
+  test('a Curve layer spec is taken apart', () {
+    final c = LiveCurve.parse('curve,02,#0000FF80,3,crisp,v,c,12,both,0,0,16,-40,90,33,160,0')!;
+    final k = c.look;
+    expect((k.color, k.lineWidth, k.aa, k.symMode, k.symAx, k.symAy, k.wrapMode), ('#0000FF80', 3, false, 2, null, 12, 3));
+    expect(c.nodes, '02');
+    expect(c.chain, [0, 0, 16, -40, 90, 33, 160, 0]);
+    expect(LiveCurve.parse('curve,022,#0000FF80,3,crisp,v,c,12,both,0,0,16,-40,90,33,160,0'), isNull);
+    expect(LiveCurve.parse('curve,02,#0000FF80,3,crisp,v,c,12,both,0,0,16'), isNull);
+    final live = layerLive({'live': {'kind': 'curve', 'spec': 'curve,0', 'c2': [9, -5]}})!;
+    expect((live.isCurve, live.isFigure, live.engineDrawn, live.center2), (true, false, true, (9, -5)));
+    final pt = AppLocalizationsPt();
+    expect(shownLayerName(pt, 'Curve', liveKind: 'curve'), pt.toolCurve);
+  });
+
+  test('a curve is shown where the engine puts it', () {
+    // The cases of `transforms_move_the_control_points` in session/curve.rs, in pixels.
+    for (final (spec, at) in [
+      ('transform,32,32,0,0,2000,2000,0,0,0,none,plain,1000', (0.5, 24.5)),
+      ('transform,32,32,3,0,1000,1000,0,0,0,h,plain,1000', (26.0, 20.0)),
+      ('transform,32,32,0,0,1000,1000,1571,0,0,none,plain,1000', (11.0, 8.0)),
+      // A quarter turn about a pivot that would leave whole pixels on half ones.
+      ('transform,33,32,0,0,1000,1000,1571,0,0,none,plain,1000', (12.0, 8.0)),
+    ]) {
+      final t = FxTransform.parse(spec)!;
+      expect(t.applyCell(8, 20), at, reason: spec);
+      final (x, y) = t.unapplyCell(at.$1, at.$2);
+      expect((x - 8).abs() + (y - 20).abs(), lessThan(1e-9), reason: spec);
+    }
   });
 
   test('a Gradient layer spec is taken apart', () {

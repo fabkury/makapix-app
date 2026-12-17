@@ -1290,7 +1290,7 @@ extension _EditorEngine on _EditorPageState {
       _send(_gradStopsDsl());
     }
     // Picking the tool of the active Live layer opens that layer for editing (ADR 0064).
-    if (liveLayersOn && !_liveReopening && (t == 'Shape' || t == 'Line' || t == 'Text' || t == 'Emoji' || t == 'Gradient')) {
+    if (liveLayersOn && !_liveReopening && (t == 'Shape' || t == 'Line' || t == 'Text' || t == 'Emoji' || t == 'Gradient' || t == 'Curve')) {
       _reopenActiveLive();
     }
   }

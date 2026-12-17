@@ -2158,6 +2158,7 @@
   "refuseLiveText": "这是文字图层，请先栅格化再绘制。",
   "refuseLiveEmoji": "这是表情图层，请先栅格化再绘制。",
   "refuseLiveGradient": "这是渐变图层，请先栅格化再绘制。",
+  "refuseLiveCurve": "这是曲线图层，请先栅格化再绘制。",
   "refuseOneTransform": "此图层已有变换效果，请直接修改。",
   "liveKeepLive": "保持实时",
   "fxTitle": "效果",

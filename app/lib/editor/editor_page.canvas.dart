@@ -319,7 +319,7 @@ extension _EditorCanvas on _EditorPageState {
     } else if (_isEmojiTool && _emoji != null) {
       _cancelEmoji();
     } else if (_curveDraftOpen) {
-      _cancelCurve();
+      _cancelCurve(); // a Curve layer under edit stays as it was
     } else if (_isCopyPaste && _hasPasteDraft) {
       _act('PasteCancel()');
     } else if (_hasStrokeDraft) {
@@ -1517,12 +1517,14 @@ extension _EditorCanvas on _EditorPageState {
       (_constrainMode != ConstrainMode.free && (_tool == 'Line' || _tool == 'Gradient'));
 
   // Clamp a rigid translation `raw` so both endpoints stay within the generous off-canvas margin
-  // (matching _clampGenerous: -span .. 2·span), keeping the move rigid (one delta for both ends). The
-  // bounds are always valid (lower ≤ 0 ≤ upper) because every endpoint is already within that margin.
+  // (matching _clampGenerous: -span .. 2·span), keeping the move rigid (one delta for both ends). A
+  // Draft opened from a Live layer may already be past the margin, or larger than it (moved or
+  // resized there): it may then stay where it is or come back, not go further.
   (double, double) _rigidDelta(Offset raw, Offset a, Offset b) {
     final wf = engine.width.toDouble(), hf = engine.height.toDouble();
-    final dx = raw.dx.clamp(-wf - math.min(a.dx, b.dx), 2 * wf - math.max(a.dx, b.dx));
-    final dy = raw.dy.clamp(-hf - math.min(a.dy, b.dy), 2 * hf - math.max(a.dy, b.dy));
+    double held(double d, double lo, double hi) => d.clamp(math.min(0.0, lo), math.max(0.0, hi)).toDouble();
+    final dx = held(raw.dx, -wf - math.min(a.dx, b.dx), 2 * wf - math.max(a.dx, b.dx));
+    final dy = held(raw.dy, -hf - math.min(a.dy, b.dy), 2 * hf - math.max(a.dy, b.dy));
     return (dx, dy);
   }
 

@@ -1098,6 +1098,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   int _curveLast = 0; // the point touched last: its arms show when none is selected
   bool _curveArms = false; // the Arms chip (remembered, ADR 0068)
   _CurveDrag? _curveDrag; // the touch in progress
+  // The Curve layer under edit as it was opened (ADR 0095): until the curve is changed, what
+  // the engine is told is what the layer holds, digit for digit.
+  ({CurveShape shape, String nodes, String chain})? _curveKept;
   bool get _curveDraftOpen => _isCurveTool && _curve != null;
   // Drafts made of points placed one by one: Undo steps back inside them, and there is no Redo,
   // Repeat or History list until they end.

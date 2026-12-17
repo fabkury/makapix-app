@@ -34,7 +34,8 @@ class _TfBox {
     required this.orig,
     required this.cur,
     required this.box,
-    required this.figure,
+    required this.drawn,
+    required this.oneScale,
   });
 
   /// The layer (of the active frame) and the Effect's place in its list.
@@ -49,8 +50,12 @@ class _TfBox {
   /// The layer's content: left, top, right, bottom, in canvas pixels, before the Transform.
   final (double, double, double, double) box;
 
-  /// A Shape, Line or Gradient layer: one scale for both axes (ADR 0072).
-  final bool figure;
+  /// A layer the engine draws from its settings (a Shape, Line, Gradient or Curve layer).
+  final bool drawn;
+
+  /// A Shape, Line or Gradient layer: one scale for both axes (ADR 0072). A curve takes any
+  /// Transform into its control points (ADR 0095).
+  final bool oneScale;
 
   /// The engine dropped the preview (another verb ran): show it again before the next present.
   bool stale = false;
@@ -78,9 +83,9 @@ class _TfBox {
 }
 
 extension _EditorTfBox on _EditorPageState {
-  /// Whether the box scales both axes by one factor: always on a figure, else the Lock chip
+  /// Whether the box scales both axes by one factor: always on a figure or a gradient, else the Lock chip
   /// (the Resize tool's own, so the two agree).
-  bool get _tfLock => (_tf?.figure ?? false) || _resizeLockRatio;
+  bool get _tfLock => (_tf?.oneScale ?? false) || _resizeLockRatio;
 
   // ---- open, preview, close ---------------------------------------------------------------------
 
@@ -114,7 +119,8 @@ extension _EditorTfBox on _EditorPageState {
         orig: list[index].spec,
         cur: cur,
         box: box,
-        figure: layerLive(map)?.engineDrawn ?? false,
+        drawn: layerLive(map)?.engineDrawn ?? false,
+        oneScale: (layerLive(map)?.engineDrawn ?? false) && !layerLive(map)!.isCurve,
       );
       _helpTopic = HelpTopic.transformBox;
       _helpSeq++;
@@ -207,7 +213,7 @@ extension _EditorTfBox on _EditorPageState {
         tooltip: l10n.canvasFlipH, key: const ValueKey('tf-flip-h')));
     children.add(chip(l10n.optFlipV, t.cur.flipV, (v) => put(t.cur.copyWith(flipV: v)),
         tooltip: l10n.canvasFlipV, key: const ValueKey('tf-flip-v')));
-    if (!t.figure) {
+    if (!t.oneScale) {
       children.add(chip(l10n.optLock, _resizeLockRatio, (v) {
         setState(() => _resizeLockRatio = v);
         _showHelp(HelpTopic.resizeLock);
@@ -246,8 +252,8 @@ extension _EditorTfBox on _EditorPageState {
         put(_tfLock ? t.cur.copyWith(sy: s, sx: (t.cur.sx * s / t.cur.sy).round()) : t.cur.copyWith(sy: s));
       }, const ValueKey('tf-scale-y')));
     }
-    if (!t.figure) {
-      // cleanEdge resamples a pixel layer's content when it grows or turns. A figure is drawn
+    if (!t.drawn) {
+      // cleanEdge resamples a pixel layer's content when it grows or turns. Such a layer is drawn
       // afresh from its settings, so it has nothing to resample.
       children.add(chip('cleanEdge', t.cur.clean, (v) { // the algorithm's name, never translated
         put(t.cur.copyWith(clean: v));

@@ -38,6 +38,10 @@ const int kCurveUnit = 16;
 /// The most points a curve may have; the engine refuses more than 256 stretches.
 const int kCurveMaxPoints = 200;
 
+/// How far from the canvas a Curve layer's points and arms may lie, in pixels (the engine's
+/// `MAX_LIVE_CURVE_COORD`).
+const double kCurveKeptMax = 32768;
+
 Offset? _unit(Offset v) {
   final l = v.distance;
   return l < 1e-6 ? null : v / l;
@@ -252,6 +256,57 @@ class CurveShape {
       hi = Offset(math.max(hi.dx, a.p.dx), math.max(hi.dy, a.p.dy));
     }
     return (lo, hi);
+  }
+
+  /// The same curve with every point and arm sent through [f], a map that keeps straight lines
+  /// straight (a Transform): a Bézier curve goes with its control points, so this is where the
+  /// curve is shown. Every arm is set in the result.
+  CurveShape mapped(Offset Function(Offset) f) {
+    CurveNode at(int i) {
+      final p = nodes[i].p, q = f(p);
+      Offset? v(int side) {
+        final a = arm(i, side);
+        return a == null ? null : f(p + a) - q;
+      }
+
+      return CurveNode(q, join: nodes[i].join == CurveJoin.flow ? CurveJoin.smooth : nodes[i].join, into: v(-1), out: v(1));
+    }
+
+    return CurveShape([for (var i = 0; i < length; i++) at(i)], closed: closed);
+  }
+
+  // ---- kept live (ADR 0095) ------------------------------------------------------------------
+
+  /// One digit per point, the part of the curve its [dslArgs] do not say (the engine's
+  /// `CurveLive::nodes`): 0 for arms worked out from the neighbors, else 1 for a set arm toward
+  /// the previous point, 2 toward the next, and 4 more at a corner.
+  String get nodeDigits => [
+        for (final a in nodes)
+          a.join == CurveJoin.flow
+              ? 0
+              : (a.into != null ? 1 : 0) + (a.out != null ? 2 : 0) + (a.join == CurveJoin.corner ? 4 : 0),
+      ].join();
+
+  /// The curve a Curve layer holds, from its [digits] and its flat [chain] of coordinates
+  /// ([dslArgs] as numbers).
+  factory CurveShape.kept(String digits, List<int> chain) {
+    final pts = [
+      for (var i = 0; i + 1 < chain.length; i += 2) Offset(chain[i] / kCurveUnit, chain[i + 1] / kCurveUnit),
+    ];
+    final n = digits.length, closed = n > 1 && n == (pts.length - 1) ~/ 3;
+    return CurveShape([
+      for (var i = 0; i < n; i++)
+        () {
+          final p = pts[i * 3], d = digits.codeUnitAt(i) - 0x30;
+          final before = i > 0 ? i * 3 - 1 : (closed ? pts.length - 2 : -1), after = i * 3 + 1;
+          return CurveNode(
+            p,
+            join: d == 0 ? CurveJoin.flow : (d & 4 != 0 ? CurveJoin.corner : CurveJoin.smooth),
+            into: d & 1 != 0 && before > 0 ? pts[before] - p : null,
+            out: d & 2 != 0 && after < pts.length ? pts[after] - p : null,
+          );
+        }(),
+    ], closed: closed);
   }
 
   /// The arguments of `CurveDraft` / `CurveStamp`: the first point, then each stretch's two
