@@ -271,10 +271,10 @@ _Avoid_: layer panel or layers panel (the film strip's layer band), stack in UI 
 
 **Live layer**:
 A layer that holds one re-editable thing instead of painted pixels: a shape, a line,
-text, an emoji, or a gradient that fills the canvas (ADR 0074). Its settings can be changed at
+a curve (ADR 0095), text, an emoji, or a gradient that fills the canvas (ADR 0074). Its settings can be changed at
 any time and it is named by its kind (a Shape layer, a Text layer, a Gradient layer). Paint
 tools are refused on it with a message; Move works. It is edited only through a Draft opened
-from it (its tool, or Edit); a figure, gradient, text or emoji Draft drawn fresh over it goes
+from it (its tool, or Edit); a figure, curve, gradient, text or emoji Draft drawn fresh over it goes
 on a new layer above (ADR 0073, 0074). A Live layer belongs
 to one frame, like every layer.
 _Avoid_: non-destructive layer, smart layer, object layer, vector layer
@@ -310,7 +310,7 @@ _Avoid_: bake, merge effects, flatten effects
 
 **Keep live**:
 The Commit pill's third choice, beside cancel and commit, on a Draft that has an editable
-form. On a shape, line, gradient, text, or emoji Draft it makes a new Live layer just above
+form. On a shape, line, curve, gradient, text, or emoji Draft it makes a new Live layer just above
 the active layer, which becomes the active layer (ADR 0073, 0074); on a rotate, scale, or
 color-adjustment Draft it adds an Effect to the active layer.
 _Avoid_: commit live, commit to Live layer, keep editable
@@ -383,8 +383,14 @@ _Avoid_: Bézier tool (in UI copy), pen tool, path tool, spline
 
 **Curve Draft**:
 A curve not yet committed: its points and their arms. Undo takes back its latest change, and it
-dies like any Draft. Commit turns it into ordinary pixels; it is never a curve again.
-_Avoid_: path, curve layer
+dies like any Draft. Commit turns it into ordinary pixels, and it is never a curve again; Keep live
+makes it a Curve layer, which can be opened as a Curve Draft again.
+_Avoid_: path
+
+**Curve layer**:
+A Live layer that holds a curve: its points, arms, color and Width (ADR 0095). Moved, turned, resized
+or transformed, its points move and the curve is drawn afresh.
+_Avoid_: path layer, vector layer
 
 **Stretch**:
 The part of a curve between two neighboring points. A drag on it **pulls** it: the stretch bends

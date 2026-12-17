@@ -10,7 +10,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 
 | | In | Out |
 |---|---|---|
-| Live layer kinds | Shape, Line, Text, Emoji, Gradient (added 2026-12-07, ADR 0074) | Solid fill, adjustment layers, Clone, Placed image |
+| Live layer kinds | Shape, Line, Text, Emoji, Gradient (added 2026-12-07, ADR 0074), Curve (added 2026-12-17, ADR 0095) | Solid fill, adjustment layers, Clone, Placed image |
 | Effects | Outline, Drop shadow, Color overlay, Gradient overlay, Transform, HSV, Levels, Brightness/Contrast, Invert, Palettize | Blur-based effects, perspective, pattern overlay, posterize, gradient map |
 | Other | Keep live, Rasterize, Apply effects, copy/paste effects, badges | Masking, clipping, alpha lock, a Live layer spanning frames |
 
@@ -36,6 +36,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 |---|---|
 | Shape | figure (rectangle, ellipse, triangle), two corners, rotation, triangle tip, fill or outline, line width, color, AA, the Mirror and Wrap settings it was made with |
 | Line | two ends, width, color, AA, Mirror and Wrap as above |
+| Curve | points with their arms and corners, open or a loop, width, color, AA, Mirror and Wrap as above (ADR 0095) |
 | Text | words, Font, pixel height, alignment, wrap width, color |
 | Emoji | which emoji, whole-number scale |
 | Gradient | the Gradient tool's kind, two endpoints, colors (2 to 32), smoothing, dither; fills the canvas (ADR 0074) |

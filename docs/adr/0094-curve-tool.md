@@ -87,8 +87,8 @@ Curve (`raster::round_line`, `round_line_aa`).
 - The help band says what the curve can do next: before the first point, while it is short, once it can
   close, and as a loop.
 - Dropping the last point with the trash button is allowed down to two points.
-- **No Live layer.** A curve cannot be kept live yet: that needs a new layer kind in the file format.
-  Over a Live layer it goes on a new layer above (ADR 0073).
+- **Over a Live layer** a fresh curve goes on a new layer above (ADR 0073). Keeping a curve live came
+  the next day: ADR 0095.
 - The seven translations were not reviewed by a second reader.
 
 **Tests.** `session/curve.rs`, `app/test/curve_shape_test.dart`,
