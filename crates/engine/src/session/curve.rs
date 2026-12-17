@@ -13,19 +13,21 @@
 //!
 //! A curve writes where a Line does: inside the canvas (it parks nothing in the gutter), under
 //! the selection, Mirror and Wrap, and never through the pattern gate.
+//!
+//! **Kept live** (ADR 0095), the same chain goes on a Curve layer, with what the shell needs to
+//! open it again as the Draft it was: [`CurveLive`]. With that layer under edit (`LiveEdit()`)
+//! the curve draft is the layer, and `CurveKeepLive` writes it back.
 
+use super::live::LiveSeed;
 use super::{RepeatOp, Session};
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::Frame;
 use crate::geom::Point;
-use crate::raster::{self, CURVE_UNIT};
+use crate::live::{CurveLive, Live, MAX_LIVE_LINE_WIDTH};
+use crate::raster::CURVE_UNIT;
 use crate::selection::Mask;
 use crate::tool::{self, CoverMap, Mirror, PaintMode};
-
-/// The most segments one curve may have. Bounds the work a hostile DSL line can ask for; the
-/// shell stops adding points well before it.
-pub const CURVE_MAX_SEGMENTS: usize = 256;
 
 /// A chain of cubic segments in `1/CURVE_UNIT` pixel steps, canvas-relative, where a whole
 /// pixel coordinate is that pixel's center: the first point, then two control points and an end
@@ -38,16 +40,7 @@ pub struct Curve {
 impl Curve {
     /// Parse the flat `x, y, x, y, …` argument list of the curve verbs.
     pub fn parse(args: &[&str]) -> Result<Curve, String> {
-        let n = args.len();
-        if n < 2 || !(n - 2).is_multiple_of(6) {
-            return Err(format!("curve: expected 2 + 6 numbers per segment, got {}", n));
-        }
-        if (n - 2) / 6 > CURVE_MAX_SEGMENTS {
-            return Err(format!("curve: more than {} segments", CURVE_MAX_SEGMENTS));
-        }
-        let num = |s: &str| s.parse::<i32>().map_err(|_| format!("curve: bad number '{}'", s));
-        let pts = args.chunks_exact(2).map(|p| Ok(Point::new(num(p[0])?, num(p[1])?))).collect::<Result<_, String>>()?;
-        Ok(Curve { pts })
+        Ok(Curve { pts: crate::live::parse_chain(args)? })
     }
 
     pub fn segments(&self) -> usize {
@@ -56,6 +49,11 @@ impl Curve {
 
     pub fn is_closed(&self) -> bool {
         self.pts.len() > 1 && self.pts.first() == self.pts.last()
+    }
+
+    /// The `nodes` token of `CurveKeepLive`, checked against this chain.
+    pub fn nodes(&self, token: &str) -> Result<Vec<u8>, String> {
+        crate::live::parse_nodes(token, &self.pts)
     }
 }
 
@@ -97,6 +95,64 @@ impl Session {
         self.arm_repeat(RepeatOp::Curve { curve, color, lw, aa });
     }
 
+    /// `curve` as a Curve layer's settings: the color, Width, AA, Mirror and Wrap are the
+    /// session's.
+    fn curve_live(&self, curve: &Curve, nodes: Vec<u8>) -> CurveLive {
+        let s = &self.settings;
+        CurveLive {
+            nodes,
+            pts: curve.pts.clone(),
+            color: s.primary,
+            line_width: s.line_width.clamp(1, MAX_LIVE_LINE_WIDTH),
+            aa: s.aa,
+            symmetry: s.symmetry,
+            wrap: s.edge_wrap,
+        }
+    }
+
+    /// The active layer's index when it is a Curve layer under edit (`LiveEdit()`, ADR 0073):
+    /// the layer the curve draft edits in place.
+    fn curve_target(&self) -> Option<usize> {
+        let f = self.doc.active_frame();
+        (matches!(f.active_layer().live, Some(Live::Curve(_))) && self.live_edit_here()).then_some(f.active_layer)
+    }
+
+    /// `CurveKeepLive(nodes, x, y, …)`: `curve` kept as a new Curve layer just above the active
+    /// one (and Repeat is armed, ADR 0066), or, with a Curve layer under edit, written to that
+    /// layer. One undo step. `nodes` says how the curve passes through each point; the engine
+    /// keeps it for the shell.
+    pub fn curve_keep_live(&mut self, nodes: Vec<u8>, curve: Curve) {
+        let target = self.curve_target();
+        self.curve_draft = None;
+        self.live_edit = None; // the commit ends the edit
+        let spec = self.curve_live(&curve, nodes);
+        let Some(li) = target else {
+            let layers = self.doc.active_frame().layers.len();
+            let seed = LiveSeed::Curve(spec);
+            self.plant_live(&seed, "CurveKeepLive");
+            if self.doc.active_frame().layers.len() > layers {
+                self.arm_repeat(RepeatOp::KeepLive(seed));
+            }
+            return;
+        };
+        if self.doc.active_frame().layers[li].locked {
+            self.refuse("the layer is locked, unlock it to change it");
+            return;
+        }
+        self.set_live(li, Live::Curve(spec));
+    }
+
+    /// The active frame with the Curve layer under edit drawn from the open draft, for the
+    /// display. `None` when no such edit is under way.
+    pub(super) fn curve_edit_preview_frame(&self) -> Option<Frame> {
+        let curve = self.curve_draft.as_ref()?;
+        let li = self.curve_target()?;
+        let mut frame = self.doc.active_frame().clone(); // copy-on-write
+        frame.layers[li].live = Some(Live::Curve(self.curve_live(curve, Vec::new())));
+        frame.layers[li].render_live(self.doc.canvas_rect());
+        Some(frame)
+    }
+
     /// One recorded stamp against the live target: the shared body of the commit and of Repeat.
     pub(super) fn stamp_curve_recorded(&mut self, curve: &Curve, color: Rgba8, lw: u16, aa: bool) {
         let before = self.begin_edit();
@@ -136,7 +192,8 @@ impl Session {
     /// paint the curve over the finished display instead.
     pub(super) fn curve_draft_paint_raw(&self, display: &mut RgbaBuffer) {
         let curve = match &self.curve_draft {
-            Some(c) if !self.active_editable() => c,
+            // A Curve layer under edit shows through its own preview frame.
+            Some(c) if !self.active_editable() && self.curve_target().is_none() => c,
             _ => return,
         };
         let s = &self.settings;
@@ -172,14 +229,7 @@ impl CurveCtx {
             )
         };
         let pts: Vec<Point> = curve.pts.iter().enumerate().map(|(i, p)| place(i, p)).collect();
-        let mut map = CoverMap::new(self.clip.rect);
-        let lw = lw.max(1) as i32;
-        if aa {
-            raster::curve_aa(&pts, lw, |x, y, c| map.raise_clipped(self.clip, self.mirror, x, y, c));
-        } else {
-            raster::curve(&pts, lw, |x, y| map.raise_clipped(self.clip, self.mirror, x, y, 255));
-        }
-        map
+        tool::curve_cover(self.clip, self.mirror, &pts, lw.max(1) as i32, aa)
     }
 
     fn stamp(&self, buf: &mut RgbaBuffer, curve: &Curve, color: Rgba8, lw: u16, aa: bool) {
@@ -194,6 +244,7 @@ impl CurveCtx {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::live::CURVE_MAX_SEGMENTS;
 
     fn cells(s: &Session) -> Vec<(i32, i32)> {
         let d = s.doc.size;
@@ -301,10 +352,117 @@ mod tests {
         assert!(s.history_json().contains("curve"));
     }
 
+    fn spec(s: &Session, li: usize) -> String {
+        s.doc.active_frame().layers[li].live.as_ref().map_or(String::new(), |l| l.spec())
+    }
+
+    #[test]
+    fn keep_live_looks_like_the_commit_and_is_edited_in_place() {
+        let c = args(&[3, 20, 10, -6, 20, 40, 28, 9]);
+        for setup in ["SetLineWidth(1)", "SetLineWidth(4); SetAA(true)", "SetSymmetry(h,c,c); SetWrapMode(both)"] {
+            let stamped = session(&format!("{setup}; CurveStamp({c})"));
+            let mut s = session(&format!("{setup}; CurveDraft({c}); CurveKeepLive(02,{c})"));
+            assert_eq!(s.display_bytes(false, false, false), stamped.display_bytes(false, false, false), "{setup}");
+            let f = s.doc.active_frame();
+            assert_eq!((f.layers.len(), f.active_layer, f.layers[1].name.as_str()), (2, 1, "Curve"));
+            assert!(spec(&s, 1).starts_with("curve,02,#FF0000FF,") && spec(&s, 1).ends_with(&c));
+            // Under edit the draft is the layer, in the preview and at the commit.
+            let d = args(&[3, 20, 10, 30, 20, 2, 28, 9]);
+            s.run_script(&format!("LiveEdit(); SetPrimaryColor(#00ff0080); CurveDraft({d})")).unwrap();
+            let shown = s.display_bytes(false, false, false);
+            s.run_script(&format!("CurveKeepLive(33,{d})")).unwrap();
+            assert_eq!(s.doc.active_frame().layers.len(), 2);
+            assert!(shown == s.display_bytes(false, false, false), "{setup}");
+            assert!(spec(&s, 1).starts_with("curve,33,#00FF0080,"));
+            // The commit ended the edit, and the same settings again are no step.
+            assert!(s.curve_target().is_none());
+            s.run_script("Undo()").unwrap();
+            assert!(spec(&s, 1).starts_with("curve,02,"));
+            s.run_script("Undo()").unwrap();
+            assert_eq!(s.doc.active_frame().layers.len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_kept_curve_repeats_refuses_paint_and_locks() {
+        let c = args(&[2, 2, 6, 2, 9, 2, 12, 2]);
+        let mut s = session(&format!("CurveKeepLive(00,{c}); AddFrame(); Repeat()"));
+        assert_eq!(spec(&s, 1), spec_at(&s, 0, 1));
+        assert!(s.history_json().contains("curve"));
+        // A fresh curve over it goes on a new layer; the brush does not paint on it.
+        s.run_script(&format!("CurveStamp({c})")).unwrap();
+        assert_eq!(s.doc.active_frame().layers.len(), 3);
+        s.run_script("SetActiveLayer(1); SelectTool(Pencil); Tap(20,20)").unwrap();
+        assert_eq!(s.pixel(1, 1, 20, 20).a, 0);
+        let was = spec(&s, 1);
+        s.run_script(&format!("LiveEdit(); SetLayerLocked(1,true); CurveKeepLive(00,{})", args(&[9, 9, 9, 9, 9, 9, 9, 9]))).unwrap();
+        assert_eq!(spec(&s, 1), was);
+        s.run_script("SetLayerLocked(1,false); RasterizeLayer(1)").unwrap();
+        assert_eq!(spec(&s, 1), "");
+        assert!(s.pixel(1, 1, 6, 2).a > 0);
+    }
+
+    fn spec_at(s: &Session, fi: usize, li: usize) -> String {
+        s.doc.frames[fi].layers[li].live.as_ref().unwrap().spec()
+    }
+
+    /// A Transform, the Rotate tool and the Resize tool move the control points: what is shown is
+    /// the curve drawn at that place, never its pixels resampled.
+    #[test]
+    fn transforms_move_the_control_points() {
+        let c = args(&[8, 20, 10, 6, 20, 30, 24, 12]);
+        // Doubled about (16, 16), where a whole pixel lands on a half one; and a skew.
+        for (fx, want) in [
+            ("transform,32,32,0,0,2000,2000,0,0,0,none,plain,1000", |x: i32, y: i32| (2 * x - 248, 2 * y - 248)),
+            ("transform,32,32,3,0,1000,1000,0,0,0,h,plain,1000", |x: i32, y: i32| (34 * 16 - x, y)),
+            ("transform,32,32,0,0,1000,1000,1571,0,0,none,plain,1000", |x: i32, y: i32| (31 * 16 - y, x)),
+            ("transform,32,32,0,0,1000,500,0,0,0,none,plain,1000", |x: i32, y: i32| (x, (y + 248 + 1) / 2)),
+        ] as [(&str, fn(i32, i32) -> (i32, i32)); 4]
+        {
+            for look in ["SetLineWidth(1)", "SetLineWidth(3); SetAA(true)"] {
+                let s = session(&format!("{look}; CurveKeepLive(00,{c}); AddEffect(1,{fx})"));
+                let pts: Vec<i32> = c.split(',').map(|v| v.parse().unwrap()).collect();
+                let there: Vec<String> = pts.chunks(2).map(|p| { let q = want(p[0], p[1]); format!("{},{}", q.0, q.1) }).collect();
+                let drawn = session(&format!("{look}; CurveKeepLive(00,{})", there.join(",")));
+                assert!(s.display_bytes(false, false, false) == drawn.display_bytes(false, false, false), "{fx} {look}");
+                assert!(spec(&s, 1).ends_with(&c), "the settings stay as made");
+            }
+        }
+        // The tools write the points; four quarter turns bring every one of them back.
+        let mut s = session(&format!("CurveKeepLive(00,{c})"));
+        let made = spec(&s, 1);
+        s.run_script("RotateLayer(1)").unwrap();
+        assert_ne!(spec(&s, 1), made);
+        assert!(spec(&s, 1).split(',').skip(9).all(|v| v.parse::<i32>().unwrap() % 16 == 0), "whole pixels stay whole");
+        s.run_script("RotateLayer(1); RotateLayer(1); RotateLayer(1)").unwrap();
+        assert_eq!(spec(&s, 1), made);
+        s.run_script("RotateDraftBegin(); RotateDraftSetAngle(500); RotateDraftCommit()").unwrap();
+        assert!(spec(&s, 1).starts_with("curve,00,"), "turned, automatic arms stay automatic");
+        s.run_script("ScaleDraftBegin(); ScaleDraftSet(2000,1000)").unwrap();
+        let shown = s.display_bytes(false, false, false);
+        s.run_script("ScaleDraftCommit()").unwrap();
+        assert!(shown == s.display_bytes(false, false, false));
+        assert!(spec(&s, 1).starts_with("curve,33,"), "stretched, they are pinned");
+        // Moved off the canvas and back it is whole.
+        let there = spec(&s, 1);
+        s.run_script("MoveDraftBegin(); MoveDraftMove(12,0); MoveDraftCommit(); MoveDraftBegin(); MoveDraftMove(-12,0); MoveDraftCommit()").unwrap();
+        assert_eq!(spec(&s, 1), there);
+    }
+
     #[test]
     fn refuses_what_it_cannot_draw() {
         let mut s = Session::new(8, 8);
-        for bad in ["CurveStamp()", "CurveStamp(1)", "CurveStamp(1,2,3,4)", "CurveStamp(1,x)"] {
+        for bad in [
+            "CurveStamp()",
+            "CurveStamp(1)",
+            "CurveStamp(1,2,3,4)",
+            "CurveStamp(1,x)",
+            "CurveKeepLive()",
+            "CurveKeepLive(0)",
+            "CurveKeepLive(00,1,2)",
+            "CurveKeepLive(8,1,2)",
+            "CurveKeepLive(0,0,0,1,1,2,2,3,3)",
+        ] {
             assert!(s.run_script(bad).is_err(), "{bad}");
         }
         let long = vec!["0"; 2 + 6 * (CURVE_MAX_SEGMENTS + 1)].join(",");
@@ -312,6 +470,8 @@ mod tests {
         // Far-out numbers are clamped, never overflow.
         s.run_script("SetLineWidth(40); SetAA(true); CurveStamp(2147483647,-2147483648,0,0,-2147483648,2147483647,5,5)").unwrap();
         s.run_script("SetAA(false); CurveStamp(2147483647,-2147483648,0,0,-2147483648,2147483647,5,5)").unwrap();
+        let mut far = session("CurveKeepLive(00,2147483647,-2147483648,0,0,-2147483648,2147483647,5,5)");
+        far.run_script("MoveDraftBegin(); MoveDraftMove(2147483647,-2147483648); MoveDraftCommit(); RotateLayer(1)").unwrap();
         s.run_script("Undo(); Undo(); SetLayerLocked(0,true); CurveStamp(16,16)").unwrap();
         assert_eq!(cells(&s), vec![]);
     }

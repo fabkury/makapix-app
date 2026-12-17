@@ -1800,6 +1800,34 @@ pub fn shape_cover_mirrored(
     map
 }
 
+/// The coverage map of a curve and all its images under `mirror`, over `clip`'s window (ADR
+/// 0094): each pixel once, so a translucent color does not deepen where the curve crosses
+/// itself. `pts` is the chain [`raster::curve`] takes, in storage coordinates.
+pub fn curve_cover(clip: Clip, mirror: Mirror, pts: &[Point], line_width: i32, aa: bool) -> CoverMap {
+    let mut map = CoverMap::new(clip.rect);
+    let win = shape_window(clip, mirror);
+    // A wrapped curve has no window to leave, and a wide one far longer than the canvas would be
+    // laid over itself for minutes: stop once every pixel is covered, and never stamp one spot twice.
+    let laps = clip.wrap.any();
+    if aa {
+        if pts.len() < 4 || !laps {
+            raster::curve_aa(win, pts, line_width, |x, y, c| map.raise_clipped(clip, mirror, x, y, c));
+            return map;
+        }
+        for i in (0..pts.len() - 1).step_by(3) {
+            raster::curve_aa(win, &pts[i..i + 4], line_width, |x, y, c| map.raise_clipped(clip, mirror, x, y, c));
+            if map.cover.iter().all(|&c| c == 255) {
+                break;
+            }
+        }
+    } else {
+        let mut seen = std::collections::HashSet::new();
+        let stamped = |c: Point| laps && !seen.insert(clip.wrap.fold(clip.canvas, c.x, c.y));
+        raster::curve(win, pts, line_width, stamped, |x, y| map.raise_clipped(clip, mirror, x, y, 255));
+    }
+    map
+}
+
 /// Draw a shape (Line/Rectangle/Ellipse/Triangle), outline or filled (SPEC §28.1), optionally
 /// rotated by `rot` radians (Rectangle/Ellipse/Triangle). `tip` ∈ [-1, 1] skews a Triangle's apex
 /// horizontally along its top edge (ignored by the other shapes). With `aa` (ADR 0008) the shape

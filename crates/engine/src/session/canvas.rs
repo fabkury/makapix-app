@@ -1146,10 +1146,10 @@ impl Session {
     // ---- Rotate and Resize on a Shape, Line, or Gradient layer (ADR 0072, 0074): the draft
     //      changes the layer's settings, and it is drawn afresh; no pixel is resampled. ----
 
-    /// The active layer as the target of such a draft: its settings, the pivot (the middle of
-    /// its two corners or endpoints, storage coordinates), and the box around those two points
-    /// for the shell's handle. `None` unless the layer is a Shape, Line, or Gradient layer that
-    /// may change (visible, not locked) and nothing is selected: a selection on a Live layer is
+    /// The active layer as the target of such a draft: its settings, the pivot (its
+    /// [`center2`](crate::live::Live::center2), in storage coordinates), and the box around its
+    /// two ends for the shell's handle. `None` unless the layer is one the engine draws (Shape,
+    /// Line, Gradient, Curve) that may change (visible, not locked) and nothing is selected: a selection on a Live layer is
     /// pixels, and those stay refused.
     fn live_draft_target(&self) -> Option<(super::LiveDraft, PointF, IRect)> {
         let l = self.doc.active_frame().active_layer();
@@ -1160,7 +1160,7 @@ impl Session {
         let spec = l.live.as_ref()?;
         let (a, b) = spec.ends()?;
         let o = self.doc.origin();
-        let (c2x, c2y) = (a.x + b.x + 1, a.y + b.y + 1);
+        let (c2x, c2y) = spec.center2()?;
         let pivot = PointF::new(o.x as f32 + c2x as f32 / 2.0, o.y as f32 + c2y as f32 / 2.0);
         let handle = IRect::new(o.x + a.x.min(b.x), o.y + a.y.min(b.y), (a.x - b.x).unsigned_abs() + 1, (a.y - b.y).unsigned_abs() + 1);
         // A Line or a gradient has no angle of its own: its draft opens at zero.

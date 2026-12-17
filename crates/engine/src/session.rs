@@ -1396,6 +1396,7 @@ impl Session {
             .fx_edit_preview_frame() // a Gradient overlay under edit is drawn from its Draft
             .or_else(|| self.live_edit_preview_frame()) // likewise a Shape or Gradient layer
             .or_else(|| self.held_edit_preview_frame()) // likewise a Text or Emoji layer
+            .or_else(|| self.curve_edit_preview_frame()) // likewise a Curve layer
             .or_else(|| self.mask_draft_preview_frame())
             .or_else(|| self.sprite_draft_preview_frame())
             .or_else(|| self.curve_draft_preview_frame())
@@ -2554,6 +2555,7 @@ impl Session {
                 Some("text") => Some("this is a text layer, rasterize it to paint on it"),
                 Some("emoji") => Some("this is an emoji layer, rasterize it to paint on it"),
                 Some("gradient") => Some("this is a gradient layer, rasterize it to paint on it"),
+                Some("curve") => Some("this is a curve layer, rasterize it to paint on it"),
                 Some(_) => Some("this is a shape layer, rasterize it to paint on it"),
                 None => None,
             }

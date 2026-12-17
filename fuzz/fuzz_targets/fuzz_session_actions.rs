@@ -719,6 +719,13 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
             DraftAct::SpriteStamp(x, y, s, w, h, px) => l(format!("SpriteStamp({},{},{})", x, y, sprite_args(*s, *w, *h, px))),
             DraftAct::CurveDraft(c, p, s, n) => l(format!("CurveDraft({})", curve_args(*c, p, s, *n))),
             DraftAct::CurveDraftCancel => l("CurveDraftCancel()".into()),
+            // The top bit of `n` keeps the curve live instead (ADR 0095): no variant of its own, which
+            // would give every input of the corpus another meaning.
+            DraftAct::CurveStamp(c, p, s, n) if n & 0x80 != 0 => {
+                let nodes = (n % 4) as usize + (!*c || n % 4 == 0) as usize;
+                let digit = (b'0' + (n >> 2) % 8) as char;
+                l(format!("CurveKeepLive({},{})", digit.to_string().repeat(nodes), curve_args(*c, p, s, *n)))
+            }
             DraftAct::CurveStamp(c, p, s, n) => l(format!("CurveStamp({})", curve_args(*c, p, s, *n))),
             DraftAct::MaskKeepLive(x, y, w, h, bits, c, d) => l(format!(
                 "MaskKeepLive({},{},{},#{:08X},{:02x}{:02x}{})",

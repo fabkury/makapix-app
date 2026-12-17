@@ -24,6 +24,10 @@ impl Window {
     fn rows(self, y0: i32, y1: i32) -> std::ops::RangeInclusive<i32> {
         y0.max(self.y0)..=y1.min(self.y1)
     }
+    /// Whether everything within `reach` pixels of `(x, y)` is outside.
+    fn misses(self, (x, y): (f64, f64), reach: f64) -> bool {
+        x + reach < self.x0 as f64 || x - reach > self.x1 as f64 || y + reach < self.y0 as f64 || y - reach > self.y1 as f64
+    }
 }
 
 /// A convex region (half-planes or an ellipse), for telling from its geometry which pixels of a
@@ -874,7 +878,12 @@ impl Cubic {
 /// The pixels a curve passes through, in order, one step of at most one pixel apart. A pixel
 /// that only turns a corner between two diagonal neighbors is left out, so the line stays one
 /// pixel thin; what remains is 8-connected and still holds a 4-connected fill.
-fn curve_cells(pts: &[Point]) -> Vec<Point> {
+///
+/// Stretches that stay more than `margin` pixels outside `win` are passed over: a Live curve can
+/// be moved or enlarged far past the canvas (ADR 0095), and walking all of it would take
+/// seconds. The cells in view are the same ones.
+fn curve_cells(win: Window, margin: i32, pts: &[Point]) -> Vec<Point> {
+    const RUN: u32 = 64;
     let cell = |(x, y): (f64, f64)| Point::new((x + 0.5).floor() as i32, (y + 0.5).floor() as i32);
     let Some(&first) = pts.first() else { return Vec::new() };
     let mut out = vec![cell((first.x as f64 / CURVE_UNIT as f64, first.y as f64 / CURVE_UNIT as f64))];
@@ -884,7 +893,14 @@ fn curve_cells(pts: &[Point]) -> Vec<Point> {
     for s in Cubic::all(pts) {
         // Four samples a pixel: fine enough that no pixel the curve really crosses is missed.
         let n = (s.speed() * 4.0).ceil().max(1.0) as u32;
-        for i in 1..=n {
+        let mut i = 0;
+        while i < n {
+            i += 1;
+            // At the start of a run, look from its middle whether any of it can be in view: two
+            // samples are at most a quarter of a pixel apart.
+            if i % RUN == 1 && i + RUN <= n && win.misses(s.at((i + RUN / 2) as f64 / n as f64), (RUN / 4 + 4) as f64 + margin as f64) {
+                i += RUN - 1;
+            }
             let c = cell(s.at(i as f64 / n as f64));
             if out[out.len() - 1] == c {
                 continue;
@@ -906,9 +922,11 @@ fn curve_cells(pts: &[Point]) -> Vec<Point> {
 
 /// A curve `thickness` pixels wide: the round stamp of that size swept along [`curve_cells`].
 /// `pts` is a chain of cubic segments in [`CURVE_UNIT`] steps (one point, then three per
-/// segment); one point alone is a dot. A pixel may be plotted more than once.
-pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
-    let cells = curve_cells(pts);
+/// segment); one point alone is a dot. A pixel may be plotted more than once. `stamped` tells
+/// that the stamp at a center has been plotted before and need not be again (under Wrap a
+/// long curve laps the canvas many times).
+pub fn curve(win: Window, pts: &[Point], thickness: i32, mut stamped: impl FnMut(Point) -> bool, mut plot: impl FnMut(i32, i32)) {
+    let cells = curve_cells(win, thickness, pts);
     if thickness <= 1 {
         for c in cells {
             plot(c.x, c.y);
@@ -919,6 +937,13 @@ pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
     let rows = disc_rows(span);
     let mut prev: Option<Point> = None;
     for c in cells {
+        if win.misses((c.x as f64, c.y as f64), thickness as f64) {
+            continue;
+        }
+        if stamped(c) {
+            prev = Some(c);
+            continue;
+        }
         for (j, &(lo, hi)) in rows.iter().enumerate() {
             if lo > hi {
                 continue;
@@ -942,10 +967,10 @@ pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
 /// The anti-aliased twin of [`curve`]: coverage falls off over the one pixel around the edge
 /// of a band `thickness` wide, round at both ends. Even widths lean toward +x/+y as the round
 /// stamp does. A pixel may be plotted more than once; the highest coverage is the right one.
-pub fn curve_aa(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+pub fn curve_aa(win: Window, pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
     if let [p, ..] = pts {
         let p = (p.x as f64 / CURVE_UNIT as f64, p.y as f64 / CURVE_UNIT as f64);
-        band_aa(Window::ALL, p, p, thickness, &mut plot);
+        band_aa(win, p, p, thickness, &mut plot);
     }
     for s in Cubic::all(pts) {
         // Straight pieces within 1/16 px of the curve, none much longer than the band is wide
@@ -956,7 +981,7 @@ pub fn curve_aa(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8
         let mut a = s.at(0.0);
         for i in 1..=n {
             let b = s.at(i as f64 / n as f64);
-            band_aa(Window::ALL, a, b, thickness, &mut plot);
+            band_aa(win, a, b, thickness, &mut plot);
             a = b;
         }
     }

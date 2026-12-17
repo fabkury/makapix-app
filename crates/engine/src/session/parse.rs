@@ -258,6 +258,9 @@ pub enum Action {
     /// Draw a chain of cubic segments in the primary color, the line width and AA:
     /// self-contained, one undo step.
     CurveStamp(Curve),
+    /// The same curve kept live on a Curve layer (ADR 0095): one digit per point says how the
+    /// curve passes through it, then the chain.
+    CurveKeepLive(Vec<u8>, Curve),
     MoveDraftBegin,
     MoveDraftBeginFrame,
     MoveDraftMove(i32, i32),
@@ -394,7 +397,7 @@ impl Session {
             BlurLayer => Op::Blur,
             MaskStamp(..) | MaskKeepLive(..) => Op::Text,
             SpriteStamp(..) | SpriteKeepLive(..) => Op::Emoji,
-            CurveStamp(_) => Op::Curve,
+            CurveStamp(_) | CurveKeepLive(..) => Op::Curve,
             SelectAll | SelectNone | InvertSelection | ExpandSelection(..) | ContractSelection(..)
             | SelectByAlpha(_) | SelectColorCursor | MoveSelection(..) | MoveSelectionBegin
             | MoveSelectionCommit => Op::Select,
@@ -512,7 +515,7 @@ impl Session {
             SpriteStamp(..) | SpriteKeepLive(..) => {
                 vec![note.as_deref().filter(|n| !n.is_empty()).map(words)]
             }
-            CurveStamp(_) => vec![
+            CurveStamp(_) | CurveKeepLive(..) => vec![
                 Some(format!("c:{}", self.settings.primary.to_hex())),
                 Some(format!("px:{}", self.settings.line_width)),
             ],
@@ -816,6 +819,7 @@ impl Session {
             CurveDraft(c) => self.curve_draft_set(c),
             CurveDraftCancel => self.curve_draft_cancel(),
             CurveStamp(c) => self.curve_stamp(c),
+            CurveKeepLive(nodes, c) => self.curve_keep_live(nodes, c),
             MoveDraftBegin => self.move_draft_begin(),
             MoveDraftBeginFrame => self.move_draft_begin_frame(),
             MoveDraftMove(dx, dy) => self.move_draft_move(dx, dy),
@@ -1550,6 +1554,10 @@ fn parse_line(line: &str) -> Result<Action, String> {
         "CurveDraft" => CurveDraft(Curve::parse(&args)?),
         "CurveDraftCancel" => CurveDraftCancel,
         "CurveStamp" => CurveStamp(Curve::parse(&args)?),
+        "CurveKeepLive" => {
+            let c = Curve::parse(args.get(1..).unwrap_or(&[]))?;
+            CurveKeepLive(c.nodes(args[0])?, c)
+        }
         "MoveDraftBegin" => MoveDraftBegin,
         "MoveDraftBeginFrame" => MoveDraftBeginFrame,
         "MoveDraftMove" => MoveDraftMove(i32a(0)?, i32a(1)?),

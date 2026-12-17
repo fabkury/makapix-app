@@ -163,7 +163,8 @@ fn live_seeds(dir: &Path) {
          SetWrapMode(both)\nSetAA(true)\nSetShapeFill(true)\nSelectTool(Ellipse)\nShapeSet(12,4,30,20)\n\
          ShapeKeepLive()\nSetWrapMode(off)\nSelectTool(Triangle)\nShapeSet(4,6,18,22)\nShapeKeepLive()\n\
          SetLineWidth(3)\nSelectTool(Line)\nShapeSet(0,0,23,23)\nShapeKeepLive()\n\
-         SelectTool(Gradient)\nSetGradientStops([#FF0000FF@0,#0000FF80@1])\nShapeSet(0,0,23,0)\nShapeKeepLive()";
+         SelectTool(Gradient)\nSetGradientStops([#FF0000FF@0,#0000FF80@1])\nShapeSet(0,0,23,0)\nShapeKeepLive()\n\
+         CurveKeepLive(03,32,320,64,-64,300,500,352,96)";
     let held = "MaskKeepLive(2,3,3,2,15,#00FF00FF,6869)\nSpriteKeepLive(1,1,2,2,1,ff0000ff0000ffff,f09f9880)";
     let effects = "outline,#00FF00FF,outside,round,2\nshadow,#00000080,3,-2\ncolor,#FF00FF80,Multiply\n\
          gradient,Radial,0,0,20,20,200,Normal,smooth,4,#FF0000FF@0,#0000FFFF@1000\nhsv,300,-100,50\n\
@@ -181,7 +182,7 @@ fn live_seeds(dir: &Path) {
     let mut s = Session::new(24, 24);
     run(&mut s, shapes);
     run(&mut s, held);
-    assert!(s.doc.active_frame().layers.iter().filter(|l| l.live.is_some()).count() == 7, "seven Live layers");
+    assert!(s.doc.active_frame().layers.iter().filter(|l| l.live.is_some()).count() == 8, "eight Live layers");
     save("seed_v11_live.mkpx", &s);
 
     let mut s = Session::new(24, 24);

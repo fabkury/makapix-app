@@ -14,6 +14,7 @@ use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::fx::Transform;
 use crate::geom::{EdgeWrap, IRect, Point, Size};
+use crate::raster::CURVE_UNIT;
 use crate::tool::{self, Clip, DitherKind, GradientKind, GradientSpec, PaintMode, Stop, SymMode, Symmetry, ToolKind};
 
 /// How far (canvas pixels) a shape endpoint may lie from the canvas origin: a Draft's endpoints
@@ -27,6 +28,14 @@ pub const MAX_LIVE_LINE_WIDTH: u16 = 512;
 /// fit many times over).
 pub const MAX_HELD_DATA: usize = 64 * 1024;
 
+/// How far (canvas pixels) a point or control point of a Live curve may lie from the canvas
+/// origin. Wider than [`MAX_LIVE_COORD`]: a control point reaches further than the curve it
+/// steers, and holding one back would bend the part in view.
+pub const MAX_LIVE_CURVE_COORD: i32 = 32_768;
+/// The most segments one curve may have. Bounds the work a hostile DSL line or file can ask
+/// for; the shell stops adding points well before it.
+pub const CURVE_MAX_SEGMENTS: usize = 256;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Live {
     Shape(ShapeSpec),
@@ -38,6 +47,8 @@ pub enum Live {
     Emoji(Held),
     /// A gradient across the whole canvas, with the Gradient tool's settings (ADR 0074).
     Gradient(GradientLive),
+    /// A curve through any number of points, open or closed (ADR 0095).
+    Curve(CurveLive),
 }
 
 /// Stops a Gradient layer may hold, as a Gradient overlay's.
@@ -273,6 +284,268 @@ pub struct ShapeSpec {
     pub wrap: EdgeWrap,
 }
 
+/// The flat `x, y, x, y, …` list of a chain of cubic segments: the first point, then two control
+/// points and an end per segment. Anything else is refused.
+pub fn parse_chain(args: &[&str]) -> Result<Vec<Point>, String> {
+    let n = args.len();
+    if n < 2 || !(n - 2).is_multiple_of(6) {
+        return Err(format!("curve: expected 2 + 6 numbers per segment, got {}", n));
+    }
+    if (n - 2) / 6 > CURVE_MAX_SEGMENTS {
+        return Err(format!("curve: more than {} segments", CURVE_MAX_SEGMENTS));
+    }
+    let num = |s: &str| s.parse::<i32>().map_err(|_| format!("curve: bad number '{}'", s));
+    args.chunks_exact(2).map(|p| Ok(Point::new(num(p[0])?, num(p[1])?))).collect()
+}
+
+/// The `nodes` token that goes with a chain: one digit per point of the curve (see
+/// [`CurveLive::nodes`]). One more than there are segments, or as many for a closed curve, which
+/// must then end where it began.
+pub fn parse_nodes(s: &str, pts: &[Point]) -> Result<Vec<u8>, String> {
+    let nodes = s.bytes().map(|b| if (b'0'..=b'7').contains(&b) { Ok(b - b'0') } else { Err(format!("curve: bad nodes '{}'", s)) });
+    let nodes = nodes.collect::<Result<Vec<u8>, String>>()?;
+    let segments = (pts.len() - 1) / 3;
+    let closed = segments > 0 && nodes.len() == segments && pts.first() == pts.last();
+    if !closed && nodes.len() != segments + 1 {
+        return Err(format!("curve: {} nodes do not fit {} segments", nodes.len(), segments));
+    }
+    Ok(nodes)
+}
+
+/// A curve of the Curve tool with every setting that shaped it, Mirror and Wrap included, as a
+/// [`ShapeSpec`] (ADR 0095).
+///
+/// The control points are the truth, kept in `1/CURVE_UNIT` pixel steps (a whole pixel is that
+/// pixel's center): a Transform, the Rotate tool and the Resize tool move THEM, and the curve is
+/// drawn afresh. A cubic is carried exactly by its control points through any of those, a skew
+/// and an uneven scale too, so nothing about a curve ever has to be resampled.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CurveLive {
+    /// How the curve passes through each of its points, for the shell to open it again as the
+    /// Draft it was. 0: smooth, arms worked out from the neighbors. Otherwise the arms in the
+    /// chain the artist set: 1 toward the previous point, 2 toward the next, 3 both; plus 4 at a
+    /// corner.
+    pub nodes: Vec<u8>,
+    /// The chain: the first point, then two control points and an end per segment.
+    pub pts: Vec<Point>,
+    pub color: Rgba8,
+    pub line_width: u16,
+    pub aa: bool,
+    pub symmetry: Symmetry,
+    pub wrap: EdgeWrap,
+}
+
+impl CurveLive {
+    /// Draw the curve into a fresh layer buffer of `storage` size, clipped to the canvas, as
+    /// [`ShapeSpec::render`] does a figure.
+    pub fn render(&self, storage: Size, canvas: IRect) -> RgbaBuffer {
+        let mut buf = RgbaBuffer::from_size(storage);
+        let lim = MAX_LIVE_CURVE_COORD * CURVE_UNIT;
+        let (ox, oy) = (canvas.x * CURVE_UNIT, canvas.y * CURVE_UNIT);
+        let pts: Vec<Point> = self.pts.iter().map(|p| Point::new(p.x.clamp(-lim, lim) + ox, p.y.clamp(-lim, lim) + oy)).collect();
+        let clip = Clip::new(canvas, canvas, self.wrap);
+        tool::curve_cover(clip, self.symmetry.resolve(canvas), &pts, self.line_width.max(1) as i32, self.aa).for_each(|x, y, c| {
+            if let Some(src) = tool::cover_color(self.color, c) {
+                buf.set(x, y, src);
+            }
+        });
+        buf
+    }
+
+    /// The box around the curve itself, control points left out, in `1/CURVE_UNIT` pixels:
+    /// left, top, right, bottom.
+    fn bounds(&self) -> [f64; 4] {
+        let xy = |p: &Point| [p.x as f64, p.y as f64];
+        let first = xy(&self.pts[0]);
+        let mut b = [first[0], first[1], first[0], first[1]];
+        for s in 0..(self.pts.len() - 1) / 3 {
+            let q = [0, 1, 2, 3].map(|k| xy(&self.pts[s * 3 + k]));
+            for axis in 0..2 {
+                let [p0, p1, p2, p3] = q.map(|v| v[axis]);
+                let mut take = |t: f64| {
+                    let u = 1.0 - t;
+                    let v = u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
+                    b[axis] = b[axis].min(v);
+                    b[axis + 2] = b[axis + 2].max(v);
+                };
+                take(1.0);
+                // Where the derivative, a·t² + b·t + c, is zero.
+                let (qa, qb, qc) = (p3 - 3.0 * p2 + 3.0 * p1 - p0, 2.0 * (p2 - 2.0 * p1 + p0), p1 - p0);
+                let disc = qb * qb - 4.0 * qa * qc;
+                let roots = if qa == 0.0 {
+                    [if qb == 0.0 { -1.0 } else { -qc / qb }, -1.0]
+                } else if disc < 0.0 {
+                    [-1.0; 2]
+                } else {
+                    let r = disc.sqrt(); // IEEE square root: exact on every platform
+                    [(-qb - r) / (2.0 * qa), (-qb + r) / (2.0 * qa)]
+                };
+                for t in roots.into_iter().filter(|t| *t > 0.0 && *t < 1.0) {
+                    take(t);
+                }
+            }
+        }
+        b
+    }
+
+    /// The corner pixels of the box around the curve.
+    pub fn corners(&self) -> (Point, Point) {
+        let b = self.bounds().map(|v| (v / CURVE_UNIT as f64 + 0.5).floor() as i32);
+        (Point::new(b[0], b[1]), Point::new(b[2], b[3]))
+    }
+
+    /// The point the Rotate and Resize tools work about: the middle of the box around the
+    /// curve, in the half pixels a Transform's pivot is kept in.
+    ///
+    /// Not every half pixel will do. A quarter turn keeps whole pixels whole only about a pixel
+    /// center or a pixel corner, so the middle goes to the nearest of those; a point exactly
+    /// between two goes to the side the curve starts on. That side turns with the curve, so
+    /// the next quarter turn finds the same pivot, and four of them are no change.
+    pub fn center2(&self) -> (i32, i32) {
+        let b = self.bounds();
+        // Half pixels from the first pixel's center, the noise of the box's roots rounded off.
+        let mid = |lo: f64, hi: f64| ((lo + hi) / CURVE_UNIT as f64 * 4096.0).round() / 4096.0;
+        let (mx, my) = (mid(b[0], b[2]), mid(b[1], b[3]));
+        let near = |v: f64, side: &dyn Fn(f64, f64) -> f64| {
+            let f = v.floor();
+            if v - f != 0.5 {
+                return (v + 0.5).floor();
+            }
+            let lean = self.pts.iter().map(|p| side(p.x as f64 * 2.0 / CURVE_UNIT as f64 - mx, p.y as f64 * 2.0 / CURVE_UNIT as f64 - my));
+            let up = lean.into_iter().find(|s| *s != 0.0).is_some_and(|s| s > 0.0);
+            if up { f + 1.0 } else { f }
+        };
+        let s = near((mx + my) / 2.0, &|x, y| x + y);
+        let d = near((mx - my) / 2.0, &|x, y| x - y);
+        ((s + d) as i32 + 1, (s - d) as i32 + 1)
+    }
+
+    /// Every control point sent through the Transform: exactly what the Transform does to the
+    /// curve, whatever it is. The line width stays (the rule of ADR 0072).
+    ///
+    /// Turned by a quarter or flipped, whole pixels stay whole, so the line is as crisp as
+    /// before. Where the Transform is a turn, a flip, or one scale for both axes, arms worked out
+    /// from the neighbors are still what the shell would work out, and stay so; a stretch or a
+    /// skew makes every arm one the artist set.
+    pub fn transformed(&self, t: &Transform) -> CurveLive {
+        let m = t.matrix();
+        let half_up = |v: f64| (v + 0.5).floor();
+        let unit = CURVE_UNIT as f64;
+        // In pixel indices (a center is a whole number): q = m·p + shift.
+        let (px, py) = (t.pivot2.0 as f64 / 2.0 - 0.5, t.pivot2.1 as f64 / 2.0 - 0.5);
+        let mut shift = [px + t.offset.0 as f64 - (m[0] * px + m[1] * py), py + t.offset.1 as f64 - (m[2] * px + m[3] * py)];
+        if m.iter().all(|v| *v == 0.0 || v.abs() == 1.0) {
+            shift = shift.map(half_up);
+        }
+        let lim = (MAX_LIVE_CURVE_COORD * CURVE_UNIT) as f64;
+        let at = |v: f64| half_up(v).clamp(-lim, lim) as i32;
+        let mut out = self.clone();
+        for p in &mut out.pts {
+            let (x, y) = (p.x as f64, p.y as f64);
+            *p = Point::new(at(m[0] * x + m[1] * y + shift[0] * unit), at(m[2] * x + m[3] * y + shift[1] * unit));
+        }
+        if t.skew != (0, 0) || t.scale.0 != t.scale.1 {
+            for n in &mut out.nodes {
+                // A corner whose arms were never set has them along its stretches, which a
+                // stretch or a skew keeps.
+                if *n != 4 {
+                    *n |= 3;
+                }
+            }
+        }
+        out
+    }
+
+    /// The curve turned by `mrad` (clockwise) about its [`center2`](Self::center2), then moved.
+    pub fn turned(&self, mrad: i32, off: Point) -> CurveLive {
+        self.about_center(Transform { rot: mrad.rem_euclid(6283), offset: (off.x, off.y), ..Transform::identity((0, 0)) })
+    }
+
+    /// The curve stretched about its [`center2`](Self::center2) by the factors (thousandths)
+    /// along the canvas axes, then moved.
+    pub fn resized(&self, sx_milli: i32, sy_milli: i32, off: Point) -> CurveLive {
+        self.about_center(Transform { scale: (sx_milli, sy_milli), offset: (off.x, off.y), ..Transform::identity((0, 0)) })
+    }
+
+    fn about_center(&self, t: Transform) -> CurveLive {
+        if t.is_identity() {
+            return self.clone();
+        }
+        self.transformed(&Transform { pivot2: self.center2(), ..t })
+    }
+
+    fn spec(&self) -> String {
+        let nodes: String = self.nodes.iter().map(|n| (b'0' + n) as char).collect();
+        let mut s = format!(
+            "curve,{},{},{},{},{},{}",
+            nodes,
+            self.color.to_hex(),
+            self.line_width,
+            if self.aa { "aa" } else { "crisp" },
+            symmetry_spec(&self.symmetry),
+            self.wrap.token()
+        );
+        for p in &self.pts {
+            s.push_str(&format!(",{},{}", p.x, p.y));
+        }
+        s
+    }
+
+    fn parse(t: &[&str]) -> Result<CurveLive, String> {
+        if t.len() < 11 {
+            return Err("curve: nodes, color, width, aa|crisp, symmetry, its two axes, wrap, then the points".into());
+        }
+        let lim = MAX_LIVE_CURVE_COORD * CURVE_UNIT;
+        let mut pts = parse_chain(&t[9..])?;
+        let nodes = parse_nodes(t[1], &pts)?;
+        for p in &mut pts {
+            *p = Point::new(p.x.clamp(-lim, lim), p.y.clamp(-lim, lim));
+        }
+        Ok(CurveLive {
+            nodes,
+            pts,
+            color: Rgba8::from_hex(t[2]).ok_or_else(|| format!("curve: bad color '{}'", t[2]))?,
+            line_width: t[3].parse::<i32>().map_err(|_| format!("curve: bad number '{}'", t[3]))?.clamp(1, MAX_LIVE_LINE_WIDTH as i32) as u16,
+            aa: parse_aa(t[4])?,
+            symmetry: parse_symmetry(&t[5..8])?,
+            wrap: EdgeWrap::from_token(t[8]).ok_or_else(|| format!("curve: bad wrap '{}'", t[8]))?,
+        })
+    }
+}
+
+/// `mode,ax,ay` of a Mirror setting; an axis at the canvas center is `c`.
+fn symmetry_spec(s: &Symmetry) -> String {
+    let axis = |a: Option<i32>| a.map(|v| v.to_string()).unwrap_or_else(|| "c".to_string());
+    format!("{},{},{}", s.mode.token(), axis(s.ax), axis(s.ay))
+}
+
+/// The inverse of [`symmetry_spec`], from its three tokens.
+fn parse_symmetry(t: &[&str]) -> Result<Symmetry, String> {
+    let axis = |s: &str| -> Result<Option<i32>, String> {
+        if s == "c" {
+            return Ok(None);
+        }
+        let v = s.parse::<i32>().map_err(|_| format!("live layer: bad axis '{}'", s))?;
+        Ok(Some(v.clamp(0, 2 * (crate::geom::MAX_DIM as i32 - 1))))
+    };
+    let mode = match t[0] {
+        "off" => SymMode::Off,
+        "h" => SymMode::H,
+        "v" => SymMode::V,
+        "both" => SymMode::Both,
+        o => return Err(format!("live layer: bad symmetry '{}'", o)),
+    };
+    Ok(Symmetry { mode, ax: axis(t[1])?, ay: axis(t[2])? })
+}
+
+fn parse_aa(s: &str) -> Result<bool, String> {
+    match s {
+        "aa" => Ok(true),
+        "crisp" => Ok(false),
+        o => Err(format!("live layer: 'aa' or 'crisp', got '{}'", o)),
+    }
+}
+
 fn shape_kind_token(k: ToolKind) -> Option<&'static str> {
     Some(match k {
         ToolKind::Line => "Line",
@@ -458,9 +731,8 @@ impl ShapeSpec {
     }
 
     fn spec(&self) -> String {
-        let axis =|a: Option<i32>| a.map(|v| v.to_string()).unwrap_or_else(|| "c".to_string());
         format!(
-            "shape,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "shape,{},{},{},{},{},{},{},{},{},{},{},{},{}",
             shape_kind_token(self.kind).unwrap_or("Rectangle"),
             self.a.x,
             self.a.y,
@@ -472,9 +744,7 @@ impl ShapeSpec {
             if self.fill { "fill" } else { "hollow" },
             self.line_width,
             if self.aa { "aa" } else { "crisp" },
-            self.symmetry.mode.token(),
-            axis(self.symmetry.ax),
-            axis(self.symmetry.ay),
+            symmetry_spec(&self.symmetry),
             self.wrap.token()
         )
     }
@@ -486,30 +756,11 @@ impl ShapeSpec {
         let int = |i: usize| -> Result<i32, String> { t[i].parse::<i32>().map_err(|_| format!("shape: bad number '{}'", t[i])) };
         let lim = MAX_LIVE_COORD;
         let coord = |i: usize| -> Result<i32, String> { Ok(int(i)?.clamp(-lim, lim)) };
-        let axis = |i: usize| -> Result<Option<i32>, String> {
-            if t[i] == "c" {
-                Ok(None)
-            } else {
-                Ok(Some(int(i)?.clamp(0, 2 * (crate::geom::MAX_DIM as i32 - 1))))
-            }
-        };
         let kind = shape_kind_parse(t[1]).ok_or_else(|| format!("shape: bad kind '{}'", t[1]))?;
         let fill = match t[9] {
             "fill" => true,
             "hollow" => false,
             o => return Err(format!("shape: 'fill' or 'hollow', got '{}'", o)),
-        };
-        let aa = match t[11] {
-            "aa" => true,
-            "crisp" => false,
-            o => return Err(format!("shape: 'aa' or 'crisp', got '{}'", o)),
-        };
-        let mode = match t[12] {
-            "off" => SymMode::Off,
-            "h" => SymMode::H,
-            "v" => SymMode::V,
-            "both" => SymMode::Both,
-            o => return Err(format!("shape: bad symmetry '{}'", o)),
         };
         Ok(ShapeSpec {
             kind,
@@ -521,8 +772,8 @@ impl ShapeSpec {
             color: Rgba8::from_hex(t[8]).ok_or_else(|| format!("shape: bad color '{}'", t[8]))?,
             fill,
             line_width: int(10)?.clamp(1, MAX_LIVE_LINE_WIDTH as i32) as u16,
-            aa,
-            symmetry: Symmetry { mode, ax: axis(13)?, ay: axis(14)? },
+            aa: parse_aa(t[11])?,
+            symmetry: parse_symmetry(&t[12..15])?,
             wrap: EdgeWrap::from_token(t[15]).ok_or_else(|| format!("shape: bad wrap '{}'", t[15]))?,
         })
     }
@@ -538,6 +789,7 @@ impl Live {
             Live::Text(_) => "text",
             Live::Emoji(_) => "emoji",
             Live::Gradient(_) => "gradient",
+            Live::Curve(_) => "curve",
         }
     }
 
@@ -550,6 +802,7 @@ impl Live {
             Live::Text(_) => "Text",
             Live::Emoji(_) => "Emoji",
             Live::Gradient(_) => "Gradient",
+            Live::Curve(_) => "Curve",
         }
     }
 
@@ -560,6 +813,7 @@ impl Live {
             Live::Text(h) => h.spec("text"),
             Live::Emoji(h) => h.spec("emoji"),
             Live::Gradient(g) => g.spec(),
+            Live::Curve(c) => c.spec(),
         }
     }
 
@@ -571,6 +825,7 @@ impl Live {
             Some("text") => Ok(Live::Text(Held::parse(tokens)?)),
             Some("emoji") => Ok(Live::Emoji(Held::parse(tokens)?)),
             Some("gradient") => Ok(Live::Gradient(GradientLive::parse(tokens)?)),
+            Some("curve") => Ok(Live::Curve(CurveLive::parse(tokens)?)),
             Some(other) => Err(format!("unknown live layer kind '{}'", other)),
             None => Err("a live layer needs a kind".into()),
         }
@@ -589,23 +844,34 @@ impl Live {
     /// Whether the engine draws this kind itself ([`render`](Self::render) returns pixels).
     pub fn engine_drawn(&self) -> bool {
         match self {
-            Live::Shape(_) | Live::Gradient(_) => true,
+            Live::Shape(_) | Live::Gradient(_) | Live::Curve(_) => true,
             Live::Text(_) | Live::Emoji(_) => false,
         }
     }
 
     /// The two points a Rotate or Resize of the layer works on (ADR 0072, 0074): a figure's
-    /// corners or a line's ends, a gradient's endpoints. `None` for a kind the shell draws.
+    /// corners or a line's ends, a gradient's endpoints, the corners of the box around a curve.
+    /// `None` for a kind the shell draws.
     pub fn ends(&self) -> Option<(Point, Point)> {
         match self {
             Live::Shape(s) => Some((s.a, s.b)),
             Live::Gradient(g) => Some((g.a, g.b)),
+            Live::Curve(c) => Some(c.corners()),
             Live::Text(_) | Live::Emoji(_) => None,
         }
     }
 
-    /// The angle (radians) a rotate draft of the layer opens at: a figure's own. A Line and a
-    /// gradient have none; their ends say it all.
+    /// The point those two tools work about, in canvas half pixels: the middle of the
+    /// [`ends`](Self::ends), or a curve's own [`center2`](CurveLive::center2).
+    pub fn center2(&self) -> Option<(i32, i32)> {
+        match self {
+            Live::Curve(c) => Some(c.center2()),
+            _ => self.ends().map(|(a, b)| (a.x + b.x + 1, a.y + b.y + 1)),
+        }
+    }
+
+    /// The angle (radians) a rotate draft of the layer opens at: a figure's own. A Line, a
+    /// gradient and a curve have none; their points say it all.
     pub fn own_angle(&self) -> f32 {
         match self {
             Live::Shape(s) if s.kind != ToolKind::Line => s.rot_mrad as f32 / 1000.0,
@@ -613,20 +879,22 @@ impl Live {
         }
     }
 
-    /// The layer turned about the middle of its [`ends`](Self::ends), then moved: the Rotate tool.
+    /// The layer turned about its [`center2`](Self::center2), then moved: the Rotate tool.
     pub fn turned(&self, mrad: i32, off: Point) -> Live {
         match self {
             Live::Shape(s) => Live::Shape(s.turned(mrad, off)),
             Live::Gradient(g) => Live::Gradient(g.turned(mrad, off)),
+            Live::Curve(c) => Live::Curve(c.turned(mrad, off)),
             other => other.clone(),
         }
     }
 
-    /// The layer resized about the middle of its [`ends`](Self::ends), then moved: the Resize tool.
+    /// The layer resized about its [`center2`](Self::center2), then moved: the Resize tool.
     pub fn resized(&self, sx_milli: i32, sy_milli: i32, off: Point) -> Live {
         match self {
             Live::Shape(s) => Live::Shape(s.resized(sx_milli, sy_milli, off)),
             Live::Gradient(g) => Live::Gradient(g.resized(sx_milli, sy_milli, off)),
+            Live::Curve(c) => Live::Curve(c.resized(sx_milli, sy_milli, off)),
             other => other.clone(),
         }
     }
@@ -637,6 +905,7 @@ impl Live {
         match self {
             Live::Shape(s) => s.transformed(t).map(Live::Shape),
             Live::Gradient(g) => Some(Live::Gradient(g.transformed(t))),
+            Live::Curve(c) => Some(Live::Curve(c.transformed(t))),
             Live::Text(_) | Live::Emoji(_) => None,
         }
     }
@@ -646,6 +915,7 @@ impl Live {
         match self {
             Live::Shape(s) => Some(s.render(storage, canvas)),
             Live::Gradient(g) => Some(g.render(storage, canvas)),
+            Live::Curve(c) => Some(c.render(storage, canvas)),
             Live::Text(_) | Live::Emoji(_) => None,
         }
     }
@@ -664,6 +934,19 @@ impl Live {
             Live::Gradient(g) => {
                 shift(&mut g.a);
                 shift(&mut g.b);
+            }
+            Live::Curve(c) => {
+                // Held back as a whole: one point stopped at the limit would bend the curve.
+                let lim = MAX_LIVE_CURVE_COORD;
+                let held = |d: i32, at: &dyn Fn(&Point) -> i32| {
+                    let (lo, hi) = c.pts.iter().map(at).fold((i32::MAX, i32::MIN), |(l, h), v| (l.min(v), h.max(v)));
+                    let d = d.clamp(-2 * lim, 2 * lim) * CURVE_UNIT;
+                    d.clamp((-lim * CURVE_UNIT - lo).min(0), (lim * CURVE_UNIT - hi).max(0)) / CURVE_UNIT * CURVE_UNIT
+                };
+                let (dx, dy) = (held(dx, &|p| p.x), held(dy, &|p| p.y));
+                for p in &mut c.pts {
+                    *p = Point::new(p.x + dx, p.y + dy);
+                }
             }
         }
     }
@@ -866,6 +1149,92 @@ mod tests {
         }
         let (storage, canvas) = (Size::new(96, 96), IRect::new(32, 32, 32, 32));
         assert_eq!(s.render(storage, canvas).content_hash(), odd.render(storage, canvas).content_hash());
+    }
+
+    fn curve(spec: &str) -> CurveLive {
+        match Live::parse_spec(spec).unwrap() {
+            Live::Curve(c) => c,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_curve_spec_round_trips_and_is_strict() {
+        for spec in [
+            "curve,0,#FF0000FF,1,crisp,off,c,c,off,32,48",
+            "curve,02,#FF0000FF,3,aa,h,7,c,both,0,0,16,-40,90,33,160,0",
+            "curve,07,#FF0000FF,1,crisp,off,c,c,off,0,0,16,16,32,16,48,0,32,-16,16,-16,0,0",
+        ] {
+            assert_eq!(Live::parse_spec(spec).unwrap().spec(), spec);
+        }
+        let l = Live::parse_spec("curve,0,#FF0000FF,1,crisp,off,c,c,off,32,48").unwrap();
+        assert_eq!((l.name(), l.default_layer_name(), l.engine_drawn()), ("curve", "Curve", true));
+        assert!(Live::parse_spec("curve,00,#FF0000FF,1,crisp,off,c,c,off,32,48").is_err(), "a node too many");
+        assert!(Live::parse_spec("curve,0,#FF0000FF,1,crisp,off,c,c,off,0,0,1,1,2,2,3,3").is_err(), "open, so a node too few");
+        assert!(Live::parse_spec("curve,0,#FF0000FF,1,crisp,off,c,c,off").is_err());
+        let far = Live::parse_spec("curve,0,#FF0000FF,0,crisp,off,c,c,off,99999999,0").unwrap();
+        assert_eq!(far.spec(), "curve,0,#FF0000FF,1,crisp,off,c,c,off,524288,0");
+    }
+
+    /// The pivot is the middle of the curve, not of its control points, and quarter turns
+    /// about it always come back, whatever the sides of the box.
+    #[test]
+    fn a_curve_turns_about_its_own_middle() {
+        // An arch over y 0 whose control points reach twice as high as it does.
+        let arch = curve("curve,00,#FF0000FF,1,crisp,off,c,c,off,0,0,0,-128,128,-128,128,0");
+        assert_eq!(arch.corners(), (Point::new(0, -6), Point::new(8, 0)));
+        assert_eq!(arch.center2(), (9, -5), "box 0..8 by -6..0, its middle at (4, -3)");
+        for spec in [
+            "curve,00,#FF0000FF,1,crisp,off,c,c,off,0,0,0,0,64,16,64,16",
+            "curve,00,#FF0000FF,1,crisp,off,c,c,off,64,16,64,16,0,0,0,0",
+            "curve,000,#FF0000FF,1,crisp,off,c,c,off,0,0,16,80,80,-48,48,16,40,0,100,30,80,64",
+            "curve,00,#FF0000FF,1,crisp,off,c,c,off,8,0,8,0,72,24,72,24",
+        ] {
+            let c = curve(spec);
+            let mut t = c.clone();
+            for _ in 0..4 {
+                t = t.turned(1571, Point::new(0, 0));
+                assert_eq!(t.center2(), c.center2(), "{spec}");
+            }
+            assert_eq!(t, c, "{spec}");
+        }
+        assert_eq!(arch.turned(0, Point::new(0, 0)), arch);
+        assert_eq!(arch.resized(2000, 2000, Point::new(0, 0)).resized(500, 500, Point::new(0, 0)), arch);
+    }
+
+    /// A curve far past the canvas draws the pixels in view, and quickly.
+    #[test]
+    fn a_huge_curve_is_drawn_through_its_window() {
+        let canvas = IRect::new(16, 16, 32, 32);
+        let mut pts = String::new();
+        for i in 0..24 {
+            let s = if i % 2 == 0 { 1 } else { -1 };
+            pts.push_str(&format!(",{},{},{},{},{},{}", s * 900, 40 * i, -s * 1400, 30 * i, s * 1000, 700 - 50 * i));
+        }
+        for look in ["1,crisp", "7,crisp", "1,aa", "6,aa"] {
+            for (sym, wrap) in [("off,c,c", "off"), ("both,20,c", "off"), ("off,c,c", "h")] {
+                let c = curve(&format!("curve,{},#FF0000FF,{look},{sym},{wrap},8,8{pts}", "0".repeat(25)));
+                // The same chain with nothing passed over.
+                let shifted: Vec<Point> = c.pts.iter().map(|p| Point::new(p.x + 256, p.y + 256)).collect();
+                let clip = Clip::new(canvas, canvas, c.wrap);
+                let mut want = RgbaBuffer::new(64, 64);
+                let mut put = |x: i32, y: i32, a: u8| {
+                    for q in c.symmetry.resolve(canvas).images(Point::new(x, y)) {
+                        if let Some((x, y)) = clip.admit(q.x, q.y) {
+                            if want.get(x, y).a < a {
+                                want.set(x, y, Rgba8::new(255, 0, 0, a));
+                            }
+                        }
+                    }
+                };
+                if c.aa {
+                    crate::raster::curve_aa(crate::raster::Window::ALL, &shifted, c.line_width as i32, &mut put);
+                } else {
+                    crate::raster::curve(crate::raster::Window::ALL, &shifted, c.line_width as i32, |_| false, |x, y| put(x, y, 255));
+                }
+                assert_eq!(c.render(Size::new(64, 64), canvas).content_hash(), want.content_hash(), "{look} {sym} {wrap}");
+            }
+        }
     }
 
     #[test]

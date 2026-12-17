@@ -38,6 +38,10 @@
 //! (ADR 0072): they work on the figure's settings, and the figure is drawn afresh
 //! (`session/canvas.rs`, `Layer::build_look`).
 //!
+//! **Curve layers** (ADR 0095) are drawn by the engine too, but the shell holds the curve while
+//! it is a Draft, so `CurveKeepLive` carries it whole, both to make a layer and to write back
+//! to the one under edit (`session/curve.rs`).
+//!
 //! **Text and Emoji layers** work the same way with one difference: the SHELL draws them (it
 //! owns fonts, layout, and the emoji set), so their verbs carry the drawn block next to the
 //! settings. `MaskKeepLive` / `SpriteKeepLive` are the Commit pill's third choice on a Text or
@@ -55,7 +59,7 @@ use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
 use crate::document::Frame;
 use crate::geom::Point;
-use crate::live::{GradientLive, Held, Live, ShapeSpec};
+use crate::live::{CurveLive, GradientLive, Held, Live, ShapeSpec};
 use crate::tool::ToolKind;
 
 /// What a Live layer is made from, kept so Repeat and Echo can make another (ADR 0066).
@@ -63,6 +67,7 @@ use crate::tool::ToolKind;
 pub(super) enum LiveSeed {
     Shape(ShapeSpec),
     Gradient(GradientLive),
+    Curve(CurveLive),
     Text { mask: BitMask, pos: Point, color: Rgba8, data: Vec<u8> },
     Emoji { sprite: Sprite, scale: u32, pos: Point, data: Vec<u8> },
 }
@@ -74,6 +79,7 @@ impl LiveSeed {
             LiveSeed::Shape(s) if s.kind == ToolKind::Line => "live-line",
             LiveSeed::Shape(_) => "live-shape",
             LiveSeed::Gradient(_) => "live-gradient",
+            LiveSeed::Curve(_) => "live-curve",
             LiveSeed::Text { .. } => "live-text",
             LiveSeed::Emoji { .. } => "live-emoji",
         }
@@ -83,6 +89,7 @@ impl LiveSeed {
         match self {
             LiveSeed::Shape(s) => crate::history::Op::of_tool(s.kind),
             LiveSeed::Gradient(_) => crate::history::Op::Gradient,
+            LiveSeed::Curve(_) => crate::history::Op::Curve,
             LiveSeed::Text { .. } => crate::history::Op::Text,
             LiveSeed::Emoji { .. } => crate::history::Op::Emoji,
         }
@@ -92,6 +99,7 @@ impl LiveSeed {
         match (self, o) {
             (LiveSeed::Shape(a), LiveSeed::Shape(b)) => a == b,
             (LiveSeed::Gradient(a), LiveSeed::Gradient(b)) => a == b,
+            (LiveSeed::Curve(a), LiveSeed::Curve(b)) => a == b,
             (LiveSeed::Emoji { sprite, scale, pos, .. }, LiveSeed::Emoji { sprite: a, scale: b, pos: c, .. }) => {
                 sprite == a && scale == b && pos == c
             }
@@ -113,7 +121,7 @@ impl LiveSeed {
             ),
             // Its first and last colors, as the Gradient commit's swatch.
             LiveSeed::Gradient(g) => (vec![], g.stops.first().into_iter().chain(g.stops.last()).map(|s| s.0).collect()),
-            LiveSeed::Text { color, .. } => (vec![], vec![*color]),
+            LiveSeed::Text { color, .. } | LiveSeed::Curve(CurveLive { color, .. }) => (vec![], vec![*color]),
             LiveSeed::Emoji { scale, .. } => (vec![*scale as f32], vec![]),
         }
     }
@@ -121,6 +129,7 @@ impl LiveSeed {
     pub(super) fn retained_bytes(&self) -> usize {
         match self {
             LiveSeed::Shape(_) | LiveSeed::Gradient(_) => 0,
+            LiveSeed::Curve(c) => std::mem::size_of_val(&c.pts[..]) + c.nodes.len(),
             LiveSeed::Text { data, .. } | LiveSeed::Emoji { data, .. } => data.len(),
         }
     }
@@ -227,17 +236,24 @@ impl Session {
             self.refuse("the layer is locked, unlock it to change it");
             return true;
         }
-        let live = live.canonical();
-        if self.doc.active_frame().layers[li].live.as_ref() != Some(&live) {
-            let canvas = self.doc.canvas_rect();
-            self.edit_frame(|s| {
-                let l = &mut s.doc.active_frame_mut().layers[li];
-                l.live = Some(live);
-                l.render_live(canvas);
-            });
-        }
+        self.set_live(li, live);
         self.clear_shape_draft();
         true
+    }
+
+    /// Give layer `li` of the active frame the settings `live`, which the engine draws: one undo
+    /// step, and nothing when it has them already.
+    pub(super) fn set_live(&mut self, li: usize, live: Live) {
+        let live = live.canonical();
+        if self.doc.active_frame().layers[li].live.as_ref() == Some(&live) {
+            return;
+        }
+        let canvas = self.doc.canvas_rect();
+        self.edit_frame(|s| {
+            let l = &mut s.doc.active_frame_mut().layers[li];
+            l.live = Some(live);
+            l.render_live(canvas);
+        });
     }
 
     /// `ShapeKeepLive()`: the open shape, line, or gradient Draft becomes a new Live layer just
@@ -277,6 +293,7 @@ impl Session {
         let (live, pixels) = match seed {
             LiveSeed::Shape(spec) => (Live::Shape(spec.clone()).canonical(), None),
             LiveSeed::Gradient(g) => (Live::Gradient(g.clone()).canonical(), None),
+            LiveSeed::Curve(c) => (Live::Curve(c.clone()).canonical(), None),
             LiveSeed::Text { mask, pos, color, data } => {
                 (Live::Text(Held { pos: *pos, data: data.clone() }), Some(self.mask_pixels(mask, *pos, *color)))
             }
@@ -353,7 +370,7 @@ impl Session {
             LiveSeed::Emoji { sprite, scale, pos, data } => {
                 (Live::Emoji(Held { pos: *pos, data: data.clone() }), self.sprite_pixels(sprite, *scale, *pos))
             }
-            LiveSeed::Shape(_) | LiveSeed::Gradient(_) => return,
+            LiveSeed::Shape(_) | LiveSeed::Gradient(_) | LiveSeed::Curve(_) => return,
         };
         let l = &self.doc.active_frame().layers[li];
         if l.locked {
