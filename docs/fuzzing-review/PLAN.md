@@ -239,3 +239,6 @@ after W2.
   cap, long thin canvases (up to 4096 px) as actions starts, and the import target on the shell's
   decode → shrink → place path with canvases up to 4096 px, Native mode and explicit placement.
   It found FZ-9 in its first smoke test. Loader and envelope timeouts are 25 s now.
+- 2026-12-17: run `night1216` on the widened harness (HEAD `6fc0a38f`, 9 h, 14 workers, all five
+  targets, cmin): no crashes, one timeout, FZ-10 (a huge Live shape walked its whole box), fixed.
+  Open gap: the loader target still runs with the v11 gate off, so nothing fuzzes the `LYRX` reader.
