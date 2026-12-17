@@ -2859,14 +2859,14 @@ impl Session {
             ToolKind::Burn => self.dodge_dv(false),
             _ => 0.0,
         };
-        // AA (ADR 0008) applies to the round Brush, Eraser and Blur only — never the airbrushes
-        // or Dodge/Burn — and a size-1 or Square brush stays hard.
+        // AA (ADR 0008) applies to the round Brush, Eraser, Blur and, since ADR 0096, Dodge and
+        // Burn — never the airbrushes — and a size-1 or Square brush stays hard.
         // AA is inert while a pattern is on (ADR 0025): fractional coverage through a dither
         // is meaningless, and a hard edge is what the artist asked for.
         let pattern = self.pattern_gate(tool);
         let aa = self.settings.aa
             && pattern.is_none()
-            && matches!(tool, ToolKind::Brush | ToolKind::Eraser | ToolKind::Blur)
+            && matches!(tool, ToolKind::Brush | ToolKind::Eraser | ToolKind::Blur | ToolKind::Dodge | ToolKind::Burn)
             && matches!(self.settings.brush_shape, BrushShape::Round)
             && self.settings.brush_size > 1;
         let f = self.doc.active_frame();
@@ -9978,6 +9978,40 @@ AddLayer()")).unwrap();
         assert!(once > 100, "dodge lightened");
         for x in 0..32 {
             assert_eq!(s.pixel(0, 0, x, 0).r, once, "uniform once-per-stroke shift at x={x}");
+        }
+    }
+
+    #[test]
+    fn dodge_and_burn_follow_the_shared_aa_flag() {
+        // One dab on a gray field; the colors the layer then holds tell a hard edge (two) from
+        // a soft one (more). ADR 0096.
+        let colors = |tool: &str, aa: bool, shape: &str, size: u32| {
+            let mut s = Session::empty();
+            s.run_script(&format!(
+                "NewDocument(24,24)\nSetPrimaryColor(#808080FF); SelectAll(); FillSelection(); SelectNone()\n\
+                 SelectTool({tool}); SetIntensity(255); SetBrushShape({shape}); SetBrushSize({size}); SetAA({aa})\n\
+                 PointerDown(12,12); PointerMove(15,13)"
+            ))
+            .unwrap();
+            let shown = s.composite_active_bytes();
+            s.pointer_up();
+            let mut set = std::collections::BTreeSet::new();
+            for y in 0..24 {
+                for x in 0..24 {
+                    let p = s.pixel(0, 0, x, y);
+                    let i = ((y * 24 + x) * 4) as usize;
+                    assert_eq!([p.r, p.g, p.b, p.a], shown[i..i + 4], "preview equals commit");
+                    assert_eq!(p.a, 255);
+                    set.insert(p.r);
+                }
+            }
+            set.len()
+        };
+        for tool in ["Dodge", "Burn"] {
+            assert_eq!(colors(tool, false, "Round", 7), 2);
+            assert!(colors(tool, true, "Round", 7) > 3, "{tool}: a soft rim");
+            assert_eq!(colors(tool, true, "Square", 7), 2, "a Square brush stays hard");
+            assert_eq!(colors(tool, true, "Round", 1), 2, "size 1 stays hard");
         }
     }
 

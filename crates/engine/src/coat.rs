@@ -41,7 +41,8 @@ pub struct PaintCtx {
     pub intensity: u8,
     /// Anti-aliased dabs (ADR 0008): fractional rim coverage from `raster::disc_aa`. Frozen at
     /// stroke start like every ctx field (a mid-stroke `SetAA` applies from the next stroke);
-    /// only ever true for a round Brush/Eraser of size > 1 (see `Session::open_coat`).
+    /// only ever true for a round Brush/Eraser/Blur/Dodge/Burn of size > 1 (see
+    /// `Session::paint_ctx`).
     pub aa: bool,
     /// The pattern gate (ADR 0025) frozen at stroke start — `Some` only for a Brush/Eraser
     /// stroke begun with a pattern on. Applied in `raise`, so the display-time preview and
@@ -220,7 +221,8 @@ impl StrokeCoat {
         let size = self.ctx.size.max(1);
         match self.ctx.tool {
             // Brush, Eraser, and Dodge/Burn share the stamp footprint convention (exactly `size`
-            // wide, ADR 0036; shape honored); their coverage is binary — the swept union.
+            // wide, ADR 0036; shape honored); their coverage is binary — the swept union — but for
+            // an AA rim.
             ToolKind::Brush | ToolKind::Eraser | ToolKind::Dodge | ToolKind::Burn | ToolKind::Blur => {
                 match self.ctx.shape {
                     BrushShape::Round => {
@@ -384,11 +386,15 @@ impl StrokeCoat {
                 }
                 None => under,
             },
+            // Dodge/Burn: the full shift in the body of the stroke (255), a mix toward it on an
+            // AA rim (ADR 0096). The shifted COLOR is mixed, not the shift scaled: the value
+            // clamps at black and white, and a scaled shift would reach the clamp early and
+            // leave a hard rim there. Alpha is the pixel's own either way.
             ToolKind::Dodge | ToolKind::Burn => {
                 if under.a == 0 {
                     under
                 } else {
-                    color::hsv_shift(under, 0.0, 0.0, self.ctx.dv)
+                    mix_pm(under, color::hsv_shift(under, 0.0, 0.0, self.ctx.dv), c)
                 }
             }
             // Dots: coverage is the density envelope; specks land at the color's own alpha.
@@ -984,6 +990,46 @@ mod tests {
             Rgba8::TRANSPARENT,
             "transparent pixels stay untouched"
         );
+    }
+
+    #[test]
+    fn aa_dodge_and_burn_fade_at_the_rim_only() {
+        // Near-black and near-white are in the list because the value clamps there: the rim
+        // must still land between the two colors (ADR 0096).
+        let unders = [
+            Rgba8::rgb(120, 80, 40),
+            Rgba8::new(90, 140, 200, 130),
+            Rgba8::rgb(8, 5, 3),
+            Rgba8::rgb(250, 245, 240),
+        ];
+        for (tool, dv) in [(ToolKind::Dodge, 0.2), (ToolKind::Burn, -0.2)] {
+            let mut c = StrokeCoat::new(rect(), PaintCtx { size: 9, aa: true, dv, ..ctx(tool) });
+            c.dab(None, Point::new(16, 16));
+            let mut rim = 0;
+            for y in 0..32 {
+                for x in 0..32 {
+                    let cover = c.cover_at(x, y) as i32;
+                    for under in unders {
+                        let full = color::hsv_shift(under, 0.0, 0.0, dv);
+                        let got = c.resolve(x, y, under);
+                        assert_eq!(got.a, under.a, "alpha is never touched");
+                        match cover {
+                            0 => assert_eq!(got, under),
+                            255 => assert_eq!(got, full, "the body takes the whole shift"),
+                            _ => {
+                                rim += 1;
+                                for (u, f, g) in [(under.r, full.r, got.r), (under.g, full.g, got.g), (under.b, full.b, got.b)] {
+                                    let want = u as f32 + (f as f32 - u as f32) * cover as f32 / 255.0;
+                                    assert!((g as f32 - want).abs() <= 1.0, "{tool:?} at cover {cover}: {g}, want {want}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(rim > 0, "a round AA dab has a fractional rim");
+            assert_eq!(c.resolve(16, 16, Rgba8::TRANSPARENT), Rgba8::TRANSPARENT);
+        }
     }
 
     #[test]
