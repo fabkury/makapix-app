@@ -705,7 +705,7 @@ one used to add an empty frame. **Regression test:** `a_picture_without_pixels_d
 
 ---
 
-## FZ-10 — a Live shape much larger than the canvas takes seconds to minutes to draw (FIXED 2026-12-17)
+## FZ-10 — a Live shape much larger than the canvas takes seconds to minutes to draw (FIXED 2026-12-17, one case OPEN)
 
 **Found:** 2026-12-16, `fuzz_session_actions`, run `night1216`. One timeout and all four slow-unit
 notes of the run, one cause: `ShapeKeepLive`, then `ScaleLayer` several times.
@@ -716,8 +716,9 @@ notes of the run, one cause: `ShapeKeepLive`, then `ScaleLayer` several times.
 outside the canvas. Measured on the workstation, release build, 128x128 canvas, figure at the limit:
 1-2 s crisp, 24-79 s with smooth edges; a smooth ellipse enlarged 16 times took 0.7 s.
 **Reachability:** the Live layers beta: enlarging a Shape layer far past the canvas, every step of the
-drag included. A v11 file with such a shape and a Transform effect is drawn on display, so a crafted
-file should have been able to do it too (read from the code, not tried). Opening a file draws no shape.
+drag included. A crafted v11 file as well: a Shape layer with a Transform effect is drawn while the
+file loads, so before the fix a 5 KB file took 34 s to 2 minutes to load (measured with the CLI,
+`MKPX_LIVE=1`). Released builds refuse v11 files.
 
 **Fix.** The figure rasterizers take a `raster::Window` and visit only the pixels that can land on the
 canvas, themselves or mirrored. Output is pixel-identical. The 79 s case takes 0.17 s. Under Wrap
@@ -726,7 +727,10 @@ around its center when that covers everything.
 **Regression test:** `a_huge_figure_is_drawn_through_its_window` (tool.rs) compares every figure kind,
 fill, width, angle, mirror, wrap and edge mode with the unwindowed drawing, and counts the pixels
 visited; verified to fail with the window off and with the mirror left out of it.
-**Left as is:** an outline with smooth edges, Wrap on, enlarged about 100 times still takes minutes.
+**Still open:** a hollow figure with smooth edges and Wrap on both axes, with its corners at the limit,
+still takes 2-3 minutes, and a 7 KB v11 file can hold one (169 s to load). First set aside as an
+unlikely drawing; as a crafted file it has to be fixed before Live layers leaves the beta. The loader
+target reads v11 since 2026-12-17, so its next run will probably report this as timeouts.
 
 ---
 

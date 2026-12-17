@@ -11,12 +11,17 @@
 //!   4. A tolerant-loadable document must save to a file that loads strictly, unchanged.
 //!   5. The META reader survives any bytes, and what it reads splices back and reads
 //!      back unchanged without altering the document (fuzzing-review W4).
+//!   6. A v11 file (Live layers and Effects, ADR 0065) is read with the v11 format on, as the
+//!      beta builds do, under all of the above. With it off, as in every released build, the
+//!      file is refused, and the v10 copy such a document can be saved as loads there.
 //! The compact envelope has its own target, `fuzz_mkpx_open`.
 //! Run with `-rss_limit_mb=1024 -malloc_limit_mb=512` (tools/fuzz/run_fuzz.sh does) so the
 //! Android ~1 GiB allocator wall acts as an oracle on the workstation: an allocation bomb
 //! that would SIGABRT a phone shows up here as a memory-limit finding.
 
 use libfuzzer_sys::{fuzz_mutator, fuzz_target, fuzzer_mutate};
+use makapix_engine::document::MEM_HARD_BUDGET;
+use makapix_engine::io;
 use makapix_engine::Session;
 
 // ---- CRC re-signing custom mutator (docs/fuzzing/ANALYSIS.md §1.6/§3.3) ----
@@ -138,7 +143,24 @@ fn poke_meta(data: &[u8], strict: Option<&Session>) {
     let _ = makapix_engine::io::splice_meta_str(data, &[]); // strip
 }
 
+/// Whether `data` says it is a v11 file. HEAD is always the first chunk (8-byte signature,
+/// 9-byte chunk header) and opens with the version.
+fn is_v11(data: &[u8]) -> bool {
+    data.get(8..12) == Some(b"HEAD") && data.get(17..19) == Some(&io::FORMAT_VERSION_LIVE.to_le_bytes())
+}
+
 fuzz_target!(|data: &[u8]| {
+    // The file picks the side of the process-wide switch, so v10 files keep exercising exactly
+    // what released builds run, the v10 writer included.
+    let v11 = is_v11(data);
+    io::set_live_format(v11);
+    if v11 {
+        assert!(
+            io::load_from_bytes_tolerant_as(data, MEM_HARD_BUDGET, false).is_err(),
+            "a v11 file loaded with the v11 format off"
+        );
+    }
+
     // Strict path (the load the CLI and tests use).
     let mut strict = Session::new(8, 8);
     let strict_ok = strict.load_bytes(data).is_ok();
@@ -162,6 +184,11 @@ fuzz_target!(|data: &[u8]| {
             re.doc.content_hash() == tolerant.doc.content_hash(),
             "tolerant load → save → strict load changed the document"
         );
+        if v11 {
+            let v10 = io::save_to_bytes_as(&tolerant.doc, io::FORMAT_VERSION);
+            let back = io::load_from_bytes_tolerant_as(&v10, MEM_HARD_BUDGET, false);
+            assert!(back.is_ok_and(|l| l.warnings.is_empty()), "the v10 copy of a v11 document does not load");
+        }
     }
 
     if strict_ok {

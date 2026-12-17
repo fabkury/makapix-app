@@ -16,7 +16,8 @@ covers, what it misses, and the tracker for closing the gaps.
   round-trip (content hash + byte-identical resave). Also: a tolerant-loaded document
   must save to a strictly loadable file holding the same document, and what
   `read_meta_str` returns must splice back (`splice_meta_str`) and read back unchanged
-  without altering the document. Runs with `-rss_limit_mb=512` so
+  without altering the document. A v11 file (Live layers, Effects) runs with the v11 format
+  on, and must be refused with it off. Runs with `-rss_limit_mb=512` so
   the Android ~1 GiB allocator wall is an oracle on the workstation. Ships a **custom
   CRC re-signing mutator**: the loader verifies a whole-file CRC-32C before touching the
   body, so naive mutants all die at one branch (18.4M executions stuck at 1618 edges).

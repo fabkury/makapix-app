@@ -151,7 +151,56 @@ fn main() {
         save(name, &s);
     }
 
+    live_seeds(dir);
     image_seeds();
+}
+
+/// v11 seeds (ADR 0065): one layer of every Live kind, and every Effect kind at least once, so
+/// mutation starts inside each spec the `LYRX` chunk can hold.
+fn live_seeds(dir: &Path) {
+    makapix_engine::io::set_live_format(true);
+    let shapes = "SetPrimaryColor(#3366CCFF)\nSelectTool(Rectangle)\nShapeSet(3,3,20,14)\nShapeKeepLive()\n\
+         SetWrapMode(both)\nSetAA(true)\nSetShapeFill(true)\nSelectTool(Ellipse)\nShapeSet(12,4,30,20)\n\
+         ShapeKeepLive()\nSetWrapMode(off)\nSelectTool(Triangle)\nShapeSet(4,6,18,22)\nShapeKeepLive()\n\
+         SetLineWidth(3)\nSelectTool(Line)\nShapeSet(0,0,23,23)\nShapeKeepLive()\n\
+         SelectTool(Gradient)\nSetGradientStops([#FF0000FF@0,#0000FF80@1])\nShapeSet(0,0,23,0)\nShapeKeepLive()";
+    let held = "MaskKeepLive(2,3,3,2,15,#00FF00FF,6869)\nSpriteKeepLive(1,1,2,2,1,ff0000ff0000ffff,f09f9880)";
+    let effects = "outline,#00FF00FF,outside,round,2\nshadow,#00000080,3,-2\ncolor,#FF00FF80,Multiply\n\
+         gradient,Radial,0,0,20,20,200,Normal,smooth,4,#FF0000FF@0,#0000FFFF@1000\nhsv,300,-100,50\n\
+         levels,10,1200,240\nbc,20,1500\ninvert\npalettize,0,dither\n\
+         transform,24,24,3,-2,1500,800,524,100,0,h,clean,1000";
+    let run = |s: &mut Session, script: &str| s.run_script(script).unwrap_or_else(|e| panic!("live seed: {e}"));
+    let save = |name: &str, s: &Session| {
+        let bytes = s.save_bytes();
+        assert!(bytes.windows(4).any(|w| w == b"LYRX"), "{name} holds no LYRX chunk");
+        Session::empty().load_bytes(&bytes).unwrap_or_else(|e| panic!("{name} does not load: {e:?}"));
+        fs::write(dir.join(name), &bytes).expect("write seed");
+        println!("wrote {name} ({} bytes)", bytes.len());
+    };
+
+    let mut s = Session::new(24, 24);
+    run(&mut s, shapes);
+    run(&mut s, held);
+    assert!(s.doc.active_frame().layers.iter().filter(|l| l.live.is_some()).count() == 7, "seven Live layers");
+    save("seed_v11_live.mkpx", &s);
+
+    let mut s = Session::new(24, 24);
+    run(&mut s, "SelectTool(Brush)\nSetBrushSize(5)\nStroke([(4,4),(18,12)])");
+    for fx in effects.lines().map(str::trim) {
+        run(&mut s, &format!("DuplicateLayer(0)\nAddEffect(1,{fx})"));
+    }
+    run(&mut s, "AddEffect(0,invert)\nAddEffect(0,hsv,100,0,0)\nSetEffectOn(0,0,false)\nDuplicateFrame(0)");
+    let kinds: std::collections::BTreeSet<String> = s.doc.active_frame().layers.iter().flat_map(|l| &l.effects)
+        .map(|e| e.kind.spec().split(',').next().unwrap_or_default().to_string()).collect();
+    assert!(kinds.len() == 10, "every Effect kind: {kinds:?}");
+    save("seed_v11_effects.mkpx", &s);
+
+    // A shape with a Transform: its figure is drawn while the file loads (ADR 0072).
+    let mut s = Session::new(24, 24);
+    run(&mut s, "SelectTool(Ellipse)\nSetAA(true)\nShapeSet(4,4,18,12)\nShapeKeepLive()\n\
+         AddEffect(1,transform,24,18,2,1,1500,1500,300,0,0,none,plain,1000)");
+    save("seed_v11_shape_transform.mkpx", &s);
+    makapix_engine::io::set_live_format(false);
 }
 
 /// A deterministic RGBA test image: a gradient with a transparent corner and a hard edge.

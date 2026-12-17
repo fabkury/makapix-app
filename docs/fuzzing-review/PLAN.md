@@ -242,3 +242,8 @@ after W2.
 - 2026-12-17: run `night1216` on the widened harness (HEAD `6fc0a38f`, 9 h, 14 workers, all five
   targets, cmin): no crashes, one timeout, FZ-10 (a huge Live shape walked its whole box), fixed.
   Open gap: the loader target still runs with the v11 gate off, so nothing fuzzes the `LYRX` reader.
+- 2026-12-17: the loader target reads v11 files (Live layers, Effects): the file's own version sets
+  the format switch, so v10 files still run as in released builds. New oracles: a v11 file is refused
+  with the format off, and the v10 copy of its document loads. Three seeds cover every Live and
+  Effect kind. Checked on fixed inputs only (all seeds and the saved corpus pass; each new oracle
+  fires when broken on purpose); not fuzzed yet, by user decision. `fuzz_mkpx_open` stays v10 only.
