@@ -17,14 +17,18 @@
 
 use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
-use makapix_engine::geom::IRect;
-use makapix_engine::import::{Anchor, ImportConfig, ScaleMode};
+use makapix_codec::CodecError;
+use makapix_engine::document::MEM_HARD_BUDGET;
+use makapix_engine::geom::{IRect, Size};
+use makapix_engine::import::{Anchor, FrameLoader, ImportConfig, ScaleMode};
 use makapix_engine::Session;
 
 #[derive(Arbitrary, Debug)]
 struct Input<'a> {
     canvas_w: u8,
     canvas_h: u8,
+    /// Scale mode, shrink (none / average / nearest), and placement, all from one byte so the
+    /// committed seeds keep their header: 0, 1, 2 are the plain modes without a shrink.
     mode: u8,
     anchor: bool,
     as_layer: bool,
@@ -37,23 +41,23 @@ struct Input<'a> {
     bytes: &'a [u8],
 }
 
-fuzz_target!(|input: Input| {
-    let frames = match makapix_codec::decode(input.bytes) {
-        Ok(f) => f,
-        Err(_) => return, // a rejected file is the expected outcome for most inputs
+/// The canvas for two header bytes: 1..=240 or 256 a side, and from the band between a side up to
+/// 4096 (ADR 0092) whose partner is held to half a megapixel in all, to keep executions fast.
+fn canvas(w: u8, h: u8) -> Size {
+    let side = |b: u8| match b {
+        240..=254 => (b as u32 - 238) * 256,
+        _ => b as u32 + 1,
     };
-    // Guard the fuzzer against its own success: a legitimately huge decode makes each
-    // execution slow without testing more of our wrapper.
-    if frames.is_empty() || frames.len() > 64 {
-        return;
-    }
-    if frames.iter().any(|f| (f.w as u64) * (f.h as u64) > 4_000_000) {
-        return;
-    }
+    let w = side(w);
+    Size::new(w as u16, side(h).min(512 * 1024 / w) as u16)
+}
 
-    let mut sess = Session::new((input.canvas_w as u16 % 256) + 1, (input.canvas_h as u16 % 256) + 1);
+fuzz_target!(|input: Input| {
+    let size = canvas(input.canvas_w, input.canvas_h);
+    let mut sess = Session::new(size.w, size.h);
     let cfg = ImportConfig {
         mode: match input.mode % 3 {
+            _ if input.mode >= 216 => ScaleMode::Native,
             0 => ScaleMode::Stretch,
             1 => ScaleMode::Fit,
             _ => ScaleMode::Crop,
@@ -61,13 +65,41 @@ fuzz_target!(|input: Input| {
         anchor: if input.anchor { Anchor::Center } else { Anchor::TopLeft },
         as_layer: input.as_layer,
         start_frame: input.start as usize,
-        placement: None,
+        placement: (108..216).contains(&input.mode).then(|| {
+            let p = input.start as i8 as i32;
+            (p * 4, p.rotate_left(3) % 600)
+        }),
         crop_rect: input
             .crop
             .map(|(x, y, w, h)| IRect::new(x as i32, y as i32, w.unsigned_abs() as u32, h.unsigned_abs() as u32)),
     };
 
-    let committed = sess.import_decoded(&frames, cfg);
+    // The shell's path (`load_frames` in crates/ffi/src/lib.rs, ADR 0093): decode, shrink, and
+    // place one frame at a time under the document budget, then hand the result to the session.
+    let shrink = input.mode / 3 % 3;
+    let mut loader = FrameLoader::new(size, cfg, MEM_HARD_BUDGET);
+    let mut n = 0usize;
+    let decoded = makapix_codec::decode_each(input.bytes, &mut |mut f| {
+        n += 1;
+        // Guard the fuzzer against its own success: a legitimately huge decode makes each
+        // execution slow without testing more of our wrapper.
+        if n > 64 || (f.w as u64) * (f.h as u64) > 4_000_000 {
+            return Err(CodecError::Canceled);
+        }
+        let (cw, ch) = (size.w as u32, size.h as u32);
+        if shrink != 0 && (f.w, f.h) != (cw, ch) {
+            let by = if shrink == 1 { makapix_codec::shrink_average } else { makapix_codec::shrink_nearest };
+            f.rgba = by(f.w, f.h, &f.rgba, cw, ch);
+            (f.w, f.h) = (cw.min(f.w), ch.min(f.h));
+            assert!(f.rgba.len() == f.w as usize * f.h as usize * 4, "shrink gave a wrong size");
+        }
+        if loader.push(&f) { Ok(()) } else { Err(CodecError::Canceled) }
+    });
+    if decoded.is_err() {
+        return; // a rejected file is the expected outcome for most inputs
+    }
+
+    let committed = sess.import_loaded(loader.finish(), cfg.as_layer, cfg.start_frame);
 
     // Whatever happened — commit, empty-input refusal, or budget rollback — the session
     // must still be a coherent document. These are the FFI read paths a shell would call
@@ -82,7 +114,7 @@ fuzz_target!(|input: Input| {
     let (refusals, _last) = sess.mem_refusal_state();
     if !committed && refusals == 0 {
         // Not committed and not refused ⇒ the input was empty, which we filtered above.
-        panic!("import neither committed nor registered a refusal for {} frame(s)", frames.len());
+        panic!("import neither committed nor registered a refusal for {} frame(s)", n);
     }
 
     // A document produced by an import must save, reload, and round-trip — the same
@@ -94,12 +126,12 @@ fuzz_target!(|input: Input| {
             assert!(
                 re.doc.content_hash() == sess.doc.content_hash(),
                 "round-trip hash mismatch after import ({} frames, committed={committed})",
-                frames.len()
+                n
             );
             assert!(
                 re.save_bytes() == saved,
                 "resave not byte-deterministic after import ({} frames)",
-                frames.len()
+                n
             );
         }
         Err(e) => {

@@ -235,3 +235,7 @@ after W2.
   fixed). Open observation, not a fuzz finding: `mkpx_compact::open` inflates up to its 512 MiB
   cap before the loader's 320 MiB budget applies (a 522 KB file suffices) — decided the same day:
   cap lowered to 384 MiB, remainder accepted (FINDINGS.md OBS-1). W3, W6-W9 remain undecided.
+- 2026-12-16: harness widened for ADR 0092/0093 before a 9-hour run: loader seeds at the canvas
+  cap, long thin canvases (up to 4096 px) as actions starts, and the import target on the shell's
+  decode → shrink → place path with canvases up to 4096 px, Native mode and explicit placement.
+  It found FZ-9 in its first smoke test. Loader and envelope timeouts are 25 s now.

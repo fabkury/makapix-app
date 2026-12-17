@@ -103,7 +103,10 @@ impl Tool {
 /// The document the sequence starts from. `Blank` is the historical 32×32; `Tiny` is the
 /// canvas where `clamp_pointer` collapses distinct inputs (the FZ-5 trigger); `Rich` is a
 /// small multi-frame, multi-layer document with blend, opacity, and off-canvas pixels, so
-/// structural verbs have something to chew on from the first action.
+/// structural verbs have something to chew on from the first action. A band of `Tiny`'s first
+/// byte gives a long, thin canvas up to 4096 px instead (ADR 0092): the coordinate arithmetic
+/// of the largest sides at the cost of a small area. It is a band, not a variant, so the
+/// grown corpus keeps decoding to the same sequences.
 #[derive(Arbitrary, Debug, Clone, Copy)]
 enum Start {
     Blank,
@@ -1192,6 +1195,14 @@ fn render(act: &Act, sess: &Session, out: &mut Vec<String>) {
 fn prelude(start: Start) -> Vec<String> {
     match start {
         Start::Blank => vec!["NewDocument(32,32)".into()],
+        Start::Tiny(w @ 64..=95, h) => {
+            let (long, short) = ([4096, 4095, 2049, 1025][(w % 4) as usize], h % 8 + 1);
+            vec![if w & 4 == 0 {
+                format!("NewDocument({long},{short})")
+            } else {
+                format!("NewDocument({short},{long})")
+            }]
+        }
         Start::Tiny(w, h) => vec![format!("NewDocument({},{})", w % 4 + 1, h % 4 + 1)],
         Start::Rich(seed) => {
             let mut v: Vec<String> = [

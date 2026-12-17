@@ -80,7 +80,7 @@ fn main() {
     save("seed_selection_big.mkpx", &s);
 
     // ---- Boundary seeds: the structural maxima and the memory-budget frontier ----
-    // Mutants of these land ON the caps the loader must enforce (canvas 512, layers 128,
+    // Mutants of these land ON the caps the loader must enforce (canvas 4096 / 4 Mpx, layers 128,
     // MAX_FRAMES 1024, MEM_*_BUDGET refusal), which random small-file mutation reaches
     // only by luck. Size is the price of covering the refusal paths.
 
@@ -108,8 +108,8 @@ fn main() {
     }
     save("seed_many_distinct_frames.mkpx", &s);
 
-    // 9. The 512x512 canvas cap (ADR 0021), sparse: strokes across the whole canvas and
-    //    one filled patch, so the file stays small while the dimensions sit on the cap.
+    // 9. A 512x512 canvas (the cap until ADR 0092), sparse: strokes across the whole canvas and
+    //    one filled patch, so the file stays small while the dimensions are large.
     let mut s = Session::new(512, 512);
     let _ = s.run_script(
         "SelectTool(Brush)\nSetBrushSize(5)\nStroke([(0,0),(511,511),(511,0),(0,511)])\n\
@@ -132,6 +132,24 @@ fn main() {
     let _ = s.run_script("SetLayerVisible(64,false)\nSetLayerLocked(127,true)\nRenameLayer(100,top, with a comma)");
     assert!(s.doc.active_frame().layers.len() == 128, "128-layer seed");
     save("seed_layers_128.mkpx", &s);
+
+    // 11. The 4-megapixel canvas cap (ADR 0092): the widest and the squarest legal canvas, and
+    //     a one-pixel strip 4096 long. Sparse, so the files stay under 8 KB.
+    for (name, w, h) in [
+        ("seed_canvas_4096x1024.mkpx", 4096u16, 1024u16),
+        ("seed_canvas_2048.mkpx", 2048, 2048),
+        ("seed_canvas_4096x1.mkpx", 4096, 1),
+    ] {
+        let mut s = Session::new(w, h);
+        let (r, b) = (w - 1, h - 1);
+        s.run_script(&format!(
+            "SelectTool(Brush)\nSetBrushSize(5)\nStroke([(0,0),({r},{b})])\nAddLayer()\n\
+             SelectTool(Pencil)\nStroke([({r},0),(0,{b})])\nDuplicateFrame(0)"
+        ))
+        .expect("large canvas seed");
+        assert!(s.size() == (w, h), "{name}");
+        save(name, &s);
+    }
 
     image_seeds();
 }

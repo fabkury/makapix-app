@@ -127,7 +127,8 @@ by hand):
 - **loader:** format-diverse small documents (empty / drawing / META / noise / palette /
   selection) plus **boundary seeds** that mutation reaches only by luck: a 256×256
   16-layer noise document, 200 duplicate frames, 60 distinct noise frames, a 512×512
-  canvas (the cap), and a 128-layer stack (the cap).
+  canvas, the largest canvases (4096×1024, 2048×2048, 4096×1; ADR 0092), and a 128-layer
+  stack (the cap).
 - **envelope:** the compact form of every loader seed up to 64 KiB.
 - **import:** one small PNG, WebP, animated WebP, GIF, JPEG, BMP, and APNG, each behind
   the target's 7-byte config header, plus as-layer and crop configs. These are committed

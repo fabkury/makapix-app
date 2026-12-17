@@ -180,7 +180,7 @@ for T in $TARGETS; do
   TIMEOUT=   # reset per target: a value set for one target must not leak into the next
   case "$T" in
     fuzz_load_mkpx)
-      MAXLEN=4194304; RSSLIM=1024; MALLOCLIM=512
+      MAXLEN=4194304; RSSLIM=1024; MALLOCLIM=512; TIMEOUT=25  # a 4 Mpx canvas takes ~2 s alone
       DICT=(-dict=fuzz/mkpx.dict)
       ;;
     # Differential encode+decode: each execution does real VP8L compression and a libwebp
@@ -197,7 +197,7 @@ for T in $TARGETS; do
     # legally inflate to ~260 MB (DEFLATE tops out near 1030:1), so the limit sits above
     # that; anything past it means the envelope's stated-length bound failed.
     fuzz_mkpx_open)
-      MAXLEN=262144;  RSSLIM=2048; MALLOCLIM=512
+      MAXLEN=262144;  RSSLIM=2048; MALLOCLIM=512; TIMEOUT=25
       DICT=(-dict=fuzz/mkpx.dict)
       ;;
     # Actions: a sequence on a 184-px canvas with dozens of layers takes up to ~2 s in a
