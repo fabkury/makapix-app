@@ -153,6 +153,9 @@ fn decode_static(bytes: &[u8]) -> Result<DecodedFrame, CodecError> {
     if w > MAX_DIM || h > MAX_DIM {
         return Err(CodecError::TooLarge("image too large"));
     }
+    if w == 0 || h == 0 {
+        return Err(CodecError::Decode("no pixels".into()));
+    }
     Ok(DecodedFrame { rgba: rgba.into_raw(), w, h, duration_us: 100_000 })
 }
 
@@ -171,6 +174,10 @@ fn decode_animated<'a>(decoder: impl AnimationDecoder<'a>, sink: FrameSink) -> R
         let (w, h) = (buf.width(), buf.height());
         if w > MAX_DIM || h > MAX_DIM {
             return Err(CodecError::TooLarge("frame too large"));
+        }
+        // A GIF may declare a screen with no pixels; nothing after this expects one. [fuzz FZ-9]
+        if w == 0 || h == 0 {
+            return Err(CodecError::Decode("no pixels".into()));
         }
         any = true;
         sink(DecodedFrame {
@@ -1388,6 +1395,15 @@ mod tests {
         for k in [1, 2, 3, 8] {
             assert_eq!(shrink_nearest(5 * k, 3 * k, &upscale_nearest(5, 3, &art, k), 5, 3), art, "{k}x");
         }
+    }
+
+    #[test]
+    fn a_picture_without_pixels_does_not_decode() {
+        // A GIF whose logical screen is 0x0. It used to decode to an empty frame, and shrinking that
+        // for a smaller copy panicked. [fuzz FZ-9]
+        let gif = b"GIF89a\0\0\0\0\0\0\0\x2c\0\0\0\0\x01\0\x01\0\x80\0\0\0\xff\xff\xff\x02\x02\x44\x01\0\x3b";
+        let r = decode_each(gif, &mut |f| panic!("got a {}x{} frame", f.w, f.h));
+        assert!(matches!(r, Err(CodecError::Decode(_))));
     }
 
     #[test]

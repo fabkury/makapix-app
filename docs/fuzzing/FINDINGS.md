@@ -688,6 +688,22 @@ frame duration (no panic, no memory issue; the engine clamps durations afterward
 
 ---
 
+## FZ-9 — a GIF with no pixels panics the smaller-copy shrink (FIXED 2026-12-16)
+
+**Found:** 2026-12-16, `fuzz_codec_import`, within 90 s of the target first running the
+decode → shrink → place path behind "open as a smaller copy" (ADR 0093). 48 artifacts, one cause.
+**Oracle:** crash (`min > max. min = 1, max = 0`, from `clamp`; a release build aborts too).
+
+**Root cause.** A GIF may declare a logical screen 0 pixels wide or high. `decode_each` handed the
+empty frame on, and `shrink_average` / `shrink_nearest` clamp the new side to `1..=w`.
+**Reachability:** low. The shell asks for a smaller copy only of a picture that Flutter measured as
+too large, so an ordinary Open should not get there (read from the code, not tried on a device).
+**Fix:** the decoder refuses a picture without pixels, as it does other unreadable files. Importing
+one used to add an empty frame. **Regression test:** `a_picture_without_pixels_does_not_decode`
+(codec tests), verified to fail without the fix.
+
+---
+
 ## OBS-1 — a small compact file can force a large inflate before the loader refuses it (ACCEPTED LIMIT, cap lowered 2026-10-04)
 
 Not a fuzz finding: noticed while building `fuzz_mkpx_open` (W4) and measured by hand, because
