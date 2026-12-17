@@ -234,6 +234,8 @@ const _kPaintTools = {'Pencil', 'Brush', 'Airbrush', 'Bucket', 'Line', 'Curve', 
 // never mirror (design decision 2026-09-04).
 // A committed text mirrors as well (ADR 0039, user decision 2026-11-19), and so does an emoji
 // (ADR 0059).
+// The round-brush tools the AA chip governs (ADR 0008, 0096); the figure tools have it too.
+const _kAaBrushTools = {'Brush', 'Eraser', 'Blur', 'Dodge', 'Burn'}; // l10n-ignore: tool ids
 // The single-coat tools (ADR 0007): the ones a Stroke Draft applies to (ADR 0046).
 const _kCoatTools = {'Brush', 'Airbrush', 'Eraser', 'Dodge', 'Burn', 'Blur'}; // l10n-ignore: tool ids
 // Pixel tap (ADR 0067): the tools whose canvas tap can shrink to one pixel. Every tool with a
@@ -953,7 +955,7 @@ class _EditorPageState extends ConsumerState<EditorPage>
   bool get _precisionCapable => _precisionTools.contains(_tool);
   // Whether the current tool offers the AA toggle: the shape tools always; Brush and Eraser
   // only in Round mode (the engine ignores AA for Square, so the chip hides with it).
-  bool get _aaCapable => _tool == 'Line' || _isCurveTool || _tool == 'Shape' || ((_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur') && _round);
+  bool get _aaCapable => _tool == 'Line' || _isCurveTool || _tool == 'Shape' || (_kAaBrushTools.contains(_tool) && _round);
   // Whether the current tool paints through the pattern right now (ADR 0025).
   bool get _patternActive => _kPatternTools.contains(_tool) && (_patternOn[_tool] ?? false) && _pattern != null;
   // The pattern line the engine needs for the current tool — what _pushToolSettings emits.

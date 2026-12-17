@@ -1058,7 +1058,7 @@
   "helpSlow": "O rascunho se move menos que o seu dedo, para posicionar com exatidão.",
   "helpDraft": "Os traços formam um só rascunho com uma única demão: onde se cruzam, a tinta não acumula.",
   "helpPixelTap": "Um toque pinta um só pixel, seja qual for o Tamanho. Arrastar mantém o pincel.",
-  "helpAa": "Suaviza as bordas com pixels semitransparentes. Sem AA, elas ficam nítidas.",
+  "helpAa": "Suaviza as bordas com tons intermediários. Sem AA, elas ficam nítidas.",
   "helpPrecision": "Arrastar move uma mira em vez de desenhar: o dedo nunca cobre o pixel.",
   "helpHold": "Mantém a ferramenta na tela: mover a mira desenha um traço contínuo.",
   "helpConstrainFree": "Sem restrição. O arrasto vai em qualquer direção.",

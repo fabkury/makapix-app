@@ -470,7 +470,7 @@ extension _EditorControls on _EditorPageState {
         if (_hasStrokeDraft) _redraw(); // an open Stroke Draft follows it, like Dodge/Burn
       });
     }
-    // The shared AA (anti-alias) chip (ADR 0008): shape tools always; Brush/Eraser only in Round
+    // The shared AA (anti-alias) chip (ADR 0008): shape tools always; the brush tools only in Round
     // mode (the chip hides with Square — the engine ignores AA there). One flag across all of
     // them, persisted. A size-1 brush stays hard with AA on, like Perfect above size 1 — but AA
     // stays tappable there because it also governs the shapes. Placement: right after Size/Shape
@@ -502,7 +502,7 @@ extension _EditorControls on _EditorPageState {
       ));
     }
 
-    if (_aaCapable && (_tool == 'Brush' || _tool == 'Eraser' || _tool == 'Blur')) {
+    if (_aaCapable && _kAaBrushTools.contains(_tool)) {
       addAaChip();
     }
     // (Spacing is gone: strokes are single-coat — ADR 0007 — so there is no stamp metering

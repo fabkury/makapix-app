@@ -1058,7 +1058,7 @@
   "helpSlow": "L'ébauche se déplace moins que votre doigt, pour un placement précis.",
   "helpDraft": "Les traits forment une seule ébauche, en une passe : rien ne s'accumule où ils se croisent.",
   "helpPixelTap": "Un appui peint un seul pixel, quelle que soit la Taille. Glisser garde le pinceau.",
-  "helpAa": "Lisse les bords avec des pixels semi-transparents. Sans AA, ils restent nets.",
+  "helpAa": "Lisse les bords avec des tons intermédiaires. Sans AA, ils restent nets.",
   "helpPrecision": "Votre doigt déplace un repère au lieu de dessiner et ne cache jamais le pixel visé.",
   "helpHold": "Garde l'outil posé : déplacer le repère trace un trait continu.",
   "helpConstrainFree": "Aucune contrainte. Le geste va dans n'importe quelle direction.",

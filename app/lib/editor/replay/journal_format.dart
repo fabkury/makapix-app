@@ -57,10 +57,12 @@ import 'dart:typed_data';
 /// journal's strokes on such a frame after the copy replay onto the copy.
 /// Epoch 13 (ADR 0094): the Line tool sweeps a round brush where it swept a square one, so in an
 /// older journal a line wider than one pixel, or an anti-aliased one, replays rounder and, off the
-/// axes, thinner than it was recorded.
+/// axes, thinner than it was recorded. Epoch 14 (ADR 0096): Dodge and Burn honor `SetAA`, so an
+/// older journal's round stroke of either, made while AA was on for another tool, replays with a
+/// soft edge where it was recorded hard.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 13;
+const int kJournalEpoch = 14;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.
