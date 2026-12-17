@@ -71,7 +71,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   }
 
   /// The collapse threshold — the header stack's height, refreshed each build (the scroll
-  /// listener has no context, and the height is tablet-dependent).
+  /// listener has no context, and the height depends on the window and the banner).
   double _headerStackH = 176;
 
   void _onScroll() {
@@ -89,8 +89,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(profileProvider(widget.sqid));
-    _headerStackH = _Body._headerStackH(
-        isTabletish(context), _Body._hasHeaderArt(async.valueOrNull));
+    _headerStackH = _Body._headerStackH(context, async.valueOrNull?.banner);
     // ref.watch so the menu appears once the config future resolves; the menu
     // needs the resolved profile (built before the fetch completes → hidden).
     final rules = ref.watch(serverConfigProvider).valueOrNull?.moderation;
@@ -480,40 +479,49 @@ class _Body extends ConsumerWidget {
   // follow lists, and search results, and is edited from Edit profile.
   // Tablet-aware header geometry: a taller backdrop and larger avatar at ≥600dp so the header
   // keeps its proportions on tablets. The 56dp name band below the backdrop is constant, so
-  // headerStackH stays derived (176 = 120 + 56 on phones).
+  // headerStackH stays derived (about 176 = 120 + 56 on phones). The strip ends on a whole row
+  // of the banner's pixels, so its height differs a little from one banner to the next.
   //
   // A profile with no banner has no header art and no strip (server decision, messages/
   // 0011-profile-banner/): the header closes up to a short band that only makes room for the
   // avatar's upper half.
-  static double _backdropH(bool tablet, bool art) =>
-      art ? profileBannerHeight(tablet) : _avatarR(tablet) + _kRing + 8;
+  static double _backdropH(BuildContext context, ProfileBanner? banner) {
+    final tablet = isTabletish(context);
+    if (banner == null) return _avatarR(tablet) + _kRing + 8;
+    return bannerStripHeight(
+        frameWidth: MediaQuery.sizeOf(context).width,
+        targetHeight: profileBannerHeight(tablet),
+        artWidth: banner.width,
+        artHeight: banner.height,
+        dpr: MediaQuery.devicePixelRatioOf(context));
+  }
+
   static double _avatarR(bool tablet) => tablet ? 48 : 36;
   static const double _kRing = 3;
-  static double _headerStackH(bool tablet, bool art) => _backdropH(tablet, art) + 56;
-
-  /// Whether the header carries art: only when the profile has a banner to show. Nothing is
-  /// picked automatically and no pattern is drawn.
-  static bool _hasHeaderArt(UserProfile? p) => p?.banner != null;
+  static double _headerStackH(BuildContext context, ProfileBanner? banner) =>
+      _backdropH(context, banner) + 56;
 
   Widget _header(BuildContext context, WidgetRef ref, bool signedIn) {
     final p = profile;
     final cs = Theme.of(context).colorScheme;
     final tablet = isTabletish(context);
-    final art = _hasHeaderArt(p);
-    final backdropH = _backdropH(tablet, art);
+    // The header carries art only when the profile has a banner to show. Nothing is picked
+    // automatically and no pattern is drawn.
+    final banner = p.banner;
+    final backdropH = _backdropH(context, banner);
     final avatarD = 2 * (_avatarR(tablet) + _kRing);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SizedBox(
-        height: _headerStackH(tablet, art),
+        height: _headerStackH(context, banner),
         width: double.infinity,
         child: Stack(children: [
-          if (art)
+          if (banner != null)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               height: backdropH,
-              child: _HeaderBanner(banner: p.banner!, height: backdropH),
+              child: _HeaderBanner(banner: banner, height: backdropH),
             ),
           Positioned(
             left: 16,

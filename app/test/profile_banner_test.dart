@@ -235,6 +235,78 @@ void main() {
     });
   });
 
+  group('whole artwork pixels', () {
+    test('the crop: every column and whole rows, or every row and whole columns', () {
+      final tall = BannerCrop.of(
+          frameWidth: 360, frameHeight: 120, artWidth: 64, artHeight: 64, position: 100)!;
+      expect((tall.cols, tall.rows, tall.left, tall.top), (64, 21, 0, 43));
+      final wide =
+          BannerCrop.of(frameWidth: 360, frameHeight: 120, artWidth: 128, artHeight: 16)!;
+      expect((wide.cols, wide.rows, wide.left, wide.top), (48, 16, 40, 0));
+      expect(BannerCrop.of(frameWidth: 360, frameHeight: 120, artWidth: 0, artHeight: 0), isNull);
+    });
+
+    test('unknown size: the strip keeps its target height', () {
+      expect(
+          bannerStripHeight(
+              frameWidth: 360, targetHeight: 120, artWidth: 0, artHeight: 0, dpr: 3),
+          120);
+    });
+
+    // What the image is really painted with: the part of the artwork that BoxFit.cover and the
+    // crop's alignment select. Each edge must sit on a pixel boundary, to within the half
+    // device pixel that rounding the strip's height costs (nearest neighbor samples the middle
+    // of a device pixel, so that much shows nothing of the next artwork pixel).
+    test('every device, artwork and focus: no edge cuts through a pixel', () {
+      for (final (width, dpr, target) in [
+        (1080 / 2.4375, 2.4375, 120.0),
+        (1344 / 2.8, 2.8, 120.0),
+        (390.0, 3.0, 120.0),
+        (820.0, 2.0, 180.0),
+        (1600.0, 1.25, 180.0),
+        (358.0, 2.625, 96.0),
+      ]) {
+        for (final (w, h) in [
+          (16, 16), (32, 32), (64, 64), (100, 75), (128, 32), (128, 37), (128, 128), //
+          (256, 64), (64, 256), (200, 17), (256, 256)
+        ]) {
+          final height = bannerStripHeight(
+              frameWidth: width, targetHeight: target, artWidth: w, artHeight: h, dpr: dpr);
+          final box = Size(width, height);
+          for (var position = 0; position <= 100; position += 7) {
+            final crop = BannerCrop.of(
+                frameWidth: width,
+                frameHeight: height,
+                artWidth: w,
+                artHeight: h,
+                position: position)!;
+            final art = Size(w.toDouble(), h.toDouble());
+            final src = crop.alignment
+                .inscribe(applyBoxFit(BoxFit.cover, art, box).source, Offset.zero & art);
+            final tol = 0.501 * crop.cols / (width * dpr);
+            final why = '${w}x$h in $box at $dpr, position $position: $src';
+            expect(src.left, closeTo(crop.left, tol), reason: why);
+            expect(src.right, closeTo(crop.left + crop.cols, tol), reason: why);
+            expect(src.top, closeTo(crop.top, tol), reason: why);
+            expect(src.bottom, closeTo(crop.top + crop.rows, tol), reason: why);
+          }
+        }
+      }
+    });
+
+    testWidgets('the profile header takes its height from the crop', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2404);
+      tester.view.devicePixelRatio = 2.4375;
+      addTearDown(tester.view.reset);
+      const b = ProfileBanner(postSqid: 'k3Xb', artUrl: '', width: 64, height: 64);
+      await tester.pumpWidget(
+          _profileHarness(UserProfile.fromJson(_profileJson()).withBanner(b)));
+      await tester.pump();
+      // 16.875 device pixels per artwork pixel: 17 rows are nearest to 120 dp.
+      expect(tester.getSize(find.byKey(_bannerKey)).height * 2.4375, closeTo(287, 1e-6));
+    });
+  });
+
   group('bannerPickable', () {
     test('own artwork: approval not needed', () {
       expect(bannerPickable(_post(1, public: false), 'u-key-1'), isTrue);

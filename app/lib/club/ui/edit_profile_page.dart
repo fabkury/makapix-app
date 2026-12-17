@@ -201,21 +201,29 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             onTap: busy ? null : () => _changeBanner(positionMax),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                height: 96,
-                child: Stack(fit: StackFit.expand, children: [
-                  const ColoredBox(color: kArtworkBackdrop),
-                  ExcludeSemantics(
-                    child: BannerArt(
-                      url: b.artUrl,
-                      position: b.position,
-                      width: b.width,
-                      height: b.height,
-                      frameCount: b.frameCount,
+              child: LayoutBuilder(
+                builder: (context, box) => SizedBox(
+                  // About 96, ending on a whole row of the artwork's pixels.
+                  height: bannerStripHeight(
+                      frameWidth: box.maxWidth,
+                      targetHeight: 96,
+                      artWidth: b.width,
+                      artHeight: b.height,
+                      dpr: MediaQuery.devicePixelRatioOf(context)),
+                  child: Stack(fit: StackFit.expand, children: [
+                    const ColoredBox(color: kArtworkBackdrop),
+                    ExcludeSemantics(
+                      child: BannerArt(
+                        url: b.artUrl,
+                        position: b.position,
+                        width: b.width,
+                        height: b.height,
+                        frameCount: b.frameCount,
+                      ),
                     ),
-                  ),
-                  if (_bannerBusy) const Center(child: CircularProgressIndicator()),
-                ]),
+                    if (_bannerBusy) const Center(child: CircularProgressIndicator()),
+                  ]),
+                ),
               ),
             ),
           ),

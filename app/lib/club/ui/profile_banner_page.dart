@@ -201,14 +201,15 @@ class _ProfileBannerPageState extends ConsumerState<ProfileBannerPage>
   }
 
   /// The banner as the profile header will crop it on this device: full width, the header's
-  /// own height. Dragging it vertically moves the focus.
+  /// own height, in whole artwork pixels. Dragging it vertically moves the focus.
   Widget _preview(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final height = profileBannerHeight(isTabletish(context));
+    final targetHeight = profileBannerHeight(isTabletish(context));
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final c = _candidate;
     if (c == null) {
       return Container(
-        height: height,
+        height: targetHeight,
         width: double.infinity,
         color: cs.surfaceContainerHighest,
         alignment: Alignment.center,
@@ -218,6 +219,12 @@ class _ProfileBannerPageState extends ConsumerState<ProfileBannerPage>
       );
     }
     return LayoutBuilder(builder: (context, constraints) {
+      final height = bannerStripHeight(
+          frameWidth: constraints.maxWidth,
+          targetHeight: targetHeight,
+          artWidth: c.width,
+          artHeight: c.height,
+          dpr: dpr);
       final travel = bannerTravel(
           frameWidth: constraints.maxWidth,
           frameHeight: height,
