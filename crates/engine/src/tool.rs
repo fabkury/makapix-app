@@ -1603,6 +1603,7 @@ fn rotated_kind(kind: ToolKind) -> Option<u8> {
 /// construction — only the plotting differs (clip/selection on commit, the display on preview).
 #[allow(clippy::too_many_arguments)]
 pub fn shape_cover_aa(
+    win: raster::Window,
     kind: ToolKind,
     a: Point,
     b: Point,
@@ -1614,10 +1615,10 @@ pub fn shape_cover_aa(
 ) {
     let lw = line_width.max(1) as i32;
     match kind {
-        ToolKind::Line => raster::round_line_aa(a, b, lw, plot),
-        ToolKind::Rectangle => raster::rect_aa(a, b, rot, fill, lw, plot),
-        ToolKind::Ellipse => raster::ellipse_aa(a, b, rot, fill, lw, plot),
-        ToolKind::Triangle => raster::triangle_aa(a, b, rot, tip, fill, lw, plot),
+        ToolKind::Line => raster::round_line_aa(win, a, b, lw, plot),
+        ToolKind::Rectangle => raster::rect_aa(win, a, b, rot, fill, lw, plot),
+        ToolKind::Ellipse => raster::ellipse_aa(win, a, b, rot, fill, lw, plot),
+        ToolKind::Triangle => raster::triangle_aa(win, a, b, rot, tip, fill, lw, plot),
         _ => {}
     }
 }
@@ -1639,6 +1640,7 @@ pub fn cover_color(color: Rgba8, cover: u8) -> Option<Rgba8> {
 /// feed these plots into a [`CoverMap`] so the primary and its images max-combine.
 #[allow(clippy::too_many_arguments)]
 pub fn shape_plots(
+    win: raster::Window,
     kind: ToolKind,
     a: Point,
     b: Point,
@@ -1650,39 +1652,39 @@ pub fn shape_plots(
     plot: &mut dyn FnMut(i32, i32, u8),
 ) {
     if aa {
-        shape_cover_aa(kind, a, b, rot, tip, fill, line_width, plot);
+        shape_cover_aa(win, kind, a, b, rot, tip, fill, line_width, plot);
         return;
     }
     let lw = line_width.max(1) as i32;
     let mut f = |x: i32, y: i32| plot(x, y, 255);
     if kind == ToolKind::Triangle {
         if fill {
-            raster::triangle_filled(a, b, rot, tip, &mut f);
+            raster::triangle_filled(win, a, b, rot, tip, &mut f);
         } else {
-            raster::triangle_outline(a, b, rot, tip, lw, &mut f);
+            raster::triangle_outline(win, a, b, rot, tip, lw, &mut f);
         }
         return;
     }
     if rot.abs() > 1e-4 {
         if let Some(k) = rotated_kind(kind) {
-            raster::rotated_shape(a, b, rot, k, fill, lw, &mut f);
+            raster::rotated_shape(win, a, b, rot, k, fill, lw, &mut f);
             return;
         }
     }
     match kind {
-        ToolKind::Line => raster::round_line(a, b, lw, &mut f),
+        ToolKind::Line => raster::round_line(win, a, b, lw, &mut f),
         ToolKind::Rectangle => {
             if fill {
-                raster::rect_filled(a, b, &mut f)
+                raster::rect_filled(win, a, b, &mut f)
             } else {
-                raster::rect_outline(a, b, lw, &mut f)
+                raster::rect_outline(win, a, b, lw, &mut f)
             }
         }
         ToolKind::Ellipse => {
             if fill {
-                raster::ellipse_filled(a, b, &mut f)
+                raster::ellipse_filled(win, a, b, &mut f)
             } else {
-                raster::ellipse_outline(a, b, lw, &mut f)
+                raster::ellipse_outline(win, a, b, lw, &mut f)
             }
         }
         _ => {}
@@ -1740,6 +1742,22 @@ impl CoverMap {
     }
 }
 
+/// The pixels of a figure that can land in `clip`'s window, themselves or as an image under
+/// `mirror`. Wrap folds pixels in from any distance, so an axis that wraps has no limit.
+fn shape_window(clip: Clip, mirror: Mirror) -> raster::Window {
+    let side = |lo: i32, n: u32, wraps: bool, axis: Option<i32>| {
+        let hi = lo + n as i32 - 1;
+        match axis {
+            _ if wraps => (i32::MIN, i32::MAX),
+            Some(m) => (lo.min(m - hi), hi.max(m - lo)),
+            None => (lo, hi),
+        }
+    };
+    let (x0, x1) = side(clip.rect.x, clip.rect.w, clip.wrap.x, mirror.h);
+    let (y0, y1) = side(clip.rect.y, clip.rect.h, clip.wrap.y, mirror.v);
+    raster::Window { x0, y0, x1, y1 }
+}
+
 /// The coverage map of a figure and all its images under `mirror`, over `clip`'s window. Under
 /// Wrap (ADR 0057) every plot is folded first, so a figure that crosses a wrapping edge (or
 /// laps itself) lands in one map and is composited once per pixel.
@@ -1758,7 +1776,27 @@ pub fn shape_cover_mirrored(
 ) -> CoverMap {
     let clip = clip.into();
     let mut map = CoverMap::new(clip.rect);
-    shape_plots(kind, a, b, rot, tip, fill, line_width, aa, &mut |x, y, c| map.raise_clipped(clip, mirror, x, y, c));
+    let win = shape_window(clip, mirror);
+    // A filled figure larger than the canvas laps itself under Wrap. One canvas's worth of it
+    // around its center often covers everything, and then the other laps have nothing to add.
+    let far = |n: i32| (n as i64).pow(2);
+    let big = far(b.x - a.x) + far(b.y - a.y) >= far(clip.canvas.w as i32) + far(clip.canvas.h as i32);
+    if fill && clip.wrap.any() && big {
+        let mut lap = win;
+        if clip.wrap.x {
+            lap.x0 = (a.x + b.x) / 2 - clip.canvas.w as i32 / 2;
+            lap.x1 = lap.x0 + clip.canvas.w as i32 - 1;
+        }
+        if clip.wrap.y {
+            lap.y0 = (a.y + b.y) / 2 - clip.canvas.h as i32 / 2;
+            lap.y1 = lap.y0 + clip.canvas.h as i32 - 1;
+        }
+        shape_plots(lap, kind, a, b, rot, tip, fill, line_width, aa, &mut |x, y, c| map.raise_clipped(clip, mirror, x, y, c));
+        if map.cover.iter().all(|&c| c == 255) {
+            return map;
+        }
+    }
+    shape_plots(win, kind, a, b, rot, tip, fill, line_width, aa, &mut |x, y, c| map.raise_clipped(clip, mirror, x, y, c));
     map
 }
 
@@ -1796,8 +1834,9 @@ pub fn draw_shape(
         });
         return;
     }
+    let win = shape_window(clip, mirror);
     if aa {
-        shape_cover_aa(kind, a, b, rot, tip, fill, line_width, &mut |x, y, c| {
+        shape_cover_aa(win, kind, a, b, rot, tip, fill, line_width, &mut |x, y, c| {
             if let Some(src) = cover_color(color, c) {
                 plot(buf, sel, None, clip, x, y, src, mode);
             }
@@ -1809,33 +1848,33 @@ pub fn draw_shape(
     // The Triangle carries its own rotation + apex skew through one path.
     if kind == ToolKind::Triangle {
         if fill {
-            raster::triangle_filled(a, b, rot, tip, &mut f);
+            raster::triangle_filled(win, a, b, rot, tip, &mut f);
         } else {
-            raster::triangle_outline(a, b, rot, tip, lw, &mut f);
+            raster::triangle_outline(win, a, b, rot, tip, lw, &mut f);
         }
         return;
     }
     // A rotated Rectangle/Ellipse goes through the exact inverse-rotation rasteriser.
     if rot.abs() > 1e-4 {
         if let Some(k) = rotated_kind(kind) {
-            raster::rotated_shape(a, b, rot, k, fill, lw, &mut f);
+            raster::rotated_shape(win, a, b, rot, k, fill, lw, &mut f);
             return;
         }
     }
     match kind {
-        ToolKind::Line => raster::round_line(a, b, lw, &mut f),
+        ToolKind::Line => raster::round_line(win, a, b, lw, &mut f),
         ToolKind::Rectangle => {
             if fill {
-                raster::rect_filled(a, b, &mut f)
+                raster::rect_filled(win, a, b, &mut f)
             } else {
-                raster::rect_outline(a, b, lw, &mut f)
+                raster::rect_outline(win, a, b, lw, &mut f)
             }
         }
         ToolKind::Ellipse => {
             if fill {
-                raster::ellipse_filled(a, b, &mut f)
+                raster::ellipse_filled(win, a, b, &mut f)
             } else {
-                raster::ellipse_outline(a, b, lw, &mut f)
+                raster::ellipse_outline(win, a, b, lw, &mut f)
             }
         }
         _ => {}
@@ -1846,6 +1885,59 @@ pub fn draw_shape(
 mod tests {
     use super::*;
     use crate::geom::IRect;
+
+    /// [fuzz FZ-10] A figure much larger than the window draws the same pixels as without one,
+    /// and visits only the window.
+    #[test]
+    fn a_huge_figure_is_drawn_through_its_window() {
+        let rect = IRect::new(7, 5, 12, 9);
+        let wraps = [(false, false), (true, false), (false, true), (true, true)];
+        let mirrors = [None, Some(29)];
+        let boxes = [((-17, -13), (41, 33)), ((10, 8), (36, 11)), ((60, 60), (72, 66))];
+        for kind in [ToolKind::Line, ToolKind::Rectangle, ToolKind::Ellipse, ToolKind::Triangle] {
+            for (i, (a, b)) in boxes.into_iter().enumerate() {
+                let (a, b) = (Point::new(a.0, a.1), Point::new(b.0, b.1));
+                for (wx, wy) in wraps {
+                    for (h, v) in mirrors.into_iter().flat_map(|h| mirrors.map(|v| (h, v))) {
+                        for (rot, fill, lw) in [(0.0, true, 1), (0.4, true, 1), (0.0, false, 5), (0.4, false, 5), (0.4, false, 1)] {
+                            for aa in [false, true] {
+                                let clip = Clip::new(rect, rect, EdgeWrap { x: wx, y: wy });
+                                let mirror = Mirror { h, v };
+                                let got = shape_cover_mirrored(clip, mirror, kind, a, b, rot, 0.3, fill, lw, aa);
+                                let mut want = CoverMap::new(rect);
+                                shape_plots(raster::Window::ALL, kind, a, b, rot, 0.3, fill, lw, aa, &mut |x, y, c| {
+                                    want.raise_clipped(clip, mirror, x, y, c)
+                                });
+                                assert!(got.cover == want.cover, "{kind:?} box {i} wrap {wx},{wy} mirror {h:?},{v:?} rot {rot} fill {fill} lw {lw} aa {aa}");
+                            }
+                        }
+                    }
+                }
+                // A filled figure that laps the canvas is settled by one lap.
+                if i == 0 && kind != ToolKind::Line {
+                    let clip = Clip::new(rect, rect, EdgeWrap::BOTH);
+                    let m = shape_cover_mirrored(clip, Mirror::NONE, kind, Point::new(-8192, -8192), Point::new(8192, 8192), 0.3, 0.3, true, 1, true);
+                    assert!(m.cover.iter().all(|&c| c == 255), "{kind:?}");
+                }
+                // The same through draw_shape's direct path, which keeps no map.
+                for (rot, aa) in [(0.0, false), (0.4, false), (0.0, true), (0.4, true)] {
+                    let mut n = 0u32;
+                    let win = shape_window(rect.into(), Mirror::NONE);
+                    shape_plots(win, kind, a, b, rot, 0.3, true, 9, aa, &mut |_, _, _| n += 1);
+                    assert!(n <= rect.w * rect.h, "{kind:?} box {i} rot {rot} aa {aa}: {n} pixels visited");
+                    let (mut got, mut want) = (RgbaBuffer::new(40, 30), RgbaBuffer::new(40, 30));
+                    let red = Rgba8::new(200, 30, 10, 180);
+                    draw_shape(&mut got, None, rect, Mirror::NONE, kind, a, b, rot, 0.3, red, true, 9, PaintMode::Over, aa);
+                    shape_plots(raster::Window::ALL, kind, a, b, rot, 0.3, true, 9, aa, &mut |x, y, c| {
+                        if let Some(src) = cover_color(red, c) {
+                            plot(&mut want, None, None, rect, x, y, src, PaintMode::Over);
+                        }
+                    });
+                    assert_eq!(got.content_hash(), want.content_hash(), "{kind:?} box {i} rot {rot} aa {aa}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn pencil_stamp_sets_pixel() {
@@ -2133,7 +2225,7 @@ mod tests {
     #[test]
     fn fill_region_with_selection() {
         let mut b = RgbaBuffer::new(16, 16);
-        let sel = Mask::from_plot(16, 16, |p| raster::rect_filled(Point::new(2, 2), Point::new(5, 5), p));
+        let sel = Mask::from_plot(16, 16, |p| raster::rect_filled(raster::Window::ALL, Point::new(2, 2), Point::new(5, 5), p));
         fill_region(&mut b, Some(&sel), IRect::new(0, 0, 16, 16), Rgba8::WHITE);
         assert_eq!(b.get(3, 3), Rgba8::WHITE);
         assert_eq!(b.get(10, 10), Rgba8::TRANSPARENT);

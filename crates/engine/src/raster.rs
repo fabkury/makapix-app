@@ -4,6 +4,28 @@
 
 use crate::geom::Point;
 
+/// The pixels a figure rasterizer has to visit, inclusive. A figure may be far larger than the
+/// canvas (a Live shape's corners reach 8192 px out), so walking its whole box to draw the few
+/// pixels in view can take minutes [fuzz FZ-10]. Every pixel is decided on its own, so a window
+/// leaves pixels out and changes none. A 1 px outline is traced, not scanned, and ignores it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub x0: i32,
+    pub y0: i32,
+    pub x1: i32,
+    pub y1: i32,
+}
+
+impl Window {
+    pub const ALL: Window = Window { x0: i32::MIN, y0: i32::MIN, x1: i32::MAX, y1: i32::MAX };
+    fn cols(self, x0: i32, x1: i32) -> std::ops::RangeInclusive<i32> {
+        x0.max(self.x0)..=x1.min(self.x1)
+    }
+    fn rows(self, y0: i32, y1: i32) -> std::ops::RangeInclusive<i32> {
+        y0.max(self.y0)..=y1.min(self.y1)
+    }
+}
+
 /// Bresenham line from `a` to `b`, inclusive of both endpoints.
 pub fn line(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
     let (mut x0, mut y0) = (a.x, a.y);
@@ -255,11 +277,11 @@ pub fn stamp_square(c: Point, sx: Span, sy: Span, mut plot: impl FnMut(i32, i32)
 }
 
 /// Filled axis-aligned rectangle covering the two corner points (inclusive).
-pub fn rect_filled(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
+pub fn rect_filled(win: Window, a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
     let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
     let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in win.rows(y0, y1) {
+        for x in win.cols(x0, x1) {
             plot(x, y);
         }
     }
@@ -267,20 +289,20 @@ pub fn rect_filled(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
 
 /// Rectangle outline. 1px → Approach A (a clean traced 1px loop); thicker → an inward distance band
 /// (`rotated_shape`) so the frame grows inward instead of bulging out.
-pub fn rect_outline(a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32)) {
-    rotated_shape(a, b, 0.0, 0, false, thickness, plot);
+pub fn rect_outline(win: Window, a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32)) {
+    rotated_shape(win, a, b, 0.0, 0, false, thickness, plot);
 }
 
 /// Filled ellipse inscribed in the bounding box of the two corner points.
-pub fn ellipse_filled(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
+pub fn ellipse_filled(win: Window, a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
     let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
     let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
     let cx = (x0 + x1) as f32 / 2.0;
     let cy = (y0 + y1) as f32 / 2.0;
     let rx = ((x1 - x0) as f32 / 2.0).max(0.5);
     let ry = ((y1 - y0) as f32 / 2.0).max(0.5);
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in win.rows(y0, y1) {
+        for x in win.cols(x0, x1) {
             let nx = (x as f32 - cx) / rx;
             let ny = (y as f32 - cy) / ry;
             if nx * nx + ny * ny <= 1.0 {
@@ -292,8 +314,8 @@ pub fn ellipse_filled(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
 
 /// Ellipse outline. 1px → Approach A (a clean traced 1px curve); thicker → an inward distance band
 /// (`rotated_shape`) so the ring follows the silhouette instead of bulging out.
-pub fn ellipse_outline(a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32)) {
-    rotated_shape(a, b, 0.0, 1, false, thickness, plot);
+pub fn ellipse_outline(win: Window, a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32)) {
+    rotated_shape(win, a, b, 0.0, 1, false, thickness, plot);
 }
 
 /// The three world-space vertices of the triangle inscribed in the box of `a`,`b`, rotated by `rot`
@@ -322,15 +344,15 @@ fn triangle_vertices(a: Point, b: Point, rot: f32, tip: f32) -> [Point; 3] {
 }
 
 /// Filled triangle (rotated by `rot`, apex skewed by `tip`).
-pub fn triangle_filled(a: Point, b: Point, rot: f32, tip: f32, plot: impl FnMut(i32, i32)) {
-    polygon_filled(&triangle_vertices(a, b, rot, tip), plot);
+pub fn triangle_filled(win: Window, a: Point, b: Point, rot: f32, tip: f32, plot: impl FnMut(i32, i32)) {
+    polygon_filled(win, &triangle_vertices(a, b, rot, tip), plot);
 }
 
 /// Triangle outline (rotated by `rot`, apex skewed by `tip`). 1px → the three edges stroked as a
 /// clean Bresenham polyline; thicker → an **inward distance band**: pixels inside the triangle and
 /// within `thickness` of one of the three edges, so the ring follows the silhouette and grows inward
 /// (a fat-brushed centerline would instead bulge out and round the corners off into a blob).
-pub fn triangle_outline(a: Point, b: Point, rot: f32, tip: f32, thickness: i32, mut plot: impl FnMut(i32, i32)) {
+pub fn triangle_outline(win: Window, a: Point, b: Point, rot: f32, tip: f32, thickness: i32, mut plot: impl FnMut(i32, i32)) {
     let v = triangle_vertices(a, b, rot, tip);
     if thickness <= 1 {
         stroke_polyline(&v, thickness, plot);
@@ -346,8 +368,8 @@ pub fn triangle_outline(a: Point, b: Point, rot: f32, tip: f32, thickness: i32, 
     let (l01, l12, l20) = (len(0, 1), len(1, 2), len(2, 0));
     let (x0, x1) = (v.iter().map(|p| p.x).min().unwrap(), v.iter().map(|p| p.x).max().unwrap());
     let (y0, y1) = (v.iter().map(|p| p.y).min().unwrap(), v.iter().map(|p| p.y).max().unwrap());
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in win.rows(y0, y1) {
+        for x in win.cols(x0, x1) {
             let (px, py) = (x as f32, y as f32);
             // Signed edge functions: |value| / edge_length = perpendicular distance to that edge.
             let cross = |i: usize, j: usize| (vf[j].0 - vf[i].0) * (py - vf[i].1) - (vf[j].1 - vf[i].1) * (px - vf[i].0);
@@ -371,7 +393,9 @@ pub fn triangle_outline(a: Point, b: Point, rot: f32, tip: f32, thickness: i32, 
 ///   shape and within `thickness` of the boundary — so the ring follows the true silhouette, keeps a
 ///   uniform width, grows inward, and degrades to a clean fill once `thickness` exceeds the inset
 ///   (instead of a fat-brushed centerline bulging out into a blocky blob).
+#[allow(clippy::too_many_arguments)]
 pub fn rotated_shape(
+    win: Window,
     a: Point,
     b: Point,
     rot: f32,
@@ -397,8 +421,8 @@ pub fn rotated_shape(
     let ay = sn.abs() * hw + cs.abs() * hh;
     let (x0, x1) = ((cx - ax).floor() as i32, (cx + ax).ceil() as i32);
     let (y0, y1) = ((cy - ay).floor() as i32, (cy + ay).ceil() as i32);
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in win.rows(y0, y1) {
+        for x in win.cols(x0, x1) {
             let (dx, dy) = (x as f32 - cx, y as f32 - cy);
             let lx = cs * dx + sn * dy; // R(-rot)·(P - C)
             let ly = -sn * dx + cs * dy;
@@ -445,13 +469,13 @@ pub fn circle_filled(center: Point, edge: Point, mut plot: impl FnMut(i32, i32))
 }
 
 /// Scanline polygon fill (even-odd rule) over a closed polygon given by `pts`.
-pub fn polygon_filled(pts: &[Point], mut plot: impl FnMut(i32, i32)) {
+pub fn polygon_filled(win: Window, pts: &[Point], mut plot: impl FnMut(i32, i32)) {
     if pts.len() < 3 {
         return;
     }
     let miny = pts.iter().map(|p| p.y).min().unwrap();
     let maxy = pts.iter().map(|p| p.y).max().unwrap();
-    for y in miny..=maxy {
+    for y in win.rows(miny, maxy) {
         let yf = y as f32 + 0.5;
         let mut xs: Vec<f32> = Vec::new();
         for i in 0..pts.len() {
@@ -468,7 +492,7 @@ pub fn polygon_filled(pts: &[Point], mut plot: impl FnMut(i32, i32)) {
         while i + 1 < xs.len() {
             let xa = xs[i].ceil() as i32;
             let xb = xs[i + 1].floor() as i32;
-            for x in xa..=xb {
+            for x in win.cols(xa, xb) {
                 plot(x, y);
             }
             i += 2;
@@ -521,13 +545,14 @@ fn cover_to_alpha(cnt: u32) -> u8 {
 /// Plot the coverage of `outer` (minus `inner`, when given — `inner` MUST be a subset of
 /// `outer`, as every ring here is a shrunk copy) over the pixel AABB.
 fn plot_aa(
+    win: Window,
     (x0, y0, x1, y1): (i32, i32, i32, i32),
     outer: &dyn Fn(f64, f64) -> bool,
     inner: Option<&dyn Fn(f64, f64) -> bool>,
     plot: &mut dyn FnMut(i32, i32, u8),
 ) {
-    for y in y0..=y1 {
-        for x in x0..=x1 {
+    for y in win.rows(y0, y1) {
+        for x in win.cols(x0, x1) {
             let mut cnt = cover_convex(x, y, outer);
             if cnt > 0 {
                 if let Some(inn) = inner {
@@ -567,13 +592,13 @@ pub fn stamp_disc_aa(c: Point, sx: Span, sy: Span, mut plot: impl FnMut(i32, i32
         (cx + r).ceil() as i32,
         (cy + r).ceil() as i32,
     );
-    plot_aa(bb, &inside, None, &mut plot);
+    plot_aa(Window::ALL, bb, &inside, None, &mut plot);
 }
 
 /// The Line tool's line (ADR 0094, amended 2026-12-16): the round stamp of `thickness` swept
 /// along the Bresenham line, so the line is as wide at every angle and round at both ends.
 /// Thickness 1 is the plain hairline. Every pixel is plotted once.
-pub fn round_line(a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i32, i32)) {
+pub fn round_line(win: Window, a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i32, i32)) {
     if thickness <= 1 {
         line(a, b, plot);
         return;
@@ -590,16 +615,20 @@ pub fn round_line(a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i32, 
         }
     });
     for (j, (lo, hi)) in rows.into_iter().enumerate() {
-        for x in lo..=hi {
-            plot(x, top + j as i32);
+        let y = top + j as i32;
+        if y < win.y0 || y > win.y1 {
+            continue;
+        }
+        for x in win.cols(lo, hi) {
+            plot(x, y);
         }
     }
 }
 
 /// The anti-aliased twin of [`round_line`], drawn as [`curve_aa`] draws its pieces. Every pixel
 /// is plotted once.
-pub fn round_line_aa(a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32, u8)) {
-    band_aa((a.x as f64, a.y as f64), (b.x as f64, b.y as f64), thickness, plot);
+pub fn round_line_aa(win: Window, a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32, u8)) {
+    band_aa(win, (a.x as f64, a.y as f64), (b.x as f64, b.y as f64), thickness, plot);
 }
 
 /// The round stamp over `span` as one run of pixels, `(lo, hi)` from the anchor, per row.
@@ -615,15 +644,15 @@ fn disc_rows(span: Span) -> Vec<(i32, i32)> {
 /// A straight band from `a` to `b` (pixel coordinates, a whole number is a pixel's center),
 /// `thickness` wide and round at both ends. Coverage falls off over the one pixel around its
 /// edge. An even thickness leans toward +x/+y as the round stamp does.
-fn band_aa(a: (f64, f64), b: (f64, f64), thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+fn band_aa(win: Window, a: (f64, f64), b: (f64, f64), thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
     let t = thickness.max(1);
     let lean = if t % 2 == 0 { 0.5 } else { 0.0 };
     let (a, b) = ((a.0 + lean, a.1 + lean), (b.0 + lean, b.1 + lean));
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let l2 = dx * dx + dy * dy;
     let reach = t as f64 / 2.0 + 0.5;
-    for y in (a.1.min(b.1) - reach).floor() as i32..=(a.1.max(b.1) + reach).ceil() as i32 {
-        for x in (a.0.min(b.0) - reach).floor() as i32..=(a.0.max(b.0) + reach).ceil() as i32 {
+    for y in win.rows((a.1.min(b.1) - reach).floor() as i32, (a.1.max(b.1) + reach).ceil() as i32) {
+        for x in win.cols((a.0.min(b.0) - reach).floor() as i32, (a.0.max(b.0) + reach).ceil() as i32) {
             let (px, py) = (x as f64 - a.0, y as f64 - a.1);
             let k = if l2 > 0.0 { ((px * dx + py * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
             let (ex, ey) = (px - k * dx, py - k * dy);
@@ -744,7 +773,7 @@ pub fn curve(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32)) {
 pub fn curve_aa(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
     if let [p, ..] = pts {
         let p = (p.x as f64 / CURVE_UNIT as f64, p.y as f64 / CURVE_UNIT as f64);
-        band_aa(p, p, thickness, &mut plot);
+        band_aa(Window::ALL, p, p, thickness, &mut plot);
     }
     for s in Cubic::all(pts) {
         // Straight pieces within 1/16 px of the curve, none much longer than the band is wide
@@ -755,7 +784,7 @@ pub fn curve_aa(pts: &[Point], thickness: i32, mut plot: impl FnMut(i32, i32, u8
         let mut a = s.at(0.0);
         for i in 1..=n {
             let b = s.at(i as f64 / n as f64);
-            band_aa(a, b, thickness, &mut plot);
+            band_aa(Window::ALL, a, b, thickness, &mut plot);
             a = b;
         }
     }
@@ -803,7 +832,7 @@ fn aa_box(a: Point, b: Point, rot: f32) -> AaBox {
 
 /// AA Rectangle (axis-aligned or rotated): fill, or a `thickness`-wide inward ring (coverage of
 /// the box minus the box shrunk by `thickness` — the binary inward-band convention).
-pub fn rect_aa(a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+pub fn rect_aa(win: Window, a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
     let g = aa_box(a, b, rot);
     let (cx, cy, sn, cs, bb) = (g.cx, g.cy, g.sn, g.cs, g.bb);
     let box_inside = move |hw: f64, hh: f64| {
@@ -818,16 +847,16 @@ pub fn rect_aa(a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut plo
     let lw = thickness.max(1) as f64;
     let (ihw, ihh) = (g.hw - lw, g.hh - lw);
     if fill || ihw <= 0.0 || ihh <= 0.0 {
-        plot_aa(bb, &outer, None, &mut plot);
+        plot_aa(win, bb, &outer, None, &mut plot);
     } else {
         let inner = box_inside(ihw, ihh);
-        plot_aa(bb, &outer, Some(&inner), &mut plot);
+        plot_aa(win, bb, &outer, Some(&inner), &mut plot);
     }
 }
 
 /// AA Ellipse (axis-aligned or rotated): fill, or a `thickness`-wide inward ring (outer ellipse
 /// minus the ellipse with both semi-axes shrunk by `thickness`).
-pub fn ellipse_aa(a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+pub fn ellipse_aa(win: Window, a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
     let g = aa_box(a, b, rot);
     let (cx, cy, sn, cs, bb) = (g.cx, g.cy, g.sn, g.cs, g.bb);
     let ell_inside = move |hw: f64, hh: f64| {
@@ -842,10 +871,10 @@ pub fn ellipse_aa(a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut 
     let lw = thickness.max(1) as f64;
     let (ihw, ihh) = (g.hw - lw, g.hh - lw);
     if fill || ihw <= 0.0 || ihh <= 0.0 {
-        plot_aa(bb, &outer, None, &mut plot);
+        plot_aa(win, bb, &outer, None, &mut plot);
     } else {
         let inner = ell_inside(ihw, ihh);
-        plot_aa(bb, &outer, Some(&inner), &mut plot);
+        plot_aa(win, bb, &outer, Some(&inner), &mut plot);
     }
 }
 
@@ -854,7 +883,8 @@ pub fn ellipse_aa(a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut 
 /// pixel-center space); "inside at margin m" = signed distance ≥ −m from every edge, so the
 /// outer region is the triangle padded 0.5 outward (matching the rect/ellipse pad) and the ring
 /// inner region is the triangle shrunk by `thickness − 0.5` — both convex.
-pub fn triangle_aa(a: Point, b: Point, rot: f32, tip: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
+#[allow(clippy::too_many_arguments)]
+pub fn triangle_aa(win: Window, a: Point, b: Point, rot: f32, tip: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
     let cx = (a.x + b.x) as f64 / 2.0 + 0.5;
     let cy = (a.y + b.y) as f64 / 2.0 + 0.5;
     let (sn, cs) = crate::util::det_sincos(rot as f64);
@@ -892,10 +922,10 @@ pub fn triangle_aa(a: Point, b: Point, rot: f32, tip: f32, fill: bool, thickness
     let outer = inside_at(-0.5);
     let lw = thickness.max(1) as f64;
     if fill {
-        plot_aa(bb, &outer, None, &mut plot);
+        plot_aa(win, bb, &outer, None, &mut plot);
     } else {
         let inner = inside_at(lw - 0.5);
-        plot_aa(bb, &outer, Some(&inner), &mut plot);
+        plot_aa(win, bb, &outer, Some(&inner), &mut plot);
     }
 }
 
@@ -921,7 +951,7 @@ mod tests {
     #[test]
     fn rect_filled_area() {
         let mut n = 0;
-        rect_filled(Point::new(0, 0), Point::new(2, 1), |_, _| n += 1);
+        rect_filled(Window::ALL, Point::new(0, 0), Point::new(2, 1), |_, _| n += 1);
         assert_eq!(n, 6);
     }
 
@@ -979,11 +1009,11 @@ mod tests {
         use std::collections::HashSet;
         let (a, b) = (Point::new(0, 0), Point::new(30, 18));
         let mut fill: HashSet<(i32, i32)> = HashSet::new();
-        ellipse_filled(a, b, |x, y| {
+        ellipse_filled(Window::ALL, a, b, |x, y| {
             fill.insert((x, y));
         });
         let mut ring: HashSet<(i32, i32)> = HashSet::new();
-        ellipse_outline(a, b, 5, |x, y| {
+        ellipse_outline(Window::ALL, a, b, 5, |x, y| {
             ring.insert((x, y));
         });
         // No outline pixel bulges outside the silhouette, and the outer edge reaches it.
@@ -999,11 +1029,11 @@ mod tests {
         use std::collections::HashSet;
         let (a, b) = (Point::new(0, 0), Point::new(20, 12));
         let mut fill: HashSet<(i32, i32)> = HashSet::new();
-        ellipse_filled(a, b, |x, y| {
+        ellipse_filled(Window::ALL, a, b, |x, y| {
             fill.insert((x, y));
         });
         let mut ring: HashSet<(i32, i32)> = HashSet::new();
-        ellipse_outline(a, b, 99, |x, y| {
+        ellipse_outline(Window::ALL, a, b, 99, |x, y| {
             ring.insert((x, y));
         });
         assert_eq!(fill, ring, "a thickness past the radius fills the exact shape (no center pinhole)");
@@ -1057,13 +1087,13 @@ mod tests {
     fn round_line_aa_horizontal_matches_the_binary_band() {
         // A horizontal w1 line: the center row is full, the rows above/below empty (no smear on
         // the axis).
-        let m = covers(|p| round_line_aa(Point::new(2, 5), Point::new(9, 5), 1, |x, y, cv| p(x, y, cv)));
+        let m = covers(|p| round_line_aa(Window::ALL, Point::new(2, 5), Point::new(9, 5), 1, |x, y, cv| p(x, y, cv)));
         for x in 2..=9 {
             assert_eq!(m.get(&(x, 5)).copied(), Some(255), "center row full at x={x}");
         }
         assert!(m.get(&(5, 4)).is_none() && m.get(&(5, 6)).is_none(), "w1 stays one row on-axis");
         // The diagonal case does anti-alias.
-        let d = covers(|p| round_line_aa(Point::new(0, 0), Point::new(9, 6), 1, |x, y, cv| p(x, y, cv)));
+        let d = covers(|p| round_line_aa(Window::ALL, Point::new(0, 0), Point::new(9, 6), 1, |x, y, cv| p(x, y, cv)));
         assert!(d.values().any(|&c| c > 0 && c < 255), "diagonal line has partial rim coverage");
     }
 
@@ -1082,7 +1112,7 @@ mod tests {
                     swept.insert((x, y));
                 }));
                 let mut got = Vec::new();
-                round_line(a, b, t, |x, y| got.push((x, y)));
+                round_line(Window::ALL, a, b, t, |x, y| got.push((x, y)));
                 let set: BTreeSet<_> = got.iter().copied().collect();
                 assert_eq!(set.len(), got.len(), "width {t} to {dx},{dy}: a pixel twice");
                 assert_eq!(set, swept, "width {t} to {dx},{dy}");
@@ -1093,9 +1123,9 @@ mod tests {
     #[test]
     fn rect_aa_axis_aligned_full_set_is_the_binary_rect() {
         let (a, b) = (Point::new(3, 4), Point::new(12, 9));
-        let m = covers(|p| rect_aa(a, b, 0.0, true, 1, |x, y, cv| p(x, y, cv)));
+        let m = covers(|p| rect_aa(Window::ALL, a, b, 0.0, true, 1, |x, y, cv| p(x, y, cv)));
         let mut hard = std::collections::HashSet::new();
-        rect_filled(a, b, |x, y| {
+        rect_filled(Window::ALL, a, b, |x, y| {
             hard.insert((x, y));
         });
         let full: std::collections::HashSet<(i32, i32)> =
@@ -1106,8 +1136,8 @@ mod tests {
     #[test]
     fn rect_aa_ring_is_hollow_and_inside_the_fill() {
         let (a, b) = (Point::new(2, 2), Point::new(17, 12));
-        let fill = covers(|p| rect_aa(a, b, 0.3, true, 1, |x, y, cv| p(x, y, cv)));
-        let ring = covers(|p| rect_aa(a, b, 0.3, false, 2, |x, y, cv| p(x, y, cv)));
+        let fill = covers(|p| rect_aa(Window::ALL, a, b, 0.3, true, 1, |x, y, cv| p(x, y, cv)));
+        let ring = covers(|p| rect_aa(Window::ALL, a, b, 0.3, false, 2, |x, y, cv| p(x, y, cv)));
         for (p, &c) in &ring {
             let f = fill.get(p).copied().unwrap_or(0);
             assert!(f >= c, "ring coverage exceeds fill coverage at {p:?} ({c} > {f})");
@@ -1120,9 +1150,9 @@ mod tests {
     #[test]
     fn ellipse_aa_brackets_the_binary_ellipse() {
         let (a, b) = (Point::new(0, 0), Point::new(18, 10));
-        let m = covers(|p| ellipse_aa(a, b, 0.0, true, 1, |x, y, cv| p(x, y, cv)));
+        let m = covers(|p| ellipse_aa(Window::ALL, a, b, 0.0, true, 1, |x, y, cv| p(x, y, cv)));
         let mut hard = std::collections::HashSet::new();
-        ellipse_filled(a, b, |x, y| {
+        ellipse_filled(Window::ALL, a, b, |x, y| {
             hard.insert((x, y));
         });
         for p in &hard {
@@ -1134,11 +1164,11 @@ mod tests {
     #[test]
     fn triangle_aa_fills_solid_and_rings_hollow() {
         let (a, b) = (Point::new(2, 2), Point::new(20, 16));
-        let fill = covers(|p| triangle_aa(a, b, 0.0, 0.0, true, 1, |x, y, cv| p(x, y, cv)));
+        let fill = covers(|p| triangle_aa(Window::ALL, a, b, 0.0, 0.0, true, 1, |x, y, cv| p(x, y, cv)));
         // The centroid region is fully covered; the rim anti-aliases.
         assert_eq!(fill.get(&(11, 12)).copied(), Some(255), "deep interior is full");
         assert!(fill.values().any(|&c| c > 0 && c < 255), "no partial rim coverage");
-        let ring = covers(|p| triangle_aa(a, b, 0.0, 0.0, false, 2, |x, y, cv| p(x, y, cv)));
+        let ring = covers(|p| triangle_aa(Window::ALL, a, b, 0.0, 0.0, false, 2, |x, y, cv| p(x, y, cv)));
         assert!(!ring.contains_key(&(11, 12)), "ring interior must be hollow");
         for (p, &c) in &ring {
             let f = fill.get(p).copied().unwrap_or(0);
@@ -1151,9 +1181,9 @@ mod tests {
         // Two evaluations must agree bit-for-bit (det_sincos + fixed-order f64 — no libm).
         let run = || {
             let mut v = Vec::new();
-            rect_aa(Point::new(3, 3), Point::new(20, 16), 0.3, false, 2, |x, y, c| v.push((x, y, c)));
-            ellipse_aa(Point::new(3, 3), Point::new(20, 16), 0.3, true, 1, |x, y, c| v.push((x, y, c)));
-            triangle_aa(Point::new(3, 3), Point::new(20, 18), 0.3, 0.4, true, 1, |x, y, c| v.push((x, y, c)));
+            rect_aa(Window::ALL, Point::new(3, 3), Point::new(20, 16), 0.3, false, 2, |x, y, c| v.push((x, y, c)));
+            ellipse_aa(Window::ALL, Point::new(3, 3), Point::new(20, 16), 0.3, true, 1, |x, y, c| v.push((x, y, c)));
+            triangle_aa(Window::ALL, Point::new(3, 3), Point::new(20, 18), 0.3, 0.4, true, 1, |x, y, c| v.push((x, y, c)));
             v
         };
         assert_eq!(run(), run());
@@ -1164,11 +1194,11 @@ mod tests {
         use std::collections::HashSet;
         let (a, b) = (Point::new(0, 0), Point::new(24, 20));
         let mut fill: HashSet<(i32, i32)> = HashSet::new();
-        triangle_filled(a, b, 0.0, 0.0, |x, y| {
+        triangle_filled(Window::ALL, a, b, 0.0, 0.0, |x, y| {
             fill.insert((x, y));
         });
         let mut ring: HashSet<(i32, i32)> = HashSet::new();
-        triangle_outline(a, b, 0.0, 0.0, 4, |x, y| {
+        triangle_outline(Window::ALL, a, b, 0.0, 0.0, 4, |x, y| {
             ring.insert((x, y));
         });
         assert!(!ring.is_empty());
@@ -1185,7 +1215,7 @@ mod tests {
     fn ellipse_outline_is_hollow() {
         use std::collections::HashSet;
         let mut set: HashSet<(i32, i32)> = HashSet::new();
-        ellipse_outline(Point::new(0, 0), Point::new(20, 12), 1, |x, y| {
+        ellipse_outline(Window::ALL, Point::new(0, 0), Point::new(20, 12), 1, |x, y| {
             set.insert((x, y));
         });
         assert!(!set.contains(&(10, 6)), "interior center should be hollow");
@@ -1196,7 +1226,7 @@ mod tests {
     fn polygon_triangle_fills() {
         let tri = [Point::new(0, 0), Point::new(4, 0), Point::new(0, 4)];
         let mut n = 0;
-        polygon_filled(&tri, |_, _| n += 1);
+        polygon_filled(Window::ALL, &tri, |_, _| n += 1);
         assert!(n > 5);
     }
 }

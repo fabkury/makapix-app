@@ -1381,7 +1381,7 @@ mod tests {
         let mut c = StrokeCoat::new(rect(), ctx(ToolKind::Eraser));
         c.segment(None, Point::new(4, 8), Point::new(20, 8));
         let shape = c.shape().unwrap();
-        let sel = Mask::from_plot(32, 32, |plot| crate::raster::rect_filled(Point::new(0, 0), Point::new(9, 31), plot));
+        let sel = Mask::from_plot(32, 32, |plot| crate::raster::rect_filled(crate::raster::Window::ALL, Point::new(0, 0), Point::new(9, 31), plot));
         let clipped = StrokeCoat::from_shape(rect(), ctx(ToolKind::Eraser), &shape, Some(&sel));
         assert_eq!(clipped.cover_at(6, 8), 255);
         assert_eq!(clipped.cover_at(12, 8), 0, "outside the live selection");

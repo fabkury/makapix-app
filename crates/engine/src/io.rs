@@ -1875,7 +1875,7 @@ mod tests {
         let mut doc = Document::new(40, 24);
         let st = doc.storage();
         let shape = Mask::from_plot(st.w as u32, st.h as u32, |p| {
-            crate::raster::rect_filled(crate::geom::Point::new(3, 4), crate::geom::Point::new(20, 18), p)
+            crate::raster::rect_filled(crate::raster::Window::ALL, crate::geom::Point::new(3, 4), crate::geom::Point::new(20, 18), p)
         });
         doc.selection = Some(Arc::new(shape));
         let back = load_from_bytes(&save_to_bytes(&doc)).unwrap();

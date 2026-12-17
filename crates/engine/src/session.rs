@@ -1486,7 +1486,7 @@ impl Session {
         // AA (ADR 0008): preview through the SAME coverage dispatch the commit uses
         // (tool::shape_cover_aa + tool::cover_color), so preview == commit per pixel.
         if self.settings.aa {
-            tool::shape_cover_aa(self.tool, a, b, rot, self.triangle_tip, fill, self.settings.line_width, &mut |x, y, c| {
+            tool::shape_cover_aa(crate::raster::Window::ALL, self.tool, a, b, rot, self.triangle_tip, fill, self.settings.line_width, &mut |x, y, c| {
                 if let Some(src) = tool::cover_color(color, c) {
                     buf.blend_over(x, y, src);
                 }
@@ -1496,9 +1496,9 @@ impl Session {
         // The Triangle carries its own rotation + apex skew through one path.
         if self.tool == ToolKind::Triangle {
             if fill {
-                crate::raster::triangle_filled(a, b, rot, self.triangle_tip, |x, y| buf.blend_over(x, y, color));
+                crate::raster::triangle_filled(crate::raster::Window::ALL, a, b, rot, self.triangle_tip, |x, y| buf.blend_over(x, y, color));
             } else {
-                crate::raster::triangle_outline(a, b, rot, self.triangle_tip, lw, |x, y| buf.blend_over(x, y, color));
+                crate::raster::triangle_outline(crate::raster::Window::ALL, a, b, rot, self.triangle_tip, lw, |x, y| buf.blend_over(x, y, color));
             }
             return;
         }
@@ -1510,24 +1510,24 @@ impl Session {
                 _ => None,
             };
             if let Some(k) = k {
-                crate::raster::rotated_shape(a, b, rot, k, fill, lw, |x, y| buf.blend_over(x, y, color));
+                crate::raster::rotated_shape(crate::raster::Window::ALL, a, b, rot, k, fill, lw, |x, y| buf.blend_over(x, y, color));
                 return;
             }
         }
         match self.tool {
-            ToolKind::Line => crate::raster::round_line(a, b, lw, |x, y| buf.blend_over(x, y, color)),
+            ToolKind::Line => crate::raster::round_line(crate::raster::Window::ALL, a, b, lw, |x, y| buf.blend_over(x, y, color)),
             ToolKind::Rectangle => {
                 if fill {
-                    crate::raster::rect_filled(a, b, |x, y| buf.blend_over(x, y, color));
+                    crate::raster::rect_filled(crate::raster::Window::ALL, a, b, |x, y| buf.blend_over(x, y, color));
                 } else {
-                    crate::raster::rect_outline(a, b, lw, |x, y| buf.blend_over(x, y, color));
+                    crate::raster::rect_outline(crate::raster::Window::ALL, a, b, lw, |x, y| buf.blend_over(x, y, color));
                 }
             }
             ToolKind::Ellipse => {
                 if fill {
-                    crate::raster::ellipse_filled(a, b, |x, y| buf.blend_over(x, y, color));
+                    crate::raster::ellipse_filled(crate::raster::Window::ALL, a, b, |x, y| buf.blend_over(x, y, color));
                 } else {
-                    crate::raster::ellipse_outline(a, b, lw, |x, y| buf.blend_over(x, y, color));
+                    crate::raster::ellipse_outline(crate::raster::Window::ALL, a, b, lw, |x, y| buf.blend_over(x, y, color));
                 }
             }
             _ => {}
@@ -1771,12 +1771,12 @@ impl Session {
         if let Some(stroke) = &self.stroke {
             let (a, b) = (stroke.start, stroke.last);
             let shape = match self.tool {
-                ToolKind::SelectRect => Some(Mask::from_plot(w, h, |p| crate::raster::rect_filled(a, b, p))),
-                ToolKind::SelectEllipse => Some(Mask::from_plot(w, h, |p| crate::raster::ellipse_filled(a, b, p))),
+                ToolKind::SelectRect => Some(Mask::from_plot(w, h, |p| crate::raster::rect_filled(crate::raster::Window::ALL, a, b, p))),
+                ToolKind::SelectEllipse => Some(Mask::from_plot(w, h, |p| crate::raster::ellipse_filled(crate::raster::Window::ALL, a, b, p))),
                 ToolKind::SelectCircle => Some(Mask::from_plot(w, h, |p| crate::raster::circle_filled(a, b, p))),
                 ToolKind::SelectPoly | ToolKind::SelectFree => {
                     let path = stroke.path.clone();
-                    Some(Mask::from_plot(w, h, |p| crate::raster::polygon_filled(&path, p)))
+                    Some(Mask::from_plot(w, h, |p| crate::raster::polygon_filled(crate::raster::Window::ALL, &path, p)))
                 }
                 _ => None,
             };
@@ -3315,15 +3315,15 @@ impl Session {
             ToolKind::SelectRect | ToolKind::SelectEllipse | ToolKind::SelectCircle => {
                 let kind = stroke.tool;
                 let shape = Mask::from_plot(sw, sh, |plot| match kind {
-                    ToolKind::SelectRect => crate::raster::rect_filled(start, last, plot),
-                    ToolKind::SelectEllipse => crate::raster::ellipse_filled(start, last, plot),
+                    ToolKind::SelectRect => crate::raster::rect_filled(crate::raster::Window::ALL, start, last, plot),
+                    ToolKind::SelectEllipse => crate::raster::ellipse_filled(crate::raster::Window::ALL, start, last, plot),
                     _ => crate::raster::circle_filled(start, last, plot),
                 });
                 self.combine_selection(&shape, self.selection_mode);
             }
             ToolKind::SelectPoly | ToolKind::SelectFree => {
                 let path = stroke.path.clone();
-                let shape = Mask::from_plot(sw, sh, |plot| crate::raster::polygon_filled(&path, plot));
+                let shape = Mask::from_plot(sw, sh, |plot| crate::raster::polygon_filled(crate::raster::Window::ALL, &path, plot));
                 self.combine_selection(&shape, self.selection_mode);
             }
             ToolKind::SelectByColor => {

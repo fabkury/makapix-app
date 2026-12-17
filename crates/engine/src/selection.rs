@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn invert_twice_identity() {
-        let mut m = Mask::from_plot(16, 16, |p| raster::rect_filled(Point::new(2, 2), Point::new(5, 5), p));
+        let mut m = Mask::from_plot(16, 16, |p| raster::rect_filled(crate::raster::Window::ALL, Point::new(2, 2), Point::new(5, 5), p));
         let before = m.count();
         m.invert();
         m.invert();
@@ -409,8 +409,8 @@ mod tests {
 
     #[test]
     fn combine_modes() {
-        let a = Mask::from_plot(16, 16, |p| raster::rect_filled(Point::new(0, 0), Point::new(7, 7), p));
-        let b = Mask::from_plot(16, 16, |p| raster::rect_filled(Point::new(4, 4), Point::new(11, 11), p));
+        let a = Mask::from_plot(16, 16, |p| raster::rect_filled(crate::raster::Window::ALL, Point::new(0, 0), Point::new(7, 7), p));
+        let b = Mask::from_plot(16, 16, |p| raster::rect_filled(crate::raster::Window::ALL, Point::new(4, 4), Point::new(11, 11), p));
         let mut u = a.clone();
         u.combine(&b, CombineMode::Add);
         assert_eq!(u.count(), 64 + 64 - 16);
@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn words_roundtrip_and_reject_bad_length() {
-        let mut m = Mask::from_plot(20, 12, |p| raster::rect_filled(Point::new(2, 1), Point::new(9, 7), p));
+        let mut m = Mask::from_plot(20, 12, |p| raster::rect_filled(crate::raster::Window::ALL, Point::new(2, 1), Point::new(9, 7), p));
         m.set(0, 0, true);
         let words = m.as_words().to_vec();
         let back = Mask::from_words(20, 12, words).expect("valid word count round-trips");

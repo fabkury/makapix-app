@@ -35,6 +35,7 @@ release gates until the fix lands.
 | 2026-10-04 | 10 workers, `night`, HEAD `9a417ba0`, 9-h overnight burst on all five targets (actions 162 min, loader 135, import 108, envelope 81, webp 54), full budgets, cmin | 3.45M execs, 3749 edges, **0 findings**; `fuzz_mkpx_open`: 7.57M execs, **3802 edges**, **0 findings**; webp: 11.1M execs, 848 edges, 0 findings | 2.55M execs, **13400 edges**, **0 crashes**, 0 timeouts (3 slow-unit notes); import: 17.0M execs, **11054 edges**, **0 findings** |
 | 2026-10-19 | 8 workers, `day1019`, HEAD `3d933a48` (no engine change since `night`), daytime companion: actions 90 min + loader 60 min, full budgets, no cmin | 1.17M execs, 3748 edges, **0 findings** | 1.00M execs, **13410 edges**, **0 crashes**, 0 timeouts (4 slow-unit notes) |
 | 2026-12-10 | 8 workers, `day1210`, HEAD `60ca662e`, first run since `day1019`: 55 engine commits in between (Live layers, Effects, mask and sprite verbs, hidden frames, the v11 format). Actions 80 min + loader 40 min, full budgets, no cmin. The loader ran with the v11 gate off, so the `LYRX` reader is not covered by this run; edge counts are not comparable with earlier rows (the instrumented binary grew) | 755k execs, 3958 edges, **0 findings** | 1.23M execs, **21077 edges**, **0 crashes**, 0 timeouts, 0 new slow-unit notes |
+| 2026-12-16 | 14 workers, `night1216`, HEAD `6fc0a38f`, 9-h overnight burst on all five targets after 4096-px canvases, smaller copies and the Curve tool landed, harness widened for them the same evening (actions 210 min, import 120, loader 120, envelope 60, webp 30), full budgets, cmin. Loader with the v11 gate off, as in `day1210` | 4.53M execs, **4355 edges**, **0 findings**; `fuzz_mkpx_open`: 6.25M execs, **4214 edges**, **0 findings**; webp: 6.37M execs, 848 edges, 0 findings | 5.21M execs, **23364 edges**, **0 crashes**, **1 timeout** → FZ-10 (4 slow-unit notes, same cause); import: 4.80M execs, **12043 edges**, 0 findings (1 slow-unit note: a 4096-px BMP import, 3 s instrumented, benign) |
 
 Post-FZ-4, a 30-minute actions soak (4.41M execs) reached a new coverage high for that
 target — 6948 edges, above both the 6947 of the run that found FZ-4 and the 6940 of the
@@ -701,6 +702,31 @@ too large, so an ordinary Open should not get there (read from the code, not tri
 **Fix:** the decoder refuses a picture without pixels, as it does other unreadable files. Importing
 one used to add an empty frame. **Regression test:** `a_picture_without_pixels_does_not_decode`
 (codec tests), verified to fail without the fix.
+
+---
+
+## FZ-10 — a Live shape much larger than the canvas takes seconds to minutes to draw (FIXED 2026-12-17)
+
+**Found:** 2026-12-16, `fuzz_session_actions`, run `night1216`. One timeout and all four slow-unit
+notes of the run, one cause: `ShapeKeepLive`, then `ScaleLayer` several times.
+**Oracle:** timeout. Earlier timeouts were harness limits; this one was not.
+
+**Root cause.** Scaling a Live shape scales its settings, up to corners at ±8192. Drawing it
+(`tool::draw_shape`) walked the figure's whole box, up to 16384x16384 pixels, and dropped what fell
+outside the canvas. Measured on the workstation, release build, 128x128 canvas, figure at the limit:
+1-2 s crisp, 24-79 s with smooth edges; a smooth ellipse enlarged 16 times took 0.7 s.
+**Reachability:** the Live layers beta: enlarging a Shape layer far past the canvas, every step of the
+drag included. A v11 file with such a shape and a Transform effect is drawn on display, so a crafted
+file should have been able to do it too (read from the code, not tried). Opening a file draws no shape.
+
+**Fix.** The figure rasterizers take a `raster::Window` and visit only the pixels that can land on the
+canvas, themselves or mirrored. Output is pixel-identical. The 79 s case takes 0.17 s. Under Wrap
+any distance can land on the canvas, so there a filled figure is settled by one canvas's worth
+around its center when that covers everything.
+**Regression test:** `a_huge_figure_is_drawn_through_its_window` (tool.rs) compares every figure kind,
+fill, width, angle, mirror, wrap and edge mode with the unwindowed drawing, and counts the pixels
+visited; verified to fail with the window off and with the mirror left out of it.
+**Left as is:** an outline with smooth edges, Wrap on, enlarged about 100 times still takes minutes.
 
 ---
 
