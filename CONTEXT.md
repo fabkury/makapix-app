@@ -139,7 +139,7 @@ _Avoid_: ditto, history (that is Undo), macro, replay (that is the Journal's)
 
 **Anti-alias (AA)**:
 A single app-wide toggle (default off) that gives the round Brush, the shape tools (Line,
-Rectangle, Ellipse, Triangle), the round Eraser, and the round Blur brush smooth
+Rectangle, Ellipse, Triangle), the round Eraser, and the round Blur, Dodge and Burn brushes smooth
 fractional-coverage edges instead of hard pixel steps. Crisp, not fuzzy — the edge is exact, only its boundary pixels are
 partial. Pencil, Bucket, Gradient, and the Square brush always stay hard, and a size-1 brush
 stays a single hard pixel even with AA on.
