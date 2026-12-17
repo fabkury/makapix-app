@@ -1,5 +1,5 @@
 //! AA-OFF pin suite: literal layer-hash snapshots of every tool path the AA feature touches
-//! (round/square Brush, Eraser via mouse and precision pen, Line/Rect/Ellipse/Triangle in
+//! (round/square Brush, Dodge/Burn, Eraser via mouse and precision pen, Line/Rect/Ellipse/Triangle in
 //! fill/outline × axis-aligned/rotated). The AA work (docs/aa-brush/DESIGN.md, ADR 0008) must
 //! keep AA-OFF output bit-identical — these hashes are the machine check. If one ever changes,
 //! the change IS the bug; do not re-pin without a deliberate, announced behavior change.
@@ -76,6 +76,26 @@ const PINS: &[(&str, &str, &str)] = &[
         "eraser_precision_pen",
         "NewDocument(24,24)\nSetPrimaryColor(#0000FFFF); SelectAll(); FillSelection(); SelectNone()\nSelectTool(Eraser); SetBrushShape(Round); SetBrushSize(3)\nSetCursor(3,3); CursorPenDown(); CursorStrokeBegin(); MoveCursor(9,4); CursorStrokeEnd(); CursorPenUp()",
         "d4a82079ccdda3d562f4bf47fe762225",
+    ),
+    (
+        "dodge_round5",
+        "NewDocument(24,24)\nSetPrimaryColor(#64961EC0); SelectAll(); FillSelection(); SelectNone()\nSelectTool(Dodge); SetIntensity(128); SetBrushShape(Round); SetBrushSize(5)\nStroke([(4,4),(16,10),(19,19)])",
+        "f3bafee3e33f64374258968273cd288d",
+    ),
+    (
+        "burn_round5",
+        "NewDocument(24,24)\nSetPrimaryColor(#64961EC0); SelectAll(); FillSelection(); SelectNone()\nSelectTool(Burn); SetIntensity(128); SetBrushShape(Round); SetBrushSize(5)\nStroke([(4,4),(16,10),(19,19)])",
+        "7c0c6fca52ba108f74035fd42e275671",
+    ),
+    (
+        "dodge_square4",
+        "NewDocument(24,24)\nSetPrimaryColor(#64961EC0); SelectAll(); FillSelection(); SelectNone()\nSelectTool(Dodge); SetIntensity(128); SetBrushShape(Square); SetBrushSize(4)\nStroke([(4,4),(16,10)])",
+        "4780c751b0dc32d9f4ab704735051be5",
+    ),
+    (
+        "burn_round1",
+        "NewDocument(24,24)\nSetPrimaryColor(#64961EC0); SelectAll(); FillSelection(); SelectNone()\nSelectTool(Burn); SetIntensity(128); SetBrushShape(Round); SetBrushSize(1)\nStroke([(1,1),(2,1),(2,2),(3,2),(3,3)])",
+        "ead85b376cb6ee04e078af2c38b3398a",
     ),
     (
         "line_w1",
