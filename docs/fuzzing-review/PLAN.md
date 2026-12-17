@@ -247,3 +247,5 @@ after W2.
   with the format off, and the v10 copy of its document loads. Three seeds cover every Live and
   Effect kind. Checked on fixed inputs only (all seeds and the saved corpus pass; each new oracle
   fires when broken on purpose); not fuzzed yet, by user decision. `fuzz_mkpx_open` stays v10 only.
+- 2026-12-17: the open half of FZ-10 is fixed (hollow smooth figures under Wrap), so the next loader
+  run should not report it. No fuzz run since the fix.

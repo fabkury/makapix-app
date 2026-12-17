@@ -26,6 +26,119 @@ impl Window {
     }
 }
 
+/// A convex region (half-planes or an ellipse), for telling from its geometry which pixels of a
+/// row need no test: under Wrap a figure of 16384x16384 pixels has no [`Window`] to cut it down
+/// to, and testing each of them takes minutes [fuzz FZ-10]. The answers leave a margin of a pixel
+/// or more, so rounding can never make them disagree with the exact test, which keeps the pixels
+/// near an edge. Ranges are inclusive; an empty one has its ends swapped.
+enum Region {
+    /// `a*x + b*y >= c` for each, `(a, b)` of length 1.
+    Planes(Vec<(f64, f64, f64)>),
+    Ellipse { cx: f64, cy: f64, sn: f64, cs: f64, hw: f64, hh: f64 },
+}
+
+const NOWHERE: (i32, i32) = (i32::MAX, i32::MIN);
+
+impl Region {
+    /// The box of half-sides `hw`, `hh` turned about its center.
+    fn turned_box(cx: f64, cy: f64, sn: f64, cs: f64, hw: f64, hh: f64) -> Region {
+        let (u, v) = (cs * cx + sn * cy, -sn * cx + cs * cy);
+        Region::Planes(vec![(cs, sn, u - hw), (-cs, -sn, -u - hw), (-sn, cs, v - hh), (sn, -cs, -v - hh)])
+    }
+
+    /// The x range of the region on the horizontal line `y`.
+    fn chord(&self, y: f64) -> Option<(f64, f64)> {
+        match self {
+            Region::Planes(planes) => {
+                let (mut lo, mut hi) = (f64::MIN, f64::MAX);
+                for &(a, b, c) in planes {
+                    let k = c - b * y;
+                    if a > 1e-10 {
+                        lo = lo.max(k / a);
+                    } else if a < -1e-10 {
+                        hi = hi.min(k / a);
+                    } else if k > 0.0 {
+                        return None;
+                    }
+                }
+                (lo <= hi).then_some((lo, hi))
+            }
+            &Region::Ellipse { cx, cy, sn, cs, hw, hh } => {
+                let v = y - cy;
+                let (p, q) = (1.0 / (hw * hw), 1.0 / (hh * hh));
+                let a = cs * cs * p + sn * sn * q;
+                let d = a - v * v * p * q;
+                if d < 0.0 {
+                    return None;
+                }
+                let (mid, half) = (cx - cs * sn * v * (p - q) / a, d.sqrt() / a);
+                Some((mid - half, mid + half))
+            }
+        }
+    }
+
+    /// Pixels of row `y` (squares from their index to the next) that lie wholly inside.
+    fn deep(&self, y: i32) -> (i32, i32) {
+        match (self.chord(y as f64), self.chord(y as f64 + 1.0)) {
+            (Some(a), Some(b)) => ((a.0.max(b.0) + 1.0).ceil() as i32, (a.1.min(b.1) - 2.0).floor() as i32),
+            _ => NOWHERE,
+        }
+    }
+
+    /// Pixels of row `y` that may touch the region: every other one lies wholly outside.
+    fn reach(&self, y: i32) -> (i32, i32) {
+        let (y0, y1) = (y as f64, y as f64 + 1.0);
+        let ends = match self {
+            // A pixel's corner is less than 2 from all of it, so it is in the region grown by 2.
+            Region::Planes(planes) => Region::Planes(planes.iter().map(|&(a, b, c)| (a, b, c - 2.0)).collect()).chord(y0),
+            &Region::Ellipse { cy, sn, cs, hw, hh, .. } => {
+                let top = (sn * sn * hw * hw + cs * cs * hh * hh).sqrt();
+                // The heights of the leftmost and rightmost points, either side of the center.
+                let side = cs * sn * (hw * hw - hh * hh) / (cs * cs * hw * hw + sn * sn * hh * hh).sqrt();
+                let inner = top * (1.0 - 1e-12);
+                let (lo, hi) = (y0.max(cy - inner), y1.min(cy + inner));
+                if y0 > cy + top + 1.0 || y1 < cy - top - 1.0 {
+                    None
+                } else {
+                    [lo, hi, cy - side, cy + side]
+                        .into_iter()
+                        .filter_map(|v| self.chord(v.max(lo.min(hi)).min(hi.max(lo)).max(cy - inner).min(cy + inner)))
+                        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+                }
+            }
+        };
+        ends.map_or(NOWHERE, |(lo, hi)| ((lo.floor() as i32).saturating_sub(2), (hi.ceil() as i32).saturating_add(2)))
+    }
+
+    /// Pixels of row `y` whose center index (`x`, `y`) lies inside by a pixel or more sideways.
+    fn within(&self, y: i32) -> (i32, i32) {
+        self.chord(y as f64).map_or(NOWHERE, |(lo, hi)| ((lo + 1.0).ceil() as i32, (hi - 1.0).floor() as i32))
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests set this to draw by the exact test alone and compare.
+    static TEST_EVERY_PIXEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+fn test_every_pixel() -> bool {
+    #[cfg(test)]
+    return TEST_EVERY_PIXEL.with(|t| t.get());
+    #[cfg(not(test))]
+    false
+}
+
+/// Call `f` for `x0..=x1` without the pixels of `hole`.
+fn each_outside(hole: (i32, i32), cols: std::ops::RangeInclusive<i32>, mut f: impl FnMut(i32)) {
+    let (x0, x1) = (*cols.start(), *cols.end());
+    if hole.0 > hole.1 || test_every_pixel() {
+        cols.for_each(f);
+        return;
+    }
+    (x0..=x1.min(hole.0.saturating_sub(1))).for_each(&mut f);
+    (x0.max(hole.1.saturating_add(1))..=x1).for_each(&mut f);
+}
+
 /// Bresenham line from `a` to `b`, inclusive of both endpoints.
 pub fn line(a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
     let (mut x0, mut y0) = (a.x, a.y);
@@ -368,8 +481,26 @@ pub fn triangle_outline(win: Window, a: Point, b: Point, rot: f32, tip: f32, thi
     let (l01, l12, l20) = (len(0, 1), len(1, 2), len(2, 0));
     let (x0, x1) = (v.iter().map(|p| p.x).min().unwrap(), v.iter().map(|p| p.x).max().unwrap());
     let (y0, y1) = (v.iter().map(|p| p.y).min().unwrap(), v.iter().map(|p| p.y).max().unwrap());
+    // Deeper than the ring is wide: nothing to draw there.
+    let orient = {
+        let e = |i: usize| (vf[i].0 as f64, vf[i].1 as f64);
+        let (p, q, r) = (e(0), e(1), e(2));
+        if (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0) >= 0.0 { 1.0 } else { -1.0 }
+    };
+    let hollow = Region::Planes(
+        [(0, 1), (1, 2), (2, 0)]
+            .into_iter()
+            .map(|(i, j)| {
+                let (ox, oy) = (vf[i].0 as f64, vf[i].1 as f64);
+                let (ex, ey) = (vf[j].0 as f64 - ox, vf[j].1 as f64 - oy);
+                let l = (ex * ex + ey * ey).sqrt().max(1e-6);
+                let (a, b) = (-orient * ey / l, orient * ex / l);
+                (a, b, a * ox + b * oy + lw as f64 + 1.0)
+            })
+            .collect(),
+    );
     for y in win.rows(y0, y1) {
-        for x in win.cols(x0, x1) {
+        each_outside(hollow.within(y), win.cols(x0, x1), |x| {
             let (px, py) = (x as f32, y as f32);
             // Signed edge functions: |value| / edge_length = perpendicular distance to that edge.
             let cross = |i: usize, j: usize| (vf[j].0 - vf[i].0) * (py - vf[i].1) - (vf[j].1 - vf[i].1) * (px - vf[i].0);
@@ -378,7 +509,7 @@ pub fn triangle_outline(win: Window, a: Point, b: Point, rot: f32, tip: f32, thi
             if inside && (e0.abs() / l01).min(e1.abs() / l12).min(e2.abs() / l20) < lw {
                 plot(x, y);
             }
-        }
+        });
     }
 }
 
@@ -421,8 +552,23 @@ pub fn rotated_shape(
     let ay = sn.abs() * hw + cs.abs() * hh;
     let (x0, x1) = ((cx - ax).floor() as i32, (cx + ax).ceil() as i32);
     let (y0, y1) = ((cy - ay).floor() as i32, (cy + ay).ceil() as i32);
+    // Deeper than the ring is wide: nothing to draw there. For the ellipse the distance below is
+    // at least `lw` wherever `1 - q >= lw * 2 / (short half-axis)`, a smaller ellipse like it.
+    let (dcx, dcy, dsn, dcs) = (cx as f64, cy as f64, sn as f64, cs as f64);
+    let hollow = if fill {
+        None
+    } else if kind == 0 {
+        let (w, h) = ((hw - lw) as f64 - 1.0, (hh - lw) as f64 - 1.0);
+        (w > 0.0 && h > 0.0).then(|| Region::turned_box(dcx, dcy, dsn, dcs, w, h))
+    } else {
+        let k = 1.0 - 2.0 * lw as f64 / hw.min(hh) as f64 - 1e-3;
+        (k > 0.0).then(|| {
+            let k = k.sqrt();
+            Region::Ellipse { cx: dcx, cy: dcy, sn: dsn, cs: dcs, hw: hw as f64 * k, hh: hh as f64 * k }
+        })
+    };
     for y in win.rows(y0, y1) {
-        for x in win.cols(x0, x1) {
+        each_outside(hollow.as_ref().map_or(NOWHERE, |h| h.within(y)), win.cols(x0, x1), |x| {
             let (dx, dy) = (x as f32 - cx, y as f32 - cy);
             let lx = cs * dx + sn * dy; // R(-rot)·(P - C)
             let ly = -sn * dx + cs * dy;
@@ -450,7 +596,7 @@ pub fn rotated_shape(
             if hit {
                 plot(x, y);
             }
-        }
+        });
     }
 }
 
@@ -543,16 +689,34 @@ fn cover_to_alpha(cnt: u32) -> u8 {
 }
 
 /// Plot the coverage of `outer` (minus `inner`, when given — `inner` MUST be a subset of
-/// `outer`, as every ring here is a shrunk copy) over the pixel AABB.
+/// `outer`, as every ring here is a shrunk copy) over the pixel AABB. `shape` is the geometry of
+/// the same two regions, to settle whole runs of pixels without sampling them.
 fn plot_aa(
     win: Window,
     (x0, y0, x1, y1): (i32, i32, i32, i32),
     outer: &dyn Fn(f64, f64) -> bool,
     inner: Option<&dyn Fn(f64, f64) -> bool>,
+    shape: Option<(Region, Option<Region>)>,
     plot: &mut dyn FnMut(i32, i32, u8),
 ) {
+    let shape = shape.filter(|_| !test_every_pixel());
     for y in win.rows(y0, y1) {
-        for x in win.cols(x0, x1) {
+        let (mut x0, mut x1) = (x0, x1);
+        let (mut full, mut hole, mut rim) = (NOWHERE, NOWHERE, NOWHERE);
+        if let Some((o, i)) = &shape {
+            let r = o.reach(y);
+            (x0, x1) = (x0.max(r.0), x1.min(r.1));
+            full = o.deep(y);
+            if let Some(i) = i {
+                (hole, rim) = (i.deep(y), i.reach(y));
+            }
+        }
+        each_outside(hole, win.cols(x0, x1), |x| {
+            let within = |r: (i32, i32)| r.0 <= x && x <= r.1;
+            if within(full) && !within(rim) {
+                plot(x, y, 255);
+                return;
+            }
             let mut cnt = cover_convex(x, y, outer);
             if cnt > 0 {
                 if let Some(inn) = inner {
@@ -563,7 +727,7 @@ fn plot_aa(
             if a > 0 {
                 plot(x, y, a);
             }
-        }
+        });
     }
 }
 
@@ -592,7 +756,7 @@ pub fn stamp_disc_aa(c: Point, sx: Span, sy: Span, mut plot: impl FnMut(i32, i32
         (cx + r).ceil() as i32,
         (cy + r).ceil() as i32,
     );
-    plot_aa(Window::ALL, bb, &inside, None, &mut plot);
+    plot_aa(Window::ALL, bb, &inside, None, None, &mut plot);
 }
 
 /// The Line tool's line (ADR 0094, amended 2026-12-16): the round stamp of `thickness` swept
@@ -651,8 +815,16 @@ fn band_aa(win: Window, a: (f64, f64), b: (f64, f64), thickness: i32, mut plot: 
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let l2 = dx * dx + dy * dy;
     let reach = t as f64 / 2.0 + 0.5;
+    let (x0, x1) = ((a.0.min(b.0) - reach).floor() as i32, (a.0.max(b.0) + reach).ceil() as i32);
+    // Only the pixels near the line: the box of a long diagonal is mostly empty.
+    let near = (l2 > 1.0 && !test_every_pixel()).then(|| {
+        let (nx, ny) = (-dy / l2.sqrt(), dx / l2.sqrt());
+        let c = nx * a.0 + ny * a.1;
+        Region::Planes(vec![(nx, ny, c - reach), (-nx, -ny, -c - reach)])
+    });
     for y in win.rows((a.1.min(b.1) - reach).floor() as i32, (a.1.max(b.1) + reach).ceil() as i32) {
-        for x in win.cols((a.0.min(b.0) - reach).floor() as i32, (a.0.max(b.0) + reach).ceil() as i32) {
+        let r = near.as_ref().map_or((x0, x1), |n| n.reach(y));
+        for x in win.cols(x0.max(r.0), x1.min(r.1)) {
             let (px, py) = (x as f64 - a.0, y as f64 - a.1);
             let k = if l2 > 0.0 { ((px * dx + py * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
             let (ex, ey) = (px - k * dx, py - k * dy);
@@ -847,10 +1019,10 @@ pub fn rect_aa(win: Window, a: Point, b: Point, rot: f32, fill: bool, thickness:
     let lw = thickness.max(1) as f64;
     let (ihw, ihh) = (g.hw - lw, g.hh - lw);
     if fill || ihw <= 0.0 || ihh <= 0.0 {
-        plot_aa(win, bb, &outer, None, &mut plot);
+        plot_aa(win, bb, &outer, None, Some((Region::turned_box(cx, cy, sn, cs, g.hw, g.hh), None)), &mut plot);
     } else {
         let inner = box_inside(ihw, ihh);
-        plot_aa(win, bb, &outer, Some(&inner), &mut plot);
+        plot_aa(win, bb, &outer, Some(&inner), Some((Region::turned_box(cx, cy, sn, cs, g.hw, g.hh), Some(Region::turned_box(cx, cy, sn, cs, ihw, ihh)))), &mut plot);
     }
 }
 
@@ -871,10 +1043,10 @@ pub fn ellipse_aa(win: Window, a: Point, b: Point, rot: f32, fill: bool, thickne
     let lw = thickness.max(1) as f64;
     let (ihw, ihh) = (g.hw - lw, g.hh - lw);
     if fill || ihw <= 0.0 || ihh <= 0.0 {
-        plot_aa(win, bb, &outer, None, &mut plot);
+        plot_aa(win, bb, &outer, None, Some((Region::Ellipse { cx, cy, sn, cs, hw: g.hw, hh: g.hh }, None)), &mut plot);
     } else {
         let inner = ell_inside(ihw, ihh);
-        plot_aa(win, bb, &outer, Some(&inner), &mut plot);
+        plot_aa(win, bb, &outer, Some(&inner), Some((Region::Ellipse { cx, cy, sn, cs, hw: g.hw, hh: g.hh }, Some(Region::Ellipse { cx, cy, sn, cs, hw: ihw, hh: ihh }))), &mut plot);
     }
 }
 
@@ -911,6 +1083,12 @@ pub fn triangle_aa(win: Window, a: Point, b: Point, rot: f32, tip: f32, fill: bo
             })
         }
     };
+    let region_at = |margin: f64| {
+        Region::Planes(edges.iter().map(|&(ox, oy, ex, ey, len)| {
+            let (a, b) = (-orient * ey / len, orient * ex / len);
+            (a, b, a * ox + b * oy + margin)
+        }).collect())
+    };
     let xs = [v[0].0, v[1].0, v[2].0];
     let ys = [v[0].1, v[1].1, v[2].1];
     let bb = (
@@ -922,16 +1100,62 @@ pub fn triangle_aa(win: Window, a: Point, b: Point, rot: f32, tip: f32, fill: bo
     let outer = inside_at(-0.5);
     let lw = thickness.max(1) as f64;
     if fill {
-        plot_aa(win, bb, &outer, None, &mut plot);
+        plot_aa(win, bb, &outer, None, Some((region_at(-0.5), None)), &mut plot);
     } else {
         let inner = inside_at(lw - 0.5);
-        plot_aa(win, bb, &outer, Some(&inner), &mut plot);
+        plot_aa(win, bb, &outer, Some(&inner), Some((region_at(-0.5), Some(region_at(lw - 0.5)))), &mut plot);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [fuzz FZ-10] Skipping the pixels a figure's geometry settles changes none of them.
+    #[test]
+    fn settled_pixels_are_the_ones_the_exact_test_gives() {
+        type Plots = Vec<(i32, i32, u8)>;
+        let mut rng = 0x2545_F491u32;
+        let mut next = move |n: u32| {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            (rng % n) as i32
+        };
+        let both = |draw: &dyn Fn(&mut dyn FnMut(i32, i32, u8))| -> (Plots, Plots) {
+            let run = |every: bool| {
+                TEST_EVERY_PIXEL.with(|t| t.set(every));
+                let mut v = Vec::new();
+                draw(&mut |x, y, c| v.push((x, y, c)));
+                TEST_EVERY_PIXEL.with(|t| t.set(false));
+                v
+            };
+            (run(false), run(true))
+        };
+        for round in 0..150 {
+            // Sides from 1 px to 90, so thin, flat and round figures all come up.
+            let (w, h) = ([1, 4, 20, 90][next(4) as usize], [1, 4, 20, 90][next(4) as usize]);
+            // Far from the origin now and then, where f32 is coarsest.
+            let far = [0, 0, -8100, 8000][next(4) as usize];
+            let a = Point::new(far + next(9), next(9) - far);
+            let b = Point::new(a.x + next(w as u32 + 1), a.y + next(h as u32 + 1));
+            let rot = [0.0, 0.3, 1.5708, 0.7854, 3.0, -2.2, 0.001][next(7) as usize];
+            let (tip, lw, fill) = (next(21) as f32 / 10.0 - 1.0, 1 + next(12), next(3) == 0);
+            let say = format!("round {round}: {a:?} {b:?} rot {rot} tip {tip} lw {lw} fill {fill}");
+            let check = |what: &str, draw: &dyn Fn(&mut dyn FnMut(i32, i32, u8))| {
+                let (got, want) = both(draw);
+                assert!(got == want, "{what}, {say}: {} plots, the exact test gives {}", got.len(), want.len());
+            };
+            check("rect aa", &|p| rect_aa(Window::ALL, a, b, rot, fill, lw, p));
+            check("ellipse aa", &|p| ellipse_aa(Window::ALL, a, b, rot, fill, lw, p));
+            check("triangle aa", &|p| triangle_aa(Window::ALL, a, b, rot, tip, fill, lw, p));
+            check("line aa", &|p| round_line_aa(Window::ALL, a, b, lw, p));
+            for kind in [0, 1] {
+                check("crisp ring", &|p| rotated_shape(Window::ALL, a, b, rot, kind, false, lw, |x, y| p(x, y, 255)));
+            }
+            check("crisp triangle", &|p| triangle_outline(Window::ALL, a, b, rot, tip, lw, |x, y| p(x, y, 255)));
+        }
+    }
 
     #[test]
     fn line_hits_endpoints() {

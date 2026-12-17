@@ -705,7 +705,7 @@ one used to add an empty frame. **Regression test:** `a_picture_without_pixels_d
 
 ---
 
-## FZ-10 — a Live shape much larger than the canvas takes seconds to minutes to draw (FIXED 2026-12-17, one case OPEN)
+## FZ-10 — a Live shape much larger than the canvas takes seconds to minutes to draw (FIXED 2026-12-17)
 
 **Found:** 2026-12-16, `fuzz_session_actions`, run `night1216`. One timeout and all four slow-unit
 notes of the run, one cause: `ShapeKeepLive`, then `ScaleLayer` several times.
@@ -727,10 +727,14 @@ around its center when that covers everything.
 **Regression test:** `a_huge_figure_is_drawn_through_its_window` (tool.rs) compares every figure kind,
 fill, width, angle, mirror, wrap and edge mode with the unwindowed drawing, and counts the pixels
 visited; verified to fail with the window off and with the mirror left out of it.
-**Still open:** a hollow figure with smooth edges and Wrap on both axes, with its corners at the limit,
-still takes 2-3 minutes, and a 7 KB v11 file can hold one (169 s to load). First set aside as an
-unlikely drawing; as a crafted file it has to be fixed before Live layers leaves the beta. The loader
-target reads v11 since 2026-12-17, so its next run will probably report this as timeouts.
+**Second half, same day.** Under Wrap there is no window, so a hollow figure with smooth edges and its
+corners at the limit still took 2-3 minutes, and a 7 KB v11 file can hold one (169 s to load). The
+rasterizers now work out from the figure's geometry (`raster::Region`) which runs of pixels lie
+wholly inside, wholly outside, or in the hollow, and test only the rest. That file loads in 0.5 s; the
+worst of 17 crafted variants (every kind, widths 9 and 512, crisp and smooth) in 1.8 s.
+**Regression test:** `settled_pixels_are_the_ones_the_exact_test_gives` (raster.rs) compares with
+testing every pixel; verified to fail with each margin shrunk. Also compared with the engine from
+before FZ-10 on random drawings up to the size limit: no difference. Not fuzzed yet.
 
 ---
 
