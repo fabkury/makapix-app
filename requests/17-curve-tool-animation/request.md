@@ -1,0 +1,1 @@
+To showcase the upcoming Curve tool to our users, please make an animation that is all about that tool in the Makapix Editor. The output format must be a layered .mkpx file. Make 3 different versions so I can choose my favorite to post on Makapix Club.
