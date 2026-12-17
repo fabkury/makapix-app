@@ -13,6 +13,7 @@ import '../state/feed_providers.dart';
 import '../state/pmd_providers.dart';
 import '../state/post_providers.dart';
 import '../state/publish_providers.dart';
+import '../state/stats_providers.dart';
 import 'widgets/common.dart';
 import 'widgets/hashtag_preview.dart';
 import 'widgets/mention_field.dart';
@@ -123,6 +124,7 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
       ref.invalidate(ownerFeedProvider);
       ref.invalidate(hashtagFeedProvider);
       ref.invalidate(pmdListProvider);
+      ref.invalidate(dashboardArtworksProvider);
       Navigator.of(context).pop(true);
     } on ClubError catch (e) {
       if (!mounted) return;

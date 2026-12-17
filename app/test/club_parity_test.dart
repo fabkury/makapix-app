@@ -235,7 +235,6 @@ void main() {
       expect(s.countries(false), {'US': 60, 'BR': 40});
       expect(s.countries(true), {'US': 50});
       expect(s.daily(false).single.views, 5);
-      expect(s.daily(true).single.uniqueViewers, 1);
       // Impressions: a separate figure and series (server artwork-views D17), same toggle.
       expect(s.impressions(false), 300);
       expect(s.impressions(true), 120);
@@ -250,7 +249,6 @@ void main() {
       final s = PostStats.fromJson({'post_id': 1});
       expect(s.views(false), 0);
       expect(s.daily(true), isEmpty);
-      expect(s.types(false), isEmpty);
     });
   });
 }

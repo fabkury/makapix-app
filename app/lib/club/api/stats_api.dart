@@ -2,7 +2,7 @@ import '../models/artist_stats.dart';
 import '../models/post_stats.dart';
 import 'club_api_client.dart';
 
-/// Analytics (`SPEC-CLUB.md` §19): the artist dashboard aggregate and the
+/// Analytics (`SPEC-CLUB.md` §16): the artist dashboard aggregate and the
 /// per-post drill-in.
 class StatsApi {
   final ClubApiClient client;
@@ -18,13 +18,15 @@ class StatsApi {
       });
 
   /// `GET /user/{userKey}/artist-dashboard` — owner/moderator only. `userKey`
-  /// accepts the public_sqid or the UUID.
-  Future<ArtistDashboard> artistDashboard(String userKey, {int page = 1, int pageSize = 20}) =>
-      client.guard(() async {
+  /// accepts the public_sqid or the UUID. The smallest page is asked for because the
+  /// response's per-post table is not used, and the server computes each of its rows.
+  Future<ArtistStats> artistDashboard(String userKey) => client.guard(() async {
         final resp = await client.dio.get(
           '/user/${Uri.encodeComponent(userKey)}/artist-dashboard',
-          queryParameters: {'page': page, 'page_size': pageSize},
+          queryParameters: {'page': 1, 'page_size': 1},
         );
-        return ArtistDashboard.fromJson((resp.data as Map).cast<String, dynamic>());
+        final j = (resp.data as Map).cast<String, dynamic>();
+        return ArtistStats.fromJson(
+            ((j['artist_stats'] as Map?) ?? const {}).cast<String, dynamic>());
       });
 }

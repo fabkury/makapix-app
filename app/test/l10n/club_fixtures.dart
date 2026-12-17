@@ -476,22 +476,19 @@ Map<String, dynamic> _statsJson() => {
       'post_id': 1,
       'total_posts': 12,
       'total_views': 78901,
-      'unique_viewers': 2345,
       'total_impressions': 234567,
-      'views_by_country': {'BR': 40, 'JP': 12},
-      'views_by_device': {'desktop': 30, 'mobile': 20, 'tablet': 2, 'player': 1},
-      'views_by_type': {'view': 30, 'impression': 22, 'listing': 7},
+      'views_by_country': {'US': 41000, 'BR': 17500, 'GB': 900, 'JP': 12},
+      'views_by_device': {'app_android': 40100, 'desktop': 30000, 'mobile': 8000, 'tablet': 801},
       'daily_views': [
         for (var d = 1; d <= 30; d++)
           {
             'date': '2026-09-${d.toString().padLeft(2, '0')}',
             'views': d * 3,
-            'unique_viewers': d,
             'impressions': d * 11,
           },
       ],
       'total_reactions': 3456,
-      'reactions_by_emoji': {'🔥': 20, '👍': 5},
+      'reactions_by_emoji': {'🔥': 2000, '👍': 1000, '❤️': 456},
       'total_comments': 67,
       'first_view_at': _ago(const Duration(days: 40)),
       'last_view_at': _ago(const Duration(hours: 2)),
@@ -695,23 +692,31 @@ FakeBackend fixtureBackend() => FakeBackend()
   ..on('GET', r'/post/\d+/stats', (_) => _statsJson())
   ..on('GET', r'/user/[^/]+/artist-dashboard', (_) => {
         'artist_stats': _statsJson(),
-        'posts': [
-          {
-            'post_id': 1,
-            'public_sqid': 'p1',
-            'title': 'Sunset Tower',
-            'created_at': _ago(const Duration(days: 3)),
-            'total_views': 12345,
-            'total_impressions': 98765,
-            'total_reactions': 678,
-            'total_comments': 9,
-          },
-          {'post_id': 2, 'public_sqid': 'p2', 'title': '', 'created_at': _ago(const Duration(days: 9))},
-        ],
+        'posts': const [],
         'total_posts': 2,
-        'page': 2,
-        'page_size': 20,
+        'page': 1,
+        'page_size': 1,
         'has_more': true,
+      })
+  ..on('GET', r'/pmd/posts', (_) => {
+        'items': [
+          {
+            ...fixturePostJson(1, mine: true),
+            'view_count': 12345,
+            'impression_count': 98765,
+            'reaction_count': 678,
+            'comment_count': 9,
+          },
+          {
+            ...fixturePostJson(2, mine: true, title: ''),
+            'hidden_by_user': true,
+            'view_count': 23456,
+            'impression_count': 0,
+            'reaction_count': 1,
+          },
+        ],
+        'next_cursor': null,
+        'total_count': 2,
       });
 
 /// Overrides for a signed-in ([signedIn] true) or signed-out Club with the full config and,

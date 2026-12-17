@@ -38,10 +38,6 @@ String compactCount(int n) {
 /// server starts reporting is shown capitalized as the server sent it.
 String statsBucketLabel(String key) => _knownOrCapitalized(key, appL10n.statsDevice(key));
 
-/// A view type's name ("view", "impression", and the older "intentional", "listing", …),
-/// translated; an unknown type is shown capitalized as the server sent it.
-String statsViewTypeLabel(String key) => _knownOrCapitalized(key, appL10n.statsViewType(key));
-
 String _knownOrCapitalized(String key, String label) {
   if (label != key || key.isEmpty) return label;
   return key[0].toUpperCase() + key.substring(1);

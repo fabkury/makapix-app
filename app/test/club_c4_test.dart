@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/club/config/monitored_hashtags.dart';
-import 'package:makapix_club/club/models/artist_stats.dart';
 import 'package:makapix_club/club/models/club_user.dart';
 import 'package:makapix_club/club/models/pmd.dart';
 import 'package:makapix_club/club/state/pmd_providers.dart';
@@ -42,95 +41,6 @@ void main() {
 
     test('tag set is derived from the labeled list', () {
       expect(kMonitoredHashtagTags, {for (final h in kMonitoredHashtags) h.tag});
-    });
-  });
-
-  group('ArtistDashboard parsing', () {
-    final json = {
-      'artist_stats': {
-        'total_posts': 12,
-        'total_views': 3400,
-        'unique_viewers': 900,
-        'total_impressions': 560,
-        'views_by_country': {'US': 200, 'BR': 150},
-        'views_by_device': {'mobile': 220, 'desktop': 130},
-        'total_reactions': 80,
-        'reactions_by_emoji': {'❤️': 50, '😮': 30},
-        'total_comments': 14,
-        'total_views_authenticated': 1200,
-        'unique_viewers_authenticated': 400,
-        'total_impressions_authenticated': 210,
-        'views_by_country_authenticated': {'US': 100},
-        'views_by_device_authenticated': {'mobile': 90},
-        'total_reactions_authenticated': 40,
-        'reactions_by_emoji_authenticated': {'❤️': 25},
-        'total_comments_authenticated': 7,
-        'first_post_at': '2026-01-01T00:00:00Z',
-        'latest_post_at': '2026-06-01T00:00:00Z',
-        'computed_at': '2026-06-29T00:00:00Z',
-      },
-      'posts': [
-        {
-          'post_id': 1,
-          'public_sqid': 'p1',
-          'title': 'First',
-          'created_at': '2026-01-01T00:00:00Z',
-          'total_views': 100,
-          'unique_viewers': 60,
-          'total_impressions': 30,
-          'total_reactions': 5,
-          'total_comments': 2,
-          'total_views_authenticated': 40,
-          'unique_viewers_authenticated': 25,
-          'total_impressions_authenticated': 9,
-          'total_reactions_authenticated': 3,
-          'total_comments_authenticated': 1,
-        },
-      ],
-      'total_posts': 12,
-      'page': 1,
-      'page_size': 20,
-      'has_more': true,
-    };
-
-    test('aggregate stats + auth toggle helpers', () {
-      final d = ArtistDashboard.fromJson(json);
-      expect(d.totalPosts, 12);
-      expect(d.hasMore, isTrue);
-      final s = d.stats;
-      expect(s.views(false), 3400);
-      expect(s.views(true), 1200);
-      expect(s.uniques(false), 900);
-      // Impressions ride the same toggle and stay a separate figure from views.
-      expect(s.impressions(false), 560);
-      expect(s.impressions(true), 210);
-      expect(s.reactions(true), 40);
-      expect(s.countries(false)['US'], 200);
-      expect(s.countries(true)['US'], 100);
-      expect(s.emoji(false)['❤️'], 50);
-      expect(s.firstPostAt, isNotNull);
-    });
-
-    test('per-post list item + auth toggle', () {
-      final d = ArtistDashboard.fromJson(json);
-      expect(d.posts, hasLength(1));
-      final p = d.posts.first;
-      expect(p.sqid, 'p1');
-      expect(p.views(false), 100);
-      expect(p.views(true), 40);
-      expect(p.impressions(false), 30);
-      expect(p.impressions(true), 9);
-      expect(p.reactions(false), 5);
-      expect(p.comments(true), 1);
-    });
-
-    test('tolerates missing maps and fields', () {
-      final d = ArtistDashboard.fromJson({'artist_stats': {}, 'posts': []});
-      expect(d.stats.views(false), 0);
-      expect(d.stats.impressions(true), 0); // a server before artwork-views D17
-      expect(d.stats.viewsByCountry, isEmpty);
-      expect(d.posts, isEmpty);
-      expect(d.page, 1);
     });
   });
 

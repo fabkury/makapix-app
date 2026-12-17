@@ -12,12 +12,13 @@ import 'package:makapix_club/club/ui/post_stats_page.dart';
 import 'package:makapix_club/club/ui/profile_banner_page.dart';
 import 'package:makapix_club/club/ui/profile_page.dart';
 import 'package:makapix_club/club/ui/reactions_page.dart';
+import 'package:makapix_club/club/ui/widgets/stats_widgets.dart';
 
 import 'club_fixtures.dart';
 import 'sweep.dart';
 
 // Fixture bio / tagline / stats content that reads the same in any language.
-const _fixture = ['8-bit', '16-bit', 'BR', 'JP', 'Intentional', 'Listing'];
+const _fixture = ['8-bit', '16-bit'];
 
 void main() {
   sweepScreen(
@@ -171,17 +172,56 @@ void main() {
   );
 
   sweepScreen(
-    'Artist dashboard, bottom (post table, pager)',
+    'Artist dashboard, bottom (totals, breakdowns)',
     build: () => const ArtistDashboardPage(userKey: 't5'),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(backend: b),
     allowLatin: _fixture,
-    act: (tester) => tester.drag(find.byType(ListView), const Offset(0, -900)),
+    act: (tester) async {
+      await tester.drag(find.byKey(const ValueKey('stats-metric-views')), const Offset(0, -700));
+    },
+  );
+
+  sweepScreen(
+    'Artist dashboard, impressions, members only, a day read out',
+    build: () => const ArtistDashboardPage(userKey: 't5'),
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _fixture,
+    act: (tester) async {
+      await tester.tap(find.byKey(const ValueKey('stats-metric-impressions')));
+      await settleOpen(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('stats-chart')));
+      await settleOpen(tester);
+      await tester.tap(find.byKey(const ValueKey('stats-chart')));
+      await settleOpen(tester);
+      await tester.tap(find.byIcon(Icons.filter_alt_outlined));
+      await settleOpen(tester);
+      await tester.tap(find.byType(CheckedPopupMenuItem<bool>).last);
+    },
+  );
+
+  sweepScreen(
+    'Artist dashboard, whose activity menu',
+    build: () => const ArtistDashboardPage(userKey: 't5'),
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _fixture,
+    act: (tester) => tester.tap(find.byIcon(Icons.filter_alt_outlined)),
+  );
+
+  sweepScreen(
+    'Artist dashboard, artworks',
+    build: () => const ArtistDashboardPage(userKey: 't5'),
+    backend: fixtureBackend,
+    overrides: (b) => clubOverrides(backend: b),
+    allowLatin: _fixture,
+    act: (tester) => tester.tap(find.byType(Tab).last),
   );
 
   sweepScreen(
     'Post statistics',
-    build: () => PostStatsPage(post: fixturePost(1)),
+    build: () => PostStatsPage(artwork: StatsArtwork.ofPost(fixturePost(1))),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(backend: b),
     allowLatin: _fixture,
@@ -189,10 +229,10 @@ void main() {
 
   sweepScreen(
     'Post statistics, bottom (breakdowns, footer)',
-    build: () => PostStatsPage(post: fixturePost(1, title: '')),
+    build: () => PostStatsPage(artwork: StatsArtwork.ofPost(fixturePost(1, title: ''))),
     backend: fixtureBackend,
     overrides: (b) => clubOverrides(backend: b),
     allowLatin: _fixture,
-    act: (tester) => tester.drag(find.byType(ListView), const Offset(0, -900)),
+    act: (tester) => tester.drag(find.byKey(const ValueKey('stats-artwork')), const Offset(0, -1200)),
   );
 }

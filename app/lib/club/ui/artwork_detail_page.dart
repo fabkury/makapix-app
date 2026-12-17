@@ -27,6 +27,7 @@ import '../state/player_providers.dart';
 import '../state/pmd_providers.dart';
 import '../state/post_providers.dart';
 import '../state/publish_providers.dart';
+import '../state/stats_providers.dart';
 import 'displayed_on_page.dart';
 import 'edit_post_details_page.dart';
 import 'widgets/mention_text.dart';
@@ -43,6 +44,7 @@ import 'widgets/download_sheet.dart';
 import 'widgets/mod_hashtags_sheet.dart';
 import 'widgets/reactions_bar.dart';
 import 'widgets/send_target_binder.dart';
+import 'widgets/stats_widgets.dart' show StatsArtwork;
 import 'package:makapix_club/share/image_share.dart';
 
 /// The grid an artwork detail was opened from, so the page can swipe to its neighbors and
@@ -723,7 +725,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
           if (v == 'edit_details') _editDetails(context, post);
           if (v == 'stats') {
             Navigator.push(
-                context, MaterialPageRoute(builder: (_) => PostStatsPage(post: post)));
+                context, MaterialPageRoute(builder: (_) => PostStatsPage(artwork: StatsArtwork.ofPost(post), fromArtwork: true)));
           }
           if (v == 'toggle_hidden') _toggleHidden(context, post);
           if (v == 'delete_post') _deletePost(context, post);
@@ -945,6 +947,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
       ref.invalidate(ownerFeedProvider);
       ref.invalidate(hashtagFeedProvider);
       ref.invalidate(pmdListProvider);
+      ref.invalidate(dashboardArtworksProvider);
       messenger.showSnackBar(SnackBar(
           content: Text(hide ? l10n.artworkHiddenToast : l10n.artworkVisibleToast)));
     } on ClubError catch (e) {
@@ -981,6 +984,7 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
       ref.invalidate(ownerFeedProvider);
       ref.invalidate(hashtagFeedProvider);
       ref.invalidate(pmdListProvider);
+      ref.invalidate(dashboardArtworksProvider);
       messenger.showSnackBar(SnackBar(content: Text(l10n.artworkDeleted)));
       nav.pop(); // close the detail view; the grids refetch without it
     } on ClubError catch (e) {

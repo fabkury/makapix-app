@@ -15,6 +15,7 @@ import 'pmd_providers.dart';
 import 'post_providers.dart';
 import 'profile_providers.dart';
 import 'pulse_providers.dart';
+import 'stats_providers.dart';
 
 /// How long after a publish Pulse is asked a second time. The server may answer `GET /pulse`
 /// from data up to 60 seconds old (messages/0008-pulse, 0002), so the refetch right after the
@@ -60,6 +61,7 @@ class PublishRefetch {
   /// The member's own gallery and their post management list.
   void _refreshOwn() {
     if (_ref.exists(pmdListProvider)) _ref.invalidate(pmdListProvider);
+    if (_ref.exists(dashboardArtworksProvider)) _ref.invalidate(dashboardArtworksProvider);
     final userKey = _ref.read(authControllerProvider).me?.user.userKey ?? '';
     if (userKey.isEmpty) return;
     final gallery = ownerFeedProvider(userKey);
