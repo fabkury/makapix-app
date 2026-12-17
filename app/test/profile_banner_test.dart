@@ -356,6 +356,20 @@ void main() {
       final art = tester.widget<BannerArt>(find.byType(BannerArt));
       expect(art.position, 20);
     });
+
+    testWidgets('the fade runs past the strip, so no row of the artwork is left half-covered',
+        (tester) async {
+      await tester.pumpWidget(_profileHarness(profile(b: banner)));
+      await tester.pump();
+      final fade = find.descendant(
+          of: find.byKey(_bannerKey),
+          matching: find.byWidgetPredicate((w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).gradient != null));
+      expect(tester.getRect(fade).bottom,
+          greaterThanOrEqualTo(tester.getRect(find.byKey(_bannerKey)).bottom + 1));
+    });
   });
 
   group('banner editor', () {

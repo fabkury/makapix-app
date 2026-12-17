@@ -796,6 +796,9 @@ class _HeaderBanner extends StatelessWidget {
   final double height;
   const _HeaderBanner({required this.banner, required this.height});
 
+  /// More than one device pixel at any density.
+  static const double _fadeOverhang = 2;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -811,7 +814,7 @@ class _HeaderBanner extends StatelessWidget {
         child: SizedBox(
           height: height,
           width: double.infinity,
-          child: Stack(fit: StackFit.expand, children: [
+          child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
             const ColoredBox(color: kArtworkBackdrop),
             BannerArt(
               url: banner.artUrl,
@@ -820,17 +823,27 @@ class _HeaderBanner extends StatelessWidget {
               height: banner.height,
               frameCount: banner.frameCount,
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    cs.surface.withValues(alpha: 0),
-                    cs.surface.withValues(alpha: 0),
-                    cs.surface.withValues(alpha: 0.9),
-                  ],
-                  stops: const [0, 0.55, 1],
+            // The fade runs past the strip's bottom edge, over the page's own color, where it
+            // cannot be seen. Ending on the edge, it left a bright line: where the edge falls
+            // inside a device pixel, the antialiased fade covers only part of that last row
+            // while the artwork fills all of it.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: -_fadeOverhang,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      cs.surface.withValues(alpha: 0),
+                      cs.surface.withValues(alpha: 0),
+                      cs.surface.withValues(alpha: 0.9),
+                    ],
+                    stops: const [0, 0.55, 1],
+                  ),
                 ),
               ),
             ),
