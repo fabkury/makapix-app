@@ -2250,7 +2250,7 @@
   "statsVsWeekBefore": "zu den 7 Tagen davor",
   "statsNothingInPeriod": "Nichts in den letzten 30 Tagen",
   "statsViewsHint": "Jemand hat das Werk geöffnet. Jeder Besucher zählt pro Werk einmal am Tag.",
-  "statsImpressionsHint": "Ein Player hat das Werk gezeigt. Impressionen zählen getrennt von Aufrufen.",
+  "statsImpressionsHint": "Ein Player hat das Werk gezeigt. Impressionen werden getrennt von Aufrufen gezählt.",
   "statsWhoCounts": "Wessen Aktivität zählt",
   "statsEveryone": "Alle",
   "statsMembersOnly": "Nur angemeldete Mitglieder",

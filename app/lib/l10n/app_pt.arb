@@ -2251,7 +2251,7 @@
   "statsNothingInPeriod": "Nada nos últimos 30 dias",
   "statsViewsHint": "Alguém abriu a arte. Cada visitante conta uma vez por arte por dia.",
   "statsImpressionsHint": "Um player mostrou a arte. As impressões são contadas à parte das visualizações.",
-  "statsWhoCounts": "Quais atividades contar",
+  "statsWhoCounts": "De quem contar a atividade",
   "statsEveryone": "Todos",
   "statsMembersOnly": "Apenas membros conectados",
   "statsOpenArtwork": "Abrir a arte"

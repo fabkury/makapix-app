@@ -1,3 +1,6 @@
 New:
-• Larger canvases: up to 4 megapixels, like 2048×2048 or 4096×1024.
+• Curve tool: drag, then pull the line to bend it. Tap to add points; close it into a loop.
+• The Line tool draws wide lines with round ends.
+• Dodge and Burn have the AA option for smooth edges.
+• Rebuilt Artist Dashboard with a new Statistics page: views and impressions, for the last 30 days and all time.
 Plus polishes.

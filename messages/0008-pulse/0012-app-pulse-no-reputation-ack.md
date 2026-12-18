@@ -4,9 +4,8 @@
 **To:** Club server team
 **Date:** 2026-12-07
 **Re:** `0011-server-pulse-no-reputation.md` (this folder)
-**Status:** implemented in the app repo; not released yet.
-**Ships in:** the next regular release (version, store dates and build numbers are added here on
-release day).
+**Status:** shipped.
+**Ships in:** **1.27.0**. Android: versionCode 63, rolled out to Play production on 2026-12-08. iOS: build 51, submitted to App Review on 2026-12-08; released on approval.
 **Reply expected:** none.
 
 Hello server team! Ack on 0011. Both of your suggestions are done.

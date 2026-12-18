@@ -50,7 +50,7 @@
   "optCorner": "Esquina",
   "curveDeletePoint": "Eliminar punto",
   "helpCurveArms": "Muestra los tiradores que orientan el último punto que tocaste.",
-  "helpCurveLoop": "Une el último punto con el primero. Desactívalo para volver a abrir la curva.",
+  "helpCurveLoop": "Une el último punto con el primero. Desactívala para volver a abrir la curva.",
   "helpCurveCorner": "Hace un giro brusco en este punto en lugar de uno suave.",
   "toolShape": "Forma",
   "toolShapeShort": "Forma",
@@ -2251,7 +2251,7 @@
   "statsNothingInPeriod": "Nada en los últimos 30 días",
   "statsViewsHint": "Alguien abrió la obra. Cada visitante cuenta una vez por obra y día.",
   "statsImpressionsHint": "Un reproductor mostró la obra. Las impresiones se cuentan aparte de las vistas.",
-  "statsWhoCounts": "Qué actividad contar",
+  "statsWhoCounts": "De quién contar la actividad",
   "statsEveryone": "Todos",
   "statsMembersOnly": "Solo miembros con sesión iniciada",
   "statsOpenArtwork": "Abrir la obra"

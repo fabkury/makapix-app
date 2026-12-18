@@ -2248,7 +2248,7 @@
   "statsAllTimeEveryone": "全期間・全員",
   "statsLastWeek": "直近7日間（今日を除く）：{count}",
   "statsVsWeekBefore": "その前の7日間との比較",
-  "statsNothingInPeriod": "過去30日間はありません",
+  "statsNothingInPeriod": "過去30日間のデータはありません",
   "statsViewsHint": "作品が開かれた回数です。1人につき、作品ごとに1日1回だけ数えます。",
   "statsImpressionsHint": "プレーヤーに作品が表示された回数です。閲覧数とは別に数えます。",
   "statsWhoCounts": "集計する対象",
