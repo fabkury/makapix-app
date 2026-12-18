@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Makapix creator outreach list</title>
+<meta name="claude:search" content="A researched list of about forty active pixel-art creators and art-app reviewers on YouTube, TikTok, Instagram and Bluesky who could post about a free pixel-art app without being paid. Each card gives audience, last post, why they fit, a video idea, where they take contact, and the odds of an unpaid post. Filterable by group, language and odds, in bright color-block poster style with paper tiles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600;800&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--ink:#15131A;--paper:#F5F0E6;
+--bg:light-dark(#F5F0E6,#15131A);--tx:light-dark(#15131A,#F5F0E6);--card:light-dark(#fff,#221F29);--line:light-dark(#15131A,#F5F0E6);--mute:light-dark(#4a4651,#bdb6c6);
+--yel:#FFD21F;--red:#FF5A3C;--vio:#7C5CFF;--mint:#2FDCA0;--blue:#2D6BFF;--pink:#FF77B7;--org:#FF9A1F;--teal:#19C4C9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 "Inter Tight",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5.2vw,52px);max-width:18ch}
+h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:14px}
+h3{font-size:19px;line-height:1.2}
+p{margin:.4em 0;max-width:70ch}
+.px{font-family:"Pixelify Sans",monospace}
+.hero{background:var(--yel);color:var(--ink)}
+.hero .lede{font-size:18px;max-width:62ch;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-top:28px}
+.tile{background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:6px 6px 0 var(--ink);padding:16px}
+.figs .tile b{display:block;font-family:"Pixelify Sans",monospace;font-size:46px;line-height:1}
+.figs .tile span{font-size:15px}
+.odds{margin-top:26px}
+.odds .row{display:grid;grid-template-columns:110px minmax(0,1fr) 36px;align-items:center;gap:10px;margin:6px 0;font-weight:600}
+.odds .bar{height:26px;border:3px solid var(--ink);background:var(--paper)}
+.odds .bar i{display:block;height:100%}
+.ink{background:var(--ink);color:var(--paper)}
+.ink .tile{box-shadow:6px 6px 0 var(--yel)}
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}
+.picks .tile h3{margin-bottom:6px}
+.picks .tile p{font-size:15px}
+.tag{display:inline-block;font-size:13px;font-weight:600;border:2px solid currentColor;padding:1px 7px;margin:2px 4px 2px 0;border-radius:2px}
+.mint{background:var(--mint);color:var(--ink)}
+.warm .tile{background:#fff}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 20px}
+.controls input,.controls select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:3px solid var(--line);background:var(--card);color:var(--tx);border-radius:0}
+.controls input{flex:1 1 220px}
+.chip{font:inherit;font-weight:600;min-height:44px;padding:6px 14px;border:3px solid var(--line);background:var(--card);color:var(--tx);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--tx);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.count{font-weight:600;color:var(--mute)}
+.card{background:var(--card);border:3px solid var(--line);box-shadow:6px 6px 0 var(--line);padding:16px;display:flex;flex-direction:column;gap:8px}
+.card .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.card .grp{font-size:13px;font-weight:600;color:var(--mute)}
+.od{font-size:13px;font-weight:800;padding:3px 8px;border:2px solid var(--ink);color:var(--ink);white-space:nowrap}
+.od.G{background:var(--mint)}.od.F{background:var(--yel)}.od.S{background:var(--pink)}
+.plats{display:flex;flex-wrap:wrap;gap:6px}
+.plats a{font-size:14px;font-weight:600;text-decoration:none;border:2px solid var(--line);padding:2px 8px}
+.plats a:hover{background:var(--tx);color:var(--bg)}
+.card dl{margin:0;display:grid;gap:6px;font-size:15px}
+.card dt{font-weight:800;font-size:13px;color:var(--mute)}
+.card dd{margin:0}
+.flag{font-size:14px;background:light-dark(#fff3c4,#3a3220);border-left:4px solid var(--org);padding:6px 10px}
+.notes{background:var(--vio);color:#fff}
+.notes .tile{color:var(--ink)}
+.notes ul{margin:.4em 0;padding-left:1.2em}
+.notes li{margin:.3em 0;max-width:70ch}
+.small{font-size:14px;color:var(--mute)}
+.notes .small{color:#ece6ff}
+.scroll{display:flex;gap:16px;flex-wrap:nowrap;overflow-x:auto;padding:10px max(5vw,16px);background:var(--ink)}
+.scroll a{flex:none;color:var(--paper);font-weight:600;text-decoration:none;padding:8px 2px}
+@media (prefers-reduced-motion:no-preference){.plats a,.chip{transition:background .15s}}
+</style>
+</head>
+<body>
+
+<nav class="scroll" aria-label="Sections"><a href="#picks">Start here</a><a href="#warm">Warm leads</a><a href="#list">All creators</a><a href="#routes">Community routes</a><a href="#notes">Caveats and method</a></nav>
+
+<header class="band hero"><div class="in">
+<h1>41 creators who could post about Makapix without being paid</h1>
+<p class="lede">These are pixel artists and art-app reviewers who posted between September and December 2026, mostly with 2K to 200K followers. Each one has shown phone or tablet art, free tools, timelapses or community challenges, which is what Makapix offers. Fourteen show good odds of posting for free. Start with the ten picks below, then the one person who has already said she will try the app.</p>
+<div class="figs" id="figs"></div>
+<div class="odds" id="odds" aria-label="Odds of an unpaid post"></div>
+<p class="small" style="color:var(--ink)">Odds of an unpaid post are my judgment from public signals: affiliate codes, sponsor disclosures, size, and whether they have covered free tools on their own. Research done 2026-12-18.</p>
+</div></header>
+
+<section class="band ink" id="picks"><div class="in">
+<h2>Start here: ten best bets</h2>
+<p style="margin-bottom:22px">These ten fit best and have the best odds of an unpaid post. Each has shown free or mobile tools without sponsorship, runs a free community activity, or is small and uncommitted. Only one, Robinson Pixels, has a tie to a competing app: a joint tutorial with Pixquare.</p>
+<div class="picks" id="pk"></div>
+</div></section>
+
+<section class="band mint warm" id="warm"><div class="in">
+<h2>Already talking about Makapix</h2>
+<p style="margin-bottom:22px">No outside creator has covered Makapix on YouTube, TikTok or Instagram yet; the searches ran in English, Portuguese, Spanish and Japanese. These are the only mentions found that the project did not post itself.</p>
+<div class="grid">
+<div class="tile"><h3>Luna Miller (waxingluna)</h3><p><span class="tag">Bluesky · 1.3K</span><span class="tag">active 2026-12-18</span></p><p>A game-art graduate who works in pixel art and animation and says she uses no AI. On 2026-12-16 she replied to a Makapix invitation on Bluesky, saying she would look into the app.</p><p><b>Next step:</b> reply in that thread with a short Replay timelapse and the store links.</p><p><a href="https://bsky.app/profile/waxingluna.bsky.social">bsky.app/profile/waxingluna.bsky.social</a></p></div>
+<div class="tile"><h3>Two hardware makers on GitHub</h3><p><span class="tag">maker leads, not video creators</span></p><p><b>pixel-jukebox</b> is a 64×64 LED matrix that plays Makapix Club art. <b>tdESP32display</b> calls itself "a physical pixel art player inside the Makapix Club ecosystem." Builders like these often post build videos or write-ups, and a shared clip of one running would be good maker-scene content.</p><p><a href="https://github.com/billydavis/pixel-jukebox">billydavis/pixel-jukebox</a> · <a href="https://github.com/grinchdubs/tdESP32display">grinchdubs/tdESP32display</a></p></div>
+</div>
+</div></section>
+
+<section class="band" id="list"><div class="in">
+<h2>All creators</h2>
+<div class="controls">
+<input id="q" type="search" placeholder="Search names, tools, ideas" aria-label="Search">
+<select id="lg" aria-label="Language"><option value="">All languages</option><option>English</option><option>Portuguese</option><option>Spanish</option><option>Japanese</option></select>
+<select id="od" aria-label="Odds of an unpaid post"><option value="">Any odds</option><option value="G">Good odds</option><option value="F">Fair odds</option><option value="S">Slim odds</option></select>
+</div>
+<div class="controls" id="gs" role="group" aria-label="Group"></div>
+<p class="count" id="ct"></p>
+<div class="grid" id="cards"></div>
+</div></section>
+
+<section class="band" id="routes" style="background:var(--blue);color:#fff"><div class="in">
+<h2>Community routes that reach many creators at once</h2>
+<p style="margin-bottom:22px">These are accounts and directories rather than individual creators. One yes here can reach hundreds of artists, and none of them is paid.</p>
+<div class="grid">
+<div class="tile"><h3>Lospec</h3><p><span class="tag">Bluesky 2.1K</span><span class="tag">Discord 125K members</span></p><p>Lospec runs the palette database that Makapix imports .gpl palettes from, the daily #lospecdailies prompt, and a directory of 105 pixel-art tools. The directory takes submissions, so listing Makapix there is the easiest free step in this report.</p><p><a href="https://lospec.com/software/submit">lospec.com/software/submit</a> · <a href="https://lospec.com/discord">Discord</a></p></div>
+<div class="tile"><h3>Pixel Dailies</h3><p><span class="tag">Bluesky 8.3K</span><span class="tag">X, count not read</span></p><p>The longest-running daily one-word pixel-art prompt, run by volunteers. It reposts entries it likes. A good entry drawn in Makapix with the Replay attached is the natural way in. A Club hashtag feed that follows the daily theme is a bigger ask.</p><p><a href="https://bsky.app/profile/pixeldailies.bsky.social">Bluesky</a> (DMs closed) · X @Pixel_Dailies</p></div>
+<div class="tile"><h3>Septembit and #weeklypixels</h3><p><span class="tag">yearly and weekly challenges</span></p><p>Saultoons runs Septembit (30 prompts each September, seventh year in 2026, entries on Discord). PixelArtJourney runs #weeklypixels every Friday. Offering Makapix as the free phone option, with a Club hashtag for entries, gives both hosts something useful to say. Both are also in the main list.</p></div>
+</div>
+</div></section>
+
+<section class="band notes" id="notes"><div class="in">
+<h2>What to know before writing to anyone</h2>
+<div class="grid">
+<div class="tile"><h3>Pixquare already pays many of them</h3><p>Pixquare, the main iPad and iPhone pixel app, gives affiliate codes to many mobile pixel creators. Found with a code or a joint video: Robinson Pixels (joint tutorial), Penusbmic, Silly Potato, Hanapix, TofuPixel, samijen and ドット絵の学校, plus two creators left off the list. Their channels may be under exclusivity or expect the same deal. Lead with what Pixquare is not: free, no account, Android as well as iOS, and open source.</p></div>
+<div class="tile"><h3>What wins an unpaid post</h3><p>Hand them a finished video, not a request. The Replay timelapse turns any drawing into a short with no screen recording, and that is the strongest thing Makapix has for these creators. Several of them also distrust AI tools (ekvitki, hby, Robinson Pixels, waxingluna), so say plainly that the app has no AI features.</p></div>
+<div class="tile"><h3>Fan art in their videos</h3><p>Some creators draw mostly fan art (Sindorman's Pokémon scenes, Pixel Penn's character grids). That is their content to post. The store slides follow a no-third-party-IP rule, though, so a video full of fan art cannot be reused in Makapix's own marketing.</p></div>
+</div>
+<ul style="margin-top:28px">
+<li><b>Counts:</b> YouTube, TikTok and Bluesky counts were read on 2026-12-18 from public pages, vidIQ or Bluesky's public API. Instagram and X refused automated reads, so most of their counts are missing or second-hand and marked as such.</li>
+<li><b>Contact routes</b> say where each creator asks to be reached. No addresses are copied here. Several business emails sit behind YouTube's "View email address" button, which needs a signed-in browser.</li>
+<li><b>Ages:</b> left out one very relevant reviewer (EVANYA, "I tried every pixel art app") because her channel says she is 15.</li>
+<li><b>Also left out:</b> creators with no post since summer 2026 (MortMort, Pixel Jess, IAZ PIXEL, Kenmi and others); Miziziziz, who says not to contact him about sponsorships; and kael and Woodspixl, who are active but tied to Pixquare with closed or paid-only contact.</li>
+<li><b>Method:</b> four research passes run in parallel: English YouTube, English short-form and Bluesky, art-app reviewers, and Portuguese, Spanish and Japanese creators. Each claim was checked against a page that was actually read, and five creators found by two passes were merged.</li>
+</ul>
+</div></section>
+
+<script>
+{
+const D=[
+// g: art = pixel artist (long form), short = short-form / Bluesky pixel artist, rev = app reviewer; ls = long shot; pk = pick
+{n:"Robinson Pixels",g:"art",l:"English",o:"G",pk:1,p:[["YouTube","https://www.youtube.com/@RobinsonPixels","15.1K"],["Instagram","https://instagram.com/robinson.pixels","count not read"]],last:"2026-12-11, YouTube",niche:"Pixel-art tutorials, product reviews, a long Sonic Mania-style sprite series, art for his own game.",tools:"Pixquare on iPad and iPhone",why:"He draws on mobile, already made 'Pixaki vs Pixquare: Best iPad Pixel Art App?', and speaks up about hand-drawn versus AI pixel art.",angle:"Redraw one sprite from his series in Makapix and post the Replay as a Short: 'a free phone editor vs Pixquare'.",contact:"Business email button on the YouTube About page; Instagram DM.",odds:"He wrote of a book review 'not sponsored, I get nothing if you click the link.' He also made a joint tutorial with Pixquare's channel; its terms are unknown.",flag:"Pixquare tie"},
+{n:"Teoh Yi Chie (Teoh on Tech, Digital Teoh)",g:"rev",l:"English",o:"G",pk:1,p:[["YouTube Teoh on Tech","https://www.youtube.com/@teohontech","89.4K"],["YouTube Digital Teoh","https://www.youtube.com/@digitalteoh","1.8K"],["Blog","https://www.parkablogs.com",""]],last:"2026-12-17, YouTube",niche:"Art-tech reviews from Singapore: drawing tablets, Samsung Tab artist reviews, Android and iPad art apps.",tools:"Samsung Tab S12, iPad",why:"On 2026-11-03 he posted 'This Procreate clone on Android is free' (127K views) about a free open-source GitHub app, which is Makapix's exact pitch.",angle:"A follow-up: a free, open-source animated pixel editor tested on his Tab S12 and on iPad.",contact:"Business email button on both YouTube About pages; parkablogs.com/contact (could not be read).",odds:"He works with tablet brands, but the free open-source app video carried no sponsor tag."},
+{n:"Mattias Andersson",g:"rev",l:"English",o:"G",pk:1,p:[["YouTube","https://www.youtube.com/@mattiasanderssonSWE","2.1K"]],last:"2026-12-12, YouTube",niche:"Creative work on Samsung Galaxy tablets: DeX, Android creative apps.",tools:"Galaxy Tab S12 Plus",why:"His channel is about finding creative apps for Galaxy tablets, and he keeps covering open-source Android apps (RapidRAW, 2026-12-12).",angle:"Pixel art and animation on the Tab S12 Plus with a free open-source app: S Pen test, GIF export, Replay.",contact:"Business email button on the YouTube About page.",odds:"Small channel with a Buy Me a Coffee link; covers open-source apps apparently unpaid. Possibly in Samsung's creator program (unconfirmed)."},
+{n:"PixelArtJourney (Scilex)",g:"short",l:"English",o:"G",pk:1,p:[["Bluesky","https://bsky.app/profile/pixelartjourney.bsky.social","9.6K"],["YouTube","https://www.youtube.com/@PixelArtJourney","count not read"]],last:"2026-12-04, Bluesky",niche:"Small cozy objects and scenes, short process clips; hosts the Friday #weeklypixels one-word challenge.",tools:"Not stated",why:"A challenge host who posts short process videos. Small pieces are easy to draw on a phone.",angle:"Do one #weeklypixels word in Makapix with the Replay, and invite entries to the Club under the tag.",contact:"Email in Bluesky bio; Bluesky DMs open; Discord in bio.",odds:"Runs free community challenges; no sponsorship seen."},
+{n:"The Traveler (ekvitki)",g:"short",l:"English",o:"G",pk:1,p:[["Bluesky","https://bsky.app/profile/ekvitki.art","23.3K"]],last:"2026-12-17, Bluesky",niche:"Pixel planets and scenes; hosted the #pixelplanets collab (43 artists, collage posted 2026-11-03).",tools:"Aseprite",why:"Runs community prompts and is loudly against AI in art software. While assembling #pixelplanets they struggled with animated .webp files, which Makapix exports cleanly.",angle:"Offer the Club as the gallery for the next #pixelplanets round, or a 'planet drawn on my phone' Replay.",contact:"Bluesky DMs open; no email in bio.",odds:"Hosts free collabs. Lead with 'no AI, no ads, open source'."},
+{n:"Pixel Principles (Norman)",g:"art",l:"English",o:"G",pk:1,p:[["YouTube","https://www.youtube.com/@PixelPrinciples","4.9K"],["Pixilart","https://pixilart.com/pixelprinciples",""]],last:"2026-12-02, YouTube",niche:"Aseprite and beginner pixel-art tutorials, workflow tips, art for his own adventure game.",tools:"Aseprite",why:"A small, growing tutorial channel for beginners, active on Pixilart, a web pixel community, so the social half of Makapix will make sense to him.",angle:"His '7 workflow tips' redone for a free phone editor: dither patterns, Lospec palette import, symmetry.",contact:"Business email button on the YouTube About page; Reddit and Ko-fi linked.",odds:"No sponsorships or affiliate codes seen."},
+{n:"Dinchen (dinchenix)",g:"short",l:"English",o:"G",pk:1,p:[["Bluesky","https://bsky.app/profile/dinchenix.bsky.social","5.4K"],["TikTok","https://www.tiktok.com/@dinchenix","1.3K"],["Site","https://dinchenix.carrd.co/",""]],last:"2026-12-16, Bluesky; 2026-12-15, TikTok",niche:"Retro and Frutiger Aero pixel art, artist-alley merch, a 'Mini Aseprite Tutorial' series of 60-second tips (8 episodes, Oct to Dec 2026).",tools:"Aseprite",why:"She already makes one-minute tool tips, so a mobile episode fits her format.",angle:"'Mini Makapix Tutorial': dither patterns, or the 97 pixel fonts, on a phone.",contact:"Email on dinchenix.carrd.co; Bluesky DMs open.",odds:"Free tutorials and newsletter; no sponsored content seen. German artist posting in English and German."},
+{n:"Zee GameDev",g:"art",l:"Portuguese",o:"G",pk:1,p:[["YouTube","https://www.youtube.com/@ZeeGameDev","90.8K"]],last:"2026-12-17, YouTube",niche:"Making games entirely on a phone: Löve2D, GameMaker on Android, Play Store publishing.",tools:"Pixel Studio, GameMaker, Löve2D, RuStudio on Android",why:"His whole premise is doing everything on the phone, and he has already made a phone pixel-art tutorial.",angle:"Draw and animate a sprite in Makapix, export a sprite sheet, and drop it into a Löve2D game on the same phone.",contact:"Email in the YouTube channel description; Saturday live streams.",odds:"Regularly features free tools; no paid-only terms seen."},
+{n:"A火ゆ (Akayu)",g:"art",l:"Japanese",o:"G",pk:1,p:[["YouTube","https://www.youtube.com/@a.k.a.U","19.4K"],["X","https://twitter.com/Akayu_Pixel","count not read"]],last:"2026-12-14, YouTube",niche:"Pixel-art making-of videos with Yukkuri narration, a '3min making' series, 5-color Touhou Shorts.",tools:"dotpict on iPad (from a search snippet of an early video)",why:"A phone-app pixel artist whose format is the process video, which the Replay export produces directly.",angle:"A '3min making' episode drawn in Makapix, with the Replay as the footage and a 5-color limit.",contact:"X @Akayu_Pixel, linked in most video descriptions.",odds:"No work-request terms, no sponsors seen; a hobbyist channel."},
+{n:"ひろはす ゲームクリエイター養成所 (Hirohasu)",g:"art",l:"Japanese",o:"G",pk:1,p:[["YouTube","https://www.youtube.com/@hirohasu","86.2K"],["X","https://twitter.com/hirohasusan/","count not read"]],last:"2026-12-08, YouTube",niche:"Indie game-dev mentoring, a pixel-art lesson series, introductions to free or cheap dev tools.",tools:"Aseprite ('Asepriteを無料で使う方法', 2026-12-06), pixelfx",why:"He keeps introducing free tools to indie developers; a free, open-source phone editor is the next entry in that series.",angle:"'スマホで無料・オープンソースのドット絵エディタ': sprite-sheet export, 128 layers, offline.",contact:"'お仕事のご連絡はこちら' business email in the descriptions; X @hirohasusan.",odds:"Has a business inbox, but his tool introductions carry no PR (提供) labels."},
+
+{n:"Penusbmic",g:"art",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@Penusbmic","117K"],["X","https://twitter.com/penusbmic","33.5K"],["Discord","https://discord.gg/hGUB7veZZy",""]],last:"2026-12-18, YouTube",niche:"Pro pixel animator (Dome Keeper, Shogun Showdown): animation and VFX tutorials, tool spotlights, asset packs.",tools:"Aseprite on desktop, Pixquare 'on the go and in bed'",why:"He already makes iPad animation tutorials and regularly spotlights new tools.",angle:"An animation tip Short made on a phone: onion skin, timeline, sprite-sheet export, Replay as B-roll.",contact:"Business email button on the YouTube About page; Discord; X.",odds:"Has a Pixquare discount code. Shows third-party tools; unclear whether those were paid.",flag:"Pixquare code"},
+{n:"Silly Potato (Le Huu Dat)",g:"art",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@SillyPotato","49.1K"],["X","https://twitter.com/LeHuuDat96","12.1K"]],last:"2026-12-14, YouTube",niche:"A numbered series of full pixel-scene process videos (116 so far), alternating Pixquare and Aseprite with Blender.",tools:"Pixquare on iPad, Aseprite, Blender",why:"Half his series is drawn on a tablet app, and the whole format is the process timelapse.",angle:"One episode drawn in Makapix with the Replay as the video.",contact:"Business email on the YouTube About page and in every description.",odds:"Pixquare code '45% off with sipo' in his descriptions.",flag:"Pixquare code"},
+{n:"Hanapix",g:"art",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@hanapixelme","30.6K"],["Linktree","https://linktr.ee/hanapix",""],["Bluesky","https://bsky.app/profile/hanapix.bsky.social","295"]],last:"2026-12-18, YouTube (daily since 12-11)",niche:"Pixel art for complete beginners: characters, a daily 15 to 30 minute practice routine.",tools:"Aseprite and Pixquare",why:"Her viewers are beginners who often own no editor yet, and she preaches daily practice.",angle:"'Practice pixel art on your phone for 15 minutes a day, for free': one top-down character exercise in Makapix.",contact:"No business email shown; Instagram DM via her Linktree.",odds:"Pixquare code HANAPIX; pushes free resources to beginners.",flag:"Pixquare code"},
+{n:"Pixel Penn",g:"art",l:"English",o:"G",p:[["YouTube","https://www.youtube.com/@PixelPenn","24K"],["TikTok","https://tiktok.com/@pixel.penn","5.1K"],["Instagram","https://www.instagram.com/pixel.penn","count not read"]],last:"2026-11-23, YouTube",niche:"Easy step-by-step grid pixel art of popular characters and holiday themes.",tools:"Recommends 'any pixel art software'",why:"A casual audience that follows along; a free, no-account phone app gives viewers something to follow along in.",angle:"A 'draw it on your phone' version of one grid tutorial, ending with a GIF export.",contact:"Business email button on the YouTube About page.",odds:"No sponsors or affiliates seen. Audience likely young; most pieces are fan art."},
+{n:"Retronator (Pixel Art Academy)",g:"art",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@Retronator","9.7K"],["Discord","https://discord.gg/mngNfvTwG6",""],["Site","https://retronator.com",""]],last:"2026-12-17, YouTube",niche:"Devlogs for Pixel Art Academy, a game that teaches drawing; pixel-art process and education.",tools:"His own Pixel Art Academy",why:"His audience is people learning pixel art, who need somewhere to keep practicing.",angle:"An observation-vs-imagination exercise done on a phone, or Makapix as a free place to keep practicing.",contact:"Business email button on the YouTube About page; Discord.",odds:"Sells his own learning game, so pitch Makapix as complementary, not competing."},
+{n:"Pixel Clip (Jade)",g:"art",l:"English",o:"G",p:[["YouTube","https://www.youtube.com/@PixelClipCreates","5.4K"],["Bluesky","https://bsky.app/profile/pixelclipcreates.bsky.social","471"],["Site","https://pixelclipcreates.carrd.co",""]],last:"2026-12-17, Bluesky; YouTube quiet since August",niche:"Pixel art on iPad, workflow videos, 'Don't think, just draw' daily-habit series.",tools:"Pixquare",why:"Draws on mobile, and a daily-habit series suits a free app that records its own timelapse.",angle:"A 'Don't think, just draw' episode in Makapix, showing the Replay export.",contact:"Business email on pixelclipcreates.carrd.co; YouTube About page.",odds:"Small, no sponsorship either way. YouTube activity is at the edge of the window."},
+{n:"Soulflame Game Dev (Alex Eckardt)",g:"art",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@pixeqla","16.4K"],["TikTok","https://tiktok.com/@soulflamegame","3.8K"],["Instagram","https://instagram.com/soulflamegame","count not read"]],last:"2026-11-30, YouTube",niche:"Pixel animation Shorts and devlog for his metroidvania Soulflame.",tools:"Aseprite",why:"He posted 'The problem with Rotating Pixel Art is that...' (2026-11-08); Makapix's cleanEdge rotation solves that problem.",angle:"A Short with the same sprite rotated naively and with cleanEdge.",contact:"No business email; press kit and Discord on soulflamegame.com; Instagram DM.",odds:"No sponsors; busy with his own game, so the pitch must hand him useful content."},
+{n:"Saultoons (Septembit host)",g:"art",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@Saultoons","195K"],["X","https://twitter.com/saultoons","6.5K"],["Discord","https://discord.gg/GpYXrNg",""]],last:"2026-11-15, YouTube",niche:"Pixel art, game devlogs, and the yearly Septembit challenge (30 prompts, seventh year).",tools:"Not confirmed",why:"Runs one of the largest recurring pixel challenges; a free phone editor lowers the barrier for entrants.",angle:"Name Makapix as a free phone option for Septembit 2027, with a Club hashtag gallery for entries.",contact:"Business email button on the YouTube About page; Septembit Discord.",odds:"A challenge tie-in suits an unpaid deal. Uploads are irregular."},
+{n:"Leorin",g:"art",l:"English",o:"S",p:[["YouTube","https://www.youtube.com/@leorindraws","25K"]],last:"2026-12-17, YouTube Short",niche:"Known for a 'subscribers decide what I draw' pixel series; lately gaming and affiliate product Shorts.",tools:"Procreate on iPad; a Divoom Pixoo-64 display",why:"He already shows pixel art on a physical LED display, like Makapix players.",angle:"Draw a subscriber request in Makapix and show it on a display.",contact:"No business email or linked socials found; YouTube comments only.",odds:"Mostly affiliate-driven (Divoom code, UPERFECT monitor)."},
+
+{n:"Sindre Johnsen (Sindorman)",g:"short",l:"English",o:"F",p:[["TikTok","https://www.tiktok.com/@sindorman","30.4K"],["Instagram","https://www.instagram.com/sindorman/","about 50K, undated"],["Bluesky","https://bsky.app/profile/sindorman.bsky.social","600"]],last:"2026-12-10, TikTok",niche:"Game Boy-style pixel art: Pokémon-world scenes and pop-culture crossovers.",tools:"Not found",why:"His whole style is a 4-color Game Boy palette, which Makapix imports from Lospec, and his videos reach 20K to 150K views.",angle:"'I tried making my Game Boy pixel art on my phone': a Game Boy-palette town with the Replay.",contact:"No contact link; TikTok or Instagram DM.",odds:"No signals either way. His work is fan art."},
+{n:"Tofu (TofuPixel)",g:"short",l:"English",o:"S",p:[["Bluesky","https://bsky.app/profile/tofupixel.bsky.social","98.6K"],["TikTok","https://www.tiktok.com/@tofupixel","62.7K"],["Site","https://tofupixel.carrd.co/",""]],last:"2026-12-16, Bluesky",niche:"Cozy nature pixel art, pet portraits, a beginner guide, timelapse Shorts; credits on Vampire Survivors.",tools:"Aseprite, Pixquare",why:"She teaches beginners and posts timelapse Shorts.",angle:"A cozy nature study in Makapix posted as a Replay Short.",contact:"Email in Bluesky bio; contact link on her carrd. Bluesky DMs closed.",odds:"Pixquare affiliate code in her bio.",flag:"Pixquare code"},
+{n:"hby (hby_stuff)",g:"short",l:"English",o:"G",p:[["Bluesky","https://bsky.app/profile/hby.bsky.social","21.4K"],["Instagram","https://instagram.com/hby_stuff","count not read"],["Links","https://bio.link/hby_stuff",""]],last:"2026-12-17, Bluesky",niche:"Detailed limited-palette pixel pieces, live drawing on Twitch.",tools:"Active on Pixilart and Lospec; credits Lospec palettes by name",why:"Credits community palettes, so .gpl import is directly useful, and already uses free tools. High engagement for the size.",angle:"A named Lospec palette piece drawn in Makapix, Replay posted to Bluesky and Instagram.",contact:"Bluesky DMs open; link hub at bio.link.",odds:"Bio says 'not interested in NFTs or AI', so pitch it as a no-AI tool."},
+{n:"Evsailey",g:"short",l:"English",o:"F",p:[["Bluesky","https://bsky.app/profile/evsailey.bsky.social","10.6K"]],last:"2026-12-11, Bluesky",niche:"Cute, cozy pixel art: flowers, trees, rain.",tools:"Not stated",why:"Frequent small cozy pieces, the kind that suits the Club feed and the players.",angle:"A cozy flower piece in Makapix, shown on a Makapix player.",contact:"Email in Bluesky bio.",odds:"No signals either way."},
+
+{n:"art4anj studio (Anj)",g:"rev",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@art4anj","44.2K"],["TikTok","https://www.tiktok.com/@art4anj24","89K"],["Instagram","https://instagram.com/art4anj","count not read"]],last:"2026-12-16, YouTube (long-form is sparse)",niche:"Cozy digital art and productivity on iPad and Android tablets; app and accessory picks.",tools:"iPad, Android tablet, Callipeg",why:"She made 'FREE Drawing Apps you SHOULD HAVE on your iPad or Android tablet' (261K views), animates emotes, and featured a Divoom pixel display.",angle:"Animate a pixel emote in Makapix on an Android tablet, posted as a TikTok.",contact:"No business email; Instagram or TikTok DM.",odds:"Accessory videos may be gifted; she has also posted gear marked 'Not sponsored'."},
+{n:"samijen",g:"rev",l:"English",o:"S",p:[["YouTube","https://www.youtube.com/@samijen","81.1K"],["TikTok","https://www.tiktok.com/@samijenart","35K"],["Bluesky","https://bsky.app/profile/samijen.bsky.social","4K"]],last:"2026-12-16, YouTube",niche:"Digital-art gear and app reviews from Thailand.",tools:"Clip Studio Paint; reviewed Pixquare",why:"She made 'Trying Pixquare: Best Pixel Art App for iPad?' and 'Trying Out Art Apps That Aren't Procreate' (672K views).",angle:"'Trying a FREE pixel art app on Android and iPad'.",contact:"Channel says 'Please email for inquiries'; business email button.",odds:"Mostly sponsored or affiliate content, including a Pixquare code.",flag:"Pixquare code"},
+{n:"Chris Piascik",g:"rev",l:"English",o:"F",p:[["YouTube","https://www.youtube.com/@chris-piascik","150K"],["TikTok","https://www.tiktok.com/@chris_piascik","4.7K"],["Site","https://chrispiascik.com/contact",""]],last:"2026-12-15, YouTube",niche:"Illustrator; deep dives on iPad drawing apps, tutorials.",tools:"Fresco, Procreate",why:"He likes overlooked apps ('Why Nobody Talks About the Best Drawing App on iPad', 2026-04-28).",angle:"'An overlooked free iPad app': a lettering piece done as pixel art, ending with the Replay.",contact:"Business email button; contact page on his site.",odds:"Says he reviews 'illustration related things I use'. No pixel-art interest seen."},
+
+{n:"Interprete Pixel (Mailyan)",g:"art",l:"Portuguese",o:"F",p:[["YouTube","https://www.youtube.com/c/Interpreteme","28.4K"],["Instagram","https://instagram.com/interprete.me","4K"],["Linktree","https://linktr.ee/interpreteme",""]],last:"2026-12-17, YouTube (almost daily)",niche:"Short pixel-art technique lessons (dithering, jaggies), speedpaints; publishes palettes on Lospec.",tools:"Not named",why:"Her December videos teach ordered dithering and palettes; Makapix's dither patterns and .gpl import do exactly that, in Portuguese.",angle:"Her Bayer-matrix dithering lesson redone on a phone with her own Lospec palette, closing on the Replay.",contact:"'Message' button on her Linktree.",odds:"Sells courses, so commercially minded; no review policy found."},
+{n:"Taverna 2D - Animações",g:"rev",l:"Portuguese",o:"G",p:[["YouTube","https://www.youtube.com/@Taverna2D","3.3K"]],last:"2026-12-11, YouTube",niche:"2D animation in phone apps, app tutorials and reviews.",tools:"Stick Nodes; reviewed Pixel Studio",why:"Already reviewed a phone pixel-animation app on his own.",angle:"'Um aplicativo GRÁTIS e sem anúncios para animar pixel art?': first look with an onion-skin walk cycle.",contact:"None listed; YouTube comments only.",odds:"Small and already reviews apps unprompted."},
+{n:"NextIndie Academy (Jonathan Volpi)",g:"art",l:"Portuguese",o:"F",p:[["YouTube","https://www.youtube.com/@nextindiestudio","13.7K"],["Site","https://nextindiestudio.com",""]],last:"2026-12-11, YouTube",niche:"Indie game-dev education: Godot, beginner pixel art built on free tools.",tools:"Piskel, Aseprite, Godot",why:"His latest lesson is built around a free tool (Piskel).",angle:"His '64x64 tree in 5 steps' lesson redone on a phone, exported for Godot.",contact:"No business contact on YouTube; course portal only.",odds:"Sells courses; leans on free tools."},
+{n:"Crie Seus Jogos (Wenes Soares)",g:"rev",l:"Portuguese",o:"F",p:[["YouTube","https://www.youtube.com/@CrieSeusJogos","187K"],["Instagram","https://www.instagram.com/crieseusjogos/","142K"],["Site","https://www.crieseusjogos.com.br/contato/",""]],last:"2026-12-18, Instagram",niche:"Game-dev education for beginners; the site publishes guides to pixel-art apps.",tools:"Site article '7 Apps para Criar Pixel Art no Celular' (2026-02-23)",why:"They already keep a list of phone pixel-art apps.",angle:"Ask to be added to the phone-apps article: a free ask with lasting value.",contact:"Contact page on the site (email).",odds:"A large course business; a video is unlikely unpaid, an article entry is realistic."},
+
+{n:"Omel Pixela",g:"art",l:"Spanish",o:"F",p:[["YouTube","https://www.youtube.com/@OmelPixelaPixelArt","92.1K"],["itch.io","https://omelpixela.itch.io/",""]],last:"2026-12-17, YouTube",niche:"Pixel-art tutorials, no-code game dev, subscriber art reviews.",tools:"Aseprite; Pixel Studio for phone Shorts",why:"The largest Spanish pixel tutor found, and he already makes phone Shorts and 'best app' videos.",angle:"'Otra app gratis para pixel art en el móvil': a 3-color piece with dither patterns and the Replay.",contact:"itch.io page. The email in his descriptions is for art submissions, not business.",odds:"A GDevelop link suggests a tool partnership; makes app comparisons on his own."},
+{n:"Toronja GB",g:"art",l:"Spanish",o:"F",p:[["YouTube","https://www.youtube.com/@ToronjaGB","21.2K"],["Instagram","https://www.instagram.com/toronjagb/","2.8K"],["itch.io","https://toronja.itch.io",""]],last:"2026-12-08, YouTube",niche:"Pixel art for game dev from Argentina: sprite sizes, a 15-day beginner series, asset packs.",tools:"Aseprite",why:"His current Shorts teach sprite sizing to beginners; a free phone editor with sprite-sheet export suits them.",angle:"'¿Se puede hacer el pixel art de tu juego desde el celular?': a 16x16 character and a sprite sheet.",contact:"Instagram DM; itch.io.",odds:"Teaching channel, no paid terms stated."},
+
+{n:"ドット絵の学校 (Pixel Art School, でんちゃん)",g:"art",l:"Japanese",o:"F",p:[["YouTube","https://www.youtube.com/@pixelart_school_den","14.8K"],["X","https://x.com/denchan_BSpro","count not read"],["Site","https://studio-den.net/",""]],last:"2026-12-17, YouTube",niche:"Lessons from a working game pixel artist: animation, sizes, beginner apps.",tools:"dotpict, Pixquare, Aseprite",why:"On 2026-10-24 he compared free pixel-art apps ('【全部無料】ドット絵アプリで迷ったらコレ'). Makapix is free on both iOS and Android and has Japanese pixel fonts.",angle:"A free-app follow-up showing smears and onion skin, matching his animation series.",contact:"Work requests through studio-den.net; X @denchan_BSpro.",odds:"Pixquare code DEN; but makes free-app roundups on his own.",flag:"Pixquare code"},
+{n:"ピクセルガロー (Pixel Garo)",g:"art",l:"Japanese",o:"F",p:[["YouTube","https://www.youtube.com/@PixelGaro","4.5K"],["Site","https://hpgpixer.jp/",""]],last:"2026-12-11, YouTube",niche:"Sped-up timelapses of pixel icons with music, no narration.",tools:"Not named",why:"The whole channel is pixel-icon timelapses, which the Replay export makes.",angle:"One icon published with the Replay export instead of a screen recording.",contact:"Email form on hpgpixer.jp.",odds:"States he takes no art requests; a product pitch is different, but keep it light."},
+{n:"ななみ雪 (Yuki Nanami)",g:"short",l:"Japanese",o:"S",p:[["Instagram","https://www.instagram.com/yuki77mi/","55.4K"],["X","https://x.com/yuki77mi","count not read"]],last:"2026-10-26, Instagram",niche:"Professional pixel art and animation: girls and scenery, music videos, brand goods.",tools:"Started on dotpict in 2019",why:"A pro who came out of the dotpict phone community, with a large Instagram audience.",angle:"A scenery piece with the Replay, showing gradients and dithers on a phone.",contact:"Requests page on her site (yuki77mi.amebaownd.com).",odds:"Formal request page and brand work suggest paid only; posting slowed after October."},
+
+{n:"Brad Colbow",g:"rev",l:"English",o:"S",ls:1,p:[["YouTube","https://www.youtube.com/@thebradcolbow","924K"],["Site","https://bradsartschool.com",""]],last:"2026-12-16, YouTube",niche:"The best-known reviewer of drawing tablets and art apps.",tools:"",why:"Makes the standard Android and free-app roundups, and recently gave one Android app (Callipeg) its own video.",angle:"An entry in his next Android or free drawing-apps roundup.",contact:"Business email button; contact page on bradsartschool.com.",odds:"Large channel with sponsored segments, though his app picks look editorial."},
+{n:"viyaura",g:"rev",l:"English",o:"S",ls:1,p:[["YouTube","https://www.youtube.com/@viyaura","1.62M"],["TikTok","https://www.tiktok.com/@viyaura","292.5K"]],last:"2026-12-12, YouTube",niche:"Art challenges: 'I Tested Every FREE Drawing App' (8M views), 'I Mastered Pixel Art Animation'.",tools:"",why:"Makapix sits where two of her formats meet: free-app tests and pixel animation.",angle:"'I made pixel art animation using only my phone'.",contact:"Business email button; viyaura.com.",odds:"At this size, paid integration is almost certainly expected."},
+{n:"Fungzau",g:"rev",l:"English",o:"S",ls:1,p:[["YouTube","https://www.youtube.com/@fungzau","788K"]],last:"2026-12-12, YouTube",niche:"ibisPaint and Android art; free-app tests for young and beginner artists.",tools:"ibisPaint",why:"His audience is phone-first and cares about free apps ('I Tried 6 FREE DRAWING APPS!', 2026-01-19).",angle:"'I tried a FREE pixel art app'.",contact:"Business email button on the YouTube About page.",odds:"Nothing stated; sponsorship likely expected at this size."},
+{n:"Sleepy Ghost",g:"short",l:"English",o:"S",ls:1,p:[["TikTok","https://www.tiktok.com/@sleepyghostmp3","200.5K"],["YouTube","https://www.youtube.com/@sleepyghostmp3","117K"],["Instagram","https://www.instagram.com/sleepyghostmp3/","about 250K (Feb 2026)"]],last:"2026-12-14, TikTok and YouTube",niche:"Short melancholy or funny pixel animation loops.",tools:"Started in a browser pixel app, now an iPad",why:"The biggest short-form pixel animator found who works on a tablet.",angle:"A short loop made in Makapix, shown with its Replay.",contact:"No contact route found; Patreon only.",odds:"He shares free tools he likes without sponsorship, but is hard to reach."},
+{n:"Brandon James Greer",g:"art",l:"English",o:"S",ls:1,p:[["YouTube","https://www.youtube.com/@BJGpixel","338K"],["X","https://twitter.com/BJGpixel","25.6K"]],last:"2026-11-29, YouTube",niche:"In-depth pixel tutorials, jam videos that feature community entries, his game Petal Runner.",tools:"",why:"His jam videos showcase community entries, and he made 'What Program to use for Pixel Art? (Paid and Free Software)'.",angle:"Inclusion in an updated free-software roundup, or a jam with Makapix as the free mobile option.",contact:"Business email button on the YouTube About page.",odds:"No sponsor statement, but busy launching his game."},
+{n:"EliasLozano",g:"art",l:"Spanish",o:"S",ls:1,p:[["YouTube","https://www.youtube.com/@EliasLozano","259K"],["Linktree","https://linktr.ee/eliaslozano",""]],last:"2026-11-29, YouTube",niche:"Gaming commentary plus a running pixel-art tutorial series; art director on a game.",tools:"Pixel Studio (named in chapters 9 and 10)",why:"Teaches pixel art in a phone app and has a Divoom display affiliate link, so both halves of Makapix fit.",angle:"A chapter comparing Makapix with Pixel Studio, plus a piece on a Makapix player beside his Divoom.",contact:"Linktree and its Discord servers.",odds:"Several affiliate links; promises blunt, honest reviews."}
+];
+
+const G={art:"Pixel artist",short:"Short-form / Bluesky artist",rev:"Art-app reviewer"};
+const ON={G:"Good odds",F:"Fair odds",S:"Slim odds"};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+
+const cnt=k=>D.filter(d=>d.o===k).length;
+const langs=[...new Set(D.map(d=>d.l))];
+$("figs").innerHTML=[[D.length,"creators, all posting since September"],[langs.length,"languages: English, Portuguese, Spanish, Japanese"],[D.filter(d=>d.ls).length,"long shots: big channels, kept apart"],[1,"has already said she will try the app"]].map(([b,s])=>`<div class="tile"><b>${b}</b><span>${esc(s)}</span></div>`).join("");
+const col={G:"var(--mint)",F:"var(--org)",S:"var(--pink)"};
+$("odds").innerHTML=["G","F","S"].map(k=>`<div class="row"><span>${ON[k]}</span><div class="bar"><i style="width:${cnt(k)/D.length*100}%;background:${col[k]}"></i></div><span class="px">${cnt(k)}</span></div>`).join("");
+
+const plats=d=>d.p.map(([n,u,c])=>`<a href="${esc(u)}">${esc(n)}${c?" · "+esc(c):""}</a>`).join("");
+$("pk").innerHTML=D.filter(d=>d.pk).map(d=>`<div class="tile"><h3>${esc(d.n)}</h3><p><span class="tag">${esc(d.l)}</span><span class="tag">${esc(G[d.g])}</span></p><p>${esc(d.why)}</p><p><b>Idea:</b> ${esc(d.angle)}</p></div>`).join("");
+
+const card=d=>`<article class="card"><div class="top"><div><h3>${esc(d.n)}</h3><div class="grp">${esc(G[d.g])} · ${esc(d.l)}${d.ls?" · long shot":""}</div></div><span class="od ${d.o}">${ON[d.o]}</span></div>
+<div class="plats">${plats(d)}</div>
+<dl><dt>Last post seen</dt><dd>${esc(d.last)}</dd><dt>What they post</dt><dd>${esc(d.niche)}${d.tools?" Tools: "+esc(d.tools)+".":""}</dd><dt>Why they fit</dt><dd>${esc(d.why)}</dd><dt>Content idea</dt><dd>${esc(d.angle)}</dd><dt>Where to reach them</dt><dd>${esc(d.contact)}</dd><dt>Unpaid signals</dt><dd>${esc(d.odds)}</dd></dl>
+${d.flag?`<div class="flag">${esc(d.flag)}: has a deal with a competing app</div>`:""}</article>`;
+
+let grp="";
+$("gs").innerHTML=[["","All"],["art","Pixel artists"],["short","Short-form / Bluesky"],["rev","App reviewers"],["pk","Picks only"],["ls","Long shots"]].map(([v,t])=>`<button class="chip" data-g="${v}" aria-pressed="${v===""}">${t}</button>`).join("");
+const rows=list=>list.map(d=>({Name:d.n,Group:G[d.g],Language:d.l,Odds:ON[d.o],"Long shot":d.ls?"yes":"",Platforms:d.p.map(([n,u,c])=>`${n} ${c} ${u}`.trim()).join("; "),"Last post":d.last,"What they post":d.niche,Tools:d.tools,"Why they fit":d.why,"Content idea":d.angle,Contact:d.contact,"Unpaid signals":d.odds,Flag:d.flag||""}));
+const draw=()=>{
+const q=$("q").value.toLowerCase(),l=$("lg").value,o=$("od").value;
+const f=D.filter(d=>(!l||d.l===l)&&(!o||d.o===o)&&(!grp||(grp==="pk"?d.pk:grp==="ls"?d.ls:d.g===grp))&&(!q||JSON.stringify(d).toLowerCase().includes(q)));
+$("cards").innerHTML=f.map(card).join("")||"<p>No creator matches these filters.</p>";
+$("ct").textContent=`${f.length} of ${D.length} shown`;
+};
+$("gs").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;grp=b.dataset.g;for(const c of $("gs").children)c.setAttribute("aria-pressed",c===b);draw()});
+for(const id of["q","lg","od"])$(id).addEventListener("input",draw);
+addEventListener("claude:export",e=>e.detail.setRows("#cards",rows(D)));
+draw();
+}
+</script>
+</body>
+</html>
