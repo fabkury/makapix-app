@@ -14,6 +14,7 @@ import '../state/pmd_providers.dart';
 import '../state/post_providers.dart';
 import '../state/publish_providers.dart';
 import '../state/stats_providers.dart';
+import 'widgets/code_point_limit.dart';
 import 'widgets/common.dart';
 import 'widgets/hashtag_preview.dart';
 import 'widgets/mention_field.dart';
@@ -171,7 +172,8 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
           children: [
             TextField(
               controller: _title,
-              maxLength: 128,
+              inputFormatters: const [CodePointLimitFormatter(kPostTitleMaxCodePoints)],
+              buildCounter: codePointCounter(_title, kPostTitleMaxCodePoints),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: l10n.postTitleLabel,
@@ -189,7 +191,8 @@ class _EditPostDetailsPageState extends ConsumerState<EditPostDetailsPage> {
                 controller: _description,
                 focusNode: _descriptionFocus,
                 maxLines: 6,
-                maxLength: 5000,
+                inputFormatters: const [CodePointLimitFormatter(kPostDescriptionMaxCodePoints)],
+                buildCounter: codePointCounter(_description, kPostDescriptionMaxCodePoints),
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: l10n.postDescriptionLabel,

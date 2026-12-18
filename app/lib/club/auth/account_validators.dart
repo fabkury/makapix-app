@@ -72,6 +72,7 @@ String handleReasonMessage(String? reason) {
     'bad_edge' => l10n.handleEdgeChars,
     'bad_char' => l10n.handleBadChars,
     'no_alnum' => l10n.handleNeedsAlnum,
+    'too_many_marks' => l10n.handleTooManyMarks, // messages/0022-international-text/
     _ => l10n.handleUnavailable,
   };
 }

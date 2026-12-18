@@ -9,6 +9,7 @@ import '../models/club_error.dart';
 import '../models/umd.dart';
 import '../state/api_providers.dart';
 import '../state/moderation_providers.dart';
+import 'widgets/code_point_limit.dart';
 import 'widgets/common.dart';
 
 /// Moderator-only management page for one user — the app counterpart of the
@@ -433,7 +434,8 @@ class _ReputationCardState extends ConsumerState<_ReputationCard> {
           TextField(
             controller: _reason,
             enabled: !_busy,
-            maxLength: 500,
+            inputFormatters: const [CodePointLimitFormatter(500)],
+            buildCounter: codePointCounter(_reason, 500),
             decoration: InputDecoration(
               labelText: l10n.umdRepReason,
               helperText: l10n.umdRepReasonHelper,

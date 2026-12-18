@@ -6,6 +6,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import '../auth/account_validators.dart' show handleReasonMessage;
 import '../ui/widgets/common.dart' show formatFileSize;
+import 'member_text.dart';
 
 /// Shown wherever an interaction is refused with `403 blocked` (ugc-safety §5 /
 /// A8). Direction-neutral by design: a block refuses interactions in **either**
@@ -130,7 +131,9 @@ class ClubError implements Exception {
     }
     text = text?.trim();
     if (text == null || text.isEmpty || text.startsWith('<')) return null;
-    return text.length > 300 ? '${text.substring(0, 300)}…' : text;
+    // Cut between grapheme clusters: the server's prose can quote member text in any script.
+    final cut = truncateToCodePoints(text, 300);
+    return cut.length < text.length ? '$cut…' : text;
   }
 
   /// The headline for server prose when the screen gives none, by status class.

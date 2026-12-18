@@ -10,6 +10,7 @@ import '../auth/club_session.dart';
 import '../config/club_config.dart';
 import '../models/account.dart';
 import '../models/club_error.dart';
+import '../models/member_text.dart';
 import 'club_user_agent.dart';
 
 /// Authenticated Dio for all Club endpoints. Attaches the bearer token and, on
@@ -54,6 +55,14 @@ class ClubApiClient {
         handler.next(options);
       }));
     }
+    // Member text stored before the server's combining-mark cap can stack ~29 marks on a
+    // letter; cut every run to the cap once, here, so no screen has to
+    // (messages/0022-international-text/).
+    client.interceptors.add(InterceptorsWrapper(onResponse: (response, handler) {
+      final data = response.data;
+      if (data is Map || data is List) capMarksDeep(data);
+      handler.next(response);
+    }));
     client.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
         final tok = session.accessToken;
@@ -178,9 +187,16 @@ class ClubApiClient {
   /// `PATCH /user/{user_key}` (path resolves by UUID only). Only non-null
   /// arguments are sent; `''` clears a field server-side (stored as an empty
   /// string, not NULL), while an omitted field is left unchanged.
-  Future<void> updateProfile(String userKey, {String? bio, String? tagline}) => guard(() async {
-        await dio.patch('/user/${Uri.encodeComponent(userKey)}',
+  ///
+  /// Returns the bio and tagline as the server stored them, which can differ from what was
+  /// sent: the server trims extra combining marks (messages/0022-international-text/ §2.2).
+  Future<({String? bio, String? tagline})> updateProfile(String userKey,
+          {String? bio, String? tagline}) =>
+      guard(() async {
+        final resp = await dio.patch('/user/${Uri.encodeComponent(userKey)}',
             data: {'bio': ?bio, 'tagline': ?tagline});
+        final j = resp.data is Map ? resp.data as Map : const {};
+        return (bio: j['bio'] as String?, tagline: j['tagline'] as String?);
       });
 
   /// `POST /user/{user_key}/avatar` (multipart) → the new avatar URL, if returned.

@@ -277,6 +277,7 @@
   "handleEdgeChars": "Der Benutzername darf nicht mit einem Bindestrich oder Unterstrich beginnen oder enden.",
   "handleBadChars": "Verwende Buchstaben, Ziffern, Bindestrich oder Unterstrich.",
   "handleNeedsAlnum": "Der Benutzername muss mindestens einen Buchstaben oder eine Ziffer enthalten.",
+  "handleTooManyMarks": "Im Benutzernamen dürfen höchstens 4 Akzentzeichen auf einem Buchstaben stehen.",
   "handleChecking": "Wird geprüft …",
   "authInvalidEmail": "Gib eine gültige E-Mail-Adresse ein.",
   "authEmailExists": "Mit dieser E-Mail gibt es bereits ein Konto. Melde dich stattdessen an.",

@@ -9,6 +9,7 @@ import '../api/player_api.dart';
 import '../models/player_device.dart';
 import '../state/auth_controller.dart';
 import '../state/player_providers.dart';
+import 'widgets/code_point_limit.dart';
 import 'widgets/common.dart';
 
 /// "My Players": register, list, rename and delete the physical pixel-display devices the
@@ -54,7 +55,8 @@ class _MyPlayersPageState extends ConsumerState<MyPlayersPage> {
         content: TextField(
           controller: controller,
           autofocus: true,
-          maxLength: 100,
+          inputFormatters: const [CodePointLimitFormatter(100)],
+          buildCounter: codePointCounter(controller, 100),
           decoration: InputDecoration(
             labelText: ctx.l10n.playersName,
             border: const OutlineInputBorder(),
@@ -395,7 +397,8 @@ class _RegisterSheetState extends ConsumerState<_RegisterSheet> {
           TextField(
             controller: _name,
             enabled: !_busy,
-            maxLength: 100,
+            inputFormatters: const [CodePointLimitFormatter(100)],
+            buildCounter: codePointCounter(_name, 100),
             decoration: InputDecoration(
               labelText: context.l10n.playersName,
               hintText: context.l10n.playersNameHint,

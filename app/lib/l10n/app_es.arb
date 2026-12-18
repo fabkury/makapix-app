@@ -277,6 +277,7 @@
   "handleEdgeChars": "El nombre de usuario no puede empezar ni terminar con un guion o un guion bajo.",
   "handleBadChars": "Usa letras, dígitos, guion o guion bajo.",
   "handleNeedsAlnum": "El nombre de usuario debe contener al menos una letra o un dígito.",
+  "handleTooManyMarks": "El nombre de usuario no puede acumular más de 4 tildes o acentos en una misma letra.",
   "handleChecking": "Verificando…",
   "authInvalidEmail": "Introduce una dirección de correo válida.",
   "authEmailExists": "Ya existe una cuenta con este correo. Intenta iniciar sesión.",

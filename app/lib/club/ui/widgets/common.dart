@@ -7,6 +7,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 import '../../anim/frame_cache.dart';
 import '../../cache/artwork_cache.dart';
 import '../../config/club_config.dart';
+import '../../models/member_text.dart';
 import '../../state/animation_settings.dart';
 import 'pixel_scaled_image.dart';
 import 'synced_pixel_art_image.dart';
@@ -269,8 +270,7 @@ class HandleAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = url != null && url!.isNotEmpty;
-    final initial =
-        Text(handle.isNotEmpty ? handle[0].toUpperCase() : '?', style: TextStyle(fontSize: radius));
+    final initial = Text(handleInitial(handle), style: TextStyle(fontSize: radius));
     return CircleAvatar(
       radius: radius,
       backgroundColor: const Color(0xFF2A2D31),

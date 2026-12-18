@@ -277,6 +277,7 @@
   "handleEdgeChars": "Le pseudo ne peut pas commencer ni se terminer par un tiret ou un tiret bas.",
   "handleBadChars": "Utilisez des lettres, des chiffres, le tiret ou le tiret bas.",
   "handleNeedsAlnum": "Le pseudo doit contenir au moins une lettre ou un chiffre.",
+  "handleTooManyMarks": "Le pseudo ne peut pas empiler plus de 4 accents sur une même lettre.",
   "handleChecking": "Vérification…",
   "authInvalidEmail": "Saisissez une adresse e-mail valide.",
   "authEmailExists": "Un compte existe déjà avec cet e-mail. Essayez plutôt de vous connecter.",

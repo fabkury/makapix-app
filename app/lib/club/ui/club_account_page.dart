@@ -9,6 +9,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../config/club_config.dart';
 import '../models/club_error.dart';
 import '../models/club_user.dart';
+import '../models/member_text.dart';
 import '../state/api_providers.dart';
 import '../state/auth_controller.dart';
 import 'auth/account_management_page.dart';
@@ -255,8 +256,7 @@ class _AccountView extends ConsumerWidget {
               : CircleAvatar(
                   radius: 40,
                   backgroundColor: const Color(0xFF2A2D31),
-                  child: Text(u.handle.isNotEmpty ? u.handle[0].toUpperCase() : '?',
-                      style: const TextStyle(fontSize: 28)),
+                  child: Text(handleInitial(u.handle), style: const TextStyle(fontSize: 28)),
                 ),
         ),
         const SizedBox(height: 12),

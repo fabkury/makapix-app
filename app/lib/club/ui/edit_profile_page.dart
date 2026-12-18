@@ -13,6 +13,7 @@ import '../state/auth_controller.dart';
 import '../state/publish_providers.dart';
 import 'profile_banner_page.dart';
 import 'widgets/banner_art.dart';
+import 'widgets/code_point_limit.dart';
 import 'widgets/common.dart';
 
 /// Edit the signed-in user's own profile (`SPEC-CLUB.md` §14): banner (choose/move/remove,
@@ -255,12 +256,18 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     if (patch.isEmpty) return;
     setState(() => _saving = true);
     try {
-      await ref.read(clubApiClientProvider).updateProfile(widget.profile.userKey,
+      final stored = await ref.read(clubApiClientProvider).updateProfile(widget.profile.userKey,
           tagline: patch['tagline'], bio: patch['bio']);
       if (!mounted) return;
+      // Show what the server stored, not what was typed: it trims extra combining marks
+      // (messages/0022-international-text/ §2.2).
+      final tagline = stored.tagline ?? _tagline.text.trim();
+      final bio = stored.bio ?? _bio.text.trim();
       setState(() {
-        _baseTagline = _tagline.text.trim();
-        _baseBio = _bio.text.trim();
+        if (_tagline.text != tagline) _tagline.text = tagline;
+        if (_bio.text != bio) _bio.text = bio;
+        _baseTagline = tagline;
+        _baseBio = bio;
         _saving = false;
       });
       _toast(l10n.commonSaved);
@@ -333,7 +340,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             const SizedBox(height: 16),
             TextField(
               controller: _tagline,
-              maxLength: kTaglineMaxCodePoints,
+              inputFormatters: const [CodePointLimitFormatter(kTaglineMaxCodePoints)],
+              buildCounter: codePointCounter(_tagline, kTaglineMaxCodePoints),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: l10n.profileTagline,
@@ -346,7 +354,8 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             TextField(
               controller: _bio,
               maxLines: 6,
-              maxLength: kBioMaxCodePoints,
+              inputFormatters: const [CodePointLimitFormatter(kBioMaxCodePoints)],
+              buildCounter: codePointCounter(_bio, kBioMaxCodePoints),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: l10n.profileBio,

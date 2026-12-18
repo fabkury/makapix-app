@@ -14,6 +14,8 @@
 /// `flutter test`.
 library;
 
+import 'member_text.dart';
+
 /// Cap on how many mentions one comment or description may carry.
 ///
 /// The server is the authority (`max_mentions_per_text` on `GET /config`, which
@@ -270,8 +272,9 @@ String serializeMentions(
     }
 
     // The `@` must open a token: start of text, or after a non-handle char.
-    final precededByHandleChar =
-        i > 0 && _handleChar.hasMatch(displayText[i - 1]);
+    // Whole code points on both sides: a letter outside the BMP is two UTF-16 units.
+    final before = codePointBefore(displayText, i);
+    final precededByHandleChar = before != null && _handleChar.hasMatch(before);
     if (precededByHandleChar) {
       out.write(ch);
       i++;
@@ -284,7 +287,8 @@ String serializeMentions(
       if (end > displayText.length) continue;
       if (displayText.substring(i + 1, end) != p.handle) continue;
       // The token must end here, not run into more handle characters.
-      if (end < displayText.length && _handleChar.hasMatch(displayText[end])) {
+      final after = codePointAt(displayText, end);
+      if (after != null && _handleChar.hasMatch(after)) {
         continue;
       }
       hit = p;

@@ -7,6 +7,7 @@
 // high-level `shareRasterArtwork` used by the Club. The engine stays network-free: callers pass the
 // raster bytes in; the download (if any) is theirs.
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -84,10 +85,31 @@ String shareCaption(String title, String? url) {
   return '"$t" — $u';
 }
 
-/// A filesystem-safe base name from an artwork title (falls back to "makapix").
+/// A filesystem-safe base name from an artwork title (falls back to "makapix"). Letters,
+/// marks and digits of every script survive (a Japanese or Russian title used to become
+/// "makapix"); runs of anything else become one `_`. Capped by [capFileNameBytes].
 String sanitizeShareFilename(String title) {
-  final s = title.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '');
-  return s.isEmpty ? 'makapix' : s;
+  final s = title
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}_-]+', unicode: true), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+  final capped = capFileNameBytes(s);
+  return capped.isEmpty ? 'makapix' : capped;
+}
+
+/// [name] cut to at most [maxBytes] bytes of UTF-8, between two grapheme clusters. File
+/// systems cap a name at 255 bytes, and a CJK character is 3: a 128-character title is 384.
+/// The margin leaves room for a suffix and an extension.
+String capFileNameBytes(String name, {int maxBytes = 120}) {
+  if (utf8.encode(name).length <= maxBytes) return name;
+  final out = StringBuffer();
+  var used = 0;
+  for (final g in name.characters) {
+    final n = utf8.encode(g).length;
+    if (used + n > maxBytes) break;
+    used += n;
+    out.write(g);
+  }
+  return out.toString();
 }
 
 /// Scale (+ optional format) picker. Returns (scale, format) — format is '' when none was offered —

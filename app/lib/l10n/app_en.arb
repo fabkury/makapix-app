@@ -567,6 +567,8 @@
   "@handleBadChars": {"description": "Handle (user name) rule error: only these characters are allowed."},
   "handleNeedsAlnum": "Handle must contain at least one letter or digit.",
   "@handleNeedsAlnum": {"description": "Handle (user name) rule error."},
+  "handleTooManyMarks": "Handle can't stack more than 4 accent marks on one letter.",
+  "@handleTooManyMarks": {"description": "Handle (user name) rule error from the server: a letter carries more than 4 combining marks (accents, tone marks, diacritics) in a row, as in 'Zalgo' text. Say 'accent marks' or the plain word your language uses for diacritics."},
   "handleChecking": "Checking…",
   "@handleChecking": {"description": "Shown under the handle field while the server checks whether the handle is free."},
   "authInvalidEmail": "Enter a valid email address.",

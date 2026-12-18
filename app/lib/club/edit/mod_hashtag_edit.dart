@@ -35,7 +35,8 @@ class ModHashtagEdit {
       lastRejection = appL10n.modTagsEnter;
       return false;
     }
-    if (parsed.any((t) => t.length > maxTagLength)) {
+    // Code points, as the server counts (Python `len`): an emoji is 1, not 2.
+    if (parsed.any((t) => t.runes.length > maxTagLength)) {
       lastRejection = appL10n.modTagsTooLong(maxTagLength);
       return false;
     }

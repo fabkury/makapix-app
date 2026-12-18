@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/sse.dart';
 import '../models/club_notification.dart';
+import '../models/member_text.dart';
 import 'auth_controller.dart'
     show authControllerProvider, clubApiClientProvider, currentUserSubProvider;
 import 'live_hints.dart';
@@ -139,7 +140,7 @@ class NotificationsSse extends StateNotifier<bool> with WidgetsBindingObserver {
           if (hint != null) ref.read(liveHintBusProvider).add(hint);
         case 'notification':
           final item = ClubNotification.fromJson(
-              (jsonDecode(e.data) as Map).cast<String, dynamic>());
+              (capMarksDeep(jsonDecode(e.data)) as Map).cast<String, dynamic>());
           ref
               .read(notificationsFeedProvider.notifier)
               .prepend(item, same: (a, b) => a.id == b.id);

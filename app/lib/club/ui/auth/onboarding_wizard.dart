@@ -9,6 +9,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 import '../../state/account_providers.dart';
 import '../../state/auth_controller.dart';
 import '../../state/onboarding_controller.dart';
+import '../widgets/code_point_limit.dart';
 import '../widgets/common.dart';
 import '../widgets/pixel_scaled_image.dart';
 
@@ -286,7 +287,8 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
         TextField(
           controller: _bio,
           maxLines: 3,
-          maxLength: 280,
+          inputFormatters: const [CodePointLimitFormatter(280)],
+          buildCounter: codePointCounter(_bio, 280),
           decoration: InputDecoration(
               labelText: context.l10n.profileBio,
               border: const OutlineInputBorder(),

@@ -15,6 +15,7 @@ import '../../state/publish_providers.dart';
 import '../club_account_page.dart';
 import '../profile_page.dart';
 import '../report_page.dart';
+import 'code_point_limit.dart';
 import 'common.dart';
 import 'mention_field.dart';
 import 'mention_text.dart';
@@ -254,9 +255,12 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(children: [
-              Text(context.l10n.commentsReplyingTo(_replyToHandle!),
-                  style: const TextStyle(fontSize: 12, color: Colors.white54)),
-              const Spacer(),
+              Expanded(
+                child: Text(context.l10n.commentsReplyingTo(_replyToHandle!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Colors.white54)),
+              ),
               IconButton(
                 iconSize: 16,
                 onPressed: _cancelReply,
@@ -278,7 +282,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                 focusNode: _fieldFocus,
                 minLines: 1,
                 maxLines: 4,
-                maxLength: 2000,
+                inputFormatters: const [CodePointLimitFormatter(kCommentMaxCodePoints)],
                 decoration: InputDecoration(
                     hintText: context.l10n.commentsHint,
                     border: const OutlineInputBorder(),
@@ -335,11 +339,16 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                dimIfHidden(GestureDetector(
-                  onTap: () => _openAuthor(c.author),
-                  child: Text(c.author?.handle ?? l10n.commentsGuest,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                )),
+                // A 32-letter CJK handle is wider than a phone: it gives way, not the time.
+                Flexible(
+                  child: dimIfHidden(GestureDetector(
+                    onTap: () => _openAuthor(c.author),
+                    child: Text(c.author?.handle ?? l10n.commentsGuest,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  )),
+                ),
                 const SizedBox(width: 6),
                 Text(timeAgo(c.createdAt), style: const TextStyle(fontSize: 11, color: Colors.white38)),
                 if (c.hiddenByMod) ...[

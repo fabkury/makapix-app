@@ -24,6 +24,7 @@ import 'package:makapix_club/share/artwork_rescale.dart';
 import 'artwork_detail_page.dart';
 import 'club_account_page.dart';
 import 'rules_gate_page.dart';
+import 'widgets/code_point_limit.dart';
 import 'widgets/common.dart';
 import 'widgets/pixel_scaled_image.dart';
 import 'widgets/hashtag_preview.dart';
@@ -190,7 +191,8 @@ class _PublishPageState extends ConsumerState<PublishPage> {
         const SizedBox(height: 12),
         TextField(
           controller: _title,
-          maxLength: 128,
+          inputFormatters: const [CodePointLimitFormatter(kPostTitleMaxCodePoints)],
+          buildCounter: codePointCounter(_title, kPostTitleMaxCodePoints),
           decoration:
               InputDecoration(labelText: l10n.postTitleLabel, border: const OutlineInputBorder()),
         ),
@@ -205,7 +207,7 @@ class _PublishPageState extends ConsumerState<PublishPage> {
           child: TextField(
             controller: _desc,
             focusNode: _descFocus,
-            maxLength: 5000,
+            inputFormatters: const [CodePointLimitFormatter(kPostDescriptionMaxCodePoints)],
             minLines: 2,
             maxLines: 5,
             decoration: InputDecoration(

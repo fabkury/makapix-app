@@ -12,6 +12,7 @@ import '../state/api_providers.dart';
 import '../state/auth_controller.dart';
 import '../state/publish_providers.dart';
 import '../state/safety_providers.dart';
+import 'widgets/code_point_limit.dart';
 import 'widgets/common.dart';
 import 'widgets/external_links.dart';
 
@@ -205,7 +206,8 @@ class _ReportPageState extends ConsumerState<ReportPage> {
           controller: _notes,
           minLines: 2,
           maxLines: 5,
-          maxLength: 2000,
+          inputFormatters: const [CodePointLimitFormatter(2000)],
+          buildCounter: codePointCounter(_notes, 2000),
           enabled: !_submitting,
           decoration: const InputDecoration(border: OutlineInputBorder()),
         ),

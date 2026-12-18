@@ -34,4 +34,5 @@ bool reputationAdjustValid(int delta, String reason) =>
     delta != 0 &&
     delta >= -kMaxReputationDelta &&
     delta <= kMaxReputationDelta &&
-    reason.trim().length >= kMinReputationReasonLength;
+    // Code points, as the server counts (Python `len`): four emoji are 4, not 8.
+    reason.trim().runes.length >= kMinReputationReasonLength;

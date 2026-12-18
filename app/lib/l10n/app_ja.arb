@@ -277,6 +277,7 @@
   "handleEdgeChars": "ユーザー名の先頭と末尾にハイフンやアンダースコアは使えません。",
   "handleBadChars": "使用できるのは文字、数字、ハイフン、アンダースコアのみです。",
   "handleNeedsAlnum": "ユーザー名には文字または数字を1つ以上含めてください。",
+  "handleTooManyMarks": "ユーザー名では、1つの文字に重ねられるアクセント記号は4つまでです。",
   "handleChecking": "確認中…",
   "authInvalidEmail": "有効なメールアドレスを入力してください。",
   "authEmailExists": "このメールアドレスのアカウントはすでに存在します。ログインをお試しください。",

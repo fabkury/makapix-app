@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:makapix_club/l10n/l10n.dart';
 
+import 'package:makapix_club/share/image_share.dart' show capFileNameBytes;
 import 'package:makapix_club/ui/layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -124,8 +125,10 @@ Future<void> showDownloadSheet(BuildContext context, WidgetRef ref, {required Po
   );
 }
 
-/// Titles become filenames; strip the characters Windows/Android forbid.
+/// Titles become filenames; strip the characters Windows/Android forbid (and control
+/// characters), and keep the name within the file system's byte limit.
 String _safeFileName(String s) {
-  final cleaned = s.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  final cleaned =
+      capFileNameBytes(s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_').trim()).trim();
   return cleaned.isEmpty ? 'artwork' : cleaned;
 }

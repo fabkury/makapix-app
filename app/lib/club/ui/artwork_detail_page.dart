@@ -402,7 +402,9 @@ class _ArtworkDetailViewState extends ConsumerState<_ArtworkDetailView> {
                         Icon(Icons.shield,
                             size: 13, color: Theme.of(context).colorScheme.primary),
                         const SizedBox(width: 2),
-                        Text('#$tag', style: tagStyle),
+                        // Flexible: a Row gives a plain child unbounded width, so a long tag
+                        // ran off the screen instead of wrapping like the unmarked tags.
+                        Flexible(child: Text('#$tag', style: tagStyle)),
                       ]),
                     ),
                   )

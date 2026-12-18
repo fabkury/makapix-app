@@ -565,7 +565,9 @@ Map<String, dynamic> fixturePushPreferencesJson() => {
     };
 
 /// A [FakeBackend] with the routes most screens touch. A sweep adds its own with [FakeBackend.on].
-FakeBackend fixtureBackend() => FakeBackend()
+/// The fixture routes, on a new [FakeBackend] or on [into] (a subclass that rewrites answers,
+/// such as the member-text sweep's).
+FakeBackend fixtureBackend([FakeBackend? into]) => (into ?? FakeBackend())
   ..on('GET', r'/post/\d+/comments', (_) => {'items': fixtureCommentsJson()})
   ..on('GET', r'/post/comments/[^/]+/like-users', (_) => {
         'items': [

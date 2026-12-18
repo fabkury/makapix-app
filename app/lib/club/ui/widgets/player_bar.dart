@@ -74,7 +74,10 @@ class PlayerBar extends ConsumerWidget {
                   onPressed: () => _openAdjustments(context),
                 ),
                 Expanded(
-                  child: Column(
+                  // Clipped: stacked combining marks in a member's title paint past the
+                  // line, over the feed above the bar.
+                  child: ClipRect(
+                    child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -93,6 +96,7 @@ class PlayerBar extends ConsumerWidget {
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
+                  ),
                   ),
                 ),
                 if (caps.pause)

@@ -6,6 +6,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 
 import '../../models/club_error.dart';
 import '../../models/mention_candidate.dart';
+import '../../models/member_text.dart';
 import '../../models/mention_markup.dart';
 import '../../state/api_providers.dart';
 import 'common.dart';
@@ -52,21 +53,26 @@ final RegExp _handleChar = RegExp(r'[\p{L}\p{Nd}\p{Mn}\p{Mc}_-]', unicode: true)
 MentionToken? findMentionToken(String text, int caret) {
   if (caret < 0 || caret > text.length) return null;
 
+  // Walk by whole code points: a handle like `𝓟𝓲𝔁𝓮𝓵` is valid, and each of its letters
+  // is two UTF-16 units. The 32 counts code points, as the server's handle limit does.
+  bool isHandleChar(String? ch) => ch != null && _handleChar.hasMatch(ch);
+
   var i = caret;
+  var points = 0;
   // Walk back over handle characters to the `@`.
-  while (i > 0 && _handleChar.hasMatch(text[i - 1])) {
-    i--;
-    if (caret - i > 32) return null;
+  while (isHandleChar(codePointBefore(text, i))) {
+    i -= codePointBefore(text, i)!.length;
+    if (++points > 32) return null;
   }
   if (i == 0 || text[i - 1] != '@') return null;
 
   final at = i - 1;
-  if (at > 0 && _handleChar.hasMatch(text[at - 1])) return null; // a@b, not a token
+  if (isHandleChar(codePointBefore(text, at))) return null; // a@b, not a token
 
   // The token runs to the end of the handle run, which may extend past the caret.
   var end = caret;
-  while (end < text.length && _handleChar.hasMatch(text[end])) {
-    end++;
+  while (isHandleChar(codePointAt(text, end))) {
+    end += codePointAt(text, end)!.length;
   }
   return MentionToken(start: at, end: end, query: text.substring(at + 1, end));
 }

@@ -74,9 +74,10 @@ void sweepScreen(
   Map<String, Object> prefs = const {},
   FakeBackend Function()? backend,
   Duration? drain,
+  Iterable<Locale>? locales,
 }) {
   group('sweep: $name', () {
-    for (final locale in allLocales) {
+    for (final locale in locales ?? allLocales) {
       for (final size in (sizes ?? kSweepSizes).entries) {
         testWidgets('$locale @ ${size.key}', (tester) async {
           // A tap that lands on nothing leaves the screen in the wrong state and the checks

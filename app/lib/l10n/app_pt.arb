@@ -277,6 +277,7 @@
   "handleEdgeChars": "O nome de usuário não pode começar nem terminar com hífen ou sublinhado.",
   "handleBadChars": "Use letras, dígitos, hífen ou sublinhado.",
   "handleNeedsAlnum": "O nome de usuário deve conter pelo menos uma letra ou um dígito.",
+  "handleTooManyMarks": "O nome de usuário não pode ter mais de 4 acentos empilhados na mesma letra.",
   "handleChecking": "Verificando…",
   "authInvalidEmail": "Digite um endereço de e-mail válido.",
   "authEmailExists": "Já existe uma conta com este e-mail. Tente entrar.",
