@@ -219,12 +219,13 @@ class _PostTile extends ConsumerWidget {
             if (superSize)
               Container(
                 height: infoBarHeight,
+                color: const Color(0xFF2A2D31),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 alignment: Alignment.centerLeft,
-                // Clipped: stacked combining marks in a title or handle paint above and
-                // below their line, onto the artwork and the likes bar.
-                clipBehavior: Clip.hardEdge,
-                decoration: const BoxDecoration(color: Color(0xFF2A2D31)),
+                // Not clipped: the bar is tight around its line, and a clip there cuts
+                // legitimate Thai and Vietnamese marks. Stacked marks are capped at 4 when
+                // they arrive (capMarksDeep), which keeps them off the controls around it
+                // (messages/0022-international-text/0002 §2).
                 child: Text.rich(
                   TextSpan(children: [
                     if (post.title.isNotEmpty)

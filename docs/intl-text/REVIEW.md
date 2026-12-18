@@ -28,7 +28,7 @@ before fixing; then a screen sweep with the server team's worst-case text
 |---|---|---|---|
 | 1 | contract | handle refusals | `too_many_marks` → `handleTooManyMarks` in eight languages (`handleReasonMessage`, used by both the `handle_invalid` error and the availability check). |
 | 2 | stacked marks | every screen | Every JSON answer of the API client, and each SSE notification, has its runs of combining marks cut to 4 (`capMarksDeep`, `member_text.dart`): text stored before the server's cap (~29 marks on a letter) no longer paints over neighbors. Ids, sqids and URLs are ASCII and never change. |
-| 3 | stacked marks | feed super-tile info bar, Player Bar | Clipped to their own box (what is left after #2: up to 4 marks). |
+| 3 | stacked marks | Player Bar | Clipped to its own box (what is left after #2: up to 4 marks), which has room to spare around its two lines. Nowhere else: the server team found that clipping a tight box cuts legitimate Thai and Vietnamese marks (`0002` §2); the feed's 24 px info bar was clipped in a first pass and no longer is. |
 | 4 | code unit | avatar placeholder (`HandleAvatar`, Account page) | `handle[0]` was half of `𝓟`; now the first grapheme cluster (`handleInitial`). |
 | 5 | code unit | title, description, comment, bio, tagline, onboarding bio, report notes, player name, reputation reason | Grapheme `maxLength` → `CodePointLimitFormatter` + a code-point counter. It waits for an input method to finish composing, cuts only between grapheme clusters, and lets text already over the cap shrink. |
 | 6 | code unit | moderator hashtag length, reputation-reason minimum | `.length` → `.runes.length` (the server's Python `len` counts code points). |

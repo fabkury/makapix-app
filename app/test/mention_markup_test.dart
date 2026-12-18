@@ -157,6 +157,17 @@ void main() {
           '<@t5>, <@Qx>.');
     });
 
+    // Shared vectors, messages/0022-international-text/0002 §3: a letter outside the BMP is
+    // two UTF-16 units, and token boundaries are decided on whole code points.
+    test('handles outside the BMP', () {
+      const pix = PickedMention(handle: '\u{1D4DF}\u{1D4F2}\u{1D501}', sqid: 'Qx'); // 𝓟𝓲𝔁
+      const pixel = 'hi @\u{1D4DF}\u{1D4F2}\u{1D501}\u{1D4EE}\u{1D4F5}'; // hi @𝓟𝓲𝔁𝓮𝓵
+      expect(serializeMentions(pixel, const [pix]), pixel);
+      expect(serializeMentions('hi @\u{1D4DF}\u{1D4F2}\u{1D501}!', const [pix]), 'hi <@Qx>!');
+      expect(serializeMentions('\u{1D4DF}@fab', const [fab]), '\u{1D4DF}@fab');
+      expect(serializeMentions('像 @fab', const [fab]), '像 <@t5>');
+    });
+
     test('no picks means no change', () {
       expect(serializeMentions('hi @fab!', const []), 'hi @fab!');
     });
