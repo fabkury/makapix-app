@@ -1,0 +1,4 @@
+# Other people's artworks and derived outputs: never commit them (the repository is public).
+corpus/
+out/
+bench/target*/

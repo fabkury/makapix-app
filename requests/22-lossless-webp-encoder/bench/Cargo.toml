@@ -1,0 +1,33 @@
+# Measurement harness for request 22 (lossless WebP encoder choice). Not part of the app's
+# workspace: it has its own (empty) [workspace] table and lockfile.
+[package]
+name = "webp-encoder-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[features]
+default = ["reference"]
+# libwebp (C, built by libwebp-sys) as the size/speed reference and as the independent decoder
+# (it is what Skia, and so the app's feed, decodes WebP with). Off for the Android build.
+reference = ["dep:libwebp-sys"]
+
+[dependencies]
+makapix-codec = { path = "../../../crates/codec" }
+image-webp = "=0.2.4"           # what the app ships today (app Cargo.lock)
+webp-rust = "=0.5.0"
+oxideav-webp = "=0.4.0"
+gamut-webp = "=0.3.1"
+gamut-core = "2.0.1"
+sha2 = "0.10"
+libwebp-sys = { version = "=0.14.5", optional = true }
+
+# Same optimization as the app's release build (root Cargo.toml), but panics unwind so that an
+# encoder panicking on one artwork is recorded as a failure instead of ending the run.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = false
