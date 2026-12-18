@@ -9,7 +9,7 @@ import 'package:makapix_club/editor/tools.dart';
 
 void main() {
   test('generated icon op streams are well-formed', () {
-    expect(MpxIcons.all.length, 16);
+    expect(MpxIcons.all.length, 17);
     const opLen = [3, 3, 7, 1]; // moveTo, lineTo, cubicTo, close
     for (final icon in MpxIcons.all) {
       expect(icon.segs, isNotEmpty);
@@ -44,7 +44,7 @@ void main() {
         ]),
       ),
     ));
-    expect(find.byType(MakapixIcon), findsNWidgets(16));
+    expect(find.byType(MakapixIcon), findsNWidgets(17));
     expect(tester.takeException(), isNull);
   });
 
