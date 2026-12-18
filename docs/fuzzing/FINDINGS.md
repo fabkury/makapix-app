@@ -99,6 +99,19 @@ target previously produced its first artifact within ~60 seconds at 8 workers, a
 survives 12.5 minutes at 14 workers (2.08M executions) while reaching 30% more coverage
 than the run that found the bugs.
 
+### New surface, 2026-12-18 — the WebP encoder (ADR 0097)
+
+| Date | Config | `fuzz_webp_encoder` |
+|---|---|---|
+| 2026-12-18 | 2 workers, 2 min, `smoke`, working tree at `ec66cc3c` plus the uncommitted ADR 0097 change, empty corpus | 117k execs, 2962 edges, 0 findings |
+
+The app now writes WebP with oxideav-webp, a young third-party encoder, behind a safety net
+(each frame is decoded and compared, image-webp re-encodes a frame that fails). The net
+keeps wrong pixels out of posts but would also hide an encoder bug, and it cannot catch a
+panic (the app aborts), so `fuzz_webp_encoder` calls the encoder directly. The row above is
+only a build-and-oracle check from the session that added the target; the first real run
+is still owed, and so is one after every oxideav-webp version bump.
+
 ---
 
 ## FZ-1 — mid-stroke structural change breaks the undo invariant (FIXED 2026-08-25)

@@ -76,6 +76,8 @@ enum Enc {
     Gamut,
     #[allow(dead_code)]
     Lw(i32),
+    /// Whatever `makapix_codec::encode_animated_webp_with` ships (the whole file, timed as one).
+    Ship,
 }
 
 fn parse_enc(s: &str) -> Enc {
@@ -83,6 +85,7 @@ fn parse_enc(s: &str) -> Enc {
         "iw" => Enc::Iw { pred: true },
         "iw-nopred" => Enc::Iw { pred: false },
         "gamut" => Enc::Gamut,
+        "ship" => Enc::Ship,
         _ if s.starts_with("wr") => Enc::Wr(s[2..].parse().unwrap()),
         _ if s.starts_with("oxp") => Enc::OxApi(s[3..].parse().unwrap(), 1),
         _ if s.starts_with("oxt") => Enc::OxApi(s[3..].parse().unwrap(), 0),
@@ -153,6 +156,7 @@ fn encode_chunk(enc: Enc, w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, String
             extract_vp8l(&out).ok_or("no VP8L".into())
         }
         Enc::Lw(z) => libwebp_chunk(z, w, h, rgba),
+        Enc::Ship => makapix_codec::encode_webp(w, h, rgba).map_err(|e| e.to_string()).and_then(|f| extract_vp8l(&f).ok_or("no VP8L".into())),
     }
 }
 
@@ -280,6 +284,12 @@ fn timed_chunk(enc: Enc, w: u32, h: u32, rgba: &[u8], st: &mut EncStats) -> Resu
 
 /// The whole file, exactly as `encode_animated_webp_streaming` lays it out, with `enc` per chunk.
 fn encode_file(enc: Enc, sw: u32, sh: u32, frames: &[(Vec<u8>, u32)], scale: u32, st: &mut EncStats) -> Result<Vec<u8>, String> {
+    if matches!(enc, Enc::Ship) {
+        let t = Instant::now();
+        let r = makapix_codec::encode_animated_webp_with(sw, sh, frames, scale, &mut |_, _| true).map_err(|e| e.to_string());
+        st.secs = t.elapsed().as_secs_f64();
+        return r;
+    }
     let up = |w: u32, h: u32, rgba: &[u8]| makapix_codec::upscale_nearest(w, h, rgba, scale);
     let (w, h) = (sw * scale, sh * scale);
     if frames.len() == 1 {
@@ -489,8 +499,9 @@ fn main() {
                             let a = encode_chunk(enc, sw * scale, sh * scale, &f0);
                             let b = encode_chunk(enc, sw * scale, sh * scale, &f0);
                             let det = matches!((&a, &b), (Ok(x), Ok(y)) if x == y);
-                            // The replica must equal the shipped muxer for the shipped encoder.
-                            let replica = if matches!(enc, Enc::Iw { pred: true }) {
+                            // The replica must equal the shipped muxer for the shipped encoder:
+                            // image-webp until ADR 0097, oxideav-webp method 0 since.
+                            let replica = if matches!(enc, Enc::Ox(0)) {
                                 let mine: Vec<(Vec<u8>, u32)> = frames.clone();
                                 let theirs = makapix_codec::encode_animated_webp_with(sw, sh, &mine, scale, &mut |_, _| true).unwrap();
                                 if theirs == file { "same" } else { "DIFF" }

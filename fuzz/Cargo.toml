@@ -75,6 +75,13 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "fuzz_webp_encoder"
+path = "fuzz_targets/fuzz_webp_encoder.rs"
+test = false
+doc = false
+bench = false
+
 # Verifies the differential oracle itself (positive + negative); run by hand, not fuzzed.
 [[bin]]
 name = "webp_check"

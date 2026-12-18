@@ -3,6 +3,11 @@
 Measured 2026-12-18 on the whole Recommended feed of Makapix Club (383 artworks), on the workstation
 and on the Pixel 10 Pro XL. Nothing in the app was changed.
 
+**Decision, the same day (ADR 0097).** The user adopted oxideav-webp but chose **method 0 for every
+WebP**, not the size-based rule below, with a decode-and-compare safety net that falls back to
+image-webp per frame. The `ship` configuration of the harness checks the shipped encoder against this
+report: identical bytes to `ox0` on all 383 artworks.
+
 ## Answer
 
 **Encoder: `oxideav-webp` 0.4.0** (MIT), called through its public API

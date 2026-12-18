@@ -19,7 +19,16 @@ version = "0.25"
 default-features = false
 features = ["png", "gif", "bmp", "jpeg", "webp"]
 
-# Pure-Rust lossless WebP encoder (the `image` crate is decode-only for WebP). Used for Makapix Club
-# submissions, including muxing per-frame VP8L bitstreams into an animated WebP.
+# The lossless WebP encoder for every WebP the app writes (ADR 0097): pure Rust, MIT. Pinned to an
+# exact version because a new release can change the bytes and the speed: re-measure with
+# requests/22-lossless-webp-encoder/ before moving it. Default features off: the `registry` feature
+# only adds oxideav-core, serde_json and thiserror, which the encoder does not need.
+[dependencies.oxideav-webp]
+version = "=0.4.0"
+default-features = false
+
+# Pure-Rust lossless WebP encoder (the `image` crate is decode-only for WebP). Since ADR 0097 it is
+# the safety net behind oxideav-webp: a frame oxideav fails to encode exactly is encoded here
+# instead. Its decoder checks every oxideav frame.
 [dependencies.image-webp]
 version = "0.2"

@@ -56,12 +56,19 @@ covers, what it misses, and the tracker for closing the gaps.
   decoders underneath are fuzzed upstream by OSS-Fuzz, so their bugs are a bonus, not the
   target.
 
+- **`fuzz_webp_encoder`** — the lossless WebP encoder itself, oxideav-webp (ADR 0097), called
+  through `makapix_codec::webp_primary_vp8l` so the app's safety net (decode every frame, fall
+  back to image-webp) cannot hide a bug. Small images, half drawn from a palette like pixel
+  art, half raw bytes. Oracles: no panic (the app aborts on one); a valid image always
+  encodes; image-webp's decoder gives back the input byte for byte, the RGB under alpha 0
+  included; libwebp gives the same pixels. Run it after every oxideav-webp version bump.
+
 ## Running (from PowerShell, repo root)
 
 ```powershell
 ./tools/fuzz/fuzz-day.ps1     # daytime companion: 8 workers, 4 h, quiet-ish, Ctrl+C safe
 ./tools/fuzz/fuzz-night.ps1   # overnight burst: 14 workers, 9 h, cmin + morning summary
-# pick targets explicitly (default: all five, weighted actions 40% / loader 30% / envelope, webp, import 10% each):
+# pick targets explicitly (default: all six, weighted actions 40% / loader 30% / envelope, webp muxer, import, webp encoder 7.5% each):
 ./tools/fuzz/fuzz-night.ps1 -Targets "fuzz_webp_differential fuzz_codec_import"
 # weight the budget per target with a `name:minutes` suffix (unsuffixed targets share the rest):
 ./tools/fuzz/fuzz-night.ps1 -Hours 10 -Targets "fuzz_session_actions:240 fuzz_load_mkpx:180 fuzz_webp_differential fuzz_codec_import"
@@ -81,7 +88,7 @@ nothing about that change. The rule (fuzzing-review W1):
   `session*`, `tool*`, `raster.rs`, `import.rs`, or `crates/codec`. A day run is enough for
   a small change; batch several into one night run.
 - **Before every Play or App Store release:** a night run on the release commit
-  (`--from-head`), all four targets.
+  (`--from-head`), every target.
 - **After widening a target** (a new verb, a new oracle): a run on that target before the
   change is called done.
 - Record every run in `docs/fuzzing/FINDINGS.md`'s run log with the commit it fuzzed (the

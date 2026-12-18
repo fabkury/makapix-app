@@ -472,21 +472,106 @@ pub fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, CodecError> {
     Ok(out.into_inner())
 }
 
-/// Encode a single frame's RGBA to a **lossless** WebP (image-webp, pure Rust). The recommended
-/// format for Makapix Club submissions.
+/// Effort ("method", `0..=6`) of the oxideav-webp lossless encoder, for every WebP the app writes.
+/// Fixed at 0, the fastest (ADR 0097): on the 383 artworks of the Club's Recommended feed it made
+/// files 0.46× the size of image-webp's, the slowest taking 4.2 s on one mid core of a Pixel 10 Pro
+/// XL (`requests/22-lossless-webp-encoder/REPORT.md`). Higher methods are smaller but far slower.
+const WEBP_METHOD: u8 = 0;
+
+/// Encode a single frame's RGBA to a **lossless** WebP (a simple `RIFF`/`WEBP`/`VP8L` file). The
+/// recommended format for Makapix Club submissions.
 pub fn encode_webp(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, CodecError> {
     if rgba.len() != (w as usize) * (h as usize) * 4 {
         return Err(CodecError::Unsupported);
     }
+    Ok(riff_vp8l(&encode_vp8l(w, h, rgba)?))
+}
+
+/// The lossless `VP8L` bitstream of one RGBA image: oxideav-webp's, once image-webp's decoder has
+/// read it back to exactly `rgba`. When oxideav fails, or its stream does not decode to the same
+/// bytes, the image is encoded with image-webp instead (ADR 0097): a bug in the young encoder costs
+/// a larger frame, never a wrong one.
+fn encode_vp8l(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, CodecError> {
+    encode_vp8l_with(w, h, rgba, webp_primary_vp8l)
+}
+
+/// [`encode_vp8l`] with the primary encoder passed in, so tests can make it fail.
+fn encode_vp8l_with(
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+    primary: impl FnOnce(u32, u32, &[u8]) -> Option<Vec<u8>>,
+) -> Result<Vec<u8>, CodecError> {
+    if let Some(vp8l) = primary(w, h, rgba) {
+        if vp8l_decodes_to(&vp8l, w, h, rgba) {
+            return Ok(vp8l);
+        }
+    }
+    fallback_vp8l(w, h, rgba)
+}
+
+/// oxideav-webp's `VP8L` bitstream for one RGBA image at [`WEBP_METHOD`], single-threaded, with no
+/// check: `None` on any error. Public only for the fuzz target, which must see the encoder without
+/// the safety net in front of it; everything else goes through [`encode_webp`].
+#[doc(hidden)]
+pub fn webp_primary_vp8l(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let opts = oxideav_webp::EncodeOptions::default()
+        .with_lossless()
+        .with_method(WEBP_METHOD)
+        .with_threads(1);
+    let file = oxideav_webp::encode_rgba8(w, h, rgba, &opts).ok()?;
+    extract_vp8l(&file)
+}
+
+/// image-webp's `VP8L` bitstream for one RGBA image: the safety net (and the encoder before ADR 0097).
+fn fallback_vp8l(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, CodecError> {
     let mut out = Vec::new();
     image_webp::WebPEncoder::new(&mut out)
         .encode(rgba, w, h, image_webp::ColorType::Rgba8)
         .map_err(|e| CodecError::Encode(e.to_string()))?;
-    Ok(out)
+    extract_vp8l(&out).ok_or_else(|| CodecError::Encode("missing VP8L chunk".into()))
+}
+
+/// True when `vp8l` decodes (with image-webp's decoder) to a `w`×`h` image equal to `rgba` byte for
+/// byte, the RGB of fully transparent pixels included: the editor keeps those, so they must survive.
+/// A stream that declares no alpha decodes to RGB, which then must match with every alpha 255.
+fn vp8l_decodes_to(vp8l: &[u8], w: u32, h: u32, rgba: &[u8]) -> bool {
+    let file = riff_vp8l(vp8l);
+    let Ok(mut dec) = image_webp::WebPDecoder::new(Cursor::new(&file[..])) else {
+        return false;
+    };
+    if dec.dimensions() != (w, h) {
+        return false;
+    }
+    let Some(size) = dec.output_buffer_size() else {
+        return false;
+    };
+    let mut buf = vec![0u8; size];
+    if dec.read_image(&mut buf).is_err() {
+        return false;
+    }
+    if dec.has_alpha() {
+        buf == rgba
+    } else {
+        buf.len() * 4 == rgba.len() * 3
+            && buf.chunks_exact(3).zip(rgba.chunks_exact(4)).all(|(d, s)| d == &s[..3] && s[3] == 255)
+    }
+}
+
+/// Wrap a `VP8L` bitstream in a simple (non-extended) WebP file.
+fn riff_vp8l(vp8l: &[u8]) -> Vec<u8> {
+    let mut body = Vec::with_capacity(vp8l.len() + 9);
+    push_chunk(&mut body, b"VP8L", vp8l);
+    let mut out = Vec::with_capacity(body.len() + 12);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&((body.len() + 4) as u32).to_le_bytes()); // "WEBP" + body
+    out.extend_from_slice(b"WEBP");
+    out.extend_from_slice(&body);
+    out
 }
 
 /// Encode frames to an **animated lossless** WebP (durations in microseconds). Each frame is encoded
-/// to a lossless VP8L bitstream (image-webp) and the bitstreams are muxed into a VP8X/ANIM/ANMF
+/// to a lossless VP8L bitstream ([`encode_vp8l`]) and the bitstreams are muxed into a VP8X/ANIM/ANMF
 /// container by hand — pure Rust, no libwebp. The first frame covers the full canvas; every later
 /// frame is a delta sub-frame holding only the changed pixels' bounding rect (a 1×1 rewrite when
 /// identical), always exactly one ANMF per input frame. A single-frame input is just a static WebP.
@@ -572,19 +657,15 @@ struct AnmfFrame {
 /// Encode one animation frame as an ANMF entry. `prev` = the previous frame's SOURCE-space
 /// RGBA (`None` for frame 0 → full canvas). The diff runs at SOURCE resolution so only the
 /// changed area is ever upscaled; an identical frame becomes a 1×1 rewrite of pixel (0,0) —
-/// the smallest legal ANMF payload (the format cannot express an empty frame; upscaling the
-/// 1×1 would cross image-webp's single-pixel→full-Huffman-trees cliff, ~40 B vs ~160 B).
+/// the smallest legal ANMF payload (the format cannot express an empty frame), never upscaled.
 fn encode_anmf(sw: u32, sh: u32, scale: u32, prev: Option<&[u8]>, rgba: &[u8], dur_us: u32) -> Result<AnmfFrame, CodecError> {
     let (mut sx, mut sy, mut rw, mut rh) = match prev {
         None => (0, 0, sw, sh),
         Some(p) => match diff_rect(sw, sh, p, rgba) {
             Some(r) => r,
             None => {
-                let webp = encode_webp(1, 1, &rgba[0..4])?;
-                let chunk = extract_vp8l(&webp)
-                    .ok_or_else(|| CodecError::Encode("missing VP8L chunk".into()))?;
                 return Ok(AnmfFrame {
-                    vp8l: chunk,
+                    vp8l: encode_vp8l(1, 1, &rgba[0..4])?,
                     dur_ms: (dur_us / 1000).max(1),
                     x: 0,
                     y: 0,
@@ -610,10 +691,8 @@ fn encode_anmf(sw: u32, sh: u32, scale: u32, prev: Option<&[u8]>, rgba: &[u8], d
     } else {
         upscale_nearest(rw, rh, &crop_rgba(sw, rgba, sx, sy, rw, rh), scale)
     };
-    let webp = encode_webp(rw * scale, rh * scale, &sub)?;
-    let chunk = extract_vp8l(&webp).ok_or_else(|| CodecError::Encode("missing VP8L chunk".into()))?;
     Ok(AnmfFrame {
-        vp8l: chunk,
+        vp8l: encode_vp8l(rw * scale, rh * scale, &sub)?,
         dur_ms: (dur_us / 1000).max(1),
         x: sx * scale,
         y: sy * scale,
@@ -707,7 +786,7 @@ impl WebpAnimEncoder {
     }
 }
 
-/// Pull the raw VP8L (lossless) chunk payload out of a simple WebP file.
+/// Pull the raw VP8L (lossless) chunk payload out of a WebP file (simple, or extended with VP8X).
 fn extract_vp8l(webp: &[u8]) -> Option<Vec<u8>> {
     if webp.len() < 12 || &webp[0..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
         return None;
@@ -998,6 +1077,68 @@ mod tests {
         let frames = decode(&webp).unwrap();
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].rgba, rgba, "lossless round-trip preserves every pixel incl. alpha");
+    }
+
+    /// A 48×40 pixel-art test card: a 6-color palette in bands and a checker, a diagonal, and
+    /// (when `alpha`) a transparent corner whose hidden RGB is NOT zero plus a half-alpha strip.
+    fn pixel_art(alpha: bool) -> (u32, u32, Vec<u8>) {
+        let (w, h) = (48u32, 40u32);
+        let pal: [[u8; 4]; 6] =
+            [[20, 12, 28, 255], [68, 36, 52, 255], [48, 52, 109, 255], [78, 74, 78, 255], [133, 76, 48, 255], [222, 238, 214, 255]];
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let mut c = if x == y { pal[5] } else if (x / 4 + y / 4) % 2 == 0 { pal[(y / 8) as usize % 5] } else { pal[3] };
+                if alpha && x < 10 && y < 10 {
+                    c = [200, 100, (x * 20) as u8, 0]; // invisible, but the editor keeps it
+                } else if alpha && y == h - 1 {
+                    c[3] = 128;
+                }
+                rgba.extend_from_slice(&c);
+            }
+        }
+        (w, h, rgba)
+    }
+
+    #[test]
+    fn webp_frames_come_from_oxideav_and_are_exact() {
+        for alpha in [false, true] {
+            let (w, h, rgba) = pixel_art(alpha);
+            let primary = webp_primary_vp8l(w, h, &rgba).expect("oxideav encodes");
+            // The safety net accepted oxideav's stream: the checked encoder returns it unchanged.
+            assert_eq!(encode_vp8l(w, h, &rgba).unwrap(), primary, "alpha={alpha}: no fallback");
+            let back = decode(&encode_webp(w, h, &rgba).unwrap()).unwrap();
+            assert_eq!(back[0].rgba, rgba, "alpha={alpha}: exact, hidden RGB under alpha 0 included");
+            // The point of ADR 0097: far smaller than image-webp on pixel art.
+            let old = fallback_vp8l(w, h, &rgba).unwrap();
+            assert!(primary.len() * 2 < old.len(), "alpha={alpha}: {} vs image-webp {}", primary.len(), old.len());
+        }
+    }
+
+    #[test]
+    fn webp_falls_back_to_image_webp() {
+        let (w, h, rgba) = pixel_art(true);
+        let fallback = fallback_vp8l(w, h, &rgba).unwrap();
+        // The primary encoder fails outright…
+        assert_eq!(encode_vp8l_with(w, h, &rgba, |_, _, _| None).unwrap(), fallback);
+        // …or returns a valid stream of a different image (one pixel changed): caught by the decode.
+        let mut other = rgba.clone();
+        other[4 * 100] ^= 1;
+        let wrong = fallback_vp8l(w, h, &other).unwrap();
+        assert_eq!(encode_vp8l_with(w, h, &rgba, |_, _, _| Some(wrong)).unwrap(), fallback);
+        // …or returns garbage.
+        assert_eq!(encode_vp8l_with(w, h, &rgba, |_, _, _| Some(vec![0x2f, 1, 2, 3])).unwrap(), fallback);
+    }
+
+    #[test]
+    fn webp_bytes_are_pinned() {
+        // Pins oxideav-webp's exact output (version and WEBP_METHOD). If this fails after a
+        // dependency bump, the bytes changed: re-measure with requests/22-lossless-webp-encoder
+        // before accepting the new pin (ADR 0097).
+        let (w, h, rgba) = pixel_art(true);
+        let webp = encode_webp(w, h, &rgba).unwrap();
+        let fnv = webp.iter().fold(0xcbf2_9ce4_8422_2325u64, |a, &b| (a ^ b as u64).wrapping_mul(0x100_0000_01b3));
+        assert_eq!((webp.len(), fnv), (228, 89_047_959_426_586_085), "pin");
     }
 
     #[test]

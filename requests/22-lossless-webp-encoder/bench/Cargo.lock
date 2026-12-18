@@ -312,6 +312,7 @@ dependencies = [
  "image-webp",
  "makapix-engine",
  "miniz_oxide 0.8.9",
+ "oxideav-webp",
 ]
 
 [[package]]

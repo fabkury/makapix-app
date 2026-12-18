@@ -126,6 +126,7 @@ dependencies = [
  "image-webp",
  "makapix-engine",
  "miniz_oxide",
+ "oxideav-webp",
 ]
 
 [[package]]
@@ -167,6 +168,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "oxideav-vp8"
+version = "0.2.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "242a56e0da5e48fe04696748746f293b4589cef40f33764bb7250d73c20d5a4b"
+
+[[package]]
+name = "oxideav-webp"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74eab016da7632c0105e5a7da559269bdb7e53bc02a35e2a7eb7e1608328b93e"
+dependencies = [
+ "oxideav-vp8",
 ]
 
 [[package]]

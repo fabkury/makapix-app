@@ -174,8 +174,8 @@ content-addressed tile dictionary, RAW/RLE/INDEXED tile encodings, byte-determin
 **Don't add runtime dependencies to `crates/engine`** — the ban guards cross-compilation (never a
 native/`-sys` crate in the core), determinism (byte-identical goldens), and memory safety on untrusted
 `.mkpx` input. Pure-Rust deps are fine at the periphery (`crates/codec` quarantines `image`, `image-webp`,
-`miniz_oxide`, and owns the `.mkpx` compact/DEFLATE envelope — the model to follow); non-shipping
-dev-deps are unconstrained.
+`oxideav-webp` (the WebP encoder, ADR 0097), `miniz_oxide`, and owns the `.mkpx` compact/DEFLATE
+envelope — the model to follow); non-shipping dev-deps are unconstrained.
 
 Invariants to preserve: 8-bit RGBA sRGB, premultiplied internally, **integer-exact** (deterministic
 `util::det_*` transcendentals, never libm) so goldens never fork per platform; canvas sides 1–4096
