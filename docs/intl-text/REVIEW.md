@@ -49,12 +49,31 @@ sizes; it fails with 9 overflows when fix #9 is reverted).
 - No `StrutStyle`/`forceStrutHeight` on member text; no brand font (the platform default, so the
   platform's fallback chain applies).
 
+## Device check (Pixel 10 Pro XL, Android 17, 2026-12-18)
+
+A `-Dev` build against development.makapix.club, with a test account seeded through the API: a bio
+and tagline in Thai, Devanagari, emoji sequences and a 9-mark run (stored as 4); three posts (a
+128-code-point emoji title, a Thai + Devanagari title, a 120-letter word title; descriptions with a
+600-letter word, a long URL, CJK); four comments of the same kinds; hashtags `#像素藝術 #ไทย`.
+
+- Thai upper vowels and tone marks, Devanagari conjuncts and headstrokes, CJK, and every emoji
+  sequence (family, skin tones, flags, ❤️‍🔥) draw whole with the platform fallback fonts; no box
+  cuts any of them at the default line heights (profile bio, artwork title and description,
+  comments, hashtags).
+- Long words and URLs wrap at the box edge; the CJK tagline under the owner line ellipsizes.
+- A capped run of 4 marks reaches about one line up: in a comment it touches the author line above
+  the body, and in a description the line above. Text on text only, no control covered. Accepted
+  (clipping would cut legitimate Thai marks; `0002` §2).
+- Not shown with this account: Pulse cards and feed tiles (a new account's posts wait for approval
+  on dev), and handles longer than the account's own (it kept its handle).
+
 ## Known limits, not fixed
 
 - **Line height.** The Material 2021 typography gives every style a fixed `height` (1.27–1.50), and
   three member-text spots set 1.25–1.3 (Pulse sentence and comment preview, Live-on-players line).
   Scripts with tall fallback glyphs (Thai, Devanagari, Myanmar) draw past the line box; that is only
-  cut where the text was ellipsized. To be checked on devices.
+  cut where the text was ellipsized. Fine on the Pixel in the screens checked; the Pulse lines at
+  1.25 were not seen there.
 - **Han unification.** No member `Text` sets `locale`, so shared Chinese/Japanese characters take the
   UI language's glyph forms. The app cannot know a title's language.
 - **Bidi isolation.** Handles and titles inside translated sentences are not wrapped in U+2068/U+2069;
