@@ -1,0 +1,1 @@
+I want to post about the Makapix Editor on social media. Please generate 6 separate, different animations about it. The format must be one layered .mkpx file per animation. Also render each animation to an accompanying lossless WEBP file.
