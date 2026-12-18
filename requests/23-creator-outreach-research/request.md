@@ -1,0 +1,1 @@
+Please research what currently active YouTubers/TikTokers/Instagramers/content creators could be interested in posting content about the Makapix Club app (and Makapix Club in general). Create an HTML artifact with your results. Our goal is to find content creators willing to create and post content about us without getting paid to do so (not a commissioned post).
