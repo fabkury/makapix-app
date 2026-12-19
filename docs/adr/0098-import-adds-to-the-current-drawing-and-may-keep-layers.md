@@ -52,7 +52,7 @@ changes and the message names the cap. Until now an import could land in part.
   can no longer overwrite.
 - Pixels brought from another drawing count in full against the memory budget, even where they equal
   pixels already there: the document counts shared allocations, not equal content.
-- A drawing made with "New drawing from frames" was to keep the Replace link of a Club post. It does
-  not yet: no stored drawing keeps that link today (it lives in the editor's memory while the drawing
-  is open). The parents travel. See the design note's "As built".
+- A drawing made with "New drawing from frames" keeps the Replace link of a Club post, so an owner can
+  replace a post with part of it. The user chose this over dropping the link; it took storing the link
+  with every drawing (ADR 0099).
 - Aseprite files stay as decided in ADR 0005: Open only.

@@ -772,7 +772,8 @@ extension _EditorFileIo on _EditorPageState {
       width: w,
       height: h,
       frameCount: fc,
-      source: _clubSource,
+      // Whose post it is, as of now: the account may have changed since the artwork was opened.
+      source: _clubSource?.forAccount(_accountSub),
       provenance: _provenance,
       // Snapshotted above with the rest of the draft [G-40]; the publish page decides whether
       // it is actually sent.
@@ -842,6 +843,18 @@ extension _EditorFileIo on _EditorPageState {
     // file's own META: the remix's parent is the post itself; grandparents live in the server's
     // lineage graph. On a failed load the engine holds unrelated content — claim nothing.
     _provenance = ok ? (DocProvenance.fresh()..addParent(req.sourceSqid)) : DocProvenance.unknown();
+    // The link is set before the drawing is created, so its first `meta.json` already holds it
+    // (ADR 0099): the drawing keeps it after the artist opens another one or restarts the app.
+    _clubSource = ClubEditSource(
+      postId: req.sourcePostId,
+      sqid: req.sourceSqid,
+      title: req.sourceTitle,
+      ownerHandle: req.sourceOwnerHandle,
+      isOwner: req.isOwner,
+      hasMkpx: req.sourceHasMkpx,
+      listedAt: req.sourceListedAt,
+      ownerSub: req.isOwner ? _accountSub : null,
+    );
     await _createFreshDrawing(title: req.sourceTitle, contentFromBytes: true, reason: 'club');
     if (!mounted) return;
     if (!ok) {
@@ -850,17 +863,7 @@ extension _EditorFileIo on _EditorPageState {
           ? appL10n.loadNewerVersion
           : appL10n.clubLoadFailed);
     }
-    setState(() {
-      _clubSource = ClubEditSource(
-        postId: req.sourcePostId,
-        sqid: req.sourceSqid,
-        title: req.sourceTitle,
-        ownerHandle: req.sourceOwnerHandle,
-        isOwner: req.isOwner,
-        hasMkpx: req.sourceHasMkpx,
-        listedAt: req.sourceListedAt,
-      );
-    });
+    setState(() {});
     _refreshState();
     _redraw();
   }
@@ -977,6 +980,8 @@ extension _EditorFileIo on _EditorPageState {
             width: engine.width,
             height: engine.height,
             frameCount: indices.length,
+            // The same work, so the same Club post: Replace is offered from it too (ADR 0099).
+            club: _clubSource?.toJson(),
           ));
           _toast(l10n.framesNewDrawingDone);
         } catch (e) {

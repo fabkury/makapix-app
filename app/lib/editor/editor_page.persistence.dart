@@ -65,6 +65,7 @@ extension _EditorPersistence on _EditorPageState {
     if (curId != null && await _store!.exists(curId) && await _loadDrawingIntoEngine(curId)) {
       final meta = await _store!.readMeta(curId);
       _restoreProvenance(_resumeDocBytes);
+      _clubSource = _storedClubSource(meta); // before _adopt: the first autosave writes it back
       _adopt(curId, meta?.title ?? defaultDrawingTitle, meta?.createdAt ?? DateTime.now());
     } else {
       // No restorable current drawing → track the default 64×64 doc as a fresh one. It is a
@@ -169,7 +170,14 @@ extension _EditorPersistence on _EditorPageState {
         width: _engineReady ? engine.width : 0,
         height: _engineReady ? engine.height : 0,
         frameCount: _engineReady ? engine.frameCount : 1,
+        club: _clubSource?.toJson(),
       );
+
+  // The account signed in now, for whose post a stored Club link is (ADR 0099).
+  String? get _accountSub => ref.read(authControllerProvider).me?.user.sub;
+
+  // The Club link a drawing was stored with, as it stands for the account signed in now.
+  ClubEditSource? _storedClubSource(DrawingMeta? meta) => ClubEditSource.fromJson(meta?.club)?.forAccount(_accountSub);
 
   void _onAutosaveError(Object e) {
     debugPrint('autosave error: $e');
@@ -451,7 +459,7 @@ extension _EditorPersistence on _EditorPageState {
       return;
     }
     await _releaseOutgoing(discard: choice == _OutgoingChoice.discard); // already quiesced: deletes on Discard
-    _clubSource = null;
+    _clubSource = _storedClubSource(meta); // the drawing's own link to its Club post (ADR 0099)
     _restoreProvenance(_resumeDocBytes);
     _adopt(id, meta?.title ?? defaultDrawingTitle, meta?.createdAt ?? DateTime.now());
     if (mounted) {

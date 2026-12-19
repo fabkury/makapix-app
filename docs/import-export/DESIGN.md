@@ -9,13 +9,10 @@ ADR 0098. Vocabulary: `CONTEXT.md` (Open, Import, Frame set, Hidden frame).
 Where the build departs from the decisions below, or settles what they left open. None of these
 was asked; each is mine until the user says otherwise.
 
-- **The Replace link is not carried by "New drawing from frames".** The decision was parents and
-  Replace link. A drawing's link to its Club post (`_clubSource`) lives only in the editor's
-  memory while that drawing is open: it is in no file, and it is already lost when the artist
-  opens another drawing or restarts the app. A drawing that is made without being opened has
-  nowhere to keep it. The parents and the import mark do travel (they are in the file's META).
-  Carrying the link needs the link stored with every drawing, which would also bring Replace
-  back after a restart: a decision of its own, not taken.
+- **The Replace link is carried by "New drawing from frames" since ADR 0099** (the same day, at the
+  user's word). The first build could not: a drawing's link to its Club post lived only in the
+  editor's memory while the drawing was open. It is now stored with every drawing, so a drawing
+  made from frames gets it, and Replace also survives a restart.
 - **No check on the sum of the two drawings before the source is read.** The guards are the
   loader's own budget refusal on the source, the engine's rollback when the result is over the
   budget, and that the source is never held twice (the pages' copy is let go before the import

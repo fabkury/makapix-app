@@ -23,6 +23,7 @@ import 'package:makapix_club/club/edit/club_edit_request.dart';
 import 'package:makapix_club/club/publish/conformance.dart';
 import 'package:makapix_club/club/publish/doc_provenance.dart';
 import 'package:makapix_club/club/publish/publish_draft.dart';
+import 'package:makapix_club/club/state/auth_controller.dart' show authControllerProvider;
 import 'package:makapix_club/club/state/edit_bridge.dart';
 import 'package:makapix_club/club/push/push_messaging.dart' show PushOpen;
 import 'package:makapix_club/club/state/notifications_providers.dart' show editorUnreadProvider;

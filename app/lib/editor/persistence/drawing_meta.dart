@@ -37,6 +37,10 @@ class DrawingMeta {
   final int height;
   final int frameCount;
 
+  /// The drawing's link to the Club post it was opened from (ADR 0099), as plain JSON: this layer
+  /// knows nothing of the Club. Null for a drawing that has none.
+  final Map<String, dynamic>? club;
+
   const DrawingMeta({
     required this.id,
     required this.title,
@@ -45,6 +49,7 @@ class DrawingMeta {
     required this.width,
     required this.height,
     required this.frameCount,
+    this.club,
   });
 
   DrawingMeta copyWith({
@@ -62,6 +67,7 @@ class DrawingMeta {
         width: width ?? this.width,
         height: height ?? this.height,
         frameCount: frameCount ?? this.frameCount,
+        club: club, // a rename or a resave never drops the link
       );
 
   Map<String, dynamic> toJson() => {
@@ -73,6 +79,7 @@ class DrawingMeta {
         'width': width,
         'height': height,
         'frameCount': frameCount,
+        if (club != null) 'club': club,
       };
 
   String encode() => jsonEncode(toJson());
@@ -105,6 +112,7 @@ class DrawingMeta {
         width: intOr('width', 0),
         height: intOr('height', 0),
         frameCount: intOr('frameCount', 1),
+        club: m['club'] is Map ? Map<String, dynamic>.from(m['club'] as Map) : null,
       );
     } catch (_) {
       return null;
