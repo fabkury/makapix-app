@@ -1,6 +1,6 @@
 """Request 23, step 2: the 64 x 64 scroller, from the frames `extract.py` wrote to `sprites/`.
 
-    python make.py            # preview.png (a few frames, enlarged) and preview.gif
+    python make.py            # preview.png (six frames, enlarged) and preview.gif
     python make.py --build    # kirby-sprites-scroller.mkpx, checked pixel for pixel against the drawing
 
 Layout: the window is the center 32 x 32. Two 16-pixel lines of characters cross it, the upper one to
@@ -21,16 +21,18 @@ ROOT = HERE.parent.parent
 NAME = "kirby-sprites-scroller"
 SIZE, RING, WIN = 64, 16, 32
 TICK = 60       # ms a frame
-HOLD = 2        # frames each sprite pose is held, about
+HOLD = 5        # frames each sprite pose is held, about
 SPACE = 6       # least empty pixels between two characters
 STEP = 24       # the border repeats every STEP frames, so the loop is a multiple of it
-FACES_RIGHT = True  # which way the sheet's characters look
 
-INK, NIGHT, CREAM = "#2B1B3D", "#3A2A6B", "#FFF4D6"
-STRIPES = ("#FF8FB8", "#FFB3CF")
-GOLD, GLOW, AMBER = "#FFD84A", "#FFF7B0", "#E8902A"
-SKY = ("#8FD3FF", "#B9E6FF")
-GRASS = ("#5FCB6B", "#3E9E57")
+# The sprites use all sixteen PICO-8 colors, so the window keeps the sheet's own purples, the one
+# backdrop every character was drawn to be read against. The border is PICO-8.
+INK, CREAM = "#1D2B53", "#FFF1E8"
+STRIPES = ("#FF77A8", "#FFCCAA")
+GOLD, GLOW, AMBER = "#FFEC27", "#FFF1E8", "#FFA300"
+SKY, CLOUD = "#6C00B8", "#7E12CC"
+FLOOR = ("#9600FF", "#4A0080")
+PUFF = ["..XXX...", ".XXXXXX.", "XXXXXXXX"]
 STAR = ["...X...", "..XXX..", "XXXXXXX", ".XXXXX.", ".XXXXX.", ".XX.XX.", ".X...X."]
 
 
@@ -50,13 +52,17 @@ def in_ring():
 # ---- the characters ---------------------------------------------------------------------------
 
 def load_animations():
+    import json
     out = []
-    for folder in sorted((HERE / "sprites").iterdir()):
+    left = [a["faces_left"] for a in json.loads((HERE / "sprites.json").read_text())]
+    for folder in sorted(p for p in (HERE / "sprites").iterdir() if p.is_dir()):
         frames = [np.array(Image.open(p).convert("RGBA")) for p in sorted(folder.glob("*.png"))]
         if frames:
             for f in frames:
                 f[f[..., 3] < 128] = 0   # the editor's pixels are whole: no soft edges
                 f[..., 3][f[..., 3] > 0] = 255
+            if left[int(folder.name)]:
+                frames = [f[:, ::-1] for f in frames]   # in memory every character looks right
             out.append(frames)
     return out
 
@@ -85,7 +91,7 @@ def draw_line(row, t, loop, direction, floor):
         n = len(frames)
         cycles = max(1, round(loop / (n * HOLD)))
         f = frames[(t * cycles * n // loop) % n]
-        if (direction > 0) != FACES_RIGHT:
+        if direction < 0:
             f = f[:, ::-1]
         h, w = f.shape[:2]
         for x in {(x0 + direction * t) % loop, (x0 + direction * t) % loop - loop}:
@@ -104,9 +110,22 @@ def sky():
     im = blank()
     for k in range(2):
         top = RING + 16 * k
-        im[top:top + 16, RING:RING + WIN] = rgba(SKY[k])
-        im[top + 14, RING:RING + WIN] = rgba(GRASS[0])
-        im[top + 15, RING:RING + WIN] = rgba(GRASS[1])
+        im[top:top + 16, RING:RING + WIN] = rgba(SKY)
+        im[top + 14, RING:RING + WIN] = rgba(FLOOR[0])
+        im[top + 15, RING:RING + WIN] = rgba(FLOOR[1])
+    return im
+
+
+def clouds(t, loop):
+    """Two puffs a line, drifting the characters' way at a crawl: once around the window a loop."""
+    im = blank()
+    shift = t * WIN // loop
+    for k, (direction, spots) in enumerate(((-1, ((3, 1), (19, 3))), (+1, ((10, 3), (25, 1))))):
+        for x0, y0 in spots:
+            for j, line in enumerate(PUFF):
+                for i, ch in enumerate(line):
+                    if ch == "X":
+                        im[RING + 16 * k + y0 + j, RING + (x0 + i + direction * shift) % WIN] = rgba(CLOUD)
     return im
 
 
@@ -165,7 +184,8 @@ def stars(t):
 def stack(t, loop, placed):
     """Frame t as named layers, bottom first."""
     return [
-        ("Sky and grass", sky()),
+        ("Backdrop", sky()),
+        ("Clouds", clouds(t, loop)),
         ("Lower line", draw_line(placed[1], t, loop, +1, RING + 29)),
         ("Upper line", draw_line(placed[0], t, loop, -1, RING + 13)),
         ("Border stripes", stripes(t)),

@@ -1,118 +1,74 @@
-"""Request 23, step 1: cut a sprite sheet into its animations.
+"""Request 23, step 1: cut `sheet.png` into its animations.
 
-    python extract.py SHEET.png
+    python extract.py
 
-Writes `sprites/<NN>/<FF>.png` (one folder per animation, frames padded to one size and standing on
-one baseline) and `contact.png`, the sheet with every found frame boxed and numbered `animation.frame`
-for checking by eye.
+The sheet (104 x 60, by Arabico) is a grid: 8 x 8 cells every 10 pixels, starting at (1, 1), each a
+darker purple square on the lighter purple page. Every character has two poses, one under the other.
+There are 22 of them:
 
-How: the background is the sheet's transparency, or else its most common color. Pixels that are not
-background are grouped into sprites (touching, or closer than GAP pixels). Sprites whose boxes overlap
-vertically form a row; a row is split into animations at horizontal gaps wider than SPLIT times the
-row's usual gap. `MANUAL` overrides the guess for a sheet where it is wrong.
+    00-09  rows 0 and 1, the ten columns
+    10-18  rows 2 and 3, columns 0 to 8
+    19     the large one (12 x 12) to the right of rows 2 and 3
+    20-21  rows 4 and 5, columns 7 and 8 (beside the credit text)
+
+Writes `sprites/<NN>/<F>.png`, each pose as its whole cell with both purples made transparent (so a
+pose keeps its place in the cell: the hops and bobs the artist drew survive), `sprites.json`, and
+`contact.png`, every pose side by side on gray for checking by eye.
 """
 import json
-import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw
-
-GAP = 2      # parts of one sprite may be this many background pixels apart
-SPLIT = 2.5  # a gap this many times the row's median gap starts a new animation
-MIN = 6      # ignore specks smaller than this on both sides (stray pixels, punctuation)
-MANUAL = None  # or [[(x0, y0, x1, y1), ...], ...]: one list of frame boxes per animation
+from PIL import Image
 
 HERE = Path(__file__).parent
+PAGE, CELL = (0x96, 0x00, 0xFF), (0x6C, 0x00, 0xB8)
+FACES_LEFT = {7, 11, 13, 16, 19}  # the rest look right or straight out
 
 
-def background(a):
-    if (a[..., 3] == 0).mean() > 0.2:
-        return a[..., 3] == 0
-    flat = a.reshape(-1, 4).view(np.uint32).ravel()
-    values, counts = np.unique(flat, return_counts=True)
-    return (flat == values[counts.argmax()]).reshape(a.shape[:2]) | (a[..., 3] == 0)
+def cell(col, row):
+    return (1 + 10 * col, 1 + 10 * row, 8, 8)
 
 
-def boxes(mask):
-    """Bounding boxes of the groups of set pixels, joined across gaps of up to GAP."""
-    h, w = mask.shape
-    grown = mask.copy()
-    for _ in range((GAP + 1) // 2):  # growing both sides by one bridges two
-        g = grown.copy()
-        g[1:] |= grown[:-1]; g[:-1] |= grown[1:]; g[:, 1:] |= grown[:, :-1]; g[:, :-1] |= grown[:, 1:]
-        grown = g
-    seen = np.zeros_like(grown)
-    out = []
-    for y0, x0 in zip(*grown.nonzero()):
-        if seen[y0, x0]:
-            continue
-        seen[y0, x0] = True
-        stack, pts = [(y0, x0)], []
-        while stack:
-            y, x = stack.pop()
-            pts.append((y, x))
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1):
-                    q, p = y + dy, x + dx
-                    if 0 <= q < h and 0 <= p < w and grown[q, p] and not seen[q, p]:
-                        seen[q, p] = True
-                        stack.append((q, p))
-        ys, xs = np.array(pts).T
-        real = mask[ys, xs]
-        if real.any():
-            ys, xs = ys[real], xs[real]
-            out.append((int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())))
-    return [b for b in out if b[2] - b[0] + 1 >= MIN or b[3] - b[1] + 1 >= MIN]
+ANIMATIONS = (
+    [[cell(c, 0), cell(c, 1)] for c in range(10)]
+    + [[cell(c, 2), cell(c, 3)] for c in range(9)]
+    + [[(91, 21, 12, 12), (91, 35, 12, 12)]]
+    + [[cell(c, 4), cell(c, 5)] for c in (7, 8)]
+)
 
 
-def animations(found):
-    rows = []
-    for b in sorted(found, key=lambda b: b[1]):
-        if rows and b[1] <= rows[-1][1]:
-            rows[-1][0].append(b); rows[-1][1] = max(rows[-1][1], b[3])
-        else:
-            rows.append([[b], b[3]])
-    out = []
-    for row, _ in rows:
-        row.sort()
-        gaps = [b[0] - a[2] for a, b in zip(row, row[1:])]
-        limit = SPLIT * max(float(np.median(gaps)), 1) if gaps else 0
-        out.append([row[0]])
-        for g, b in zip(gaps, row[1:]):
-            if g > limit:
-                out.append([])
-            out[-1].append(b)
-    return out
-
-
-def main(path):
-    sheet = Image.open(path).convert("RGBA")
-    a = np.array(sheet)
-    bg = background(a)
-    groups = MANUAL or animations(boxes(~bg))
-    a[bg] = 0
-    clean = Image.fromarray(a)
-    contact = Image.alpha_composite(Image.new("RGBA", sheet.size, "#202020"), sheet)
-    draw = ImageDraw.Draw(contact)
-    out = HERE / "sprites"
-    index = []
-    for i, frames in enumerate(groups):
-        w = max(b[2] - b[0] + 1 for b in frames)
-        h = max(b[3] - b[1] + 1 for b in frames)
-        folder = out / f"{i:02d}"
+def main():
+    a = np.array(Image.open(HERE / "sheet.png").convert("RGBA"))
+    assert a.shape == (60, 104, 4)
+    used = np.zeros(a.shape[:2], bool)
+    index, poses = [], []
+    for i, frames in enumerate(ANIMATIONS):
+        folder = HERE / "sprites" / f"{i:02d}"
         folder.mkdir(parents=True, exist_ok=True)
-        for j, (x0, y0, x1, y1) in enumerate(frames):
-            cell = Image.new("RGBA", (w, h))
-            crop = clean.crop((x0, y0, x1 + 1, y1 + 1))
-            cell.paste(crop, ((w - crop.width) // 2, h - crop.height))  # centered, feet on the floor
-            cell.save(folder / f"{j:02d}.png")
-            draw.rectangle((x0 - 1, y0 - 1, x1 + 1, y1 + 1), outline="#00FF66")
-            draw.text((x0, y0 - 11), f"{i}.{j}", fill="#FFFF00")
-        index.append({"animation": i, "frames": len(frames), "width": w, "height": h, "boxes": frames})
-    contact.save(HERE / "contact.png")
+        for j, (x, y, w, h) in enumerate(frames):
+            crop = a[y:y + h, x:x + w].copy()
+            rgb = crop[..., :3]
+            assert not (rgb == PAGE).all(-1).any(), (i, j)       # a box must sit inside its cell
+            ring = a[y - 1:y + h + 1, x - 1:x + w + 1, :3]
+            edge = np.ones(ring.shape[:2], bool); edge[1:-1, 1:-1] = False
+            assert (ring[edge] == PAGE).all(), (i, j)            # and fill it: page color all around
+            crop[(rgb == CELL).all(-1)] = 0
+            assert crop[..., 3].any(), (i, j)
+            used[y:y + h, x:x + w] = True
+            Image.fromarray(crop).save(folder / f"{j}.png")
+            poses.append((i, j, crop))
+        index.append({"animation": i, "boxes": frames, "faces_left": i in FACES_LEFT})
+    # Nothing but the credit text may be left on the sheet outside the boxes.
+    rest = ~used & ~(a[..., :3] == PAGE).all(-1) & ~(a[..., :3] == CELL).all(-1)
+    ys, xs = rest.nonzero()
+    assert xs.max() < 70 and ys.min() >= 41, "sprite pixels outside the boxes"
     (HERE / "sprites.json").write_text(json.dumps(index, indent=1))
-    print(len(groups), "animations,", sum(len(g) for g in groups), "frames")
+    sheet = Image.new("RGBA", (11 * 30, 4 * 16), "#808080")
+    for i, j, crop in poses:
+        sheet.alpha_composite(Image.fromarray(crop), (2 + (i % 11) * 30 + j * 14, 2 + (i // 11) * 32 + (12 - crop.shape[0])))
+    sheet.resize((sheet.width * 6, sheet.height * 6), 0).save(HERE / "contact.png")
+    print(len(ANIMATIONS), "animations,", len(poses), "poses")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()

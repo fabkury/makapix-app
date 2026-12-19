@@ -1,28 +1,41 @@
 # Notes
 
-Opened 2026-12-19. **Not finished: the sprite sheet could not be downloaded**, so there is no
-`.mkpx` yet. spriters-resource.com answers automated clients with a Cloudflare check (HTTP 403), for
-the page and for the image alike. The sheet has to be put here by hand as `sheet.png`.
+Made 2026-12-19. No questions were asked.
 
-## What is ready
+The sheet could not be downloaded from the session (spriters-resource.com answers automated clients
+with a Cloudflare check), so the user attached it: `sheet.png`, 104 x 60, signed "MADE BY ARABICO…
+PLS CREDIT IF USED!". **Credit Arabico when this is posted.**
 
-    python extract.py sheet.png    # sprites/<animation>/<frame>.png, contact.png to check the cut
-    python make.py                 # preview.png, preview.gif
-    python make.py --build         # kirby-sprites-scroller.mkpx, compared frame by frame with the drawing
+## How it is built
 
-Both steps were run on a made-up sheet of colored blobs (not kept): 6 animations found out of 6, and
-a 72-frame file that the engine read back identical to the drawing. The extractor's grouping is a
-guess (rows, then wide gaps) that the real sheet may need corrected through `MANUAL`.
+    python extract.py         # sheet.png -> sprites/, sprites.json, contact.png
+    python make.py            # preview.png, preview.gif
+    python make.py --build    # kirby-sprites-scroller.mkpx (needs cargo build -p makapix-ffi --release)
+
+`extract.py` cuts the sheet by its grid: 22 characters, two poses each (44 cells; the list is in its
+header). It checks that every box is ringed by the page color and that nothing but the credit text
+is left outside the boxes. `make.py` draws each frame as seven layers and paints them into the engine
+with `MaskStamp`s, then loads the saved file and compares all frames with the drawing.
+
+| File | Size | Frames | Loop | Layers a frame |
+|---|---|---|---|---|
+| `kirby-sprites-scroller.mkpx` | 64 x 64 | 168 | 10.1 s | 7 |
+
+Layers, bottom first: Backdrop, Clouds, Lower line, Upper line, Border stripes, Border trim, Border
+stars.
+
+Checked: the engine read the file back identical to the drawing on all 168 frames, and the contact
+sheet and six preview frames were looked over. Not opened in the app or on a device.
 
 ## Decided without asking
 
 - **The border is 16 pixels, not 32.** A 64 x 64 canvas with a 32 x 32 center leaves 16 on each side.
-- Two 16-pixel lines: the upper one moves left, the lower one right, one pixel every 60 ms.
-- The loop is exact: its length is the lines' width rounded up to 24 frames (the border's period).
-- Six named layers a frame: Sky and grass, Lower line, Upper line, Border stripes, Border trim,
-  Border stars.
-
-## Open until the sheet is seen
-
-- Characters taller than 16 pixels: they are cut at the window's top edge as written.
-- Which way the characters face (`FACES_RIGHT`), and whether any animation should be left out.
+- **Sprites at their own size** (8 x 8, one 12 x 12), not doubled, so every pixel of the picture is
+  one size. Eleven characters a line; the upper line walks left, the lower one right, one pixel
+  every 60 ms; a pose is held about 300 ms.
+- Characters are mirrored to look where they walk. Five were judged to look left on the sheet
+  (`FACES_LEFT` in `extract.py`); several look straight out and may seem to walk backward.
+- The window keeps the sheet's own two purples: the sprites use all sixteen PICO-8 colors, so any
+  PICO-8 backdrop would swallow one of them. The border is PICO-8: candy stripes that slide, a
+  cream trim, eight stars marching clockwise.
+- The loop is exact: lines, clouds, stripes and stars all return to the start after 168 frames.
