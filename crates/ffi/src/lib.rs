@@ -787,14 +787,29 @@ fn load_status(e: &makapix_codec::CodecError) -> c_int {
 /// the shell loads one file at a time, behind a modal sign.
 static LOAD_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// A frame-set argument (ADR 0098): null or empty takes every frame; else the wire form of a frame
+/// set (`0-3 7`). `Err` for text that is not one.
+fn frame_set_arg(frames: *const c_char) -> Result<Option<Vec<usize>>, ()> {
+    if frames.is_null() {
+        return Ok(None);
+    }
+    let text = unsafe { CStr::from_ptr(frames) }.to_str().map_err(|_| ())?;
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+    makapix_engine::session::FrameSet::parse(text).map(|s| Some(s.indices().to_vec())).map_err(|_| ())
+}
+
 /// Decode `bytes` and place each frame on a `canvas`-sized drawing as it comes (ADR 0093), shrinking
 /// it to the canvas first when `shrink` says so: 1 averages, 2 takes the nearest pixel. `Err(-2)` as
-/// soon as the frames hold more than a document may.
+/// soon as the frames hold more than a document may. With a `set`, only the frames it names are
+/// placed (every frame is still decoded: a frame of an animation is built on the one before).
 fn load_frames(
     bytes: &[u8],
     canvas: Size,
     cfg: makapix_engine::import::ImportConfig,
     shrink: c_int,
+    set: Option<&[usize]>,
 ) -> Result<makapix_engine::import::LoadedFrames, c_int> {
     use std::sync::atomic::Ordering::Relaxed;
     LOAD_CANCEL.store(false, Relaxed);
@@ -802,9 +817,14 @@ fn load_frames(
     let mut loader =
         makapix_engine::import::FrameLoader::new(canvas, cfg, makapix_engine::document::MEM_HARD_BUDGET);
     let mut over = false;
+    let mut index = 0usize;
     makapix_codec::decode_each(bytes, &mut |mut f| {
         if LOAD_CANCEL.load(Relaxed) {
             return Err(makapix_codec::CodecError::Canceled);
+        }
+        index += 1;
+        if set.is_some_and(|s| s.binary_search(&(index - 1)).is_err()) {
+            return Ok(());
         }
         if shrink != 0 && (f.w, f.h) != (cw, ch) {
             let by = if shrink == 1 { makapix_codec::shrink_average } else { makapix_codec::shrink_nearest };
@@ -885,7 +905,7 @@ pub extern "C" fn mkpx_import(
     let bytes = unsafe { slice::from_raw_parts(data, len) };
     let cfg = import_config(mode, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y);
     let (w, h) = s.size();
-    match load_frames(bytes, Size::new(w, h), cfg, 0) {
+    match load_frames(bytes, Size::new(w, h), cfg, 0, None) {
         Ok(f) => {
             if s.import_loaded(f, as_layer != 0, start_frame as usize) {
                 0
@@ -907,7 +927,8 @@ pub extern "C" fn mkpx_import(
 
 /// Decode an image file and place every frame for a `canvas_w`x`canvas_h` drawing. The arguments are
 /// `mkpx_import`'s; `shrink` (0 no, 1 averaged, 2 nearest pixel) first brings each frame down to the
-/// canvas size, for opening a smaller copy. Returns an opaque pointer for `mkpx_import_apply` or
+/// canvas size, for opening a smaller copy. `frames` names the frames to take (a frame set such as
+/// `0-3 7`; null or empty takes them all). Returns an opaque pointer for `mkpx_import_apply` or
 /// `mkpx_import_free`, or null. `out_status`: 0 ok, -1 undecodable, -2 over the memory budget, -3 over
 /// the decoder's size limits, -4 canceled.
 #[no_mangle]
@@ -926,15 +947,84 @@ pub extern "C" fn mkpx_import_prepare(
     place: c_int,
     place_x: i32,
     place_y: i32,
+    frames: *const c_char,
     out_status: *mut c_int,
 ) -> *mut makapix_engine::import::LoadedFrames {
     let canvas = Size::new(canvas_w, canvas_h);
-    let loaded = if data.is_null() || !canvas.in_range() {
-        Err(-1)
-    } else {
-        let bytes = unsafe { slice::from_raw_parts(data, len) };
-        load_frames(bytes, canvas, import_config(mode, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y), shrink)
+    let loaded = match frame_set_arg(frames) {
+        Ok(set) if !data.is_null() && canvas.in_range() => {
+            let bytes = unsafe { slice::from_raw_parts(data, len) };
+            let cfg = import_config(mode, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y);
+            load_frames(bytes, canvas, cfg, shrink, set.as_deref())
+        }
+        _ => Err(-1),
     };
+    if !out_status.is_null() {
+        unsafe { *out_status = *loaded.as_ref().err().unwrap_or(&0) };
+    }
+    loaded.map_or(std::ptr::null_mut(), |f| Box::into_raw(Box::new(f)))
+}
+
+/// `mkpx_import_prepare` for a source that is a drawing (ADR 0098): `data` is a `.mkpx`, plain or
+/// compact. `keep_layers != 0` brings every layer of the chosen frames, with its name, opacity, blend
+/// mode and hidden and locked states, Live layers rasterized and Effects applied; the caller then
+/// passes `mode` 3 (1:1), since layers are kept only at their own pixel size. Otherwise each frame
+/// comes as the compositor shows it and is placed like a picture. `out_status`: 0 ok, -1 not a
+/// drawing, corrupt, or a frame set that names none of its frames, -2 over the memory budget,
+/// -4 canceled, -7 written by a newer version of the app.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn mkpx_import_prepare_doc(
+    data: *const u8,
+    len: usize,
+    canvas_w: u16,
+    canvas_h: u16,
+    keep_layers: c_int,
+    mode: c_int,
+    crop_x: i32,
+    crop_y: i32,
+    crop_w: i32,
+    crop_h: i32,
+    place: c_int,
+    place_x: i32,
+    place_y: i32,
+    frames: *const c_char,
+    out_status: *mut c_int,
+) -> *mut makapix_engine::import::LoadedFrames {
+    use makapix_engine::import::LoadStop;
+    use makapix_engine::io::IoError;
+    use std::sync::atomic::Ordering::Relaxed;
+    let canvas = Size::new(canvas_w, canvas_h);
+    let run = || -> Result<makapix_engine::import::LoadedFrames, c_int> {
+        let set = frame_set_arg(frames).map_err(|_| -1)?;
+        if data.is_null() || !canvas.in_range() {
+            return Err(-1);
+        }
+        LOAD_CANCEL.store(false, Relaxed);
+        let bytes = unsafe { slice::from_raw_parts(data, len) };
+        let budget = makapix_engine::document::MEM_HARD_BUDGET;
+        let load = |plain: &[u8]| {
+            makapix_engine::io::load_from_bytes_tolerant_budgeted(plain, budget).map_err(|e| match e {
+                IoError::UnsupportedVersion(_) | IoError::UnsupportedChunk(_) => -7,
+                IoError::OverBudget => -2,
+                _ => -1,
+            })
+        };
+        let src = if makapix_codec::mkpx_compact::is_compact(bytes) {
+            load(&makapix_codec::mkpx_compact::open(bytes).map_err(|_| -1)?)?
+        } else {
+            load(bytes)?
+        };
+        let cfg = import_config(mode, crop_x, crop_y, crop_w, crop_h, place, place_x, place_y);
+        let canceled = || LOAD_CANCEL.load(Relaxed);
+        makapix_engine::import::load_doc_frames(&src.doc, set.as_deref(), keep_layers != 0, canvas, cfg, budget, &canceled)
+            .map_err(|e| match e {
+                LoadStop::OverBudget => -2,
+                LoadStop::Canceled => -4,
+                LoadStop::Empty => -1,
+            })
+    };
+    let loaded = run();
     if !out_status.is_null() {
         unsafe { *out_status = *loaded.as_ref().err().unwrap_or(&0) };
     }
@@ -947,28 +1037,38 @@ pub extern "C" fn mkpx_import_cancel() {
     LOAD_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Put prepared frames into the document, from `start_frame` on, as new layers or not, in one undo
-/// step. Consumes `frames` whatever the outcome. Returns 0, -1 on a bad pointer or a canvas that is no
-/// longer the size they were prepared for, -2 when the memory budget refused them (nothing changed).
+/// Put prepared frames into the document in one undo step, all or nothing (ADR 0098). `dest`: 0 over
+/// the active layer's pixels from `start_frame` on (what Open uses on the drawing it has just made),
+/// 1 as new layers on top of the frames from `start_frame` on, 2 as new layers under them, 3 as new
+/// frames after `start_frame`. Consumes `frames` whatever the outcome. Returns 0, -1 on a bad pointer
+/// or a canvas that is no longer the size they were prepared for, -2 when the memory budget refused
+/// them, `-1000 - n` when a frame would hold `n` layers too many, `-10000 - n` when the roll would
+/// hold `n` frames too many. Anything but 0 changed nothing.
 #[no_mangle]
 pub extern "C" fn mkpx_import_apply(
     ptr: *mut Session,
     frames: *mut makapix_engine::import::LoadedFrames,
-    as_layer: c_int,
+    dest: c_int,
     start_frame: u32,
 ) -> c_int {
+    use makapix_engine::import::{ImportDest, ImportOutcome};
     if frames.is_null() {
         return -1;
     }
     let frames = *unsafe { Box::from_raw(frames) };
     let Some(s) = session(ptr) else { return -1 };
-    let refusals = s.mem_refusal_state().0;
-    if s.import_loaded(frames, as_layer != 0, start_frame as usize) {
-        0
-    } else if s.mem_refusal_state().0 != refusals {
-        -2
-    } else {
-        -1
+    let dest = match dest {
+        0 => ImportDest::Replace,
+        2 => ImportDest::NewLayers { bottom: true },
+        3 => ImportDest::NewFrames,
+        _ => ImportDest::NewLayers { bottom: false },
+    };
+    match s.import_to(frames, dest, start_frame as usize) {
+        ImportOutcome::Done => 0,
+        ImportOutcome::Nothing => -1,
+        ImportOutcome::Memory => -2,
+        ImportOutcome::LayerCap(n) => -1000 - n.min(8999) as c_int,
+        ImportOutcome::FrameCap(n) => -10000 - n as c_int,
     }
 }
 
@@ -1760,7 +1860,23 @@ mod tests {
     /// `mkpx_import_prepare` with no crop and no placement.
     fn prepare(file: &[u8], w: u16, h: u16, shrink: c_int) -> (*mut makapix_engine::import::LoadedFrames, c_int) {
         let mut status = 9;
-        let p = mkpx_import_prepare(file.as_ptr(), file.len(), w, h, 1, shrink, 0, 0, 0, 0, 0, 0, 0, &mut status);
+        let p = mkpx_import_prepare(
+            file.as_ptr(),
+            file.len(),
+            w,
+            h,
+            1,
+            shrink,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            std::ptr::null(),
+            &mut status,
+        );
         (p, status)
     }
 
@@ -1794,6 +1910,82 @@ mod tests {
         mkpx_import_free(std::ptr::null_mut());
         mkpx_free(direct);
         mkpx_free(split);
+    }
+
+    #[test]
+    fn ffi_import_takes_a_frame_set_and_a_destination() {
+        // Frames 0 and 2 of a three-frame file, as new frames of a drawing that is still blank.
+        let gif = three_frame_gif();
+        let set = CString::new("0 2").unwrap();
+        let mut status = 9;
+        let f = mkpx_import_prepare(gif.as_ptr(), gif.len(), 16, 16, 1, 0, 0, 0, 0, 0, 0, 0, 0, set.as_ptr(), &mut status);
+        assert_eq!(status, 0);
+        let p = mkpx_new(16, 16);
+        assert_eq!(mkpx_import_apply(p, f, 3, 0), 0);
+        assert_eq!(mkpx_frame_count(p), 2, "the blank frame is gone and two of three frames came");
+        // Text that is not a frame set.
+        let bad = CString::new("2-0").unwrap();
+        let f = mkpx_import_prepare(gif.as_ptr(), gif.len(), 16, 16, 1, 0, 0, 0, 0, 0, 0, 0, 0, bad.as_ptr(), &mut status);
+        assert!(f.is_null());
+        assert_eq!(status, -1);
+
+        // That drawing as the source of another: flattened, then with its layers.
+        let doc = saved(p);
+        let q = mkpx_new(16, 16);
+        let one = CString::new("1").unwrap();
+        let prep = |keep: c_int, set: *const c_char| {
+            let mut status = 9;
+            let f = mkpx_import_prepare_doc(doc.as_ptr(), doc.len(), 16, 16, keep, 3, 0, 0, 0, 0, 0, 0, 0, set, &mut status);
+            (f, status)
+        };
+        let (f, status) = prep(0, one.as_ptr());
+        assert_eq!(status, 0);
+        assert_eq!(mkpx_import_apply(q, f, 1, 0), 0);
+        assert_eq!(mkpx_frame_count(q), 1, "one frame, as a layer on the frame that was there");
+        let (f, status) = prep(1, std::ptr::null());
+        assert_eq!(status, 0);
+        assert_eq!(mkpx_import_apply(q, f, 3, 0), 0);
+        assert_eq!(mkpx_frame_count(q), 3);
+        // The compact profile reads too; garbage and an empty set do not.
+        let mut len = 0u64;
+        let c = mkpx_save_compact(p, &mut len);
+        let compact = unsafe { slice::from_raw_parts(c, len as usize) }.to_vec();
+        mkpx_free_bytes(c, len);
+        let mut status = 9;
+        let f = mkpx_import_prepare_doc(
+            compact.as_ptr(),
+            compact.len(),
+            16,
+            16,
+            1,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            std::ptr::null(),
+            &mut status,
+        );
+        assert_eq!(status, 0);
+        mkpx_import_free(f);
+        let nine = CString::new("9").unwrap();
+        assert_eq!(prep(1, nine.as_ptr()).1, -1);
+        let mut status = 9;
+        let f = mkpx_import_prepare_doc(gif.as_ptr(), gif.len(), 16, 16, 1, 3, 0, 0, 0, 0, 0, 0, 0, std::ptr::null(), &mut status);
+        assert!(f.is_null());
+        assert_eq!(status, -1);
+        // A cap names itself and by how much: 127 more layers fill the frame, one more is one too many.
+        for _ in 0..127 {
+            let (f, _) = prep(0, one.as_ptr());
+            assert_eq!(mkpx_import_apply(q, f, 1, 1), 0);
+        }
+        let (f, _) = prep(0, one.as_ptr());
+        assert_eq!(mkpx_import_apply(q, f, 2, 1), -1001);
+        mkpx_free(p);
+        mkpx_free(q);
     }
 
     #[test]

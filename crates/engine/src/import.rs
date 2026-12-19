@@ -13,7 +13,7 @@
 
 use crate::buffer::RgbaBuffer;
 use crate::color::Rgba8;
-use crate::document::{Document, Frame};
+use crate::document::{BlendMode, Document, Frame};
 use crate::geom::{IRect, Size};
 use crate::session::Session;
 
@@ -227,6 +227,31 @@ pub fn frame_to_storage(df: &DecodedFrame, cw: u32, ch: u32, gutter: (u32, u32),
     out
 }
 
+/// One layer of a frame that is being imported.
+pub struct LoadedLayer {
+    /// `None` for flattened pixels, which take the name their destination gives them.
+    pub name: Option<String>,
+    pub visible: bool,
+    pub locked: bool,
+    pub opacity: u8,
+    pub blend: BlendMode,
+    pub pixels: RgbaBuffer,
+}
+
+impl LoadedLayer {
+    /// Flattened pixels: one plain layer.
+    fn flat(pixels: RgbaBuffer) -> LoadedLayer {
+        LoadedLayer { name: None, visible: true, locked: false, opacity: 255, blend: BlendMode::Normal, pixels }
+    }
+}
+
+/// One frame that is being imported: its layers bottom first (one, for flattened pixels).
+pub struct LoadedFrame {
+    pub layers: Vec<LoadedLayer>,
+    pub duration_us: u32,
+    pub hidden: bool,
+}
+
 /// Places the frames of a file one at a time, so the full-size pictures never pile up, and stores
 /// what a frame repeats from the one before it once (ADR 0093). Needs no document: the shell runs it
 /// on a background isolate and hands the result to the session at the end.
@@ -235,13 +260,65 @@ pub struct FrameLoader {
     cfg: ImportConfig,
     limit: usize,
     held: usize,
-    frames: Vec<(RgbaBuffer, u32)>,
+    frames: Vec<LoadedFrame>,
 }
 
-/// The frames of a [`FrameLoader`], ready for [`Session::import_loaded`].
+/// The frames of a [`FrameLoader`], ready for [`Session::import_to`].
 pub struct LoadedFrames {
     canvas: Size,
-    frames: Vec<(RgbaBuffer, u32)>,
+    frames: Vec<LoadedFrame>,
+}
+
+impl LoadedFrames {
+    /// How many frames there are.
+    pub fn len(&self) -> usize {
+        self.frames.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
+}
+
+/// Where imported frames land in the open drawing (ADR 0098).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportDest {
+    /// Over the active layer's pixels, from the start frame on, making frames as needed. What Open
+    /// uses to fill the drawing it has just made; no longer offered by the import dialog.
+    Replace,
+    /// As new layers on the frames from the start frame on, on top of each stack or under it. The
+    /// roll is extended when the frames run out.
+    NewLayers { bottom: bool },
+    /// As new frames after the start frame. In a drawing that is still blank they take the place of
+    /// its blank frame.
+    NewFrames,
+}
+
+/// What became of an import. Anything but `Done` left the document as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportOutcome {
+    Done,
+    /// No frames, or frames placed for a canvas of another size.
+    Nothing,
+    /// A frame would hold this many layers more than a frame may.
+    LayerCap(usize),
+    /// The roll would hold this many frames more than it may.
+    FrameCap(usize),
+    /// Over the memory budget; a memory refusal is registered.
+    Memory,
+}
+
+/// Why [`load_doc_frames`] gave nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadStop {
+    /// The frames hold more than the limit.
+    OverBudget,
+    Canceled,
+    /// The frame set names no frame of the drawing.
+    Empty,
+}
+
+fn held_bytes(buf: &RgbaBuffer) -> usize {
+    buf.present_tiles() * std::mem::size_of::<crate::buffer::Tile>() + buf.tile_table_bytes()
 }
 
 impl FrameLoader {
@@ -250,22 +327,128 @@ impl FrameLoader {
         FrameLoader { canvas, cfg, limit, held: 0, frames: Vec::new() }
     }
 
-    /// Place the next frame. `false` when the frames no longer fit the limit.
-    pub fn push(&mut self, df: &DecodedFrame) -> bool {
+    fn place(&self, df: &DecodedFrame) -> RgbaBuffer {
         let gutter = Document::gutter_for(self.canvas);
         let (cw, ch) = (self.canvas.w as u32, self.canvas.h as u32);
-        let mut buf = frame_to_storage(df, cw, ch, (gutter.w as u32, gutter.h as u32), &self.cfg);
+        frame_to_storage(df, cw, ch, (gutter.w as u32, gutter.h as u32), &self.cfg)
+    }
+
+    /// Place the next frame. `false` when the frames no longer fit the limit.
+    pub fn push(&mut self, df: &DecodedFrame) -> bool {
+        self.push_flat(df, false)
+    }
+
+    /// [`push`](Self::push) for a frame that may be a hidden one.
+    pub fn push_flat(&mut self, df: &DecodedFrame, hidden: bool) -> bool {
+        let mut buf = self.place(df);
         self.held += match self.frames.last() {
-            Some((prev, _)) => buf.share_with(prev),
-            None => buf.present_tiles() * std::mem::size_of::<crate::buffer::Tile>() + buf.tile_table_bytes(),
+            Some(LoadedFrame { layers, .. }) if layers.len() == 1 => buf.share_with(&layers[0].pixels),
+            _ => held_bytes(&buf),
         };
-        self.frames.push((buf, Document::clamp_duration(df.duration_us.max(1))));
+        self.frames.push(LoadedFrame {
+            layers: vec![LoadedLayer::flat(buf)],
+            duration_us: Document::clamp_duration(df.duration_us.max(1)),
+            hidden,
+        });
+        self.held <= self.limit
+    }
+
+    /// The next frame with its layers kept (ADR 0098), bottom first, already baked: Live layers
+    /// rasterized and Effects applied. `own_size` says the source drawing has this canvas size and
+    /// the layers land where they were, so each buffer is taken as it is, parked pixels included;
+    /// otherwise the canvas window of each layer is placed like a picture.
+    fn push_layers(&mut self, frame: &Frame, src: &Document, own_size: bool) -> bool {
+        let org = src.origin();
+        let (sw, sh) = (src.size.w as u32, src.size.h as u32);
+        let mut layers = Vec::with_capacity(frame.layers.len());
+        for l in &frame.layers {
+            let mut baked = l.clone();
+            baked.rasterize();
+            baked.bake_effects();
+            let pixels = if own_size {
+                baked.pixels
+            } else {
+                let mut rgba = vec![0u8; (sw * sh * 4) as usize];
+                for y in 0..sh {
+                    for x in 0..sw {
+                        let c = baked.pixels.get(org.x + x as i32, org.y + y as i32);
+                        let o = ((y * sw + x) * 4) as usize;
+                        rgba[o..o + 4].copy_from_slice(&[c.r, c.g, c.b, c.a]);
+                    }
+                }
+                self.place(&DecodedFrame { rgba, w: sw, h: sh, duration_us: frame.duration_us })
+            };
+            self.held += held_bytes(&pixels);
+            layers.push(LoadedLayer {
+                name: Some(l.name.clone()),
+                visible: l.visible,
+                locked: l.locked,
+                opacity: l.opacity,
+                blend: l.blend,
+                pixels,
+            });
+        }
+        self.frames.push(LoadedFrame {
+            layers,
+            duration_us: Document::clamp_duration(frame.duration_us.max(1)),
+            hidden: frame.hidden,
+        });
         self.held <= self.limit
     }
 
     pub fn finish(self) -> LoadedFrames {
         LoadedFrames { canvas: self.canvas, frames: self.frames }
     }
+}
+
+/// The frames an import takes from another drawing (ADR 0098), placed for a `canvas`-sized one.
+/// `set` names the frames, in the drawing's order; `None` takes them all. With `keep_layers` every
+/// layer of a frame comes along, baked; without it each frame comes as the compositor shows it.
+/// `limit` bounds the bytes the frames may hold together; `canceled` is asked before each frame.
+pub fn load_doc_frames(
+    src: &Document,
+    set: Option<&[usize]>,
+    keep_layers: bool,
+    canvas: Size,
+    cfg: ImportConfig,
+    limit: usize,
+    canceled: &dyn Fn() -> bool,
+) -> Result<LoadedFrames, LoadStop> {
+    // Layers that land where they were, in a drawing of the same size, move as they are.
+    let own_size = keep_layers
+        && canvas == src.size
+        && cfg.mode == ScaleMode::Native
+        && cfg.crop_rect.is_none()
+        && matches!(cfg.placement, None | Some((0, 0)));
+    let mut loader = FrameLoader::new(canvas, cfg, limit);
+    let all: Vec<usize>;
+    let picked = match set {
+        Some(s) => s,
+        None => {
+            all = (0..src.frames.len()).collect();
+            &all
+        }
+    };
+    for &i in picked {
+        let Some(frame) = src.frames.get(i) else { continue };
+        if canceled() {
+            return Err(LoadStop::Canceled);
+        }
+        let fits = if keep_layers {
+            loader.push_layers(frame, src, own_size)
+        } else {
+            let rgba = crate::render::composite_frame(frame, src.canvas_rect()).to_rgba_bytes();
+            let df = DecodedFrame { rgba, w: src.size.w as u32, h: src.size.h as u32, duration_us: frame.duration_us };
+            loader.push_flat(&df, frame.hidden)
+        };
+        if !fits {
+            return Err(LoadStop::OverBudget);
+        }
+    }
+    if loader.frames.is_empty() {
+        return Err(LoadStop::Empty);
+    }
+    Ok(loader.finish())
 }
 
 impl Session {
@@ -291,48 +474,150 @@ impl Session {
     /// [`import_decoded`](Self::import_decoded) for frames that are already placed. Also `false` when
     /// they were placed for a canvas of another size.
     pub fn import_loaded(&mut self, loaded: LoadedFrames, as_layer: bool, start_frame: usize) -> bool {
+        let dest = if as_layer { ImportDest::NewLayers { bottom: false } } else { ImportDest::Replace };
+        self.import_to(loaded, dest, start_frame) == ImportOutcome::Done
+    }
+
+    /// Whether the drawing is still blank: one frame holding one plain layer nobody painted on.
+    fn doc_is_blank(&self) -> bool {
+        match self.doc.frames.as_slice() {
+            [f] => match f.layers.as_slice() {
+                [l] => l.pixels.present_tiles() == 0 && l.live.is_none() && l.effects.is_empty(),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Put placed frames into the document at `dest` (ADR 0098), in one undo step. All or nothing:
+    /// frames that would pass the layer cap, the frame cap or the memory budget change nothing.
+    pub fn import_to(&mut self, loaded: LoadedFrames, dest: ImportDest, start_frame: usize) -> ImportOutcome {
+        use crate::document::{MAX_FRAMES, MAX_LAYERS};
         if loaded.frames.is_empty() || loaded.canvas != self.doc.size {
-            return false;
+            return ImportOutcome::Nothing;
+        }
+        let (n, len) = (loaded.frames.len(), self.doc.frames.len());
+        let start = start_frame.min(len - 1);
+        let blank = dest == ImportDest::NewFrames && self.doc_is_blank();
+        let (mut layers_over, mut frames_over) = (0usize, 0usize);
+        match dest {
+            ImportDest::Replace => {}
+            ImportDest::NewFrames => frames_over = (len - blank as usize + n).saturating_sub(MAX_FRAMES),
+            ImportDest::NewLayers { .. } => {
+                let on_existing = n.min(len - start);
+                frames_over = (len + n - on_existing).saturating_sub(MAX_FRAMES);
+                for (i, fr) in loaded.frames.iter().take(on_existing).enumerate() {
+                    let total = self.doc.frames[start + i].layers.len() + fr.layers.len();
+                    layers_over = layers_over.max(total.saturating_sub(MAX_LAYERS));
+                }
+            }
+        }
+        if layers_over > 0 {
+            self.refuse(&format!("Import: {} layers more than the {} a frame can hold", layers_over, MAX_LAYERS));
+            return ImportOutcome::LayerCap(layers_over);
+        }
+        if frames_over > 0 {
+            self.refuse(&format!("Import: {} frames more than the {} a drawing can hold", frames_over, MAX_FRAMES));
+            return ImportOutcome::FrameCap(frames_over);
         }
         let storage = self.doc.storage();
+
+        /// A document layer from an imported one; flattened pixels take the name `flat`.
+        fn layer_of(s: &mut Session, storage: Size, l: LoadedLayer, flat: &str) -> crate::document::Layer {
+            let id = s.doc.layer_ids.alloc();
+            let mut layer = crate::document::Layer::new(id, storage, l.name.unwrap_or_else(|| flat.to_string()));
+            layer.visible = l.visible;
+            layer.locked = l.locked;
+            layer.opacity = l.opacity;
+            layer.blend = l.blend;
+            layer.pixels = l.pixels;
+            layer
+        }
+        /// A new frame holding an imported frame's stack.
+        fn frame_of(s: &mut Session, storage: Size, fr: LoadedFrame, hidden: bool) -> Frame {
+            let id = s.doc.frame_ids.alloc();
+            let layers: Vec<_> = fr.layers.into_iter().map(|l| layer_of(s, storage, l, "Layer 1")).collect();
+            Frame { id, duration_us: fr.duration_us, active_layer: layers.len().saturating_sub(1), layers, hidden }
+        }
 
         let refusals_before = self.mem_refusal_state().0;
         self.op = crate::history::Op::Import; // not a DSL verb: name the step here (ADR 0063)
         self.detail.clear();
         self.detail_tool = None;
-        self.edit_doc("import", |s| {
-            for (i, (buf, dur)) in loaded.frames.into_iter().enumerate() {
-                let target = start_frame + i;
-
-                if as_layer && target < s.doc.frames.len() {
-                    if s.doc.frames[target].layers.len() < crate::document::MAX_LAYERS {
-                        let id = s.doc.layer_ids.alloc();
-                        let mut layer =
-                            crate::document::Layer::new(id, storage, format!("Import {}", i + 1));
-                        layer.pixels = buf;
-                        s.doc.frames[target].layers.push(layer);
-                    } else {
-                        s.refuse_layer_cap("Import");
-                    }
-                } else {
+        self.edit_doc("import", |s| match dest {
+            ImportDest::Replace => {
+                for (i, mut fr) in loaded.frames.into_iter().enumerate() {
+                    let target = start_frame + i;
                     // ensure frames exist up to `target`
-                    while s.doc.frames.len() <= target && s.doc.frames.len() < crate::document::MAX_FRAMES {
+                    while s.doc.frames.len() <= target && s.doc.frames.len() < MAX_FRAMES {
                         let fid = s.doc.frame_ids.alloc();
                         let lid = s.doc.layer_ids.alloc();
                         let layer = crate::document::Layer::new(lid, storage, "Layer 1");
-                        s.doc.frames.push(Frame { id: fid, duration_us: dur, layers: vec![layer], active_layer: 0, hidden: false });
+                        s.doc.frames.push(Frame {
+                            id: fid,
+                            duration_us: fr.duration_us,
+                            layers: vec![layer],
+                            active_layer: 0,
+                            hidden: false,
+                        });
                     }
-                    if target < s.doc.frames.len() {
+                    if let (true, Some(l)) = (target < s.doc.frames.len(), fr.layers.pop()) {
                         let f = &mut s.doc.frames[target];
-                        f.duration_us = dur;
+                        f.duration_us = fr.duration_us;
                         let al = f.active_layer;
-                        f.layers[al].pixels = buf;
+                        f.layers[al].pixels = l.pixels;
                     }
                 }
+                s.doc.active_frame = start_frame.min(s.doc.frames.len() - 1);
             }
-            s.doc.active_frame = start_frame.min(s.doc.frames.len() - 1);
+            ImportDest::NewLayers { bottom } => {
+                for (i, fr) in loaded.frames.into_iter().enumerate() {
+                    let target = start + i;
+                    if target >= s.doc.frames.len() {
+                        // Past the end of the roll: the frame is made of what was imported.
+                        let f = frame_of(s, storage, fr, false);
+                        s.doc.frames.push(f);
+                        continue;
+                    }
+                    let flat = format!("Import {}", i + 1);
+                    let stack: Vec<_> = fr.layers.into_iter().map(|l| layer_of(s, storage, l, &flat)).collect();
+                    let f = &mut s.doc.frames[target];
+                    let count = stack.len();
+                    // The topmost imported layer becomes the active one, as a copied layer does (ADR 0088).
+                    if bottom {
+                        f.layers.splice(0..0, stack);
+                        f.active_layer = count - 1;
+                    } else {
+                        f.layers.extend(stack);
+                        f.active_layer = f.layers.len() - 1;
+                    }
+                }
+                s.doc.active_frame = start;
+            }
+            ImportDest::NewFrames => {
+                let at = if blank {
+                    s.doc.frames.clear();
+                    0
+                } else {
+                    start + 1
+                };
+                for (i, fr) in loaded.frames.into_iter().enumerate() {
+                    let hidden = fr.hidden;
+                    let f = frame_of(s, storage, fr, hidden);
+                    s.doc.frames.insert(at + i, f);
+                }
+                // A roll always keeps one frame that is not hidden.
+                if s.doc.frames.iter().all(|f| f.hidden) {
+                    s.doc.frames[at].hidden = false;
+                }
+                s.doc.active_frame = at;
+            }
         });
-        self.mem_refusal_state().0 == refusals_before
+        if self.mem_refusal_state().0 == refusals_before {
+            ImportOutcome::Done
+        } else {
+            ImportOutcome::Memory
+        }
     }
 }
 
@@ -664,11 +949,11 @@ mod tests {
         let tile = std::mem::size_of::<crate::buffer::Tile>();
         let mut l = FrameLoader::new(Size::new(96, 64), cfg, usize::MAX);
         l.push(&a);
-        let (table, first) = (l.frames[0].0.tile_table_bytes(), l.held);
+        let (table, first) = (l.frames[0].layers[0].pixels.tile_table_bytes(), l.held);
         assert_eq!(first, 6 * tile + table);
         l.push(&a.clone());
         assert_eq!(l.held, first, "a held frame costs nothing");
-        assert_eq!(l.frames[0].0.table_ptr(), l.frames[1].0.table_ptr());
+        assert_eq!(l.frames[0].layers[0].pixels.table_ptr(), l.frames[1].layers[0].pixels.table_ptr());
         l.push(&b);
         assert_eq!(l.held, first + tile + table);
 
@@ -687,5 +972,184 @@ mod tests {
         assert!(!l.push(&b));
         // Placed for another canvas: refused.
         assert!(!Session::new(64, 64).import_loaded(l.finish(), false, 0));
+    }
+
+    // ---- destinations and layered sources (ADR 0098) ----
+
+    fn loaded(canvas: (u16, u16), frames: &[DecodedFrame]) -> LoadedFrames {
+        let cfg = ImportConfig { mode: ScaleMode::Native, ..Default::default() };
+        let mut l = FrameLoader::new(Size::new(canvas.0, canvas.1), cfg, usize::MAX);
+        for f in frames {
+            l.push(f);
+        }
+        l.finish()
+    }
+
+    /// A drawing of two frames; frame 0 holds two painted layers (the upper one named, half
+    /// opaque, hidden), frame 1 one, and frame 1 is a hidden frame.
+    fn source(w: u16, h: u16) -> Session {
+        let mut s = Session::new(w, h);
+        let cfg = ImportConfig { mode: ScaleMode::Stretch, as_layer: false, ..Default::default() };
+        s.import_decoded(&[solid(w as u32, h as u32), checker(w as u32, h as u32)], cfg);
+        s.doc.active_frame = 0;
+        s.import_decoded(&[checker(w as u32, h as u32)], ImportConfig { mode: ScaleMode::Stretch, ..Default::default() });
+        let top = &mut s.doc.frames[0].layers[1];
+        top.name = "Shading".into();
+        top.opacity = 128;
+        top.visible = false;
+        s.doc.frames[1].hidden = true;
+        s
+    }
+
+    #[test]
+    fn new_frames_land_after_the_start_frame() {
+        let mut s = Session::new(16, 16);
+        s.import_decoded(&[solid(16, 16)], ImportConfig { as_layer: false, ..Default::default() });
+        s.add_frame();
+        s.add_frame(); // 3 frames, the first painted
+        let ids: Vec<u32> = s.doc.frames.iter().map(|f| f.id).collect();
+        let out = s.import_to(loaded((16, 16), &[checker(16, 16), solid(16, 16)]), ImportDest::NewFrames, 0);
+        assert_eq!(out, ImportOutcome::Done);
+        assert_eq!(s.doc.frames.len(), 5);
+        assert_eq!(s.doc.frames[0].id, ids[0]);
+        assert_eq!(s.doc.frames[3].id, ids[1], "the old frames follow the new ones");
+        assert_eq!(s.doc.active_frame, 1, "the first new frame is the active one");
+        assert_eq!(s.doc.frames[1].layers.len(), 1);
+        assert_eq!(s.doc.frames[1].duration_us, 80_000);
+        s.run_script("Undo()").unwrap();
+        assert_eq!(s.doc.frames.len(), 3, "one undo step");
+    }
+
+    #[test]
+    fn new_frames_replace_the_blank_frame_of_a_blank_drawing() {
+        let mut s = Session::new(16, 16);
+        let out = s.import_to(loaded((16, 16), &[checker(16, 16), solid(16, 16)]), ImportDest::NewFrames, 0);
+        assert_eq!(out, ImportOutcome::Done);
+        assert_eq!(s.doc.frames.len(), 2, "no empty frame is left in front");
+        assert!(s.doc.frames[0].layers[0].pixels.present_tiles() > 0);
+        assert_eq!(s.doc.active_frame, 0);
+    }
+
+    #[test]
+    fn new_layers_go_on_top_or_under_and_extend_the_roll() {
+        for bottom in [false, true] {
+            let mut s = Session::new(16, 16);
+            s.import_decoded(&[solid(16, 16)], ImportConfig { as_layer: false, ..Default::default() });
+            let old = s.doc.frames[0].layers[0].id;
+            let frames = loaded((16, 16), &[checker(16, 16), checker(16, 16)]);
+            assert_eq!(s.import_to(frames, ImportDest::NewLayers { bottom }, 0), ImportOutcome::Done);
+            assert_eq!(s.doc.frames.len(), 2, "the roll grew by the frame that did not fit");
+            let f = &s.doc.frames[0];
+            assert_eq!(f.layers.len(), 2);
+            assert_eq!(f.layers[if bottom { 1 } else { 0 }].id, old);
+            assert_eq!(f.layers[f.active_layer].name, "Import 1", "the imported layer is the active one");
+            assert_eq!(s.doc.frames[1].layers.len(), 1);
+            assert_eq!(s.doc.active_frame, 0);
+        }
+    }
+
+    #[test]
+    fn a_cap_refuses_the_whole_import() {
+        use crate::document::{MAX_FRAMES, MAX_LAYERS};
+        // Layer cap: the second frame is full, so the first gets nothing either.
+        let mut s = Session::new(8, 8);
+        s.add_frame();
+        s.doc.active_frame = 1;
+        while s.doc.frames[1].layers.len() < MAX_LAYERS {
+            s.add_layer();
+        }
+        let before = s.doc.frames[0].layers.len();
+        let out = s.import_to(loaded((8, 8), &[solid(8, 8), solid(8, 8)]), ImportDest::NewLayers { bottom: false }, 0);
+        assert_eq!(out, ImportOutcome::LayerCap(1));
+        assert_eq!(s.doc.frames[0].layers.len(), before, "nothing landed");
+        // Frame cap.
+        let mut s = Session::new(8, 8);
+        while s.doc.frames.len() < MAX_FRAMES - 1 {
+            s.add_frame();
+        }
+        s.import_decoded(&[solid(8, 8)], ImportConfig { as_layer: false, ..Default::default() });
+        let three = [solid(8, 8), solid(8, 8), solid(8, 8)];
+        assert_eq!(s.import_to(loaded((8, 8), &three), ImportDest::NewFrames, 0), ImportOutcome::FrameCap(2));
+        assert_eq!(s.doc.frames.len(), MAX_FRAMES - 1);
+        let last = MAX_FRAMES - 2;
+        let out = s.import_to(loaded((8, 8), &three), ImportDest::NewLayers { bottom: false }, last);
+        assert_eq!(out, ImportOutcome::FrameCap(1));
+    }
+
+    #[test]
+    fn a_drawing_comes_flattened_as_the_compositor_shows_it() {
+        let src = source(16, 16);
+        let cfg = ImportConfig { mode: ScaleMode::Native, ..Default::default() };
+        let got = load_doc_frames(&src.doc, None, false, Size::new(16, 16), cfg, usize::MAX, &|| false).ok().unwrap();
+        assert_eq!(got.len(), 2);
+        assert!(got.frames.iter().all(|f| f.layers.len() == 1));
+        assert!(got.frames[1].hidden && !got.frames[0].hidden, "a hidden frame stays one");
+        // The hidden upper layer of frame 0 is not in the picture: solid red everywhere.
+        let org = src.doc.origin();
+        let c = got.frames[0].layers[0].pixels.get(org.x + 1, org.y);
+        assert_eq!((c.r, c.g, c.a), (255, 0, 255));
+        // A frame set picks frames; one that names none of them gives nothing.
+        let one = load_doc_frames(&src.doc, Some(&[1, 7]), false, Size::new(16, 16), cfg, usize::MAX, &|| false);
+        assert_eq!(one.ok().unwrap().len(), 1);
+        let none = load_doc_frames(&src.doc, Some(&[9]), false, Size::new(16, 16), cfg, usize::MAX, &|| false);
+        assert_eq!(none.err(), Some(LoadStop::Empty));
+        let stop = load_doc_frames(&src.doc, None, false, Size::new(16, 16), cfg, usize::MAX, &|| true);
+        assert_eq!(stop.err(), Some(LoadStop::Canceled));
+        let tight = load_doc_frames(&src.doc, None, true, Size::new(16, 16), cfg, 16, &|| false);
+        assert_eq!(tight.err(), Some(LoadStop::OverBudget));
+    }
+
+    #[test]
+    fn layers_are_kept_with_what_they_carry() {
+        let src = source(16, 16);
+        let cfg = ImportConfig { mode: ScaleMode::Native, ..Default::default() };
+        let got = load_doc_frames(&src.doc, None, true, Size::new(16, 16), cfg, usize::MAX, &|| false).ok().unwrap();
+        // Same size, same place: the buffers themselves.
+        assert_eq!(got.frames[0].layers[0].pixels.table_ptr(), src.doc.frames[0].layers[0].pixels.table_ptr());
+        let mut s = Session::new(16, 16);
+        assert_eq!(s.import_to(got, ImportDest::NewFrames, 0), ImportOutcome::Done);
+        assert_eq!(s.doc.frames.len(), 2);
+        let top = &s.doc.frames[0].layers[1];
+        assert_eq!((top.name.as_str(), top.opacity, top.visible), ("Shading", 128, false));
+        assert!(s.doc.frames[1].hidden);
+        assert_eq!(s.doc.frames[0].content_hash(), {
+            let mut f = src.doc.frames[0].clone();
+            f.id = s.doc.frames[0].id;
+            for (a, b) in f.layers.iter_mut().zip(&s.doc.frames[0].layers) {
+                a.id = b.id;
+            }
+            f.content_hash()
+        });
+    }
+
+    #[test]
+    fn layers_of_a_smaller_drawing_are_placed_one_to_one() {
+        let src = source(8, 8);
+        let cfg = ImportConfig { mode: ScaleMode::Native, placement: Some((20, 4)), ..Default::default() };
+        let got = load_doc_frames(&src.doc, Some(&[0]), true, Size::new(32, 32), cfg, usize::MAX, &|| false).ok().unwrap();
+        let mut s = Session::new(32, 32);
+        assert_eq!(s.import_to(got, ImportDest::NewLayers { bottom: false }, 0), ImportOutcome::Done);
+        let f = &s.doc.frames[0];
+        assert_eq!(f.layers.len(), 3);
+        assert_eq!(f.layers[2].name, "Shading");
+        let org = s.doc.origin();
+        let at = |l: usize, x: i32, y: i32| f.layers[l].pixels.get(org.x + x, org.y + y).a;
+        assert_eq!((at(1, 20, 4), at(1, 27, 11), at(1, 28, 4), at(1, 19, 4)), (255, 255, 0, 0));
+    }
+
+    #[test]
+    fn live_layers_and_effects_are_baked() {
+        let mut src = source(16, 16);
+        src.run_script("SetActiveFrame(0)\nSetActiveLayer(0)\nAddEffect(0, invert)").unwrap();
+        assert!(!src.doc.frames[0].layers[0].effects.is_empty(), "the source layer has an Effect");
+        let shown = src.doc.frames[0].layers[0].shown().into_owned();
+        let cfg = ImportConfig { mode: ScaleMode::Native, ..Default::default() };
+        let got = load_doc_frames(&src.doc, Some(&[0]), true, Size::new(16, 16), cfg, usize::MAX, &|| false).ok().unwrap();
+        let mut s = Session::new(16, 16);
+        s.import_to(got, ImportDest::NewFrames, 0);
+        let l = &s.doc.frames[0].layers[0];
+        assert!(l.effects.is_empty() && l.live.is_none());
+        let org = s.doc.origin();
+        assert_eq!(l.pixels.get(org.x + 3, org.y + 3), shown.get(org.x + 3, org.y + 3), "it looks the same");
     }
 }
