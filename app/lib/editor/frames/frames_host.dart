@@ -6,6 +6,7 @@
 import 'dart:typed_data';
 
 import 'frame_model.dart';
+import 'frame_output.dart';
 
 abstract class FramesHost {
   /// The current `frame_detail`, re-read after every [run], [undo], [redo], and sheet.
@@ -38,4 +39,8 @@ abstract class FramesHost {
 
   /// Open the editor's single-frame sheet for [index]; completes when it closes.
   Future<void> openFrameSheet(int index);
+
+  /// Save or export the frames at [indices] (ADR 0098); completes when the output is made or
+  /// given up. The roll is not changed.
+  Future<void> outputFrames(FramesOutput kind, List<int> indices);
 }

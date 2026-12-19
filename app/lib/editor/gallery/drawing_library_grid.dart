@@ -34,12 +34,17 @@ class DrawingLibraryGrid extends StatefulWidget {
   /// Start a new drawing (host decides).
   final VoidCallback onNew;
 
+  /// The grid only chooses a drawing (the source of an import, ADR 0098): no Rename, no Delete,
+  /// no "New drawing", and the open drawing is dimmed and cannot be chosen.
+  final bool pickOnly;
+
   const DrawingLibraryGrid({
     super.key,
     required this.store,
     required this.onOpen,
     required this.onNew,
     this.currentId,
+    this.pickOnly = false,
   });
 
   @override
@@ -194,12 +199,14 @@ class _DrawingLibraryGridState extends State<DrawingLibraryGrid> {
             const Icon(Icons.brush_outlined, size: 48, color: Colors.white24),
             const SizedBox(height: 12),
             Text(context.l10n.galleryEmpty, style: const TextStyle(color: Colors.white54)),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: Text(context.l10n.galleryNew),
-              onPressed: widget.onNew,
-            ),
+            if (!widget.pickOnly) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.add),
+                label: Text(context.l10n.galleryNew),
+                onPressed: widget.onNew,
+              ),
+            ],
           ],
         ),
       );
@@ -210,8 +217,17 @@ class _DrawingLibraryGridState extends State<DrawingLibraryGrid> {
     // Lazily decode this drawing's thumbnail the first time its (visible) tile builds; the guard in
     // _ensureThumb makes repeat calls cheap no-ops. Fire-and-forget: it setStates when ready.
     if (img == null) unawaited(_ensureThumb(m));
+    // An import cannot take frames from the drawing it adds them to.
+    final blocked = widget.pickOnly && isCurrent;
+    return Opacity(
+      opacity: blocked ? 0.35 : 1,
+      child: _tileBody(m, isCurrent: isCurrent, img: img, onTap: blocked ? null : () => widget.onOpen(m.id)),
+    );
+  }
+
+  Widget _tileBody(DrawingMeta m, {required bool isCurrent, required ui.Image? img, required VoidCallback? onTap}) {
     return InkWell(
-      onTap: () => widget.onOpen(m.id),
+      onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,7 +257,7 @@ class _DrawingLibraryGridState extends State<DrawingLibraryGrid> {
                             style: const TextStyle(fontSize: 10, color: Colors.white)),
                       ),
                     ),
-                  Positioned(
+                  if (!widget.pickOnly) Positioned(
                     top: 0,
                     right: 0,
                     child: PopupMenuButton<String>(

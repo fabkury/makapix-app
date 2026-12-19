@@ -12,6 +12,7 @@ import 'package:makapix_club/ui/layout.dart';
 
 import '../dialogs/copy_placement_dialog.dart';
 import 'frame_model.dart';
+import 'frame_output.dart';
 import 'frame_set.dart';
 
 /// Above this retained payload, the Transform section shows the memory note (warn-only).
@@ -99,6 +100,13 @@ class SetLayersLockedOp extends FramesOp {
   final bool locked;
 }
 
+/// Save or export the members (ADR 0098). Not a verb: the editor makes the output from a copy of
+/// the drawing, and the roll is left as it is.
+class OutputOp extends FramesOp {
+  const OutputOp(this.kind);
+  final FramesOutput kind;
+}
+
 /// The verb line for [op] over [indices]. Ops that need more input take it as named args: the
 /// layer name for the by-name ops, the (already clamped) delta for ShiftBy, the per-mille for
 /// Scale, the milliseconds for SetDuration, the stack placement ([bottom]) for CopyLayer.
@@ -121,6 +129,7 @@ String dslForOp(FramesOp op, List<int> indices, {String? layerName, int? delta, 
     RemoveLayerNamedOp() => frameSetDsl('RemoveLayersNamed', indices, [name]),
     SetLayersVisibleOp(:final visible) => frameSetDsl('SetLayersVisibleNamed', indices, [visible ? '1' : '0', name]),
     SetLayersLockedOp(:final locked) => frameSetDsl('SetLayersLockedNamed', indices, [locked ? '1' : '0', name]),
+    OutputOp() => '', // runs no verb
   };
 }
 
@@ -219,6 +228,16 @@ Future<FramesOp?> showFramesMoreSheet(
               _row(Icons.visibility_off, l.framesHideLayerNamed, null, hasLayerNames ? () => pick(const SetLayersVisibleOp(visible: false)) : null),
               _row(Icons.lock, l.framesLockLayerNamed, null, hasLayerNames ? () => pick(const SetLayersLockedOp(locked: true)) : null),
               _row(Icons.lock_open, l.framesUnlockLayerNamed, null, hasLayerNames ? () => pick(const SetLayersLockedOp(locked: false)) : null),
+              // Outputs of the selection (ADR 0098). The two layered ones keep hidden frames; the
+              // exports leave them out, so a selection of hidden frames only has nothing to export.
+              _section(l.sectionSaveExport),
+              _row(Icons.save, l.framesSaveAsMkpx, l.framesSaveAsMkpxSub, () => pick(const OutputOp(FramesOutput.mkpxFile))),
+              _row(Icons.collections_bookmark_outlined, l.framesNewDrawing, null,
+                  () => pick(const OutputOp(FramesOutput.newDrawing))),
+              _row(Icons.gif_box_outlined, l.framesExportAs('GIF'), anyShown ? null : l.framesExportHiddenOnly, // l10n-ignore: format name
+                  anyShown ? () => pick(const OutputOp(FramesOutput.gif)) : null),
+              _row(Icons.animation, l.framesExportAs('WebP'), anyShown ? null : l.framesExportHiddenOnly, // l10n-ignore: format name
+                  anyShown ? () => pick(const OutputOp(FramesOutput.webp)) : null),
               const SizedBox(height: 8),
             ]),
           ),

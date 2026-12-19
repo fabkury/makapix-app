@@ -376,6 +376,43 @@ void main() {
       expect(host.scripts.length, sent, reason: 'a disabled row sends nothing');
     });
 
+    testWidgets('More → Save & export hands the selection to the editor and sends no verb', (tester) async {
+      // Frame 2 is a hidden frame.
+      final host = FakeFramesHost([
+        for (var i = 0; i < 4; i++) FrameInfo(id: 100 + i, hidden: i == 1, layers: const [LayerInfo(name: 'A')]),
+      ]);
+      await pumpFramesPage(tester, host);
+      Future<void> more(String row) async {
+        await tester.tap(find.text('More'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(row));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(row));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(tile(2));
+      await tester.tap(tile(3));
+      await tester.pump();
+      await more('Save as .mkpx…');
+      await more('New drawing from frames');
+      await more('Export as GIF…');
+      await more('Export as WebP…');
+      List<String> asked() => [for (final (kind, idx) in host.outputs) '${kind.name} $idx'];
+      expect(asked(), ['mkpxFile [1, 2]', 'newDrawing [1, 2]', 'gif [1, 2]', 'webp [1, 2]']);
+      expect(host.scripts, isEmpty, reason: 'an output changes nothing in the roll');
+
+      // Only the hidden frame selected: it can be saved, and there is nothing of it to export.
+      await tester.tap(tile(3));
+      await tester.pump();
+      await more('Export as GIF…');
+      expect(host.outputs.length, 4, reason: 'a disabled row asks for nothing');
+      expect(find.text('Hidden frames are left out of exports'), findsNWidgets(2));
+      await tester.tap(find.text('Save as .mkpx…'));
+      await tester.pumpAndSettle();
+      expect(asked().last, 'mkpxFile [1]');
+    });
+
     testWidgets('More shows the memory note above 64 MiB and the rotate note on a non-square canvas', (tester) async {
       final host = FakeFramesHost(
         [for (var i = 0; i < 2; i++) FrameInfo(id: 100 + i, layers: const [LayerInfo(name: 'L', presentTiles: 20000)])],

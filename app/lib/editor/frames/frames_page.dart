@@ -342,6 +342,8 @@ class _FramesPageState extends State<FramesPage> {
       case MergeVisibleOp():
         final n = idx.where((i) => canMergeVisibleLayers(_frames[i].layers)).length;
         _runBatch(dslForOp(op, idx), _BatchKind.content, report: context.l10n.framesMergedVisible(n));
+      case OutputOp(:final kind):
+        await host.outputFrames(kind, idx);
       case RemoveLayerNamedOp() || SetLayersVisibleOp() || SetLayersLockedOp():
         final title = switch (op) {
           RemoveLayerNamedOp() => context.l10n.framesRemoveLayerNamed,

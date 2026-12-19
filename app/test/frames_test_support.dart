@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:makapix_club/editor/frames/frame_model.dart';
+import 'package:makapix_club/editor/frames/frame_output.dart';
 import 'package:makapix_club/editor/frames/frames_host.dart';
 import 'package:makapix_club/editor/frames/frames_page.dart';
 
@@ -89,6 +90,12 @@ class FakeFramesHost implements FramesHost {
 
   @override
   Future<void> openFrameSheet(int index) async => sheetsOpened.add(index);
+
+  /// Every output asked for, as (kind, indices).
+  final List<(FramesOutput, List<int>)> outputs = [];
+
+  @override
+  Future<void> outputFrames(FramesOutput kind, List<int> indices) async => outputs.add((kind, indices));
 }
 
 /// `n` frames with ids 100..100+n-1, 100 ms each, one layer named "Layer 1" holding one tile.

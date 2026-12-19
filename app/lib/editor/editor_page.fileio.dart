@@ -39,7 +39,11 @@ extension _EditorFileIo on _EditorPageState {
     // A portable, user-visible file → the compact (DEFLATE) profile. The library autosave and the
     // render-snapshot paths (PNG/GIF/WebP export) keep the cheap plain profile; `_open` loads either.
     // Provenance travels with the file (META chunk), so lineage survives export/share round trips.
-    final bytes = engine.saveCompactWithMeta(_provenance.toMeta());
+    await _saveMkpxBytes(engine.saveCompactWithMeta(_provenance.toMeta()));
+  }
+
+  // Hand already-built `.mkpx` bytes to a file the user chooses.
+  Future<void> _saveMkpxBytes(Uint8List bytes) async {
     final l10n = context.l10n;
     try {
       final path = await FilePicker.saveFile(
@@ -146,7 +150,8 @@ extension _EditorFileIo on _EditorPageState {
         case ImportStatus.tooLarge:
           _toast(appL10n.openTooLarge(name));
           return;
-        case ImportStatus.failed:
+        // The last three belong to importing into a drawing; a picture being opened never ends so.
+        case ImportStatus.failed || ImportStatus.layerCap || ImportStatus.frameCap || ImportStatus.newerVersion:
           _toast(appL10n.openUnsupported(name));
           return;
       }
@@ -205,179 +210,358 @@ extension _EditorFileIo on _EditorPageState {
     }
   }
 
-  Future<void> _importImage() async {
-    final res = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['png', 'gif', 'jpg', 'jpeg', 'bmp', 'webp', 'apng'],
-    );
+  // ☰ → Import & export → Import from file… (ADR 0098): one picker for every format. The bytes
+  // are sniffed, as Open does: a `.mkpx` is imported as a drawing (its layers can be kept),
+  // anything else as a picture.
+  Future<void> _importFromFile() async {
+    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: kOpenExtensions);
     if (res == null || res.files.single.path == null) return;
     final bytes = await File(res.files.single.path!).readAsBytes();
-
-    final src = await _probeImage(bytes);
     if (!mounted) return;
-    if (src == null) {
-      _toast(appL10n.importFailed);
+    await _importFlow(res.files.single.name, bytes, ownDrawing: false);
+  }
+
+  // ☰ → Import & export → Import from My Drawings…: the gallery as a picker. The open drawing is
+  // dimmed there; its frames are copied with Duplicate and Copy to other frames instead.
+  Future<void> _importFromMyDrawings() async {
+    final store = _store;
+    if (store == null) {
+      _toast(appL10n.libraryLoading);
       return;
     }
-    final srcW = src.w, srcH = src.h;
-    // The animated preview both the Crop and the Place pages draw: decoded once, disposed once
-    // when the flow ends (the finally below), whichever pages were visited.
-    final preview = RasterPreview(bytes, srcW: srcW, srcH: srcH);
-    unawaited(preview.load());
-    // The Fit / Stretch / Crop chooser only earns its place for a source larger than the canvas
-    // (2026-09-01): a source no larger than the canvas is placed 1:1 centered unless the user
-    // flips "Scale up to fit"; one the exact canvas size has a single outcome and no scaling UI.
-    final sizeClass = importSizeClass(srcW, srcH, engine.width, engine.height);
-    // The off-canvas gutter (ADR 0030): a large source that fits within the storage area gets the
-    // 1:1 choice — the default, since parking the overhang is exactly what the gutter is for.
-    final gutterW = (engine.storageWidth - engine.width) ~/ 2;
-    final gutterH = (engine.storageHeight - engine.height) ~/ 2;
-    final nativeOffered =
-        sizeClass == ImportSizeClass.large && nativeSizeOffered(srcW, srcH, engine.storageWidth, engine.storageHeight);
-    int mode = nativeOffered ? kImportModeNative : kImportModeFit; // large sources
-    bool scaleUp = false; // small sources
-    bool asLayer = true;
-    Rect? cropRect; // in source pixels; set together with mode == 2, never orphaned
-    // An oversize crop region keeps its size (1:1, the overhang parked off-canvas — ADR 0034,
-    // the default) or is downscaled to the canvas; chosen in the crop editor, always 1:1 at the
-    // start of every import (user decision 2026-09-15: never remembered).
-    bool cropNative = true;
-    // Full-screen crop editor. Uses the OUTER _importImage `context` (not the dialog builder's
-    // `ctx`): the route stacks above the still-open import dialog and returns to it on pop, so
-    // `setS` runs normally. Cancelling keeps the previous mode (and any earlier crop); editing
-    // an existing crop reopens the page on it, with its 1:1 / fit choice.
-    Future<void> pickCrop(StateSetter setS) async {
-      final r = await Navigator.of(context).push<CropChoice>(MaterialPageRoute(
-        builder: (_) => CropPage(
-          preview: preview,
+    if (_playing) _pause();
+    await _autosave?.flushNow();
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<GalleryResult>(
+      MaterialPageRoute(builder: (_) => GalleryPage(store: store, currentId: _drawingId, forImport: true)),
+    );
+    final id = result?.id;
+    if (id == null || !mounted) return;
+    final bytes = await store.readDoc(id);
+    final meta = await store.readMeta(id);
+    if (!mounted) return;
+    if (bytes == null) {
+      _toast(appL10n.drawingOpenFailed);
+      return;
+    }
+    await _importFlow(meta?.title ?? defaultDrawingTitle, bytes, ownDrawing: true);
+  }
+
+  // An import, from the bytes to the document (ADR 0098): frame picker (a source with more than
+  // one frame) → dialog → Place (when the result leaves canvas uncovered) → the engine.
+  // [ownDrawing]: the bytes are one of the artist's own drawings, not a file from outside.
+  Future<void> _importFlow(String name, Uint8List bytes, {required bool ownDrawing}) async {
+    if (_playing) _pause();
+    final isDoc = isMkpxBytes(bytes);
+    // A source that is a drawing gets an engine of its own for as long as the pages need its
+    // frame list, thumbnails and preview. The import itself reads the bytes again on another
+    // isolate, so this engine is let go before that starts: the source is never held twice.
+    final srcEngine = isDoc ? Engine(8, 8) : null;
+    var srcGone = srcEngine == null;
+    void releaseSource() {
+      if (!srcGone) srcEngine?.dispose();
+      srcGone = true;
+    }
+
+    FramePreview? preview;
+    try {
+      final int srcW, srcH;
+      final List<FrameInfo> infos; // the source's frames; an id is the frame's index
+      if (srcEngine != null) {
+        final status = srcEngine.load(bytes);
+        if (!status.loaded) {
+          _toast(_loadFailureMessage(status));
+          return;
+        }
+        srcW = srcEngine.width;
+        srcH = srcEngine.height;
+        final detail = parseFrameDetail((json.decode(srcEngine.stateJson()) as Map)['frame_detail'] as List?);
+        infos = [
+          for (var i = 0; i < detail.length; i++)
+            FrameInfo(id: i, durationUs: detail[i].durationUs, layers: detail[i].layers, hidden: detail[i].hidden),
+        ];
+      } else {
+        final probe = await _probeImage(bytes);
+        if (!mounted) return;
+        if (probe == null) {
+          _toast(appL10n.importFailed);
+          return;
+        }
+        srcW = probe.w;
+        srcH = probe.h;
+        infos = [for (var i = 0; i < probe.frames; i++) FrameInfo(id: i)];
+      }
+      if (infos.isEmpty) {
+        _toast(appL10n.importFailed);
+        return;
+      }
+      // A picture's frames, decoded once for the picker's tiles and the Crop and Place pages.
+      final rasterPreview = isDoc ? null : RasterPreview(bytes, srcW: srcW, srcH: srcH);
+      preview = rasterPreview;
+      if (rasterPreview != null) unawaited(rasterPreview.load());
+
+      // Which frames: every source with more than one is asked (ADR 0098).
+      var chosen = [for (var i = 0; i < infos.length; i++) i];
+      if (infos.length > 1) {
+        final picked = await Navigator.of(context).push<List<int>>(MaterialPageRoute(
+          builder: (_) => PickFramesPage(
+            frames: infos,
+            width: srcW,
+            height: srcH,
+            makeThumb: (i) async {
+              if (srcEngine != null) {
+                if (srcGone) return null;
+                final (tw, th) = thumbSizeFor(srcW, srcH, maxSide: 96);
+                final rgba = srcEngine.frameThumb(i, tw, th);
+                return rgba.length < tw * th * 4 ? null : decodeRgbaImage(rgba, tw, th);
+              }
+              // The preview stops at a cap for very long or very large animations; the frames
+              // past it have no picture on their tiles and import all the same.
+              final frames = rasterPreview!.frames;
+              return i < frames.length ? frames[i].clone() : null;
+            },
+            retry: rasterPreview,
+            columns: _framesColumns,
+            onColumnsChanged: (c) {
+              _framesColumns = c;
+              _persistFramesColumns();
+            },
+          ),
+        ));
+        if (picked == null || picked.isEmpty || !mounted) return;
+        chosen = picked;
+      }
+      if (srcEngine != null) {
+        // The chosen frames as the compositor shows them, for the Crop and Place pages.
+        preview = CanvasPreview(
           srcW: srcW,
           srcH: srcH,
-          canvasW: engine.width,
-          canvasH: engine.height,
-          gutterW: gutterW,
-          gutterH: gutterH,
-          initialRect: mode == 2 ? cropRect : null,
-          initialNative: cropNative,
-        ),
-      ));
-      if (r != null) {
-        setS(() {
-          mode = 2;
-          cropRect = r.rect;
-          cropNative = r.native;
-        });
+          totalFrames: chosen.length,
+          durationsUs: [for (final i in chosen) infos[i].durationUs],
+          composite: (f) {
+            if (srcGone) throw StateError('the source was released'); // l10n-ignore: never shown
+            return _decode(Uint8List.fromList(srcEngine.compositeFrame(chosen[f])), srcW, srcH);
+          },
+        );
+        unawaited(preview.load());
       }
-    }
-    // The engine arguments for the current choices, the on-canvas size they produce, and whether
-    // the Place step (ADR 0019) has anything to place — only when the result leaves canvas
-    // uncovered in some dimension. The dialog's primary button reads Next in that case. A crop
-    // travels with the Native mode code when it keeps its size (the engine then skips the
-    // downscale), else with the Crop code — `mode` itself stays the chooser's selection.
-    ({int mode, Rect? crop}) currentArgs() => sizeClass == ImportSizeClass.large
-        ? (mode: mode == 2 && cropRect != null && cropNative ? kImportModeNative : mode, crop: cropRect)
-        : smallSourceImportArgs(scaleUp: scaleUp, srcW: srcW, srcH: srcH);
-    ({int w, int h}) currentPlaced() {
-      final a = currentArgs();
-      return importPlacedSize(
-          srcW: srcW, srcH: srcH, canvasW: engine.width, canvasH: engine.height, mode: a.mode, crop: a.crop);
-    }
-    bool placeApplies() => placementApplies(currentPlaced(), engine.width, engine.height);
-    const caption = TextStyle(fontSize: 12, color: Colors.white60);
-    Future<bool?> importDialog() => showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: Text(ctx.l10n.importTitle(res.files.single.name, srcW, srcH)),
-          // Scrolls: every choice of the dialog on screen at once is taller than a small phone.
-          content: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (sizeClass == ImportSizeClass.large) ...[
-              Text(ctx.l10n.importScaling, style: caption),
-              const SizedBox(height: 4),
-              ToggleButtons(
-                isSelected: [mode == 0, mode == 1, mode == 2, if (nativeOffered) mode == 3],
-                // Tapping Crop opens the crop editor at once; Fit/Stretch/1:1 drop any crop.
-                onPressed: (i) {
-                  if (i == 2) {
-                    pickCrop(setS);
-                  } else {
-                    setS(() {
-                      mode = i;
-                      cropRect = null;
-                    });
-                  }
-                },
-                children: [
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(ctx.l10n.importFit)),
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(ctx.l10n.importStretch)),
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(ctx.l10n.importCrop)),
-                  if (nativeOffered) const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('1:1')),
-                ],
-              ),
-              if (mode == kImportModeNative)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    ctx.l10n.importNativeNote(engine.width, engine.height),
-                    style: caption,
-                  ),
-                ),
-              if (mode == 2 && cropRect != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Builder(builder: (_) {
-                    final cw = cropRect!.width.toInt(), ch = cropRect!.height.toInt();
-                    final placed = currentPlaced();
-                    // Downscaled: say what lands; 1:1: say so (an oversize 1:1 region parks its
-                    // overhang, which the Place page then shows).
-                    final how = placed.w < cw || placed.h < ch ? '→ ${placed.w}×${placed.h}' : '1:1';
-                    return OutlinedButton.icon(
-                      icon: const Icon(Icons.crop, size: 16),
-                      label: Text(ctx.l10n.importCropSummary(cw, ch, how)),
-                      onPressed: () => pickCrop(setS),
-                    );
-                  }),
-                ),
-            ] else ...[
-              Text(
-                sizeClass == ImportSizeClass.exact
-                    ? ctx.l10n.importSameSize
-                    : scaleUp
-                        ? ctx.l10n.importScaledUp(engine.width, engine.height)
-                        : ctx.l10n.importPlaced(engine.width, engine.height),
-                style: caption,
-              ),
-              if (sizeClass == ImportSizeClass.small)
+      final FramePreview shown = preview!;
+
+      // The Fit / Stretch / Crop chooser only earns its place for a source larger than the canvas
+      // (2026-09-01): a source no larger than the canvas is placed 1:1 centered unless the user
+      // flips "Scale up to fit"; one the exact canvas size has a single outcome and no scaling UI.
+      final sizeClass = importSizeClass(srcW, srcH, engine.width, engine.height);
+      // The off-canvas gutter (ADR 0030): a large source that fits within the storage area gets the
+      // 1:1 choice — the default, since parking the overhang is exactly what the gutter is for.
+      final gutterW = (engine.storageWidth - engine.width) ~/ 2;
+      final gutterH = (engine.storageHeight - engine.height) ~/ 2;
+      final nativeOffered =
+          sizeClass == ImportSizeClass.large && nativeSizeOffered(srcW, srcH, engine.storageWidth, engine.storageHeight);
+      // Layers are kept only at their own pixel size (ADR 0098), so a drawing too large to be
+      // parked whole comes flattened, like any picture that large.
+      final layersOffered = isDoc && (sizeClass != ImportSizeClass.large || nativeOffered);
+      bool keepLayers = layersOffered; // never remembered
+      int mode = nativeOffered ? kImportModeNative : kImportModeFit; // large sources
+      bool scaleUp = false; // small sources
+      // New frames or new layers, proposed by the source; and for layers, on top or under.
+      bool newFrames = defaultImportDest(chosen.length) == ImportDest.newFrames;
+      bool bottom = false;
+      Rect? cropRect; // in source pixels; set together with mode == 2, never orphaned
+      // An oversize crop region keeps its size (1:1, the overhang parked off-canvas — ADR 0034,
+      // the default) or is downscaled to the canvas; chosen in the crop editor, always 1:1 at the
+      // start of every import (user decision 2026-09-15: never remembered).
+      bool cropNative = true;
+      // Full-screen crop editor. Uses the OUTER `context` (not the dialog builder's `ctx`): the
+      // route stacks above the still-open import dialog and returns to it on pop, so `setS` runs
+      // normally. Cancelling keeps the previous mode (and any earlier crop); editing an existing
+      // crop reopens the page on it, with its 1:1 / fit choice.
+      Future<void> pickCrop(StateSetter setS) async {
+        final r = await Navigator.of(context).push<CropChoice>(MaterialPageRoute(
+          builder: (_) => CropPage(
+            preview: shown,
+            srcW: srcW,
+            srcH: srcH,
+            canvasW: engine.width,
+            canvasH: engine.height,
+            gutterW: gutterW,
+            gutterH: gutterH,
+            initialRect: mode == 2 ? cropRect : null,
+            initialNative: cropNative,
+          ),
+        ));
+        if (r != null) {
+          setS(() {
+            mode = 2;
+            cropRect = r.rect;
+            cropNative = r.native;
+          });
+        }
+      }
+      // The engine arguments for the current choices, the on-canvas size they produce, and whether
+      // the Place step (ADR 0019) has anything to place — only when the result leaves canvas
+      // uncovered in some dimension. The dialog's primary button reads Next in that case. A crop
+      // travels with the Native mode code when it keeps its size (the engine then skips the
+      // downscale), else with the Crop code — `mode` itself stays the chooser's selection. Kept
+      // layers are always the whole source at 1:1.
+      ({int mode, Rect? crop}) currentArgs() => keepLayers
+          ? (mode: kImportModeNative, crop: null)
+          : sizeClass == ImportSizeClass.large
+              ? (mode: mode == 2 && cropRect != null && cropNative ? kImportModeNative : mode, crop: cropRect)
+              : smallSourceImportArgs(scaleUp: scaleUp, srcW: srcW, srcH: srcH);
+      ({int w, int h}) currentPlaced() {
+        final a = currentArgs();
+        return importPlacedSize(
+            srcW: srcW, srcH: srcH, canvasW: engine.width, canvasH: engine.height, mode: a.mode, crop: a.crop);
+      }
+      bool placeApplies() => placementApplies(currentPlaced(), engine.width, engine.height);
+      final blank = _isBlankDocument();
+      const caption = TextStyle(fontSize: 12, color: Colors.white60);
+      Future<bool?> importDialog() => showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setS) => AlertDialog(
+            title: Text(ctx.l10n.importTitle(name, srcW, srcH)),
+            // Scrolls: every choice of the dialog on screen at once is taller than a small phone.
+            content: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (layersOffered)
                 SwitchListTile(
+                  key: const ValueKey('import-keep-layers'),
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(ctx.l10n.importScaleUp),
-                  value: scaleUp,
-                  onChanged: (v) => setS(() => scaleUp = v),
+                  title: Text(ctx.l10n.importKeepLayers),
+                  subtitle: Text(ctx.l10n.importKeepLayersOff, style: const TextStyle(fontSize: 11)),
+                  value: keepLayers,
+                  onChanged: (v) => setS(() => keepLayers = v),
+                )
+              else if (isDoc)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(ctx.l10n.importLayersTooLarge, style: caption),
                 ),
+              if (keepLayers)
+                Text(ctx.l10n.importLayersKeptNote, style: caption)
+              else if (sizeClass == ImportSizeClass.large) ...[
+                Text(ctx.l10n.importScaling, style: caption),
+                const SizedBox(height: 4),
+                ToggleButtons(
+                  isSelected: [mode == 0, mode == 1, mode == 2, if (nativeOffered) mode == 3],
+                  // Tapping Crop opens the crop editor at once; Fit/Stretch/1:1 drop any crop.
+                  onPressed: (i) {
+                    if (i == 2) {
+                      pickCrop(setS);
+                    } else {
+                      setS(() {
+                        mode = i;
+                        cropRect = null;
+                      });
+                    }
+                  },
+                  children: [
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(ctx.l10n.importFit)),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(ctx.l10n.importStretch)),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(ctx.l10n.importCrop)),
+                    if (nativeOffered) const Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('1:1')),
+                  ],
+                ),
+                if (mode == kImportModeNative)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      ctx.l10n.importNativeNote(engine.width, engine.height),
+                      style: caption,
+                    ),
+                  ),
+                if (mode == 2 && cropRect != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Builder(builder: (_) {
+                      final cw = cropRect!.width.toInt(), ch = cropRect!.height.toInt();
+                      final placed = currentPlaced();
+                      // Downscaled: say what lands; 1:1: say so (an oversize 1:1 region parks its
+                      // overhang, which the Place page then shows).
+                      final how = placed.w < cw || placed.h < ch ? '→ ${placed.w}×${placed.h}' : '1:1';
+                      return OutlinedButton.icon(
+                        icon: const Icon(Icons.crop, size: 16),
+                        label: Text(ctx.l10n.importCropSummary(cw, ch, how)),
+                        onPressed: () => pickCrop(setS),
+                      );
+                    }),
+                  ),
+              ] else ...[
+                Text(
+                  sizeClass == ImportSizeClass.exact
+                      ? ctx.l10n.importSameSize
+                      : scaleUp
+                          ? ctx.l10n.importScaledUp(engine.width, engine.height)
+                          : ctx.l10n.importPlaced(engine.width, engine.height),
+                  style: caption,
+                ),
+                if (sizeClass == ImportSizeClass.small)
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(ctx.l10n.importScaleUp),
+                    value: scaleUp,
+                    onChanged: (v) => setS(() => scaleUp = v),
+                  ),
+              ],
+              const SizedBox(height: 14),
+              // Where the frames land (ADR 0098). Chips wrap, so a long word of a translation
+              // never squeezes its neighbor on a narrow phone.
+              Text(ctx.l10n.importAddAs, style: caption),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                ChoiceChip(
+                  key: const ValueKey('import-dest-frames'),
+                  label: Text(ctx.l10n.importDestFrames),
+                  selected: newFrames,
+                  onSelected: (_) => setS(() => newFrames = true),
+                ),
+                ChoiceChip(
+                  key: const ValueKey('import-dest-layers'),
+                  label: Text(ctx.l10n.importDestLayers),
+                  selected: !newFrames,
+                  onSelected: (_) => setS(() => newFrames = false),
+                ),
+              ]),
+              if (!newFrames) ...[
+                const SizedBox(height: 4),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  ChoiceChip(
+                    key: const ValueKey('import-layers-top'),
+                    avatar: const Icon(Icons.vertical_align_top, size: 16),
+                    label: Text(ctx.l10n.copyPlacementTop),
+                    selected: !bottom,
+                    onSelected: (_) => setS(() => bottom = false),
+                  ),
+                  ChoiceChip(
+                    key: const ValueKey('import-layers-bottom'),
+                    avatar: const Icon(Icons.vertical_align_bottom, size: 16),
+                    label: Text(ctx.l10n.copyPlacementBottom),
+                    selected: bottom,
+                    onSelected: (_) => setS(() => bottom = true),
+                  ),
+                ]),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                  !newFrames
+                      ? ctx.l10n.importStartFrame(engine.activeFrame + 1)
+                      : blank
+                          ? ctx.l10n.importReplacesBlank
+                          : ctx.l10n.importAfterFrame(engine.activeFrame + 1),
+                  style: caption),
+            ])),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.commonCancel)),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(placeApplies() ? ctx.l10n.commonNext : ctx.l10n.importAction)),
             ],
-            const SizedBox(height: 12),
-            SwitchListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(ctx.l10n.importAsLayer),
-              subtitle: Text(ctx.l10n.importAsLayerOff, style: const TextStyle(fontSize: 11)),
-              value: asLayer,
-              onChanged: (v) => setS(() => asLayer = v),
-            ),
-            Text(ctx.l10n.importStartFrame(engine.activeFrame + 1),
-                style: const TextStyle(fontSize: 12, color: Colors.white60)),
-          ])),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.commonCancel)),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(placeApplies() ? ctx.l10n.commonNext : ctx.l10n.importAction)),
-          ],
+          ),
         ),
-      ),
-    );
-    try {
+      );
       // Dialog → (Place) → import. Back on the Place page reopens the dialog with every choice
       // intact; only the Place page's Import (or the dialog's, when nothing is placeable) commits.
       (int, int)? place;
@@ -400,7 +584,7 @@ extension _EditorFileIo on _EditorPageState {
         }
         final r = await Navigator.of(context).push<(int, int)>(MaterialPageRoute(
           builder: (_) => PlacePage(
-            preview: preview,
+            preview: shown,
             srcRect: args.crop ?? Rect.fromLTWH(0, 0, srcW.toDouble(), srcH.toDouble()),
             canvasW: engine.width,
             canvasH: engine.height,
@@ -423,6 +607,8 @@ extension _EditorFileIo on _EditorPageState {
       }
       // A small source resolves to the engine's crop path (whole source, 1:1) or Fit.
       final placement = currentArgs();
+      final dest = newFrames ? ImportDest.newFrames : (bottom ? ImportDest.layersAtBottom : ImportDest.layersOnTop);
+      releaseSource(); // the pages are done with it; the import reads the bytes itself
 
       // Decode on a background isolate under a modal spinner: the decode is the expensive half
       // of an import (seconds for a many-frame GIF) and used to freeze the UI [audit #3]. The
@@ -438,31 +624,51 @@ extension _EditorFileIo on _EditorPageState {
             cropW: placement.crop?.width.toInt() ?? 0,
             cropH: placement.crop?.height.toInt() ?? 0,
             placeX: place?.$1,
-            placeY: place?.$2);
+            placeY: place?.$2,
+            frames: chosen.length == infos.length ? null : formatFrameSet(chosen),
+            fromDrawing: isDoc,
+            keepLayers: keepLayers);
         if (frames == null) return status;
         try {
           if (!mounted) return ImportStatus.failed; // engine may be gone; skip the apply
-          return engine.applyImport(frames, asLayer: asLayer, startFrame: engine.activeFrame);
+          return engine.applyImport(frames, dest: dest, startFrame: engine.activeFrame);
         } finally {
           frames.dispose();
         }
       }, cancelable: true);
       if (!mounted) return;
-      await _finishImport(status, res.files.single.name);
+      await _finishImport(status, name,
+          format: isDoc ? 'mkpx' : importedFormatFromFileName(name), // l10n-ignore: a file format
+          source: isDoc ? DocProvenance.fromMeta(Engine.readMkpxMeta(bytes) ?? const {}) : null,
+          ownDrawing: ownDrawing);
     } finally {
-      preview.dispose();
+      preview?.dispose();
+      releaseSource();
     }
   }
 
-  Future<void> _finishImport(ImportStatus status, String fileName) async {
+  // What a finished import leaves behind. [format] is the kind of file it was; [source] is the
+  // provenance of a source that is a drawing, and [ownDrawing] says it is one of the artist's own.
+  Future<void> _finishImport(ImportStatus status, String fileName,
+      {required String format, DocProvenance? source, bool ownDrawing = false}) async {
     switch (status) {
       case ImportStatus.ok:
         // The sticky import bit (artwork-provenance 0001 §1): once set, it survives the work's
         // whole history — the next autosave persists it into the file's META chunk.
-        _provenance.markImported(fileName.split('.').last.toLowerCase());
+        // A file came from outside the editor, whatever it holds. One of the artist's own
+        // drawings passes on what it carries and adds nothing if it has none: pixels made in
+        // the editor did not come from outside (ADR 0098).
+        if (!ownDrawing) {
+          _provenance.markImported(format);
+        } else if (source != null) {
+          source.importedFormats.forEach(_provenance.markImported);
+        }
+        // The source's parents come after the drawing's own ("base first, imports after").
+        source?.parents.forEach(_provenance.addParent);
         // A successful import is a non-DSL document mutation: close the Journal chapter and
         // anchor the next one on the post-import content (ADR 0003). [replay]
         final cut = _journalCutAndBaseline('import');
+        _revealAfterLoad = true; // the frames or layers that arrived are where the strips look
         _refreshState();
         _redraw();
         _toast(appL10n.importedFrames(fileName, engine.frameCount));
@@ -474,6 +680,12 @@ extension _EditorFileIo on _EditorPageState {
         break; // the user knows
       case ImportStatus.tooLarge:
         _toast(appL10n.importTooLarge);
+      case ImportStatus.layerCap:
+        _toast(appL10n.importLayerCap(engine.lastImportExcess, kMaxLayers), duration: const Duration(seconds: 4));
+      case ImportStatus.frameCap:
+        _toast(appL10n.importFrameCap(engine.lastImportExcess, kMaxFrames), duration: const Duration(seconds: 4));
+      case ImportStatus.newerVersion:
+        _toast(appL10n.loadNewerVersion);
       case ImportStatus.failed:
         _toast(appL10n.importFailed);
     }
@@ -706,14 +918,115 @@ extension _EditorFileIo on _EditorPageState {
   // which asks the encoder to stop at the next frame boundary. Returns (bytes, canceled,
   // flattened): bytes is empty on failure or cancellation; flattened is true only for a GIF
   // whose semi-transparent pixels were thresholded to 1-bit alpha.
+  // [first] is a script the copy runs before it is encoded (an output of a frame set drops the
+  // other frames with it, ADR 0098); [meta] rides in a `.mkpx` output.
   Future<(Uint8List, bool, bool)> _encodeWithProgress(String format,
-          {required String title, int frame = 0, int layer = 0, int scale = 1}) =>
+          {required String title,
+          int frame = 0,
+          int layer = 0,
+          int scale = 1,
+          String? first,
+          Map<String, String> meta = const {}}) =>
       encodeWithProgress(
         context: context,
         title: title,
         encode: () => Engine.encodeInBackground(engine.save(), // [F-12]
-            format: format, frame: frame, layer: layer, scale: scale),
+            format: format, frame: frame, layer: layer, scale: scale, first: first, meta: meta),
       );
+
+  // The Frames page's Save & export rows (ADR 0098): the frames at [indices] as a `.mkpx` file,
+  // as a new drawing in My Drawings, or as a GIF / WebP. Each is made from a copy of the drawing
+  // that drops the other frames; the open drawing is not changed, and stays open.
+  Future<void> _outputFrames(FramesOutput kind, List<int> indices) async {
+    if (!_engineReady || indices.isEmpty) return;
+    final hidden = hiddenFlags(_state['frame_detail'] as List?);
+    final l10n = appL10n;
+    switch (kind) {
+      case FramesOutput.mkpxFile || FramesOutput.newDrawing:
+        final toFile = kind == FramesOutput.mkpxFile;
+        final store = _store;
+        if (!toFile && store == null) {
+          _toast(l10n.libraryLoading);
+          return;
+        }
+        // Layers kept, hidden frames kept hidden; a set of hidden frames only shows its first.
+        // The provenance goes with the frames: they are the same work. A file is compact, like
+        // Save; a library drawing is plain, like autosave.
+        final (bytes, canceled, _) = await _encodeWithProgress(toFile ? 'mkpx' : 'mkpx-plain', // l10n-ignore: format codes
+            title: l10n.exportRendering('.mkpx'), // l10n-ignore: a file extension
+            first: keepFramesScript(hidden, indices, showFirst: true),
+            meta: _provenance.toMeta());
+        if (canceled || !mounted) return;
+        if (bytes.isEmpty) {
+          _toast(l10n.exportFailed);
+          return;
+        }
+        if (toFile) {
+          await _saveMkpxBytes(bytes);
+          return;
+        }
+        final id = DrawingStore.newId();
+        final now = DateTime.now();
+        try {
+          await store!.writeDoc(id, bytes);
+          await store.writeMeta(DrawingMeta(
+            id: id,
+            title: '${shownDrawingTitle(_drawingTitle)} ${formatFrameSetHuman(indices)}',
+            createdAt: now,
+            updatedAt: now,
+            width: engine.width,
+            height: engine.height,
+            frameCount: indices.length,
+          ));
+          _toast(l10n.framesNewDrawingDone);
+        } catch (e) {
+          _toast(l10n.fileSaveFailed('$e'));
+        }
+      case FramesOutput.gif || FramesOutput.webp:
+        final gif = kind == FramesOutput.gif;
+        final label = gif ? 'GIF' : 'WebP'; // l10n-ignore: format names
+        // Hidden frames are left out of every export (ADR 0082), a chosen one included.
+        final shown = indices.where((i) => i < hidden.length && !hidden[i]).length;
+        if (shown == 0) return; // the sheet does not offer it
+        final choice = await _exportScaleDialog(frames: shown);
+        if (choice == null) return;
+        final (scale, _) = choice;
+        final (bytes, canceled, flattened) = await _encodeWithProgress(gif ? 'gif' : 'webp', // l10n-ignore: format codes
+            scale: scale,
+            title: l10n.exportRendering(label),
+            first: keepFramesScript(hidden, indices, showFirst: false));
+        if (canceled) {
+          _toast(l10n.exportCanceled);
+          return;
+        }
+        if (bytes.isEmpty) {
+          _toast(l10n.exportFailed);
+          return;
+        }
+        final ext = gif ? 'gif' : 'webp'; // l10n-ignore: file extensions
+        await _saveExport(bytes,
+            fileName: scale > 1 ? 'frames_${scale}x.$ext' : 'frames.$ext', // l10n-ignore: file name
+            ext: ext,
+            done: [
+              l10n.exportedAnimation(label, shown, bytes.length ~/ 1024),
+              if (flattened) l10n.exportedFlattenedNote,
+            ].join(' '));
+    }
+  }
+
+  // ☰ → Social → Share layers (.mkpx)…: the drawing with its layers through the system share
+  // sheet, so it can reach another artist who imports or opens it (ADR 0098).
+  Future<void> _shareLayers() async {
+    if (!_engineReady) return;
+    final l10n = context.l10n;
+    final bytes = engine.saveCompactWithMeta(_provenance.toMeta());
+    try {
+      await shareImageBytes(
+          bytes: bytes, filenameBase: _drawingTitle, ext: 'mkpx', mime: 'application/octet-stream'); // l10n-ignore: file type
+    } catch (e) {
+      if (mounted) _toast(l10n.shareFailed('$e'));
+    }
+  }
 
   // A single-frame export — the active composited frame, or (layerOnly) the ACTIVE layer of it
   // alone (straight alpha, canvas-sized) — as PNG or lossless static WebP; the dialog's format

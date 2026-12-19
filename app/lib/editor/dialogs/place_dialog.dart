@@ -198,7 +198,7 @@ class PlacePage extends StatefulWidget {
   });
 
   /// The shared decoded-frames preview (the flow owns and disposes it).
-  final RasterPreview preview;
+  final FramePreview preview;
 
   /// The source region being imported (source pixels): the crop rect, or the whole source.
   final Rect srcRect;

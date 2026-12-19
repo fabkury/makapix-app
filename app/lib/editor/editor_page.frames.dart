@@ -68,6 +68,9 @@ class _EditorFramesHost implements FramesHost {
 
   @override
   Future<void> openFrameSheet(int index) => _s._frameMenu(index);
+
+  @override
+  Future<void> outputFrames(FramesOutput kind, List<int> indices) => _s._outputFrames(kind, indices);
 }
 
 extension _EditorFrames on _EditorPageState {

@@ -12,7 +12,7 @@ import 'l10n_test_support.dart';
 const _mustDiffer = <(String, String, String, bool)>[
   ('toolFlip', 'toolInvert', 'Flip mirrors the geometry, Invert the colors', true),
   ('toolRedo', 'toolRepeat', 'Redo replays an undone step; Repeat applies the last action again', true),
-  ('fileOpen', 'ioImportImage', 'Open and Import are different gestures (CONTEXT.md)', true),
+  ('fileOpen', 'ioImportFile', 'Open and Import are different gestures (CONTEXT.md)', true),
   ('commonDiscard', 'commonDelete', 'Discard drops unsaved work; Delete removes a saved thing', true),
   ('discardDrawingTitle', 'drawingDeleteTitle', 'the two dialogs must be told apart', true),
   ('optFlipSelection', 'selectInvert', 'mirroring the selected pixels vs. selecting everything else', true),

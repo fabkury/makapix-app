@@ -82,10 +82,12 @@ typedef _FreeBytesD = void Function(Pointer<Uint8>, int);
 typedef _ImportC = Int32 Function(
     Pointer<Void>, Pointer<Uint8>, IntPtr, Int32, Int32, Uint32, Int32, Int32, Int32, Int32, Int32, Int32, Int32);
 typedef _ImportD = int Function(Pointer<Void>, Pointer<Uint8>, int, int, int, int, int, int, int, int, int, int, int);
+// mkpx_import_prepare and mkpx_import_prepare_doc share one shape: the fifth and sixth arguments are
+// (mode, shrink) for a picture and (keep_layers, mode) for a drawing.
 typedef _PrepareC = Pointer<Void> Function(Pointer<Uint8>, IntPtr, Uint16, Uint16, Int32, Int32, Int32, Int32, Int32,
-    Int32, Int32, Int32, Int32, Pointer<Int32>);
+    Int32, Int32, Int32, Int32, Pointer<Utf8>, Pointer<Int32>);
 typedef _PrepareD = Pointer<Void> Function(
-    Pointer<Uint8>, int, int, int, int, int, int, int, int, int, int, int, int, Pointer<Int32>);
+    Pointer<Uint8>, int, int, int, int, int, int, int, int, int, int, int, int, Pointer<Utf8>, Pointer<Int32>);
 typedef _ApplyC = Int32 Function(Pointer<Void>, Pointer<Void>, Int32, Uint32);
 typedef _ApplyD = int Function(Pointer<Void>, Pointer<Void>, int, int);
 typedef _ExportPngC = Pointer<Uint8> Function(Pointer<Void>, Uint32, Uint32, Pointer<Uint64>);
@@ -154,8 +156,20 @@ DynamicLibrary _open() {
 /// Outcome of an image import (preparing or applying). [failed] = undecodable or corrupt input;
 /// [tooLarge] = valid input refused by the decoder's size gates (4096×4096 per frame, 1024
 /// frames — crates/codec); [refused] = more than the memory budget allows (the document is
-/// unchanged); [canceled] = the user stopped it. All are worth telling apart.
-enum ImportStatus { ok, failed, tooLarge, refused, canceled }
+/// unchanged); [canceled] = the user stopped it; [layerCap] / [frameCap] = a frame would hold too
+/// many layers, or the drawing too many frames (nothing changed; [Engine.lastImportExcess] says by
+/// how many); [newerVersion] = a drawing written by a newer version of the app. All are worth
+/// telling apart.
+enum ImportStatus { ok, failed, tooLarge, refused, canceled, layerCap, frameCap, newerVersion }
+
+/// Where imported frames land (ADR 0098). The order is the engine's codes.
+enum ImportDest {
+  /// Over the active layer's pixels: what Open uses on the drawing it has just made.
+  replace,
+  layersOnTop,
+  layersAtBottom,
+  newFrames,
+}
 
 /// How a smaller copy of a picture is made (ADR 0093): not at all, by averaging, or by taking the
 /// nearest pixel. The order is the engine's codes.
@@ -903,14 +917,27 @@ class Engine {
   /// Put [prepared] frames (from [prepareImport]) into the document, as new layers or in new frames.
   /// Runs on the calling isolate against the live session, so it belongs on the UI isolate; the
   /// expensive part already happened in the background. Uses [prepared] up.
-  ImportStatus applyImport(PreparedImport prepared, {bool asLayer = true, int startFrame = 0}) =>
-      _importStatus(_importApply(_s, prepared._take(), asLayer ? 1 : 0, startFrame));
+  /// [dest] says where they land (ADR 0098); without it, [asLayer] picks between new layers on top
+  /// and over the active layer's pixels. All or nothing: any status but ok changed nothing.
+  ImportStatus applyImport(PreparedImport prepared, {bool asLayer = true, ImportDest? dest, int startFrame = 0}) {
+    final d = dest ?? (asLayer ? ImportDest.layersOnTop : ImportDest.replace);
+    final rc = _importApply(_s, prepared._take(), d.index, startFrame);
+    lastImportExcess = rc <= -10000 ? -rc - 10000 : (rc <= -1000 ? -rc - 1000 : 0);
+    return _importStatus(rc);
+  }
+
+  /// After an [applyImport] that ended as [ImportStatus.layerCap] or [ImportStatus.frameCap]: how
+  /// many layers or frames too many there were.
+  int lastImportExcess = 0;
 
   static ImportStatus _importStatus(int rc) => switch (rc) {
         0 => ImportStatus.ok,
         -2 => ImportStatus.refused,
         -3 => ImportStatus.tooLarge,
         -4 => ImportStatus.canceled,
+        -7 => ImportStatus.newerVersion,
+        <= -10000 => ImportStatus.frameCap,
+        <= -1000 => ImportStatus.layerCap,
         _ => ImportStatus.failed,
       };
 
@@ -1044,6 +1071,8 @@ class Engine {
   // Session-free import + free, bound on the static library handle so a background isolate
   // (and PreparedImport.dispose) can call them without owning an Engine instance.
   static final _PrepareD _sImportPrepare = _staticLib.lookupFunction<_PrepareC, _PrepareD>('mkpx_import_prepare');
+  static final _PrepareD _sImportPrepareDoc =
+      _staticLib.lookupFunction<_PrepareC, _PrepareD>('mkpx_import_prepare_doc');
   static final void Function(Pointer<Void>) _sImportFree =
       _staticLib.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>('mkpx_import_free');
   static final _FreeBytesD _sFreeBytes =
@@ -1063,6 +1092,11 @@ class Engine {
   /// engine library, so it lives in shared process memory, and the opaque session pointer still never
   /// crosses [audit F-12]. Falls back to a synchronous run if the isolate can't start. Returns the
   /// frames plus [ImportStatus.ok], or null plus what went wrong. The caller owns the frames.
+  ///
+  /// [frames] names the frames to take, as a frame set in wire form (`0-3 7`); null takes them all
+  /// (ADR 0098). With [fromDrawing] the bytes are a `.mkpx` instead of a picture: each chosen frame
+  /// comes as the compositor shows it, or, with [keepLayers], with every one of its layers (pass
+  /// `mode` 3 then: layers are kept only at their own pixel size). [shrink] is for pictures only.
   static Future<(PreparedImport?, ImportStatus)> prepareImport(Uint8List bytes,
       {required int canvasW,
       required int canvasH,
@@ -1073,16 +1107,21 @@ class Engine {
       int cropW = 0,
       int cropH = 0,
       int? placeX,
-      int? placeY}) async {
+      int? placeY,
+      String? frames,
+      bool fromDrawing = false,
+      bool keepLayers = false}) async {
     final args = [
-      canvasW, canvasH, mode, shrink.index, cropX, cropY, cropW, cropH, //
+      canvasW, canvasH, //
+      if (fromDrawing) ...[keepLayers ? 1 : 0, mode] else ...[mode, shrink.index],
+      cropX, cropY, cropW, cropH, //
       placeX != null && placeY != null ? 1 : 0, placeX ?? 0, placeY ?? 0,
     ];
     (int, int) r;
     try {
-      r = await Isolate.run(() => _prepareNative(bytes, args));
+      r = await Isolate.run(() => _prepareNative(bytes, args, frames, fromDrawing));
     } catch (_) {
-      r = _prepareNative(bytes, args);
+      r = _prepareNative(bytes, args, frames, fromDrawing);
     }
     return (r.$1 == 0 ? null : PreparedImport._(r.$1), _importStatus(r.$2));
   }
@@ -1091,17 +1130,19 @@ class Engine {
   static void cancelImport() => _staticLib.lookupFunction<_ExportVoidC, _ExportVoidD>('mkpx_import_cancel')();
 
   /// (address, status) of mkpx_import_prepare's result; address 0 on failure.
-  static (int, int) _prepareNative(Uint8List bytes, List<int> a) {
+  static (int, int) _prepareNative(Uint8List bytes, List<int> a, String? frames, bool fromDrawing) {
     final p = malloc<Uint8>(bytes.length);
     final status = malloc<Int32>();
+    final set = frames == null ? nullptr : frames.toNativeUtf8();
     try {
       p.asTypedList(bytes.length).setAll(0, bytes);
-      final out = _sImportPrepare(
-          p, bytes.length, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], status);
+      final out = (fromDrawing ? _sImportPrepareDoc : _sImportPrepare)(
+          p, bytes.length, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], set, status);
       return (out.address, status.value);
     } finally {
       malloc.free(p);
       malloc.free(status);
+      if (set != nullptr) malloc.free(set);
     }
   }
 
@@ -1146,21 +1187,42 @@ class Engine {
   /// never shared across isolates; each builds its own from the bytes. [audit F-12]
   /// Returns (bytes, flattened): bytes empty on failure; flattened is true only for a GIF whose
   /// semi-transparent pixels were thresholded to 1-bit alpha (see [exportGif]).
+  ///
+  /// [first] is a script run on the copy before it is encoded: how an output of a frame set drops
+  /// the other frames (ADR 0098). The formats 'mkpx' and 'mkpx-plain' give the copy itself, as a
+  /// compact or a plain `.mkpx` carrying [meta].
   static Future<(Uint8List, bool)> encodeInBackground(Uint8List docBytes,
-      {required String format, int frame = 0, int layer = 0, int scale = 1}) async {
+      {required String format,
+      int frame = 0,
+      int layer = 0,
+      int scale = 1,
+      String? first,
+      Map<String, String> meta = const {}}) async {
     try {
-      return await Isolate.run(() => _encodeFromBytes(docBytes, format: format, frame: frame, layer: layer, scale: scale));
+      return await Isolate.run(() => _encodeFromBytes(docBytes,
+          format: format, frame: frame, layer: layer, scale: scale, first: first, meta: meta));
     } catch (_) {
-      return _encodeFromBytes(docBytes, format: format, frame: frame, layer: layer, scale: scale);
+      return _encodeFromBytes(docBytes,
+          format: format, frame: frame, layer: layer, scale: scale, first: first, meta: meta);
     }
   }
 
   static (Uint8List, bool) _encodeFromBytes(Uint8List docBytes,
-      {required String format, int frame = 0, int layer = 0, int scale = 1}) {
+      {required String format,
+      int frame = 0,
+      int layer = 0,
+      int scale = 1,
+      String? first,
+      Map<String, String> meta = const {}}) {
     final e = Engine(8, 8);
     try {
       if (!e.load(docBytes).loaded) return (Uint8List(0), false);
+      if (first != null && e.run(first) != null) return (Uint8List(0), false);
       switch (format) {
+        case 'mkpx':
+          return (e.saveCompactWithMeta(meta), false);
+        case 'mkpx-plain':
+          return (e.saveWithMeta(meta), false);
         case 'webp':
           return (e.exportWebp(scale: scale), false);
         case 'gif':

@@ -612,6 +612,8 @@ extension _EditorTimeline on _EditorPageState {
             trailing: _clubBadgeOrNull(tappable: true)),
         _sheetItem(ctx, Icons.cloud_upload_outlined, ctx.l10n.publishTitle, _postToClub),
         if (Platform.isAndroid || Platform.isIOS) _sheetItem(ctx, Icons.share, ctx.l10n.menuShare, _share),
+        if (Platform.isAndroid || Platform.isIOS)
+          _sheetItem(ctx, Icons.layers_outlined, ctx.l10n.menuShareLayers, _shareLayers),
       ]);
 
   void _fileMenu() => _editorSubMenu(context.l10n.menuFile, (ctx) => [
@@ -619,10 +621,13 @@ extension _EditorTimeline on _EditorPageState {
         _sheetItem(ctx, Icons.collections_bookmark_outlined, ctx.l10n.fileMyDrawings, _openGallery),
         _sheetItem(ctx, Icons.folder_open, ctx.l10n.fileOpen, _open),
         _sheetItem(ctx, Icons.save, ctx.l10n.commonSave, _save),
+        // Opens the Frames page, whose More sheet saves or exports a set of frames (ADR 0098).
+        _sheetItem(ctx, Icons.save_as_outlined, ctx.l10n.fileSaveFrames, _openFramesPage),
       ]);
 
   void _importExportMenu() => _editorSubMenu(context.l10n.menuImportExport, (ctx) => [
-        _sheetItem(ctx, Icons.image_outlined, ctx.l10n.ioImportImage, _importImage),
+        _sheetItem(ctx, Icons.image_outlined, ctx.l10n.ioImportFile, _importFromFile),
+        _sheetItem(ctx, Icons.collections_bookmark_outlined, ctx.l10n.ioImportMyDrawings, _importFromMyDrawings),
         // Frame/layer stills offer PNG or lossless WebP inside the export dialog.
         _sheetItem(ctx, Icons.photo_outlined, ctx.l10n.ioExportFrame, _exportFrame),
         _sheetItem(ctx, Icons.layers_outlined, ctx.l10n.ioExportLayer, _exportLayer),
