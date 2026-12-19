@@ -1358,6 +1358,12 @@ extension _EditorControls on _EditorPageState {
         ),
       ));
     }
+    // Slow on the figure Drafts and the Select tool's Rect/Oval Draft (ADR 0020, amended
+    // 2026-12-19): it gears their handles and their whole-Draft move. Added here, after every
+    // other option, so it is the last chip of the row (after AA on Line and Shape, after the
+    // Dither swatch on the Gradient, after Lock Ratio on Select; user decisions). Lasso and
+    // Poly have no drag it gears, so the chip is not shown there.
+    if (_isDraftTool || _isSelDraftTool) children.add(_slowChip());
 
     final optionsStrip = StripScroller(
       axis: Axis.horizontal,
@@ -1683,9 +1689,9 @@ extension _EditorControls on _EditorPageState {
     _persistGradient();
   }
 
-  // Slow (ADR 0020): one shared chip on the Move and CopyPaste rows — the same flag gears the
-  // Move / Move-selection / Paste draft drags (drag_gear.dart). Takes effect on the NEXT drag
-  // (the divisor is captured at drag begin); a pending draft is untouched. UI-only; remembered (ADR 0068).
+  // Slow (ADR 0020): one shared chip, last on the row of every tool with a Draft drag it gears
+  // (drag_gear.dart). Takes effect on the NEXT drag (the divisor is captured at drag begin); a
+  // pending draft is untouched. UI-only; remembered (ADR 0068).
   // The tool a recorded operation came from, by the engine's op token: its icon and its
   // translated name stand for the operation on an Echo swatch (ADR 0049).
   // l10n-ignore-start: engine op tokens and tool ids

@@ -1369,8 +1369,13 @@ extension _EditorCanvas on _EditorPageState {
     final p = _madeCell(pos, box, via);
     _newShapeStart = null;
     _shapeGrabOffset = Offset.zero; // only a handle grab (below) sets it
+    _draftGear = null; // only a handle grab or a whole-Draft move (below) is geared
     if (_hasShapeDraft) {
       final (s, off) = _view(box);
+      // Slow (ADR 0020): the tip, the end handles and the whole-Draft move travel less than the
+      // finger. The rotate handle and the drag that draws a new figure stay 1:1 (user decision
+      // 2026-12-19).
+      final gear = PointerGear.at(pos, s, slow: _slowDrafts);
       Offset screenOf(Offset c) => Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
       // Rotate handle (Shape tool only) wins if grabbed — it sits out beyond the box corner.
       if (_tool == 'Shape' && (pos - _shapeRotReticle(box)).distance <= 32.0) {
@@ -1386,6 +1391,7 @@ extension _EditorCanvas on _EditorPageState {
       // base corner at the extremes.
       if (_hasTipHandle && (pos - screenOf(_shownTip().$1)).distance <= 28.0) {
         _shapeDrag = 6;
+        _draftGear = gear;
         // The apex is fractional (it rides the rotated top edge), so its offset is sub-pixel.
         _shapeGrabOffset = _triApex() - _madeRaw(pos, box, via);
         _redraw();
@@ -1396,6 +1402,7 @@ extension _EditorCanvas on _EditorPageState {
       final shown = _shownShape;
       final dA = (pos - screenOf(shown.a)).distance;
       final dB = (pos - screenOf(shown.b)).distance;
+      _draftGear = gear; // all three grabs below are geared
       if (dA <= tol && dA <= dB) {
         _shapeDrag = 1;
         // Keep the endpoint where it is; remember the finger→endpoint offset for the drag, so the
@@ -1444,6 +1451,8 @@ extension _EditorCanvas on _EditorPageState {
       _redraw();
       return;
     }
+    // Slow: from here on the pointer is the geared one (null = this drag is 1:1).
+    pos = _draftGear?.apply(pos) ?? pos;
     if (_shapeDrag == 6) {
       // Apex skew: project the finger onto the triangle's (rotated) top-edge axis and map it to
       // tip ∈ [-1, 1]. The height is fixed (set by the size handles); only x along the edge moves.
@@ -1589,8 +1598,11 @@ extension _EditorCanvas on _EditorPageState {
     final p = _toCanvas(pos, box);
     _newSelStart = null;
     _selGrabOffset = Offset.zero; // only a corner grab (below) sets it
+    _draftGear = null; // a new Draft's first drag stays 1:1
     if (_hasSelDraft) {
       final (s, off) = _view(box);
+      // Slow (ADR 0020): the corners and the whole-Draft move are geared, as in _beginShape.
+      _draftGear = PointerGear.at(pos, s, slow: _slowDrafts);
       Offset screenOf(Offset c) => Offset(off.dx + (c.dx + 0.5) * s, off.dy + (c.dy + 0.5) * s);
       final tol = handleGrabRadius(s); // the ring plus slack, as the figure handles
       final dA = (pos - screenOf(_selA!)).distance;
@@ -1620,6 +1632,7 @@ extension _EditorCanvas on _EditorPageState {
 
   void _continueSelDraft(Offset pos, Size box) {
     if (_selDrag == 0) return;
+    pos = _draftGear?.apply(pos) ?? pos; // Slow: the geared pointer (null = 1:1)
     // Raw input under constrain, as in _continueShape (rounded once inside _ratioed).
     final p = (_constrainHeld ? _toCanvasRaw(pos, box) : _toCanvas(pos, box)) + _selGrabOffset;
     if (_selDrag == 4) {
@@ -1657,6 +1670,7 @@ extension _EditorCanvas on _EditorPageState {
     _selDrag = 0;
     _newSelStart = null;
     _selGrabOffset = Offset.zero;
+    _draftGear = null;
     _selMoveAnchor = _selMoveOrigA = _selMoveOrigB = null;
     setState(() {});
   }
@@ -1900,6 +1914,7 @@ extension _EditorCanvas on _EditorPageState {
     _shapeDrag = 0;
     _newShapeStart = null;
     _shapeGrabOffset = Offset.zero;
+    _draftGear = null;
     _shapeMoveAnchor = _shapeMoveOrigA = _shapeMoveOrigB = null;
     setState(() {});
   }

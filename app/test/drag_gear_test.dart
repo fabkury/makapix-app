@@ -124,4 +124,30 @@ void main() {
       }
     });
   });
+
+  group('PointerGear (Slow on the figure and Select Drafts)', () {
+    test('no gear when Slow is off or the view is zoomed past the cap', () {
+      expect(PointerGear.at(const Offset(10, 10), 4.0, slow: false), isNull);
+      expect(PointerGear.at(const Offset(10, 10), 32.0, slow: true), isNull);
+      expect(PointerGear.at(const Offset(10, 10), 64.0, slow: true), isNull);
+    });
+
+    test('the virtual pointer leaves the press point and travels 1/divisor as far', () {
+      final g = PointerGear.at(const Offset(100, 50), 4.0, slow: true)!;
+      expect(g.divisor, kDraftGearRatio);
+      expect(g.apply(const Offset(100, 50)), const Offset(100, 50)); // a press moves nothing
+      expect(g.apply(const Offset(140, 50)), const Offset(110, 50));
+      expect(g.apply(const Offset(100, 10)), const Offset(100, 40));
+      // The remainder carries: it is worked out from the press point, never event to event.
+      expect(g.apply(const Offset(101, 50)), const Offset(100.25, 50));
+      expect(g.apply(const Offset(104, 50)), const Offset(101, 50));
+    });
+
+    test('between the knee and the cap one canvas pixel costs the cap in finger travel', () {
+      final g = PointerGear.at(Offset.zero, 16.0, slow: true)!;
+      expect(g.divisor, 2.0);
+      // 32 screen px of finger = 16 px of virtual pointer = one canvas pixel at 16 px/px.
+      expect(g.apply(const Offset(kDraftGearCapPx, 0)).dx / 16.0, 1.0);
+    });
+  });
 }

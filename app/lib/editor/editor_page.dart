@@ -442,6 +442,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // the whole drag so the handle stays visible beside the finger instead of snapping under it —
   // the Ruler's _rulerGrabOffset convention.
   Offset _shapeGrabOffset = Offset.zero;
+  // Slow (ADR 0020) on a figure or Select Draft: set when a geared handle or whole-Draft drag
+  // begins, null for every other gesture (1:1). One gesture runs at a time, so the figure
+  // Drafts and the Select Draft share it.
+  PointerGear? _draftGear;
   // Shape-tool rotation (radians, around the box center) + the rotate-handle drag origin.
   double _shapeRot = 0;
   Offset? _rotOrigA, _rotOrigB;
@@ -595,8 +599,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // The former "Protect pixels" companion was removed from the UI 2026-09-04, ADR 0023; the
   // engine's SetProtectPixels and SetWrap verbs stay functional so old journals replay.)
   int _wrapMode = 0;
-  // Slow (ADR 0020): the Move / Move-selection / Paste draft drags are geared down (drag_gear.dart)
-  // so an exact pixel is easy to land. Shared by the Move and CopyPaste tools, remembered
+  // Slow (ADR 0020): the Draft drags are geared down (drag_gear.dart) so an exact pixel is easy
+  // to land. One switch shared by every tool that shows the chip (Move, CopyPaste, Mirror, Text,
+  // Emoji, and since 2026-12-19 Line, Shape, Gradient and Select Rect/Oval), remembered
   // (ADR 0068) and UI-only — the engine never hears about it.
   bool _slowDrafts = false;
   // Stroke Draft (ADR 0046): one chip shared by the single-coat tools. On = strokes collect in a

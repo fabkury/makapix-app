@@ -31,6 +31,37 @@ double draftGearDivisor(double scale) {
   return (kDraftGearCapPx / scale).clamp(1.0, kDraftGearRatio);
 }
 
+/// Gearing for a drag that reads POSITIONS, not deltas: the figure Drafts (Line, Shape,
+/// Gradient) and the Select tool's Rect/Oval Draft, whose handles and whole-Draft moves are
+/// worked out from where the pointer is (ADR 0020, amended 2026-12-19).
+///
+/// The pointer is replaced by a virtual one that leaves the press point [start] and travels
+/// 1/[divisor] as far, in screen space. Everything downstream (the cell under the pointer, the
+/// grab offset, Lock Ratio, the Constrain pill, a Live layer's Transform) reads the virtual
+/// pointer exactly as it reads a real one, so the fractional remainder carries across events
+/// and nothing else needs to know about Slow.
+class PointerGear {
+  const PointerGear(this.start, this.divisor) : assert(divisor > 1.0);
+
+  /// The gear for a drag that begins at [start] with the view at [scale] screen px per canvas
+  /// px, or null when the drag is not geared (Slow off, or zoomed past the cap): the caller
+  /// then keeps the real pointer, bit for bit.
+  static PointerGear? at(Offset start, double scale, {required bool slow}) {
+    if (!slow) return null;
+    final divisor = draftGearDivisor(scale);
+    return divisor > 1.0 ? PointerGear(start, divisor) : null;
+  }
+
+  /// Where the drag was pressed, in screen coordinates.
+  final Offset start;
+
+  /// Finger travel per Draft travel; always above 1.
+  final double divisor;
+
+  /// The virtual pointer for a real pointer at [pos].
+  Offset apply(Offset pos) => start + (pos - start) / divisor;
+}
+
 /// Corrective-delta tracker for one incremental drag.
 ///
 /// The engine accumulates the deltas it is sent, so the tracker keeps the drag's ORIGIN and
