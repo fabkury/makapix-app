@@ -56,9 +56,11 @@ without the artist's yes.
 _Avoid_: import (that is a different gesture), load (reserve for engine internals)
 
 **Import**:
-Bringing outside pixels into the current drawing — flattened, scaled or cropped to the
-canvas, placed as new frames or as a new layer. Import converts; Open preserves.
-_Avoid_: open (when pixels join an existing drawing)
+Bringing outside content into the current drawing: a **frame set** of a picture, an animation
+or another drawing, landing as new frames or as new layers on existing frames. Flattened pixels
+are scaled or cropped to the canvas; a source that has layers may keep them. Open makes a new
+drawing; Import adds to the one that is open.
+_Avoid_: open (when content joins an existing drawing), merge (that is a layer operation)
 
 **Smaller copy**:
 A new drawing Opened from a raster that is too large at its own size: the whole picture, with its

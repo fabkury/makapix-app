@@ -1,0 +1,132 @@
+# Import and export of frame sets — design
+
+**Decided 2026-12-19** in a design interview. Every decision below is the user's unless it is marked
+**(mine)**. **Not implemented.** Doctrine: ADR 0098. Vocabulary: `CONTEXT.md` (Open, Import, Frame
+set, Hidden frame).
+
+## Why
+
+Content could not move between drawings below the level of a whole file without losing its layers.
+
+| Unit | Out, layered | Out, flattened | In, layered | In, flattened |
+|---|---|---|---|---|
+| Whole drawing | Save `.mkpx` | GIF, WebP, Share, Post to Club | only as Open (a new drawing) | Import of an animated file |
+| Frame set | **missing** | one frame only (PNG / WebP) | **missing** | a still file only; no choice of frames |
+| One layer of a frame | n/a | PNG / WebP | n/a | a still as a new layer |
+
+Two more gaps found in the code at the time: an import with "as layer" off overwrote the active
+layer's pixels on the frames it landed on (there was no "insert as new frames"), and the engine
+clipboard is cleared on every load, so nothing copied in one drawing can be pasted in another.
+
+## Words
+
+- **Open** makes a new drawing. **Import** adds to the one that is open, flattened or with the source's
+  layers.
+- **Save** is for `.mkpx`; **Export** is for flattened files. The layered outputs below are Saves.
+- The unit is a **frame set**; one frame is a set of one.
+
+## Step 1 — outputs, and the New frames destination
+
+**Outputs of a frame set**, all from the Frames page's More sheet, acting on its selection:
+
+- **Save frames as .mkpx…**: a file holding only those frames.
+- **New drawing from frames**: a drawing in My drawings holding only those frames.
+  - The open drawing stays open; a toast says where the new one is.
+  - It carries the open drawing's parents, import mark **and Replace link**. (Declined: parents
+    without the link; nothing.)
+- **Export GIF / WebP** of the selection, through the existing export dialog.
+- Hidden frames stay hidden in the two layered outputs, as in any saved `.mkpx`. A set made only of
+  hidden frames arrives with its **first** frame shown. (Declined: show them all; refuse.)
+- Hidden frames are left out of the GIF / WebP, as in every export. **(mine)** A selection of hidden
+  frames only has nothing to export, so the row is disabled.
+
+**Entries.** The Frames page, and one row in ☰ → File beside Save that opens the Frames page. **No**
+rows on the frame sheet.
+
+**Share layers (.mkpx)**: a row beside Share on phones, sending the whole drawing through the system
+share sheet.
+
+**Import destinations.** The import dialog offers two, never remembered:
+
+- **New frames**, inserted after the active frame. In a drawing that is still blank (one frame, one
+  never-painted layer) they replace the blank frame.
+- **New layers**, on the existing frames from the active one onward. When the frames run out the roll
+  is extended. A control **On top / At the bottom**, preset to On top, sits in the dialog for every
+  New-layers import, flattened stills included.
+- Preselected by the source: one frame chosen proposes New layers, several propose New frames.
+- The old "as layer" off (replace the active layer's pixels) is gone from the dialog.
+
+**Caps.** An import that would pass the layer cap, the frame cap or the memory budget is refused whole,
+and the message names the cap and by how much.
+
+## Step 2 — the frame picker; `.mkpx` files and My drawings as flattened sources
+
+**Entries**, in ☰ → Import / Export, replacing "Import image…":
+
+- **Import from file…**: one picker for every format; the bytes are sniffed, as Open does.
+- **Import from My drawings…**: the gallery as a picker. The open drawing is dimmed and cannot be
+  chosen.
+
+**Frame picker.** Shown for every source with more than one frame (GIF, WebP, APNG, `.mkpx`, a gallery
+drawing). It opens with every frame selected; Select menu All / None / Invert. Hidden frames of the
+source carry their mark and start unselected; All still selects them. A hidden frame that lands as a
+new frame arrives hidden.
+
+**Flattened** means each chosen frame as the compositor shows it. It then goes through the Import that
+exists: Fit / Stretch / Crop / 1:1 and the Place step.
+
+**Palette.** The open drawing's palette is not touched.
+
+**Lineage.**
+
+- A file: the drawing is marked as having imported `mkpx`, and the file's parents are appended after
+  its own. Past eight parents, and for a parent that may not be remixed, the handling that exists at
+  publish applies.
+- One of the artist's own drawings: the open drawing takes that drawing's parents and import mark, if
+  it has them. A drawing made entirely in the Editor adds nothing.
+
+## Step 3 — keeping the layers
+
+- A **Keep layers** switch in the import dialog, on at the start, never remembered. No layer picker:
+  every layer of the chosen frames arrives.
+- **Size.** Layers are kept at their own pixel size only. A source of another canvas size goes through
+  the Place step; overhang is parked off-canvas. Choosing Fit, Stretch or Crop flattens. **(mine)** A
+  source too large to be parked whole is offered flattened only, the rule the 1:1 mode already follows.
+- **What travels.** Layer name, opacity, blend mode, hidden and locked states. New frames keep the
+  source's durations; existing frames that receive layers keep their own.
+- **Live layers and Effects** are baked on the way in. A build without the Live switch refuses a v11
+  file, as it does today.
+
+## Not in this work
+
+Copy and paste between drawings · sprite sheets in or out · one PNG per frame in a ZIP · a layer
+picker · adding the source's palette colors · importing straight from a Club post (Edit / Remix
+stays the way in) · Aseprite import (ADR 0005 stands: Open only).
+
+## Facts the design rests on (checked in the code, 2026-12-19)
+
+- Layers belong to one frame each. Nothing identifies "the same layer" across frames except its name,
+  and every copy gets a new id, so an import needs no track alignment.
+- Two documents of the same canvas size have the same storage size and tile grid.
+- The loader returns a standalone document without touching the open session and has its own budget
+  refusal (`load_from_bytes_budgeted`).
+- Every structural change goes through `Session::edit_doc`, which rolls back and refuses past the hard
+  budget. The budget counts shared allocations, not equal content, so imported pixels count in full.
+- The export isolate already builds its own engine from `.mkpx` bytes, so an output of a frame set is
+  "load, `RemoveFrames`, save or encode" with verbs that exist.
+- `DocProvenance` holds up to eight parents, base first; the server accepts the list and rejects a
+  ninth (`remixed_from`, amendment 0002).
+- Import is not a DSL verb: each import is one undo step and cuts a Journal chapter (ADR 0003).
+
+## Risks to settle while building
+
+- **Memory on Android.** During a layered import the open drawing, the loaded source and the undo
+  record are alive together. Two drawings each inside the budget can approach the ~1 GiB allocator
+  wall (`docs/memlab/REPORT.md`). The import needs a check on the sum before it loads the source, and
+  a run on the device. Not measured.
+- **Untrusted input.** The loader is fuzzed; the path that moves frames between documents is new and
+  needs a fuzz target of its own.
+- **Thumbnails of a source.** The frame picker shows frames of a document that is not the open
+  session; how it gets them (a second engine on an isolate, as exports do) is open.
+- **Live layers at launch.** Decision 5 of ADR 0098 is to be looked at again before Live layers ship
+  to everyone.
