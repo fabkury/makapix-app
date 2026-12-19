@@ -49,3 +49,21 @@ user re-drags from wherever they land, or turns Slow off, or finishes with the n
 forgotten-ON Slow makes the next drag feel sluggish; the green `Slow ✔` chip and the session
 reset bound that. On desktop the mouse cursor visibly separates from the draft, as it already
 does on the geared row-1 sliders. No offset readout was added (declined).
+
+**Amended 2026-12-19:** the Slow chip is also on Line, Shape, Gradient, and the Select tool in
+its Rect and Oval modes (user decisions). It gears the end and corner handles, the Triangle
+tip, and the whole-Draft move. The rotate handle and the drag that draws a new figure stay
+1:1: a geared angle would pull the reticle off the finger along an arc, and a figure should
+end where the finger lifts (both declined). The chip is the last of each row: after AA on Line
+and Shape, after the Dither swatch on the Gradient, after Lock Ratio on Select. It is not
+shown in the Lasso and Poly modes, which have no drag it gears (an always-shown chip and
+gearing Poly corners were declined; Curve was left out).
+
+These Drafts read pointer positions, not deltas, so `TotalDragTracker` does not fit. The gear
+is a `PointerGear` (`drag_gear.dart`): the pointer is replaced by a virtual one that leaves
+the press point and travels 1/divisor as far, in screen space, and everything downstream (the
+grab offset, Lock Ratio, the Constrain pill, a Live layer's Transform) reads it as a real
+pointer. Both the press and every step go through the same flooring, so the rule above about
+not mixing the two coordinate paths holds. Still shell-only, still the one shared switch, and
+the Journal holds the same `ShapeSet` coordinates either way. Pinned by
+`app/test/drag_gear_test.dart` and `app/test_engine/editor_slow_figure_test.dart`.
