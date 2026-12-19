@@ -1,7 +1,8 @@
 # Import adds to the current drawing and may keep a source's layers
 
-**Accepted 2026-12-19 in a design interview; not built.** Every choice is the user's. The full record,
-the three steps it ships in and the declined alternatives are in `docs/import-export/DESIGN.md`.
+**Accepted 2026-12-19 in a design interview; built the same day, unreleased.** Every choice is the
+user's. The full record, the declined alternatives and what the build did differently are in
+`docs/import-export/DESIGN.md`.
 
 The Editor could save a whole layered drawing and export one flattened frame, but nothing smaller than
 a whole file kept its layers, and layers could enter the Editor only as a new drawing (Open). Reusing a
@@ -51,6 +52,7 @@ changes and the message names the cap. Until now an import could land in part.
   can no longer overwrite.
 - Pixels brought from another drawing count in full against the memory budget, even where they equal
   pixels already there: the document counts shared allocations, not equal content.
-- A drawing made with "New drawing from frames" keeps the Replace link of a Club post, so an owner can
-  replace a post with part of it. The user chose this over dropping the link.
+- A drawing made with "New drawing from frames" was to keep the Replace link of a Club post. It does
+  not yet: no stored drawing keeps that link today (it lives in the editor's memory while the drawing
+  is open). The parents travel. See the design note's "As built".
 - Aseprite files stay as decided in ADR 0005: Open only.

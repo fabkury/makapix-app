@@ -1,8 +1,51 @@
 # Import and export of frame sets — design
 
 **Decided 2026-12-19** in a design interview. Every decision below is the user's unless it is marked
-**(mine)**. **Not implemented.** Doctrine: ADR 0098. Vocabulary: `CONTEXT.md` (Open, Import, Frame
-set, Hidden frame).
+**(mine)**. **Implemented the same day, all three steps, unreleased** (see "As built"). Doctrine:
+ADR 0098. Vocabulary: `CONTEXT.md` (Open, Import, Frame set, Hidden frame).
+
+## As built (2026-12-19)
+
+Where the build departs from the decisions below, or settles what they left open. None of these
+was asked; each is mine until the user says otherwise.
+
+- **The Replace link is not carried by "New drawing from frames".** The decision was parents and
+  Replace link. A drawing's link to its Club post (`_clubSource`) lives only in the editor's
+  memory while that drawing is open: it is in no file, and it is already lost when the artist
+  opens another drawing or restarts the app. A drawing that is made without being opened has
+  nowhere to keep it. The parents and the import mark do travel (they are in the file's META).
+  Carrying the link needs the link stored with every drawing, which would also bring Replace
+  back after a restart: a decision of its own, not taken.
+- **No check on the sum of the two drawings before the source is read.** The guards are the
+  loader's own budget refusal on the source, the engine's rollback when the result is over the
+  budget, and that the source is never held twice (the pages' copy is let go before the import
+  reads the bytes). Not measured on a device.
+- **The topmost imported layer becomes the active layer** of each frame that receives layers,
+  as a copied layer does (ADR 0088).
+- **The Keep layers switch is shown for every `.mkpx` source** that fits, one-layer drawings
+  included: the layer's name, opacity, blend mode and parked pixels are part of what is kept.
+- **A picture's frame picker has pictures for its first 120 frames only** (the preview's cap for
+  long or large animations); the tiles past it are blank and import all the same. The Crop and
+  Place pages of a picture play all its frames, not only the chosen ones.
+- **A new drawing is named** after the open one plus its frame numbers ("Walk 3–9").
+- **The engine keeps the old "over the active layer" destination** for Open, which fills the
+  drawing it has just made with it. The dialog no longer offers it.
+- **The cap message** gives the cap and by how many it was passed ("3 layers more than the 128 a
+  frame can hold").
+- **Tests.** Engine: destinations, caps, flattened and layered sources, baking
+  (`crates/engine/src/import.rs`), and the FFI entry points. Dart: the output rules, the picker
+  page, the More sheet rows. Real editor: one import of a `.mkpx` end to end
+  (`app/test_engine/editor_import_drawing_test.dart`). **Owed:** the import dialog's new controls
+  and the picker page are in no eight-language sweep; the gallery picker, the outputs and Share
+  layers have no test of the real editor; nothing was checked by hand on a device.
+- **Fuzzing.** The loader's target (`fuzz_load_mkpx`) now also imports every document it loads
+  (oracle 7). It type-checks; it has not been run.
+
+Where things live: the engine half in `crates/engine/src/import.rs` (`ImportDest`,
+`load_doc_frames`, `Session::import_to`), the FFI in `mkpx_import_prepare`,
+`mkpx_import_prepare_doc` and `mkpx_import_apply`; the shell in `editor_page.fileio.dart`
+(`_importFlow`, `_outputFrames`, `_shareLayers`), `frames/pick_frames_page.dart`,
+`frames/frame_output.dart`, and the gallery's pick mode.
 
 ## Why
 

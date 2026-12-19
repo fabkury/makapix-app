@@ -28,6 +28,8 @@ define *current* engine behavior) · `docs/memlab/REPORT.md` (measured memory li
 against) · `docs/i18n/` (localization: the app ships in eight languages since 1.12.0 — `PLAN.md` is the
 workstream's record and its open items, `TESTING.md` the test layers, `GLOSSARY.md` the terminology; ADR 0037) ·
 `docs/text-tool/DESIGN.md` + `tools/fonts/` (the Text tool and its bundled bitmap fonts, ADR 0039) ·
+`docs/import-export/DESIGN.md` (Import into the open drawing, with or without layers, and the outputs of
+a frame set, ADR 0098) ·
 `docs/play-release.md` + `docs/ios-release/PLAN.md` (store pipelines) · `docs/push-notifications.md`
 (OS push: Firebase setup and how each build gets its values, ADR 0062) · `messages/` (server ↔ app
 correspondence, one sub-folder per thread, numbered replies — convention in `messages/README.md`; threads

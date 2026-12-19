@@ -14,6 +14,9 @@
 //!   6. A v11 file (Live layers and Effects, ADR 0065) is read with the v11 format on, as the
 //!      beta builds do, under all of the above. With it off, as in every released build, the
 //!      file is refused, and the v10 copy such a document can be saved as loads there.
+//!   7. A loadable document can be the source of an import (ADR 0098): its frames, flattened
+//!      or with their layers, placed for a drawing of its own size and of another, land in a
+//!      session at every destination without a panic and without passing the memory budget.
 //! The compact envelope has its own target, `fuzz_mkpx_open`.
 //! Run with `-rss_limit_mb=1024 -malloc_limit_mb=512` (tools/fuzz/run_fuzz.sh does) so the
 //! Android ~1 GiB allocator wall acts as an oracle on the workstation: an allocation bomb
@@ -143,6 +146,39 @@ fn poke_meta(data: &[u8], strict: Option<&Session>) {
     let _ = makapix_engine::io::splice_meta_str(data, &[]); // strip
 }
 
+/// Another drawing as the source of an import (`import::load_doc_frames` + `Session::import_to`,
+/// ADR 0098): the path a file someone sent takes into the artist's open drawing. Whatever the
+/// loader accepted must come through it, at its own size (layers moved as they are) and at
+/// another (layers placed 1:1), flattened or not, to each destination. An import that does not
+/// fit is refused; none may leave the session over its budget.
+fn poke_import(src: &makapix_engine::Document) {
+    use makapix_engine::geom::Size;
+    use makapix_engine::import::{load_doc_frames, ImportConfig, ImportDest, ScaleMode};
+    let other = Size::new(24, 40);
+    let dests = [ImportDest::NewFrames, ImportDest::NewLayers { bottom: false }, ImportDest::NewLayers { bottom: true }];
+    for (i, &keep) in [true, false].iter().enumerate() {
+        for canvas in [src.size, other] {
+            let cfg = ImportConfig {
+                mode: ScaleMode::Native,
+                placement: (canvas != src.size).then_some((-3, 5)),
+                ..Default::default()
+            };
+            let Ok(frames) = load_doc_frames(src, None, keep, canvas, cfg, MEM_HARD_BUDGET, &|| false) else {
+                continue;
+            };
+            let mut into = Session::new(canvas.w, canvas.h);
+            let _ = into.import_to(frames, dests[i], 0);
+            // A second import, onto what the first left, at the remaining destination.
+            if let Ok(again) = load_doc_frames(src, Some(&[0]), keep, canvas, cfg, MEM_HARD_BUDGET, &|| false) {
+                let _ = into.import_to(again, dests[2], 0);
+            }
+            assert!(into.doc.budgeted_bytes() <= MEM_HARD_BUDGET, "an import left the session over its budget");
+            let _ = into.state_json();
+            let _ = into.composite_active_bytes();
+        }
+    }
+}
+
 /// Whether `data` says it is a v11 file. HEAD is always the first chunk (8-byte signature,
 /// 9-byte chunk header) and opens with the version.
 fn is_v11(data: &[u8]) -> bool {
@@ -175,6 +211,7 @@ fuzz_target!(|data: &[u8]| {
     poke_reads(&tolerant);
     let resaved = tolerant.save_bytes();
     if tolerant_ok {
+        poke_import(&tolerant.doc);
         let mut re = Session::empty();
         assert!(
             re.load_bytes(&resaved).is_ok(),
