@@ -4,6 +4,10 @@
 combining marks; server limits count code points) and the owner's request to review the whole app for
 international text handling. Right-to-left scripts are out of scope, as on the website.
 
+**Server side:** the cap is live on prod since 2026-12-18 16:44 UTC (`0004-server-…`). The server
+team scanned prod first: no stored text has a run of more than 4 marks, so the app's cut of arriving
+text is a safety net with nothing to cut there today.
+
 **User decisions (2026-12-18):** a full review, not only the contract change; no check on the phone for
 combining marks while a member types (the server decides: Dart has no NFC normalization, so a phone
 check could be stricter than the server).

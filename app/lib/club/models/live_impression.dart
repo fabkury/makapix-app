@@ -1,17 +1,18 @@
 import 'post.dart';
 
-/// One showing of an artwork on a player's screen, as "Live on players" lists it on the
+/// One row of "Live on players": an artwork a player is showing, as listed on the
 /// Contribute page (`GET /live/impressions`, server thread `messages/0021-live-impressions/`).
 ///
 /// **A row never says whose device it was**: the server sends the device's model only, because
 /// the time here is "now" and would tell when someone's player is running. Nothing in this
 /// model can name the device's owner; do not add it.
 class LiveImpression {
-  /// Opaque, unique per showing and stable across requests: the list key, and what tells a
-  /// new row from one already on screen.
+  /// Opaque, unique per row and stable across requests: the list key, and what tells a new row
+  /// from one already on screen. A device that shows the same artwork again keeps its row and
+  /// its id; the row moves to the top with a later [shownAt] (thread 0021, message 0004).
   final String id;
 
-  /// UTC time of the showing. Null when the server sent none or it could not be read.
+  /// UTC time of the latest showing. Null when the server sent none or it could not be read.
   final DateTime? shownAt;
 
   /// The model the player reports ("p3a"). Null when it reported none.

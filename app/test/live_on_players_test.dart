@@ -287,7 +287,7 @@ void main() {
       expect(live.calls, 3);
     });
 
-    testWidgets('a showing that grows older than the window is dropped without asking',
+    testWidgets('a row that reaches the end of the window is asked about once, then dropped',
         (tester) async {
       final live = _Live([
         _showing('a', 1, title: 'Recent'),
@@ -299,9 +299,52 @@ void main() {
       // for real: the row is four seconds from the edge.
       await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 5)));
       await tester.pump(kLiveImpressionsTick);
-      expect(live.calls, 1);
+      await _settle(tester);
+      // The server still lists it with the same time (a phone whose clock runs ahead): the
+      // row stays for now, and is not asked about again.
+      expect(live.calls, 2);
+      expect(find.textContaining('Old', findRichText: true), findsOneWidget);
+      await tester.pump(kLiveImpressionsTick);
+      await _settle(tester);
+      expect(live.calls, 2, reason: 'one question per row and time, not one every 30 seconds');
       expect(find.textContaining('Old', findRichText: true), findsNothing);
       expect(find.textContaining('Recent', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('a device that keeps showing one artwork keeps its row past the hour',
+        (tester) async {
+      // Thread 0021, message 0004: one row per device and artwork, no hint for a repeat.
+      final live = _Live([
+        _showing('loop', 2, title: 'Looping', ago: const Duration(minutes: 59, seconds: 56)),
+      ]);
+      await _pump(tester, live);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 5)));
+      // The device showed it again meanwhile: same id, a later time.
+      live.items = [_showing('loop', 2, title: 'Looping')];
+      await tester.pump(kLiveImpressionsTick);
+      await _settle(tester);
+      expect(live.calls, 2);
+      expect(find.textContaining('Looping', findRichText: true), findsOneWidget);
+      await tester.pump(kLiveImpressionsTick);
+      await _settle(tester);
+      expect(live.calls, 2, reason: 'the row is fresh again: nothing to ask');
+      expect(find.textContaining('Looping', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('a row that only moves to the top keeps its id and does not fade in again',
+        (tester) async {
+      final live = _Live([_showing('a', 1, title: 'First'), _showing('b', 2, title: 'Second')]);
+      await _pump(tester, live);
+      live.items = [_showing('b', 2, title: 'Second'), _showing('a', 1, title: 'First')];
+      _container(tester).read(liveHintBusProvider).add(const LiveHint(LiveHint.liveImpressions));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(_rowText(tester, 0), contains('Second'));
+      // Both rows were on screen already: none starts transparent.
+      for (final o in tester.widgetList<Opacity>(find.byType(Opacity))) {
+        expect(o.opacity, 1);
+      }
+      await _settle(tester);
     });
 
     testWidgets('shows only the rows that fit, and at least three', (tester) async {

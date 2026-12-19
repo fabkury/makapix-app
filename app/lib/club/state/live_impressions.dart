@@ -26,8 +26,9 @@ const int kLiveImpressionsLimit = 20;
 /// how often the "2m" labels are brought up to date.
 const Duration kLiveImpressionsTick = Duration(seconds: 30);
 
-/// The server lists showings of the last 60 minutes; a row that grows older than that while
-/// it is on screen is dropped without asking.
+/// The server lists showings of the last 60 minutes. A row that grows older than that while it
+/// is on screen may be a device still showing the same artwork (the server sends no hint for a
+/// repeat), so the server is asked once; a row it was already asked about is dropped.
 const Duration kLiveImpressionsWindow = Duration(minutes: 60);
 
 /// Coming back to the section sooner than this after a fetch does not fetch again.

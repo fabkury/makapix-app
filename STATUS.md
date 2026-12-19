@@ -30,7 +30,7 @@ options of the Contribute page, a short live feed of what players are showing ri
 (`GET /live/impressions`; `ui/widgets/live_on_players.dart`) — artwork, device model, title and artist,
 never the device's owner; tapping a row opens the artwork. Gated on the server's `live_impressions` and
 on being signed in, hidden when nothing is showing, refetched on the `live.impressions` hint only while
-on screen (30 s poll while the stream is down); `test/live_on_players_test.dart`. The
+on screen (30 s poll while the stream is down); `test/live_on_players_test.dart`. Since the server lists one row per device and artwork and sends no hint for a repeat (message 0004, 2026-12-18), a row that reaches 60 minutes on screen is asked about once instead of being dropped (2026-12-19, unreleased). The
 two pillars sit under a neutral app shell
 (`lib/shell/app_shell.dart`): the app **opens on the Club pillar** (signed-out users get Club's welcome/sign-in
 funnel) and the editor is a co-equal feature reachable **without login** — the Club top bar's **Contribute**

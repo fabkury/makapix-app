@@ -53,6 +53,10 @@ class _LiveOnPlayersState extends ConsumerState<LiveOnPlayers> with WidgetsBindi
   /// Rows that arrived after the first answer: they fade in.
   Set<String> _arrived = const {};
 
+  /// Rows the server was asked about once because they reached the end of the window, as
+  /// "id@time": a second time they are simply dropped (see [_onTick]).
+  final Set<String> _askedAtWindowEnd = {};
+
   bool _answered = false;
   bool _fetching = false;
   bool _again = false;
@@ -153,19 +157,30 @@ class _LiveOnPlayersState extends ConsumerState<LiveOnPlayers> with WidgetsBindi
       _fetch();
       return;
     }
-    // No request: bring the "2m" labels up to date and drop what left the server's window.
+    // Bring the "2m" labels up to date, and see to the rows that reached the end of the
+    // server's window. Such a row may still be live: a device that keeps showing one artwork
+    // holds one row, and the server sends no hint for a repeat (thread 0021, message 0004), so
+    // the time this row carries is only as new as the last answer. The server is asked once,
+    // and its answer says whether the row stays. A row it was already asked about, at that
+    // same time, is dropped without asking: a phone whose clock runs ahead must not ask every
+    // 30 seconds.
     final cutoff = DateTime.now().toUtc().subtract(kLiveImpressionsWindow);
+    bool ended(LiveImpression r) => r.shownAt != null && !r.shownAt!.isAfter(cutoff);
+    String key(LiveImpression r) => '${r.id}@${r.shownAt!.millisecondsSinceEpoch}';
+    final ask = _rows.any((r) => ended(r) && !_askedAtWindowEnd.contains(key(r)));
     setState(() {
       _rows = [
         for (final r in _rows)
-          if (r.shownAt == null || r.shownAt!.isAfter(cutoff)) r,
+          if (!ended(r) || _askedAtWindowEnd.add(key(r))) r,
       ];
     });
+    if (ask) _fetch();
   }
 
   void _clear() {
     _epoch++;
     _answered = false;
+    _askedAtWindowEnd.clear();
     if (_rows.isEmpty || !mounted) {
       _rows = const [];
       return;
