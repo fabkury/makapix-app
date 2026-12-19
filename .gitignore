@@ -107,3 +107,6 @@ Thumbs.db
 
 # ---- gen-l10n output (regenerated from app/lib/l10n/*.arb by pub get / test / build) ----
 app/lib/l10n/app_localizations*.dart
+
+# ---- Request 24 (Reddit campaign): the folder stays on disk, its contents out of git ----
+requests/24-reddit-campaign/*
