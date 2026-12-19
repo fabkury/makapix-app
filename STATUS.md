@@ -24,7 +24,15 @@ permanent delete), comment mod actions (delete/undelete · hide · purge), the U
 queue. The **moderator queues** (messages/0020-mod-queue/, on `main` 2026-12-08, unreleased, aimed at
 1.28.0) add Decline for pending posts (with a Declined chip and an author's note), the **reports queue**,
 hub badges from `moderation-summary`, and the `post_pending` / `post_declined` notifications, all gated
-on the server's `moderation.mod_queue`; the audit log and pulse remain website-only.
+on the server's `moderation.mod_queue`. The **moderator dashboard** (messages/0023-mod-dashboard/, on
+`main` 2026-12-19, unreleased) replaced the hub with four tabs: Overview (queue sizes, headline
+figures with sparklines, latest activity), Queue (pending approval as rich cards with the author's
+record, a one-at-a-time review page, Undo on every decision, approve-and-trust; and the reports
+queue), Activity (the moderator log `GET /admin/pulse`, by day, with kind filters) and Metrics
+(Community, Traffic, Players, System from `sitewide-stats` and `online-players`). Three optional
+server parts are read when `moderation.dashboard` lists them: `author_context`, `pulse_filters`
+(by member, flagged only) and `metric_ranges` (7/14/30/90 days, change against the period before,
+reactions, comments, active members). The audit log, admin notes and downloads remain website-only.
 **Live on players** (messages/0021-live-impressions/, on `main` 2026-12-14, unreleased): under the two
 options of the Contribute page, a short live feed of what players are showing right now
 (`GET /live/impressions`; `ui/widgets/live_on_players.dart`) — artwork, device model, title and artist,

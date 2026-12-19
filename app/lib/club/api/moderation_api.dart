@@ -1,3 +1,4 @@
+import '../models/mod_dashboard.dart';
 import '../models/mod_report.dart';
 import '../models/page.dart';
 import '../models/post.dart';
@@ -129,6 +130,54 @@ class ModerationApi {
           'cursor': ?cursor,
         });
         return Post.pageFromJson((resp.data as Map).cast<String, dynamic>());
+      });
+
+  /// `GET /admin/pending-approval` again, keeping what a decision rests on: when the post
+  /// entered the queue, its provenance, the author's account age and, on a server with
+  /// `author_context`, the author's record (messages/0023-mod-dashboard/0001 §2).
+  Future<Page<PendingPost>> pendingQueue({int limit = 50, String? cursor}) =>
+      client.guard(() async {
+        final resp = await client.dio.get('/admin/pending-approval', queryParameters: {
+          'limit': limit,
+          'cursor': ?cursor,
+        });
+        return PendingPost.pageFromJson((resp.data as Map).cast<String, dynamic>());
+      });
+
+  /// `GET /admin/pulse` — the moderator activity log, newest first. The filter's member
+  /// and flagged-only parts are sent only when the caller says the server has
+  /// `pulse_filters` ([filters]); a server without them would ignore the parameters and
+  /// answer with everything.
+  Future<Page<ModActivityItem>> activity(ModActivityFilter f,
+          {required bool filters, int limit = 50, String? cursor}) =>
+      client.guard(() async {
+        final resp = await client.dio.get('/admin/pulse', queryParameters: {
+          'limit': limit,
+          'include_anonymous': f.includeGuests,
+          if (f.types.isNotEmpty) 'types': f.types.map((t) => t.wire).join(','),
+          if (filters && f.actorSqid != null) 'actor': f.actorSqid,
+          if (filters && f.flaggedOnly) 'flagged': true,
+          'cursor': ?cursor,
+        });
+        return Page.fromJson(
+            (resp.data as Map).cast<String, dynamic>(), ModActivityItem.fromJson);
+      });
+
+  /// `GET /admin/sitewide-stats`. [days] is sent only for a server with `metric_ranges`;
+  /// without it the answer covers 14 days. [refresh] drops the server's 5-minute cache.
+  Future<SiteMetrics> siteMetrics({int? days, bool refresh = false}) =>
+      client.guard(() async {
+        final resp = await client.dio.get('/admin/sitewide-stats', queryParameters: {
+          'days': ?days,
+          if (refresh) 'refresh': true,
+        });
+        return SiteMetrics.fromJson((resp.data as Map).cast<String, dynamic>());
+      });
+
+  /// `GET /admin/online-players` — players connected now and those seen lately.
+  Future<ModPlayers> players() => client.guard(() async {
+        final resp = await client.dio.get('/admin/online-players');
+        return ModPlayers.fromJson((resp.data as Map).cast<String, dynamic>());
       });
 
   // ---- User management (UMD, the website's /u/{sqid}/manage) ----

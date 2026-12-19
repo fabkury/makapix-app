@@ -19,14 +19,26 @@ import 'widgets/common.dart';
 /// and the actions valid for its target type; resolving a row applies its action on the
 /// server and drops the row. Reached from the moderation hub, a `new_report` notification,
 /// or its push. Only shown when the server has `mod_queue`.
-class ReportsQueuePage extends ConsumerStatefulWidget {
+class ReportsQueuePage extends StatelessWidget {
   const ReportsQueuePage({super.key});
 
   @override
-  ConsumerState<ReportsQueuePage> createState() => _ReportsQueuePageState();
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(context.l10n.reportsTitle)),
+        body: const ReportsQueueView(),
+      );
 }
 
-class _ReportsQueuePageState extends ConsumerState<ReportsQueuePage> {
+/// The reports list without a page around it: the body of [ReportsQueuePage] and the second
+/// part of the moderator dashboard's Queue tab.
+class ReportsQueueView extends ConsumerStatefulWidget {
+  const ReportsQueueView({super.key});
+
+  @override
+  ConsumerState<ReportsQueueView> createState() => _ReportsQueueViewState();
+}
+
+class _ReportsQueueViewState extends ConsumerState<ReportsQueueView> {
   /// Reports resolved (by us or, per a 409, by someone else) this visit: dropped from the
   /// display without refetching, as the pending-approval page does.
   final Set<String> _handled = {};
@@ -84,10 +96,7 @@ class _ReportsQueuePageState extends ConsumerState<ReportsQueuePage> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.reportsTitle)),
-      body: CenteredContent(child: body),
-    );
+    return CenteredContent(child: body);
   }
 
   Future<void> _refresh() async {

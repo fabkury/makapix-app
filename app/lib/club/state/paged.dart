@@ -94,6 +94,9 @@ class PagedNotifier<T> extends StateNotifier<PagedState<T>> {
   Future<void> _load({required bool reset}) async {
     try {
       final page = await fetch(reset ? null : state.cursor);
+      // The provider was rebuilt or released while the page was on its way (a filter
+      // changed, the screen closed): the answer belongs to nobody.
+      if (!mounted) return;
       if (page.items.isNotEmpty) onPage?.call(page.items);
       final items = reset ? page.items : <T>[...state.items, ...page.items];
       state = PagedState<T>(
@@ -106,8 +109,10 @@ class PagedNotifier<T> extends StateNotifier<PagedState<T>> {
         firstPageCount: reset ? page.items.length : state.firstPageCount,
       );
     } on ClubError catch (e) {
+      if (!mounted) return;
       state = state.copyWith(loading: false, error: e.describe(appL10n.errLoadFailed), initialized: true);
     } catch (_) {
+      if (!mounted) return;
       state = state.copyWith(loading: false, error: appL10n.errLoadFailed, initialized: true);
     }
   }

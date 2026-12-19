@@ -76,6 +76,11 @@ class ModerationRules {
   /// `post_declined` notifications. False (or absent) keeps all of that hidden.
   final bool modQueue;
 
+  /// What the server has of the moderator dashboard's optional parts
+  /// (messages/0023-mod-dashboard/0001): `author_context`, `pulse_filters`,
+  /// `metric_ranges`. Empty on a server without the `dashboard` list.
+  final Set<String> dashboard;
+
   const ModerationRules({
     required this.reportReasons,
     this.contactEmail = 'acme@makapix.club',
@@ -84,6 +89,7 @@ class ModerationRules {
     this.moderationPolicyUrl = '',
     this.maxBlocksPerUser = 1000,
     this.modQueue = false,
+    this.dashboard = const {},
   });
 
   /// Parse the `moderation` block, or return `null` when the feature is
@@ -106,6 +112,10 @@ class ModerationRules {
       moderationPolicyUrl: (j['moderation_policy_url'] ?? '').toString(),
       maxBlocksPerUser: (j['max_blocks_per_user'] as num?)?.toInt() ?? 1000,
       modQueue: j['mod_queue'] == true,
+      dashboard: {
+        if (j['dashboard'] case final List caps)
+          for (final c in caps) c.toString(),
+      },
     );
   }
 }
@@ -167,6 +177,9 @@ class ClubServerConfig {
 
   /// Whether the server has the moderator queues (messages/0020-mod-queue/0001).
   bool get modQueueEnabled => moderation?.modQueue ?? false;
+
+  /// The moderator dashboard's optional server parts (see [ModerationRules.dashboard]).
+  Set<String> get modDashboard => moderation?.dashboard ?? const {};
 
   /// Whether the `@` composer may be offered. Rendering is never gated on this.
   bool get mentionsEnabled =>

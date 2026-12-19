@@ -11,6 +11,7 @@ import 'package:makapix_club/club/ui/blocked_users_page.dart';
 import 'package:makapix_club/club/ui/mentions_settings_page.dart';
 import 'package:makapix_club/club/ui/moderation_hub_page.dart';
 import 'package:makapix_club/club/ui/monitored_hashtags_page.dart';
+import 'package:makapix_club/club/ui/pending_review_page.dart';
 import 'package:makapix_club/club/ui/report_page.dart';
 import 'package:makapix_club/club/ui/reports_queue_page.dart';
 import 'package:makapix_club/club/ui/user_management_page.dart';
@@ -46,6 +47,70 @@ FakeBackend _backend({bool banned = false, bool hidden = false}) => fixtureBacke
   ..on('POST', r'/report', (_) => const <String, dynamic>{})
   ..on('GET', r'/admin/user/b7/manage', (_) => _umd(banned: banned, hidden: hidden))
   ..on('GET', r'/admin/moderation-summary', (_) => {'pending_posts': 3, 'open_reports': 12})
+  ..on('GET', r'/admin/pending-approval', (_) => {
+        'items': [
+          {
+            ...fixturePostJson(1),
+            'artwork_modified_at': _ago(const Duration(hours: 5)),
+            'provenance': {'upload_channel': 'app', 'creation_method': 'editor_hand_drawn'},
+            'author_context': {
+              'posts_public': 9,
+              'posts_pending': 2,
+              'posts_declined': 1,
+              'posts_hidden_by_mod': 1,
+              'open_reports': 2,
+              'banned_until': null,
+              'requeued': true,
+            },
+          },
+          {...fixturePostJson(2, title: ''), 'artwork_modified_at': _ago(const Duration(days: 2))},
+        ],
+        'next_cursor': null,
+      })
+  ..on('GET', r'/admin/pulse', (_) => {
+        'items': [
+          _event('post', '1', handle: 'pixel_ada', extra: {
+            'post_public_sqid': 'eDfc',
+            'post_title': 'Sunset Tower',
+            'creation_method': 'external_file',
+            'upload_channel': 'web',
+            'flags': ['hidden_by_mod', 'non_conformant'],
+          }),
+          _event('comment', '2', extra: {
+            'anonymous_id': '12.34',
+            'post_public_sqid': 'eDfc',
+            'post_title': 'Sunset Tower',
+            'comment_preview': 'Nice colors',
+            'is_reply': true,
+            'flags': ['deleted_by_owner'],
+          }),
+          _event('post_reaction', '3', handle: 'pixel_bob', extra: {
+            'emoji': '\u{1F525}',
+            'post_public_sqid': 'eDfc',
+            'post_title': 'Sunset Tower',
+          }),
+          _event('comment_like', '4', handle: 'pixel_bob', extra: {'comment_preview': 'Nice'}),
+          _event('player', '5', handle: 'pixel_cy', extra: {'player_model': 'p3a'}),
+          _event('profile', '6', handle: 'pixel_new', extra: {
+            'actor_created_at': _ago(const Duration(hours: 3)),
+            'flags': ['deactivated', 'banned', 'hidden_by_user', 'deleted_by_mod'],
+          }),
+        ],
+        'next_cursor': null,
+      })
+  ..on('GET', r'/admin/online-players', (_) => {
+        'online_players': [
+          {'id': 'p1', 'name': 'Desk Matrix', 'device_model': 'p3a', 'firmware_version': '1.4.0',
+            'owner_handle': 'pixel_bob', 'transport': 'mqtt', 'last_seen_at': _ago(Duration.zero)},
+        ],
+        'total_online': 1,
+        'recent_players': [
+          {'id': 'p2', 'name': null, 'device_model': 'p64',
+            'last_seen_at': _ago(const Duration(days: 2)), 'owner_handle': 'pixel_cy'},
+        ],
+        'recent_window_days': 7,
+      })
+  ..on('GET', r'/admin/sitewide-stats', (_) => _siteStats())
   ..on('GET', r'/report', (_) => {
         'items': [
           _modReport('r1', 'post', '3591', 'copyright', notes: 'Copied sprite',
@@ -69,6 +134,67 @@ FakeBackend _backend({bool banned = false, bool hidden = false}) => fixtureBacke
         ],
         'next_cursor': null,
       });
+
+Map<String, dynamic> _event(String type, String id,
+        {String? handle, Map<String, dynamic> extra = const {}}) =>
+    {
+      'type': type,
+      'id': id,
+      'created_at': _ago(Duration(hours: int.parse(id) * 7)),
+      'actor_handle': handle,
+      'actor_public_sqid': handle == null ? null : 'b7',
+      ...extra,
+    };
+
+List<Map<String, dynamic>> _days(int n, int Function(int) f) => [
+      for (var i = 0; i < n; i++)
+        {
+          'date': DateTime.utc(2026, 12, 1 + i).toIso8601String().substring(0, 10),
+          'count': f(i),
+        },
+    ];
+
+/// A `metric_ranges` answer (messages/0023-mod-dashboard/0002 §5).
+Map<String, dynamic> _siteStats() {
+  const totals = {
+    'page_views': 44100, 'unique_visitors': 13900,
+    'page_views_authenticated': 9600, 'unique_visitors_authenticated': 2510,
+    'new_signups': 14, 'new_posts': 91,
+    'post_reactions': 630, 'comment_likes': 72, 'comments': 88, 'active_members': 47,
+    'player_impressions': 214800, 'active_players': 10,
+  };
+  final daily = _days(14, (i) => 100 + i * 37);
+  final small = _days(14, (i) => i % 5);
+  return {
+    'window_days': 14,
+    'available_days': 10,
+    'totals': totals,
+    'previous': {for (final e in totals.entries) e.key: (e.value * 0.8).round()},
+    'community': {
+      'post_reactions': 630, 'comment_likes': 72, 'comments': 88, 'active_members': 47,
+      'daily_post_reactions': daily, 'daily_comment_likes': small,
+      'daily_comments': small, 'daily_active_members': small,
+    },
+    'total_page_views_14d': 1, 'unique_visitors_14d': 1, 'new_signups_14d': 1,
+    'new_posts_14d': 1, 'total_api_calls_14d': 1234567, 'total_errors_14d': 321,
+    'daily_views': daily, 'daily_unique_visitors': daily, 'daily_signups': small,
+    'daily_posts': small, 'daily_views_authenticated': daily,
+    'daily_unique_visitors_authenticated': daily,
+    'hourly_views': [
+      for (var h = 0; h < 24; h++)
+        {'hour': DateTime.utc(2026, 12, 14, h).toIso8601String(), 'count': h * 3},
+    ],
+    'views_by_page': {'/': 900, '/recent': 400},
+    'views_by_country': {'BR': 500, 'DE': 300},
+    'views_by_device': {'mobile': 700, 'app_android': 200},
+    'top_referrers': {'reddit.com': 80},
+    'errors_by_type': {'404': 300, '500': 21},
+    'total_player_artwork_views_14d': 1, 'active_players_14d': 1,
+    'daily_player_views': daily,
+    'views_by_player': {'Desk Matrix': 900, 'Shelf': 300},
+    'computed_at': _ago(Duration.zero),
+  };
+}
 
 Map<String, dynamic> _modReport(String id, String type, String targetId, String reason,
         {String? notes, String? reporter = 'pixel_ada', Map<String, dynamic>? target}) =>
@@ -178,9 +304,33 @@ void main() {
 
   sweepScreen(
     'Moderation hub',
+    // Handles and titles are user text, ellipsized by design.
+    allowTruncated: [RegExp('^@'), RegExp('Sunset')],
     build: () => const ModerationHubPage(),
     backend: _backend,
     overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
+    allowLatin: [RegExp(r'@\w+'), 'Sunset Tower', 'p3a'],
+  );
+
+  for (final (tab, name) in const [(1, 'queue'), (2, 'activity'), (3, 'metrics')])
+    sweepScreen(
+      'Moderation hub, $name tab',
+      // Handles, titles and comment text are user text, ellipsized by design.
+      allowTruncated: [RegExp('^@'), RegExp('Sunset'), RegExp('Nice')],
+      build: () => ModerationHubPage(initialTab: tab),
+      backend: _backend,
+      overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
+      allowLatin: [RegExp(r'@\w+'), 'Sunset Tower', 'Nice colors', 'Nice', 'Desk Matrix', 'Shelf',
+        'reddit.com', 'p3a', 'p64', 'MQTT', '/recent', 'app', 'web'],
+    );
+
+  sweepScreen(
+    'Pending review',
+    allowTruncated: [RegExp('^@')],
+    build: () => const PendingReviewPage(),
+    backend: _backend,
+    overrides: (b) => clubOverrides(me: fixtureModerator(), backend: b),
+    allowLatin: [RegExp(r'@\w+'), 'Sunset Tower', 'app'],
   );
 
   sweepScreen(

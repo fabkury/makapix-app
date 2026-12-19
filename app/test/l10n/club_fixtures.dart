@@ -165,6 +165,8 @@ ClubServerConfig fixtureServerConfig({Map<String, dynamic> extra = const {}}) =>
         'max_blocks_per_user': 1000,
         // The moderator queues (messages/0020-mod-queue/0001): Decline, badges, reports.
         'mod_queue': true,
+        // The moderator dashboard's optional parts (messages/0023-mod-dashboard/0002).
+        'dashboard': ['author_context', 'pulse_filters', 'metric_ranges'],
       },
     });
 
