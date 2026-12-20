@@ -110,3 +110,7 @@ app/lib/l10n/app_localizations*.dart
 
 # ---- Request 24 (Reddit campaign): the folder stays on disk, its contents out of git ----
 requests/24-reddit-campaign/*
+
+# ---- Other coding agents: a local copy of CLAUDE.md and local skills, kept out of git ----
+/AGENTS.md
+/.agents/
