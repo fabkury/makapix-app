@@ -170,6 +170,7 @@ by the phone's decoder. (Declined: refuse with a clear message.)
 - On iPhone the picker is asked for the compatible form, so a camera photo normally arrives as JPEG.
   Android keeps the plugin's default, which re-encodes nothing.
 - On iPhone the picked file has a name the plugin made up, so the picture is called "Photo" there.
+  On Android the same when the picker gives only a number (see "Tried on the Pixel").
 - The copy the plugin leaves in the app's documents on iPhone is deleted once read, here and for
   the avatar picker in onboarding.
 
@@ -200,8 +201,21 @@ photos rows and the photo picker themselves run in no test.
 - the picker itself, the "Photo" name, and that the copy in `Documents/picked_images` is gone;
 - how long Open takes on a 48-megapixel photo.
 
-Also owed: the two rows and the reduced-size note are in no eight-language sweep, and nothing was
-tried on the Android phone.
+Also owed: the two rows and the reduced-size note are in no eight-language sweep.
+
+**Tried on the Pixel 10 Pro XL, 2026-12-21** (Android, a local build), with three pictures made for
+the test:
+
+- Both rows open the system photo picker (Google Photos), one picture per pick.
+- Open from photos of a 5712×4284 JPEG: the smaller-copy dialog came up within about five seconds
+  with the real size, and the copy opened at 2364×1773, upright and whole.
+- Import from photos of the same JPEG: the dialog showed 2048×1536 and the note, the Place page
+  followed, and it landed as a new layer.
+- Import from photos of a six-frame GIF: the frame picker showed all six frames.
+- Found there: the picker names a picture by its number in the media store (`169291.jpg`), so the
+  drawing was titled "169291". **(mine)** A name that is only a number is now replaced by "Photo",
+  as on iPhone; a real file name from another chooser is kept. That fix was not tried on the phone.
+- Not tried: HEIC or AVIF, the file browser's route, a 48-megapixel photo.
 
 **Not in this work:** video as a source (declined by the user 2026-12-21, "at least not right now").
 

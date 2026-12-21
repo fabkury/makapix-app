@@ -116,10 +116,10 @@ extension _EditorFileIo on _EditorPageState {
     if (res == null || path == null) return null;
     final bytes = await File(path).readAsBytes();
     var name = res.files.single.name;
-    if (Platform.isIOS) {
-      name = photoNameFor(name, appL10n.photoName); // the plugin made the file's name up
-      await discardPickedPhotoCopy(path);
-    }
+    // iOS: the plugin made the file's name up. Android: the photo picker gives the picture's
+    // number in the media store; another chooser may give its real name, which is kept.
+    if (Platform.isIOS || isMadeUpPhotoName(name)) name = photoNameFor(name, appL10n.photoName);
+    if (Platform.isIOS) await discardPickedPhotoCopy(path);
     return (name: name, bytes: bytes);
   }
 

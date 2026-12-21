@@ -105,8 +105,16 @@ Future<PreparedPicture?> prepareStill(Uint8List bytes, {required int maxSide}) a
   }
 }
 
+/// Whether [pickedName] is a number the picker made up and not the picture's name: Android's photo
+/// picker hands over the picture's id in the media store (`169291.jpg`, seen on a Pixel 2026-12-21).
+bool isMadeUpPhotoName(String pickedName) {
+  final dot = pickedName.lastIndexOf('.');
+  final stem = dot <= 0 ? pickedName : pickedName.substring(0, dot);
+  return RegExp(r'^\d+$').hasMatch(stem);
+}
+
 /// The name a picture from the phone's photos goes by where the picker made one up (iOS hands over
-/// `image_<uuid>_<time>.jpg`): [label] with the extension of [pickedName], so the format is still told.
+/// `image_<uuid>_<time>.jpg`, Android a bare number): [label] with the extension of [pickedName], so the format is still told.
 String photoNameFor(String pickedName, String label) {
   final dot = pickedName.lastIndexOf('.');
   return dot <= 0 || dot == pickedName.length - 1 ? label : '$label${pickedName.substring(dot).toLowerCase()}';

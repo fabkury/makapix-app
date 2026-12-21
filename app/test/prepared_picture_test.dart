@@ -129,6 +129,14 @@ void main() {
     expect(photoNameFor('trailing.', 'Photo'), 'Photo');
   });
 
+  test('a bare number is a made-up name; a camera file name is not', () {
+    expect(isMadeUpPhotoName('169291.jpg'), isTrue);
+    expect(isMadeUpPhotoName('1000012345'), isTrue);
+    expect(isMadeUpPhotoName('IMG_20261221_112000.jpg'), isFalse);
+    expect(isMadeUpPhotoName('PXL 2026.jpg'), isFalse);
+    expect(isMadeUpPhotoName('.jpg'), isFalse);
+  });
+
   test('only the picker\'s own copy of a photo is recognized for deletion', () {
     expect(isPickedPhotoCopy('/var/mobile/Containers/Data/Application/X/Documents/picked_images/image_1.jpg'), isTrue);
     expect(isPickedPhotoCopy('/storage/emulated/0/DCIM/Camera/IMG_1.jpg'), isFalse);
