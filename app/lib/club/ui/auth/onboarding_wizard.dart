@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:makapix_club/l10n/l10n.dart';
+import 'package:makapix_club/ui/picked_file.dart';
 
 import '../../state/account_providers.dart';
 import '../../state/auth_controller.dart';
@@ -57,6 +58,9 @@ class _OnboardingWizardState extends ConsumerState<OnboardingWizard> {
   Future<void> _pickAvatar() async {
     final res = await FilePicker.pickFiles(type: FileType.image, withData: true);
     final file = res?.files.firstOrNull;
+    // The bytes are in memory; the copy the picker left on disk (iOS) is not needed.
+    await discardPickedPhotoCopy(file?.path);
+    if (!mounted) return;
     if (file?.bytes != null) {
       setState(() {
         _avatarBytes = file!.bytes!;
