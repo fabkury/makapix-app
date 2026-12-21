@@ -620,6 +620,9 @@ extension _EditorTimeline on _EditorPageState {
         _sheetItem(ctx, Icons.insert_drive_file_outlined, ctx.l10n.fileNew, _newDialog),
         _sheetItem(ctx, Icons.collections_bookmark_outlined, ctx.l10n.fileMyDrawings, _openGallery),
         _sheetItem(ctx, Icons.folder_open, ctx.l10n.fileOpen, _open),
+        // The phone's photo library (ADR 0100); Windows has none.
+        if (Platform.isAndroid || Platform.isIOS)
+          _sheetItem(ctx, Icons.photo_library_outlined, ctx.l10n.fileOpenPhotos, _openFromPhotos),
         _sheetItem(ctx, Icons.save, ctx.l10n.commonSave, _save),
         // Opens the Frames page, whose More sheet saves or exports a set of frames (ADR 0098).
         _sheetItem(ctx, Icons.save_as_outlined, ctx.l10n.fileSaveFrames, _openFramesPage),
@@ -627,6 +630,8 @@ extension _EditorTimeline on _EditorPageState {
 
   void _importExportMenu() => _editorSubMenu(context.l10n.menuImportExport, (ctx) => [
         _sheetItem(ctx, Icons.image_outlined, ctx.l10n.ioImportFile, _importFromFile),
+        if (Platform.isAndroid || Platform.isIOS)
+          _sheetItem(ctx, Icons.photo_library_outlined, ctx.l10n.ioImportPhotos, _importFromPhotos),
         _sheetItem(ctx, Icons.collections_bookmark_outlined, ctx.l10n.ioImportMyDrawings, _importFromMyDrawings),
         // Frame/layer stills offer PNG or lossless WebP inside the export dialog.
         _sheetItem(ctx, Icons.photo_outlined, ctx.l10n.ioExportFrame, _exportFrame),

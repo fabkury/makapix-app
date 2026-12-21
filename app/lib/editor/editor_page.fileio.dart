@@ -79,7 +79,7 @@ extension _EditorFileIo on _EditorPageState {
   // (open_file.dart), never trusted by extension: an .mkpx signature opens as a document, anything
   // else is tried as a raster image.
   Future<void> _open() async {
-    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: kOpenExtensions);
+    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: _pickerExtensions);
     if (res == null || res.files.single.path == null) return;
     final name = res.files.single.name;
     final bytes = await File(res.files.single.path!).readAsBytes();
@@ -91,13 +91,60 @@ extension _EditorFileIo on _EditorPageState {
     }
   }
 
+  // What the file picker lists. On iOS a file of another kind is greyed out, so the formats only
+  // the phone reads (ADR 0100) are listed there. Android's picker drops the whole filter for an
+  // extension it does not know, and Windows does not read these formats.
+  List<String> get _pickerExtensions =>
+      Platform.isIOS ? const [...kOpenExtensions, ...kPhoneImageExtensions] : kOpenExtensions;
+
+  // File → Open from photos… (phones, ADR 0100): the same Open, from the phone's photo library
+  // instead of its files.
+  Future<void> _openFromPhotos() async {
+    final photo = await _pickPhoto();
+    if (photo == null || !mounted) return;
+    await _openRaster(photo.name, photo.bytes);
+  }
+
+  // One picture from the phone's photo library. iOS: the system photo picker, asked for the
+  // compatible form of the picture, so a camera photo arrives as a JPEG and not as HEIC (the
+  // plugin's `compressionQuality` only switches that mode there). Android: the system's image
+  // chooser; the quality stays 0 because any other value makes the plugin re-encode the picture,
+  // which would ruin a pixel-art PNG.
+  Future<({String name, Uint8List bytes})?> _pickPhoto() async {
+    final res = await FilePicker.pickFiles(type: FileType.image, compressionQuality: Platform.isIOS ? 1 : 0);
+    final path = res?.files.single.path;
+    if (res == null || path == null) return null;
+    final bytes = await File(path).readAsBytes();
+    var name = res.files.single.name;
+    if (Platform.isIOS) {
+      name = photoNameFor(name, appL10n.photoName); // the plugin made the file's name up
+      await discardPickedPhotoCopy(path);
+    }
+    return (name: name, bytes: bytes);
+  }
+
+  // What ADR 0100 does with a picture before the engine gets it: nothing for one the engine takes;
+  // a still it cannot take (over [Engine.maxDim] on a side, or in a format only the phone reads)
+  // is decoded by the phone, no larger than [reduceTo], under the import spinner. `prepared` is
+  // set only for PictureFit.prepare; a still this device cannot read comes back as
+  // refuseUnreadable.
+  Future<({PictureFit fit, PreparedPicture? prepared})> _fitPicture(
+      Uint8List bytes, ({int w, int h, int frames}) probe,
+      {required int reduceTo}) async {
+    final fit = pictureFit(
+        w: probe.w, h: probe.h, frames: probe.frames, engineReads: engineReadsImage(bytes), maxDim: Engine.maxDim);
+    if (fit != PictureFit.prepare) return (fit: fit, prepared: null);
+    final prepared = await _runWithImportSpinner(() => prepareStill(bytes, maxSide: reduceTo));
+    return (fit: prepared == null ? PictureFit.refuseUnreadable : fit, prepared: prepared);
+  }
+
   // Open a raster file (PNG / GIF / APNG / WebP / JPEG / BMP) as a new drawing at its own size:
   // one frame per animation frame with its duration, nothing scaled, cropped, or placed. A source
   // that cannot be a drawing at its own size, or may need more memory than one can use, is offered
   // as a smaller copy (ADR 0093). Everything that can fail happens BEFORE the outgoing drawing is
   // released, so a corrupt, refused or canceled file leaves the current drawing untouched.
-  Future<void> _openRaster(String name, Uint8List bytes) async {
-    final src = await _probeImage(bytes);
+  Future<void> _openRaster(String name, Uint8List picked) async {
+    final src = await _probeImage(picked);
     if (!mounted) return;
     if (src == null) {
       _toast(appL10n.openNotSupported(name));
@@ -108,6 +155,16 @@ extension _EditorFileIo on _EditorPageState {
       _toast(refusal, duration: const Duration(seconds: 4));
       return;
     }
+    // A still the engine cannot take is prepared by the phone (ADR 0100), no larger than the
+    // engine's decoder takes. `src` stays the picture's real size: it is what the smaller-copy
+    // dialog shows, and the engine shrinks the prepared picture to the size picked there.
+    final need = await _fitPicture(picked, src, reduceTo: Engine.maxDim);
+    if (!mounted) return;
+    if (need.fit == PictureFit.refuseTooLarge || need.fit == PictureFit.refuseUnreadable) {
+      _toast(appL10n.openNotSupported(name));
+      return;
+    }
+    final bytes = need.prepared?.bytes ?? picked;
     var copy = SmallerCopy(src.w, src.h, ImportShrink.smooth);
     var ask = !Engine.canvasAllowed(src.w, src.h) ||
         paintedLayersThatFit(src.w, src.h, _memHardBudget) < src.frames;
@@ -214,11 +271,19 @@ extension _EditorFileIo on _EditorPageState {
   // are sniffed, as Open does: a `.mkpx` is imported as a drawing (its layers can be kept),
   // anything else as a picture.
   Future<void> _importFromFile() async {
-    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: kOpenExtensions);
+    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: _pickerExtensions);
     if (res == null || res.files.single.path == null) return;
     final bytes = await File(res.files.single.path!).readAsBytes();
     if (!mounted) return;
     await _importFlow(res.files.single.name, bytes, ownDrawing: false);
+  }
+
+  // ☰ → Import & export → Import from photos… (phones, ADR 0100): the same Import, from the
+  // phone's photo library instead of its files.
+  Future<void> _importFromPhotos() async {
+    final photo = await _pickPhoto();
+    if (photo == null || !mounted) return;
+    await _importFlow(photo.name, photo.bytes, ownDrawing: false);
   }
 
   // ☰ → Import & export → Import from My Drawings…: the gallery as a picker. The open drawing is
@@ -250,8 +315,13 @@ extension _EditorFileIo on _EditorPageState {
   // An import, from the bytes to the document (ADR 0098): frame picker (a source with more than
   // one frame) → dialog → Place (when the result leaves canvas uncovered) → the engine.
   // [ownDrawing]: the bytes are one of the artist's own drawings, not a file from outside.
-  Future<void> _importFlow(String name, Uint8List bytes, {required bool ownDrawing}) async {
+  Future<void> _importFlow(String name, Uint8List picked, {required bool ownDrawing}) async {
     if (_playing) _pause();
+    // What the pages and the engine read: the picked bytes, or the picture the phone prepared
+    // from them (ADR 0100).
+    var bytes = picked;
+    // The size of a still that was too large and has been reduced, for the dialog's note.
+    ({int w, int h})? reducedFrom;
     final isDoc = isMkpxBytes(bytes);
     // A source that is a drawing gets an engine of its own for as long as the pages need its
     // frame list, thumbnails and preview. The import itself reads the bytes again on another
@@ -287,8 +357,26 @@ extension _EditorFileIo on _EditorPageState {
           _toast(appL10n.importFailed);
           return;
         }
-        srcW = probe.w;
-        srcH = probe.h;
+        // A still the engine cannot take is prepared by the phone (ADR 0100); one that is too
+        // large comes down to kImportReduceTo. An animation the engine cannot take is refused
+        // here, before any page opens, and not at the last step.
+        final need = await _fitPicture(bytes, probe, reduceTo: kImportReduceTo);
+        if (!mounted) return;
+        if (need.fit == PictureFit.refuseTooLarge) {
+          _toast(appL10n.importTooLarge);
+          return;
+        }
+        if (need.fit == PictureFit.refuseUnreadable) {
+          _toast(appL10n.importFailed);
+          return;
+        }
+        final prepared = need.prepared;
+        if (prepared != null) {
+          bytes = prepared.bytes;
+          if (prepared.w < probe.w || prepared.h < probe.h) reducedFrom = (w: probe.w, h: probe.h);
+        }
+        srcW = prepared?.w ?? probe.w;
+        srcH = prepared?.h ?? probe.h;
         infos = [for (var i = 0; i < probe.frames; i++) FrameInfo(id: i)];
       }
       if (infos.isEmpty) {
@@ -424,6 +512,13 @@ extension _EditorFileIo on _EditorPageState {
             // Scrolls: every choice of the dialog on screen at once is taller than a small phone.
             content: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // The size in the title is the reduced one; this says what it was (ADR 0100).
+              if (reducedFrom != null)
+                Padding(
+                  key: const ValueKey('import-reduced-note'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(ctx.l10n.importReducedNote(reducedFrom.w, reducedFrom.h), style: caption),
+                ),
               if (layersOffered)
                 SwitchListTile(
                   key: const ValueKey('import-keep-layers'),

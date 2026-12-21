@@ -54,15 +54,25 @@ void main() {
       expect(refusal(4096, 4096, 1024), isNull);
     });
 
-    test('refuses a side or a frame count over the limits', () {
-      expect(refusal(8064, 6048), allOf(contains('8064×6048'), contains('4096')));
-      expect(refusal(4097, 8), isNotNull);
+    test('refuses an animation with a side over the limit, or too many frames', () {
+      expect(refusal(8064, 6048, 2), allOf(contains('8064×6048'), contains('4096')));
+      expect(refusal(4097, 8, 2), isNotNull);
       expect(refusal(8, 8, 1025), contains('a.gif'));
+    });
+
+    test('does not refuse a still over the limit: the phone reduces it first (ADR 0100)', () {
+      expect(refusal(8064, 6048), isNull);
+      expect(refusal(4097, 8), isNull);
     });
 
     test('refuses an empty image', () {
       expect(refusal(0, 10), contains('empty'));
     });
+  });
+
+  test('a title drops the extension of a format only the phone reads', () {
+    expect(titleFromFileName('IMG_0042.HEIC'), 'IMG_0042');
+    expect(titleFromFileName('Photo.avif'), 'Photo');
   });
 
   test('the Open picker lists .mkpx first, then the raster formats', () {

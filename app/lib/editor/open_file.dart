@@ -15,6 +15,10 @@ const List<String> kOpenImageExtensions = ['png', 'gif', 'apng', 'webp', 'jpg', 
 /// Everything the Open picker lists: `.mkpx` first, then the raster formats.
 const List<String> kOpenExtensions = ['mkpx', ...kOpenImageExtensions];
 
+/// Still formats the engine does not read and a phone may (ADR 0100): the phone's decoder turns one
+/// into a picture the engine takes. Listed by the file picker only where they are common in files.
+const List<String> kPhoneImageExtensions = ['heic', 'heif', 'avif'];
+
 /// The two `.mkpx` signatures (format spec §4.1 plain, §16 compact): `0x89 M K P X|Z 0D 0A 1A`.
 /// The picked file is sniffed by these, never trusted by extension — Android pickers ignore the
 /// filter and files get renamed — so a mislabeled document still Opens as a document and a
@@ -37,7 +41,7 @@ String titleFromFileName(String name) {
   final dot = name.lastIndexOf('.');
   if (dot <= 0) return name;
   final ext = name.substring(dot + 1).toLowerCase();
-  return kOpenExtensions.contains(ext) ? name.substring(0, dot) : name;
+  return kOpenExtensions.contains(ext) || kPhoneImageExtensions.contains(ext) ? name.substring(0, dot) : name;
 }
 
 /// The lowercased extension recorded as the imported format (provenance), or `image` when the
@@ -51,9 +55,10 @@ String importedFormatFromFileName(String name) {
 const int kOpenMaxFrames = 1024;
 
 /// Why a `w`×`h` raster cannot Open even as a smaller copy, as the message to show, or `null` when it
-/// can: it is larger than the decoder takes ([maxDim] on a side) or has too many frames.
+/// can: it is an animation larger than the decoder takes ([maxDim] on a side) or has too many frames.
+/// A still over [maxDim] is not refused: the phone's decoder reduces it first (ADR 0100).
 String? openRasterRefusal(String name, int w, int h, int frames, {required int maxDim}) {
   if (w < 1 || h < 1) return appL10n.openEmptyImage;
-  if (w > maxDim || h > maxDim) return appL10n.openOverMax(w, h, maxDim);
+  if (frames > 1 && (w > maxDim || h > maxDim)) return appL10n.openOverMax(w, h, maxDim);
   return frames > kOpenMaxFrames ? appL10n.openTooLarge(name) : null;
 }

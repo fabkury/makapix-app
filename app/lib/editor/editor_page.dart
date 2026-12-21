@@ -37,6 +37,7 @@ import 'package:makapix_club/l10n/l10n.dart';
 import 'package:makapix_club/share/image_share.dart';
 import 'package:makapix_club/ui/language_page.dart';
 import 'package:makapix_club/ui/layout.dart';
+import 'package:makapix_club/ui/picked_file.dart';
 
 import 'blend_modes.dart';
 import 'blend_l10n.dart';
@@ -67,6 +68,7 @@ import 'live/effect_model.dart';
 import 'live/live_flag.dart';
 import 'live/live_l10n.dart';
 import 'open_file.dart';
+import 'prepared_picture.dart';
 import 'palette_io.dart';
 import 'palette_library.dart';
 import 'poly_select.dart';
