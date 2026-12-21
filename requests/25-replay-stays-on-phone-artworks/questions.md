@@ -33,3 +33,35 @@ vault phone?
 
 **A.** English lines + WebP: "Makapix Editor" plus one or two short lines in the app's bundled pixel
 fonts, and an 8x lossless `.webp` next to each `.mkpx`.
+
+## How it is built
+
+    cargo build -p makapix-ffi --release
+    python make.py            # preview.png
+    python make.py 0 1 2      # the three .mkpx and .webp
+
+`make.py` composes each frame as a stack of named layers and has the engine paint every pixel
+(`MaskStamp`, one per color per layer), then saves the `.mkpx`. Fonts are the app's bundled ones,
+read with `kit.py` of request 17. Each `.webp` is the engine's composite of every frame at 8x
+(1024 x 1024, lossless, looping), written with Pillow.
+
+| Files (`.mkpx` + `.webp`) | Picture | Layers a frame |
+|---|---|---|
+| `01-the-post-flies-the-reel-stays` | The artwork flies from the phone to the Club cloud; the reel stays in the phone under a padlock | 12 |
+| `02-cozy-desk-at-night` | A phone on a desk replays the drawing to itself; the posted artwork hangs in the night sky | 13 |
+| `03-the-vault-phone` | The phone as a safe with the reel behind its door; winged artworks fly off to the Club | 12 |
+
+All three: 128 x 128, 48 frames at 90 ms (4.3 s loop), plain v10 `.mkpx`.
+
+Checked: the engine's composite of every frame of each reloaded `.mkpx` equals the picture composed
+in Python; every WebP frame was read back and compared; `assert.roundtrip` passes on all three. One
+frame of each was looked at (`preview.png`). Not opened in the app or on a device.
+
+## Decided without asking
+
+- **The three concepts** ("You choose"): the three above. "Two parcels" was left out as the most
+  static of the four.
+- **Words**: "Makapix Editor", "Your Replay stays on your phone.", "Posting never shares it."
+  (Pixellari and Tiny5).
+- The Replay is pictured as a film reel, the Club as a cloud or a signpost; these are pictures of
+  the idea, not of the app's screens.
