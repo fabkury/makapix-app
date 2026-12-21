@@ -1291,6 +1291,8 @@ extension _EditorControls on _EditorPageState {
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(0, 34),
             backgroundColor: _playing ? const Color(0xFFB0703A) : const Color(0xFF4080C0),
+            // The theme's default (the light-blue primary) reads poorly on these fills.
+            foregroundColor: Colors.white,
           ),
           // Hidden frames do not play (ADR 0082): with one frame left there is nothing to animate.
           onPressed: engine.shownFrameCount > 1 ? () => _playing ? _pause() : _play() : null,
