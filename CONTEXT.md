@@ -62,6 +62,10 @@ are scaled or cropped to the canvas; a source that has layers may keep them. Ope
 drawing; Import adds to the one that is open.
 _Avoid_: open (when content joins an existing drawing), merge (that is a layer operation)
 
+**Photos**:
+The phone's own library of pictures, a source for **Open** and **Import** beside files.
+_Avoid_: gallery (reads as My Drawings), camera roll
+
 **Smaller copy**:
 A new drawing Opened from a raster that is too large at its own size: the whole picture, with its
 proportions and all its frames, at a size the artist picks.

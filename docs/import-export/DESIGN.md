@@ -137,6 +137,44 @@ exists: Fit / Stretch / Crop / 1:1 and the Place step.
 - **Live layers and Effects** are baked on the way in. A build without the Live switch refuses a v11
   file, as it does today.
 
+## Photos (decided 2026-12-21, ADR 0100)
+
+A Club artist on iPhone asked for Import from the phone's photo gallery. On iPhone the file browser
+that Open and Import used cannot reach the Photos library at all. Decided in a design interview;
+every decision is the user's unless marked **(mine)**.
+
+**Entries**, on iPhone and Android only (Windows has no photo library):
+
+- **Open from photos…** in ☰ → File, under Open.
+- **Import from photos…** in ☰ → Import / Export, under "Import from file…".
+- The Club's Contribute upload is not changed. (Declined: a photos row there too; camera photos
+  never pass the Club's size rule.)
+- The word is **photos**. (Declined: gallery, which reads as My Drawings; photo library.)
+- **(mine)** One picture per pick.
+
+**A still too big for the engine** (over 4096 on a side: most photos of a recent iPhone):
+
+- **Import** reduces it to 2048 on its longest side before the dialog. The dialog shows the reduced
+  size and a note with the original. (Declined: 4096; no note; refuse.)
+- **Open** shows "Open a smaller copy" (ADR 0093) with the real size; the artist picks. (Declined:
+  keep refusing.)
+
+**A still in a format only the phone reads** (HEIC, and what else the device decodes) is converted
+by the phone's decoder. (Declined: refuse with a clear message.)
+
+**(mine)**, see ADR 0100 for the reasons:
+
+- The preparation applies to every route, the file browser included.
+- Animations are not prepared; one the engine cannot take is refused right after it is picked.
+- A still the engine can take (its formats, within 4096) is untouched: nothing that worked changes.
+- On iPhone the picker is asked for the compatible form, so a camera photo normally arrives as JPEG.
+  Android keeps the plugin's default, which re-encodes nothing.
+- On iPhone the picked file has a name the plugin made up, so the picture is called "Photo" there.
+- The copy the plugin leaves in the app's documents on iPhone is deleted once read, here and for
+  the avatar picker in onboarding.
+
+**Not in this work:** video as a source (declined by the user 2026-12-21, "at least not right now").
+
 ## Not in this work
 
 Copy and paste between drawings · sprite sheets in or out · one PNG per frame in a ZIP · a layer
