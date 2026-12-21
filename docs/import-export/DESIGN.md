@@ -173,6 +173,36 @@ by the phone's decoder. (Declined: refuse with a clear message.)
 - The copy the plugin leaves in the app's documents on iPhone is deleted once read, here and for
   the avatar picker in onboarding.
 
+**As built (2026-12-21, unreleased).** The rules are in `app/lib/editor/prepared_picture.dart`
+(`pictureFit`, `reducedSize`, `prepareStill`), the flows in `editor_page.fileio.dart`
+(`_pickPhoto`, `_fitPicture`, `_openRaster`, `_importFlow`), the cleanup in
+`app/lib/ui/picked_file.dart`. Choices made while building, all mine:
+
+- The prepared picture reaches the engine as a **PNG**: lossless, keeps transparency, and a format
+  the engine is sure to read. Encoding a 4096-wide photo for Open takes a few seconds on a phone,
+  under the import spinner. A raw hand-over would be faster and was not tried.
+- Only a still **over 4096** is reduced in Import. One between 2048 and 4096 is imported at its own
+  size, as before.
+- The file browser lists HEIC, HEIF and AVIF **on iPhone only**: Android's picker drops its whole
+  filter for an extension it does not know, and Windows does not read them.
+- An animation the engine cannot take gets the messages that existed ("too large", "unsupported or
+  corrupt"); no new wording.
+
+**Tests.** The rules, the reduction and its PNG (`app/test/prepared_picture_test.dart`); Open's
+refusal rule (`open_file_test.dart`); the real editor on a 4200×4200 picture, for Open and for
+Import (`app/test_engine/editor_big_photo_test.dart`). The test host is a desktop, so the two
+photos rows and the photo picker themselves run in no test.
+
+**Owed, and only an iPhone build can settle them:**
+
+- that a GIF picked from Photos keeps its animation when the picker is asked for the compatible form;
+- that a HEIC picked in the Files app is converted (it rests on Flutter reading HEIC on iOS);
+- the picker itself, the "Photo" name, and that the copy in `Documents/picked_images` is gone;
+- how long Open takes on a 48-megapixel photo.
+
+Also owed: the two rows and the reduced-size note are in no eight-language sweep, and nothing was
+tried on the Android phone.
+
 **Not in this work:** video as a source (declined by the user 2026-12-21, "at least not right now").
 
 ## Not in this work
