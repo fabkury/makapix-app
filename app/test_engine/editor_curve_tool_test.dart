@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:makapix_club/editor/curve_shape.dart';
+import 'package:makapix_club/editor/drag_gear.dart';
 import 'package:makapix_club/editor/widgets/painters.dart';
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
@@ -21,6 +22,7 @@ final _corner = find.byKey(const ValueKey('point-corner'));
 final _delete = find.byKey(const ValueKey('point-delete'));
 final _arms = find.byKey(const ValueKey('curve-arms'));
 final _loop = find.byKey(const ValueKey('curve-loop'));
+final _slow = find.byKey(const ValueKey('slow-chip'));
 
 CurveDraftPainter _painter(WidgetTester t) => t.widget<CustomPaint>(_draft).painter! as CurveDraftPainter;
 CurveShape? _curve(WidgetTester t) => _draft.evaluate().isEmpty ? null : _painter(t).curve;
@@ -119,6 +121,60 @@ void main() {
     expect(actions.where((l) => l.contains('CurveStamp(')), hasLength(1), reason: 'one commit, one journal line');
     expect(actions.where((l) => l.contains('CurveDraft')), isEmpty, reason: 'the preview is never journaled');
     expect(actions.where((l) => l.contains('SelectTool(Curve)')), isEmpty, reason: 'Curve is a shell-only tool id');
+  });
+
+  testWidgets('Slow gears a pull, a point and the whole curve, not a new curve or the tap slop', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'));
+    final c = tester.getCenter(_canvas);
+    await _start(tester, c);
+    await _press(tester, _tile('Undo'));
+    await _drag(tester, c + const Offset(-90, 0), c + const Offset(90, 0));
+    final level = _curve(tester)!;
+    final scale = _painter(tester).scale;
+    final divisor = draftGearDivisor(scale);
+    expect(divisor, greaterThan(1.0), reason: 'the test view must be coarse enough to gear');
+    double sag() => _curve(tester)!.pointAt(0, 0.5).dy - level.pointAt(0, 0.5).dy;
+
+    await _drag(tester, c, c + const Offset(0, 70));
+    expect(sag(), closeTo(70 / scale, 0.01), reason: 'Slow off: the curve stays under the finger');
+    await _press(tester, _tile('Undo'));
+    expect(_curve(tester)!.dslArgs, level.dslArgs);
+
+    await _press(tester, _slow);
+
+    // The same pull moves the curve 1/divisor as far.
+    await _drag(tester, c, c + const Offset(0, 70));
+    expect(sag(), closeTo(70 / scale / divisor, 0.01));
+    await _press(tester, _tile('Undo'));
+
+    // A short drag is still a drag: the slop is the finger's, so no point is added.
+    await _drag(tester, c, c + const Offset(0, 12));
+    expect(_curve(tester)!.length, 2, reason: 'a 12 px drag is not a tap');
+    expect(sag(), closeTo(12 / scale / divisor, 0.01));
+    await _press(tester, _tile('Undo'));
+    expect(_curve(tester)!.dslArgs, level.dslArgs);
+
+    // An end, by its point.
+    await _drag(tester, _point(tester, 1), _point(tester, 1) + const Offset(0, 80));
+    expect(_curve(tester)!.nodes[1].p.dy - level.nodes[1].p.dy, closeTo(80 / scale / divisor, 0.51));
+    expect(_curve(tester)!.nodes[0].p, level.nodes[0].p);
+    await _press(tester, _tile('Undo'));
+
+    // The whole curve, from empty canvas.
+    await _drag(tester, c + const Offset(0, -80), c + const Offset(0, 0));
+    expect(_curve(tester)!.nodes[0].p.dy - level.nodes[0].p.dy, closeTo(80 / scale / divisor, 0.51));
+    expect(_curve(tester)!.nodes[1].p - _curve(tester)!.nodes[0].p, level.nodes[1].p - level.nodes[0].p);
+
+    // A new curve is still placed 1:1.
+    await _press(tester, _commit.last);
+    expect(_draft, findsNothing);
+    await _drag(tester, c + const Offset(-90, 60), c + const Offset(90, 60));
+    final fresh = _curve(tester)!;
+    expect(fresh.length, 2);
+    expect(fresh.nodes[1].p.dx - fresh.nodes[0].p.dx, closeTo(180 / scale, 1.01));
+
+    await closeEditor(tester);
+    expect(_journalActions(dir).where((l) => l.contains('Slow')), isEmpty, reason: 'never a verb');
   });
 
   testWidgets('taps grow the curve, close it, and edit its points', (tester) async {

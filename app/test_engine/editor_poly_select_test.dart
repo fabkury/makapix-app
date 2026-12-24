@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:makapix_club/editor/drag_gear.dart';
 import 'package:makapix_club/editor/widgets/painters.dart';
 import 'package:makapix_club/editor/widgets/tool_tile.dart';
 
@@ -108,6 +109,41 @@ void main() {
     expect(actions, contains('PointerMove(${xy(pts[1])})'));
     expect(actions, contains('PointerMove(${xy(pts[2])})'));
     expect(RegExp(r'PointerMove\(').allMatches(actions).length, 2);
+  });
+
+  testWidgets('Slow gears the drag of a corner that is there, not the placing of a new one', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: const {'tool_hidden_v1': <String>[]});
+    await _tapRow(tester, _tile('SelectShape'));
+    await _tapRow(tester, find.descendant(of: _row, matching: find.text('Poly')));
+    final c = tester.getCenter(_canvas);
+    final a = c + const Offset(-60, -60), b = c + const Offset(60, -60), d = c + const Offset(60, 60);
+    for (var i = 0; i < 40 && _commit.evaluate().isEmpty; i++) {
+      await _tapAt(tester, a);
+    }
+    await _tapAt(tester, b);
+    await _tapAt(tester, d);
+    final placed = _corners(tester);
+    expect(placed, hasLength(3));
+    final scale = 120 / (placed[1].dx - placed[0].dx);
+    final divisor = draftGearDivisor(scale);
+    expect(divisor, greaterThan(1.0), reason: 'the test view must be coarse enough to gear');
+
+    await _tapRow(tester, find.byKey(const ValueKey('slow-chip')));
+
+    // A corner that is there travels 1/divisor as far as the finger.
+    await _drag(tester, d, d + const Offset(-100, 0));
+    expect(_corners(tester), hasLength(3));
+    expect(placed[2].dx - _corners(tester)[2].dx, closeTo(100 / scale / divisor, 1.01));
+    expect(_corners(tester)[2].dy, placed[2].dy);
+
+    // A new corner is carried 1:1 and lands where the finger lifts.
+    final e = c + const Offset(-60, 100);
+    await _drag(tester, e + const Offset(120, 0), e);
+    expect(_corners(tester), hasLength(4));
+    expect(_corners(tester)[3].dx, closeTo(placed[0].dx, 1.01), reason: 'under the finger, in the column of a');
+
+    await closeEditor(tester);
+    expect(_journalActions(dir).where((l) => l.contains('Slow')), isEmpty, reason: 'never a verb');
   });
 
   testWidgets('Cancel discards the Draft and leaving the mode drops it', (tester) async {

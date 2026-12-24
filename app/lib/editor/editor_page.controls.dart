@@ -1360,12 +1360,13 @@ extension _EditorControls on _EditorPageState {
         ),
       ));
     }
-    // Slow on the figure Drafts and the Select tool's Rect/Oval Draft (ADR 0020, amended
-    // 2026-12-19): it gears their handles and their whole-Draft move. Added here, after every
-    // other option, so it is the last chip of the row (after AA on Line and Shape, after the
-    // Dither swatch on the Gradient, after Lock Ratio on Select; user decisions). Lasso and
-    // Poly have no drag it gears, so the chip is not shown there.
-    if (_isDraftTool || _isSelDraftTool) children.add(_slowChip());
+    // Slow on the figure Drafts, the Curve Draft and the Select tool's Rect/Oval and Poly Drafts
+    // (ADR 0020, amended 2026-12-19 and 2026-12-24): it gears their handles, points and corners
+    // and their whole-Draft move. Added here, after every other option, so it is the last chip
+    // of the row (after AA on Line, Curve and Shape, after the Dither swatch on the Gradient,
+    // after Lock Ratio on Select; user decisions). Lasso has no drag it gears, so the chip is
+    // not shown there.
+    if (_isDraftTool || _isCurveTool || _isSelDraftTool || _isPolyTool) children.add(_slowChip());
 
     final optionsStrip = StripScroller(
       axis: Axis.horizontal,

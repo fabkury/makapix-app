@@ -1746,6 +1746,9 @@ extension _EditorCanvas on _EditorPageState {
       }
     }
     _polyCloseTap = null;
+    // Slow (ADR 0020) gears the drag of a corner that is there. A new corner lands where the
+    // finger lifts, like the drag that draws a new figure.
+    _draftGear = best >= 0 ? PointerGear.at(pos, s, slow: _slowDrafts) : null;
     if (best >= 0) {
       _polyDrag = best;
       _polyDragNew = false;
@@ -1771,6 +1774,7 @@ extension _EditorCanvas on _EditorPageState {
       if ((pos - _polyCloseTap!).distance < _kHandTapSlop) return; // still a tap on the first corner
       _polyCloseTap = null; // a drag after all: it moves the first corner
     }
+    pos = _draftGear?.apply(pos) ?? pos; // Slow: the geared pointer (null = 1:1)
     final c = _polyCell(_toCanvas(pos, box) + _polyGrabOffset);
     if (c == _polyPts[_polyDrag]) return;
     _polyPts = [..._polyPts]..[_polyDrag] = c;
@@ -1781,6 +1785,7 @@ extension _EditorCanvas on _EditorPageState {
   // Lifting leaves the corner where it is; a tap on the first corner closes and commits.
   void _endPolyDraft() {
     final close = _polyCloseTap != null;
+    _draftGear = null;
     _polyDrag = -1;
     _polyDragNew = false;
     _polyDragOrig = null;

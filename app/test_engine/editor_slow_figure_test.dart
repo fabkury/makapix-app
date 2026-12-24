@@ -1,8 +1,9 @@
 // Slow on the figure Drafts and the Select Draft, on the REAL editor (ADR 0020, amended
-// 2026-12-19): the Slow chip is the last chip of the Line, Shape, Gradient and Select
-// (Rect/Oval) rows, and with it on a handle or a whole-Draft drag moves less than the finger.
-// The first drag that draws a figure stays 1:1. Input-space only: the journal holds ordinary
-// ShapeSet coordinates and no Slow verb.
+// 2026-12-19 and 2026-12-24): the Slow chip is the last chip of the Line, Curve, Shape,
+// Gradient and Select (Rect/Oval/Poly) rows, and with it on a handle or a whole-Draft drag
+// moves less than the finger. The first drag that draws a figure stays 1:1. Input-space only:
+// the journal holds ordinary ShapeSet coordinates and no Slow verb. The Curve and Poly drags
+// are in editor_curve_tool_test.dart and editor_poly_select_test.dart.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -83,9 +84,9 @@ List<List<int>> _shapeAtEachMark(Directory dir) {
 }
 
 void main() {
-  testWidgets('the Slow chip is the last chip on the Line, Shape and Gradient rows', (tester) async {
+  testWidgets('the Slow chip is the last chip on the Line, Curve, Shape and Gradient rows', (tester) async {
     await pumpEditor(tester, _en, size: const Size(412, 915));
-    for (final tool in ['Line', 'Shape', 'Gradient']) {
+    for (final tool in ['Line', 'Curve', 'Shape', 'Gradient']) {
       await _select(tester, tool);
       expect(_inRow(_slow), findsOneWidget, reason: tool);
       await tester.ensureVisible(_slow);
@@ -100,7 +101,7 @@ void main() {
     await closeEditor(tester);
   });
 
-  testWidgets('on Select the Slow chip shows in Rect and Oval, not in Lasso or Poly', (tester) async {
+  testWidgets('on Select the Slow chip shows in Rect, Oval and Poly, not in Lasso', (tester) async {
     await pumpEditor(tester, _en, size: const Size(412, 915));
     await _select(tester, 'SelectShape');
     await _tap(tester, _inRow(find.text(_l.optRect)));
@@ -110,7 +111,7 @@ void main() {
     await _tap(tester, _inRow(find.text(_l.optLasso)));
     expect(_inRow(_slow), findsNothing);
     await _tap(tester, _inRow(find.text(_l.optPoly)));
-    expect(_inRow(_slow), findsNothing);
+    expect(_inRow(_slow), findsOneWidget);
     await closeEditor(tester);
   });
 

@@ -40,6 +40,9 @@ class _CurveDrag {
   bool fresh = false; // the point under the finger was added by this touch
   bool moved = false;
   bool joins = false; // an end held over the other one: lifting closes the loop
+  // Slow (ADR 0020): finger travel per travel of what is held, read once when the touch lands.
+  // 1 = not geared.
+  double gear = 1.0;
 }
 
 /// How near a touch must land to hold the curve itself, in screen px.
@@ -326,13 +329,18 @@ extension _EditorCurve on _EditorPageState {
             index: on, t: (t - 0.5).abs() < 0.06 ? 0.5 : t, rawT: at.clamp(0.1, 0.9).toDouble());
       }
     }
-    setState(() => _curveDrag = held ?? hold(c.length == 1 ? _CurveGrab.start : _CurveGrab.whole));
+    final g = held ?? hold(c.length == 1 ? _CurveGrab.start : _CurveGrab.whole);
+    // Slow gears every drag of a curve that is there: a point, an arm, a pull, the whole curve.
+    // The drag that places a new curve's second point stays 1:1, as with a new Line.
+    if (_slowDrafts && g.grab != _CurveGrab.start) g.gear = draftGearDivisor(s);
+    setState(() => _curveDrag = g);
   }
 
   void _continueCurve(Offset pos, Size box) {
     final g = _curveDrag, now = _curve;
     if (g == null || now == null) return;
     if (!g.moved) {
+      // The finger itself, never the geared travel: Slow must not turn a short drag into a tap.
       if ((pos - g.down).distance <= _kHandTapSlop) return; // still a tap
       g.moved = true;
       if (g.grab == _CurveGrab.start) {
@@ -346,7 +354,7 @@ extension _EditorCurve on _EditorPageState {
     }
     final from = g.from ?? g.before!;
     final (s, _) = _view(box);
-    final seen = (pos - g.down) / s;
+    final seen = (pos - g.down) / (s * g.gear);
     final d = _curveInBy(seen);
     final held = _curveInBy(constrainTotal(seen, _moveConstrain));
     // The engine holds a fresh curve's arms to two canvases; a Curve layer's reach much further.
@@ -366,7 +374,9 @@ extension _EditorCurve on _EditorPageState {
         if (from.isEnd(i) && n > 1) {
           q = _curvePlace(p + d, from.nodes[i == 0 ? 1 : i - 1].p);
           final other = from.nodes[i == 0 ? n - 1 : 0].p;
-          if (n > 2 && (_curveOut(q) - _curveOut(other)).distance * s < _kCurveJoin) {
+          // Under Slow the end comes on 1/gear as fast, so the reach shrinks with it: crossing
+          // it costs the finger the same travel, and the end can still be put down close by.
+          if (n > 2 && (_curveOut(q) - _curveOut(other)).distance * s < _kCurveJoin / g.gear) {
             q = other;
             g.joins = true;
           }
