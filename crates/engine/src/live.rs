@@ -85,6 +85,17 @@ fn sent(p: Point, t: &Transform) -> Point {
     )
 }
 
+/// A Mirror axis after the canvas is reflected (`x' = across - x`). An axis is kept as the sum
+/// of the two pixels it pairs, so it goes to twice `across` less itself; a centered one stays.
+fn mirrored_axis(sym: Symmetry, horizontal: bool, across: i32) -> Symmetry {
+    let m = |a: Option<i32>| a.map(|v| 2 * across - v);
+    if horizontal {
+        Symmetry { ax: m(sym.ax), ..sym }
+    } else {
+        Symmetry { ay: m(sym.ay), ..sym }
+    }
+}
+
 impl GradientLive {
     /// The gradient as the Gradient tool's own settings.
     pub fn tool_spec(&self) -> GradientSpec {
@@ -118,6 +129,27 @@ impl GradientLive {
     /// Twice the midpoint of the two endpoints, in the unit a Transform's pivot is kept in.
     pub fn center2(&self) -> (i32, i32) {
         (self.a.x + self.b.x + 1, self.a.y + self.b.y + 1)
+    }
+
+    /// The endpoints mirrored left to right (`horizontal`) or top to bottom: the Flip tool
+    /// (ADR 0101). `across` is the canvas reflection (`x' = across - x`); without one they
+    /// mirror about their own midpoint, which swaps them along that axis. Whole pixels either
+    /// way, so two flips give back the same endpoints. A Conical gradient keeps sweeping the
+    /// same way round, as under a Transform.
+    pub fn flipped(&self, horizontal: bool, across: Option<i32>) -> GradientLive {
+        let sum = |a: i32, b: i32| across.unwrap_or(a + b);
+        let lim = MAX_LIVE_COORD;
+        let (a, b) = if horizontal {
+            let k = sum(self.a.x, self.b.x);
+            (Point::new(k - self.a.x, self.a.y), Point::new(k - self.b.x, self.b.y))
+        } else {
+            let k = sum(self.a.y, self.b.y);
+            (Point::new(self.a.x, k - self.a.y), Point::new(self.b.x, k - self.b.y))
+        };
+        if [a.x, a.y, b.x, b.y].iter().any(|v| v.abs() > lim) {
+            return self.clone(); // past the range a spec holds: clamping would not flip back
+        }
+        GradientLive { a, b, ..self.clone() }
     }
 
     /// The endpoints turned by `mrad` (clockwise) about their midpoint, then moved by `off`.
@@ -467,6 +499,55 @@ impl CurveLive {
         self.about_center(Transform { scale: (sx_milli, sy_milli), offset: (off.x, off.y), ..Transform::identity((0, 0)) })
     }
 
+    /// The curve mirrored left to right (`horizontal`) or top to bottom: the Flip tool (ADR
+    /// 0101). Every point goes to `k - point` on that axis and the arms stay as they were, so
+    /// two flips give back the same points, digit for digit.
+    ///
+    /// `across` is the canvas reflection in pixels (`x' = across - x`), the Frame scope. Without
+    /// one the curve flips about the middle of the box around it as drawn. That middle is taken
+    /// to the nearest pixel center or pixel edge, so that whole pixels stay whole; one exactly
+    /// between two goes toward the side the curve starts on, a side that flips with the curve,
+    /// so the next flip finds the same axis.
+    pub fn flipped(&self, horizontal: bool, across: Option<i32>) -> CurveLive {
+        let axis = if horizontal { 0 } else { 1 };
+        let at = |p: &Point| if horizontal { p.x } else { p.y };
+        let k = match across {
+            Some(s) => s as i64 * CURVE_UNIT as i64,
+            None => {
+                let b = self.bounds();
+                // The two sides of the box added up, the noise of its roots rounded off.
+                let sum = ((b[axis] + b[axis + 2]) * 256.0).round() / 256.0;
+                let n = sum / CURVE_UNIT as f64;
+                let whole = if n - n.floor() != 0.5 {
+                    (n + 0.5).floor()
+                } else {
+                    match self.pts.iter().map(|p| 2.0 * at(p) as f64 - sum).find(|v| *v != 0.0) {
+                        Some(lean) if lean > 0.0 => n.floor() + 1.0,
+                        Some(_) => n.floor(),
+                        None => return self.clone(), // every point is on the axis
+                    }
+                };
+                whole as i64 * CURVE_UNIT as i64
+            }
+        };
+        let lim = (MAX_LIVE_CURVE_COORD * CURVE_UNIT) as i64;
+        if self.pts.iter().any(|p| (k - at(p) as i64).abs() > lim) {
+            return self.clone(); // past the range a spec holds: clamping would not flip back
+        }
+        let mut out = self.clone();
+        for p in &mut out.pts {
+            if horizontal {
+                p.x = (k - p.x as i64) as i32;
+            } else {
+                p.y = (k - p.y as i64) as i32;
+            }
+        }
+        if let Some(s) = across {
+            out.symmetry = mirrored_axis(self.symmetry, horizontal, s);
+        }
+        out
+    }
+
     fn about_center(&self, t: Transform) -> CurveLive {
         if t.is_identity() {
             return self.clone();
@@ -677,6 +758,43 @@ impl ShapeSpec {
     /// pixels (the unit a Transform's pivot is kept in).
     pub fn center2(&self) -> (i32, i32) {
         (self.a.x + self.b.x + 1, self.a.y + self.b.y + 1)
+    }
+
+    /// The figure mirrored left to right (`horizontal`) or top to bottom: the Flip tool (ADR
+    /// 0101). `across` is the canvas reflection in pixels (`x' = across - x`), the Frame scope;
+    /// without one the figure flips about its own center, which swaps its corners along that
+    /// axis. Corners stay whole pixels, so two flips give back the same figure, digit for digit.
+    ///
+    /// A Triangle's turn and apex are mirrored as a Transform's flip mirrors them. A Rectangle
+    /// or an Ellipse is its own mirror image turned the other way, so only its angle changes
+    /// sign: it is not rewritten to 0 on a quarter turn as [`transformed`](Self::transformed)
+    /// does, which would not flip back.
+    pub fn flipped(&self, horizontal: bool, across: Option<i32>) -> ShapeSpec {
+        let (cx, cy) = self.center2();
+        // A reflection `x' = s - x` of pixel indices has its axis at `s + 1` half pixels.
+        let pivot2 = match (across, horizontal) {
+            (Some(s), true) => (s + 1, cy),
+            (Some(s), false) => (cx, s + 1),
+            (None, _) => (cx, cy),
+        };
+        let t = Transform { flip_h: horizontal, flip_v: !horizontal, ..Transform::identity(pivot2) };
+        let Some(mut out) = self.transformed(&t) else { return self.clone() };
+        let back = |p: Point, q: Point| if horizontal { p.y == q.y } else { p.x == q.x };
+        if !back(out.a, self.a) || !back(out.b, self.b) || {
+            let s = across.unwrap_or(if horizontal { self.a.x + self.b.x } else { self.a.y + self.b.y });
+            let m = |p: Point, q: Point| if horizontal { p.x != s - q.x } else { p.y != s - q.y };
+            m(out.a, self.a) || m(out.b, self.b)
+        } {
+            return self.clone(); // clamped at the range a spec holds: it would not flip back
+        }
+        if matches!(self.kind, ToolKind::Rectangle | ToolKind::Ellipse) {
+            out.rot_mrad = (6283 - self.rot_mrad.rem_euclid(6283)) % 6283;
+            out.tip_milli = self.tip_milli;
+        }
+        if let Some(s) = across {
+            out.symmetry = mirrored_axis(self.symmetry, horizontal, s);
+        }
+        out
     }
 
     /// The figure turned by `mrad` (clockwise) about its own center and then moved by `off`:
@@ -896,6 +1014,20 @@ impl Live {
             Live::Gradient(g) => Live::Gradient(g.resized(sx_milli, sy_milli, off)),
             Live::Curve(c) => Live::Curve(c.resized(sx_milli, sy_milli, off)),
             other => other.clone(),
+        }
+    }
+
+    /// The settings mirrored left to right (`horizontal`) or top to bottom: the Flip tool (ADR
+    /// 0101). With `across`, the canvas reflection in pixels (`x' = across - x`): the Frame
+    /// scope, where the Mirror axis a figure or curve was made with is mirrored too. Without,
+    /// about the layer's own center. Flipping twice gives back the same settings. `None` for a
+    /// kind the shell draws (Text, Emoji): there are no points to mirror.
+    pub fn flipped(&self, horizontal: bool, across: Option<i32>) -> Option<Live> {
+        match self {
+            Live::Shape(s) => Some(Live::Shape(s.flipped(horizontal, across))),
+            Live::Gradient(g) => Some(Live::Gradient(g.flipped(horizontal, across))),
+            Live::Curve(c) => Some(Live::Curve(c.flipped(horizontal, across))),
+            Live::Text(_) | Live::Emoji(_) => None,
         }
     }
 
@@ -1248,5 +1380,50 @@ mod tests {
         assert_eq!(px.get(16 + 14, 16 + 1), Rgba8::rgb(255, 0, 0), "the mirrored copy across the center");
         assert_eq!(l.name(), "shape");
         assert_eq!(Live::parse_spec("shape,Line,0,0,3,3,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off").unwrap().name(), "line");
+    }
+
+    #[test]
+    fn two_flips_give_back_the_same_settings() {
+        let specs = [
+            "shape,Triangle,4,4,14,12,349,400,#FF0000FF,hollow,1,crisp,off,c,c,off",
+            "shape,Triangle,4,4,14,12,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off",
+            // On a quarter turn a Transform rewrites the angle to 0; a flip must not.
+            "shape,Rectangle,13,0,22,8,1571,0,#FF0000FF,fill,2,crisp,off,c,c,off",
+            "shape,Ellipse,3,4,18,12,3142,0,#FF0000FF,hollow,1,crisp,h,20,c,off",
+            "shape,Line,2,3,21,9,0,0,#FF0000FF,hollow,2,crisp,off,c,c,off",
+            "gradient,Conical,-3,4,20,21,smooth,blue,#FF0000FF@0,#00FF0080@333333,#0000FFFF@1000000",
+            "curve,00,#FF0000FF,3,crisp,off,c,c,off,48,320,96,32,352,64,432,288",
+            // The middle of this one lies exactly between a pixel center and a pixel edge.
+            "curve,00,#FF0000FF,1,crisp,off,c,c,off,0,0,8,0,16,0,24,8",
+            // Every point on the axis of a left-to-right flip.
+            "curve,00,#FF0000FF,1,crisp,off,c,c,off,4,0,4,8,4,16,4,40",
+        ];
+        for spec in specs {
+            let made = Live::parse_spec(spec).unwrap();
+            for across in [None, Some(31), Some(32)] {
+                for horizontal in [true, false] {
+                    let once = made.flipped(horizontal, across).unwrap().canonical();
+                    let twice = once.flipped(horizontal, across).unwrap().canonical();
+                    assert_eq!(twice.spec(), made.spec(), "{spec} {across:?} {horizontal}");
+                }
+            }
+        }
+        // Whole pixels stay whole: a curve on whole pixels has none between them afterwards.
+        let c = Live::parse_spec("curve,00,#FF0000FF,1,crisp,off,c,c,off,48,320,96,32,352,64,432,288").unwrap();
+        let Live::Curve(f) = c.flipped(true, None).unwrap() else { unreachable!() };
+        assert!(f.pts.iter().all(|p| p.x % CURVE_UNIT == 0 && p.y % CURVE_UNIT == 0));
+        // Text and Emoji have no points.
+        assert!(Live::parse_spec("text,8,8,686f").unwrap().flipped(true, None).is_none());
+    }
+
+    #[test]
+    fn a_flip_across_the_canvas_takes_the_mirror_axis_along() {
+        let made = shape("shape,Rectangle,3,4,7,12,0,0,#FF0000FF,hollow,1,crisp,h,20,c,off");
+        let own = made.flipped(true, None);
+        assert_eq!(own.symmetry.ax, Some(20), "about its own center, the axis stays");
+        let across = made.flipped(true, Some(31));
+        assert_eq!((across.a.x.min(across.b.x), across.a.x.max(across.b.x)), (24, 28));
+        assert_eq!(across.symmetry.ax, Some(42), "x = 10 went to x = 21");
+        assert_eq!(made.flipped(false, Some(23)).symmetry.ax, Some(20), "top to bottom leaves it");
     }
 }

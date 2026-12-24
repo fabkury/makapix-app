@@ -31,7 +31,18 @@ impl Session {
     /// the selection's bounding box and the selection mask mirrors with them (consistent with the
     /// Rotate tool); with none, the whole layer flips across the canvas. One undo step. With no
     /// selection, an empty layer is a no-op that arms nothing (ADR 0079).
+    ///
+    /// A Shape, Line, Gradient or Curve layer is flipped by its settings (ADR 0101): its points
+    /// mirror about the layer's own center and it is drawn afresh, so it stays Live and a second
+    /// flip gives back the settings it had. A Text or Emoji layer is refused, as paint is.
     pub(super) fn flip_layer(&mut self, horizontal: bool) {
+        if let Some((live, _, _)) = self.live_draft_target() {
+            if let Some(spec) = live.spec.flipped(horizontal, None) {
+                let fid = self.doc.active_frame().id;
+                self.live_draft_commit(fid, live.lid, spec, RepeatOp::Flip { horizontal });
+                return;
+            }
+        }
         if !self.active_writable() {
             return;
         }
@@ -170,6 +181,10 @@ impl Session {
     /// ignoring the selection scope (frame mode acts on everything); the selection mask mirrors
     /// with the pixels so the marquee stays aligned. One undo step. With no selection, a frame
     /// whose layers are all empty is a no-op (ADR 0079).
+    ///
+    /// A Shape, Line, Gradient or Curve layer goes with the frame by its settings (ADR 0101):
+    /// its points mirror across the canvas, as the pixels of the other layers do, and it stays
+    /// Live. Text and Emoji layers are left as they are, and said (ADR 0064).
     pub fn flip_frame(&mut self, horizontal: bool) {
         if !self.has_selection_bounds()
             && self.doc.active_frame().layers.iter().all(|l| l.pixels.opaque_bounds().is_none())
@@ -178,9 +193,17 @@ impl Session {
         }
         let storage = self.doc.storage();
         let (w, h) = (storage.w as i32, storage.h as i32);
+        let canvas = self.doc.canvas_rect();
+        let across = if horizontal { canvas.w as i32 - 1 } else { canvas.h as i32 - 1 };
         self.edit_doc("flip_frame", |s| {
             for l in &mut s.doc.active_frame_mut().layers {
-                flip_storage(&mut l.pixels, w, h, horizontal);
+                match l.live.as_ref().and_then(|v| v.flipped(horizontal, Some(across))) {
+                    Some(v) => {
+                        l.live = Some(v.canonical());
+                        l.render_live(canvas);
+                    }
+                    None => flip_storage(&mut l.pixels, w, h, horizontal),
+                }
             }
             if let Some(m) = s.selection_clone() {
                 let mut nm = Mask::new(w as u32, h as u32);

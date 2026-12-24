@@ -850,7 +850,6 @@ mod tests {
             "SelectTool(Bucket); Tap(12,12)",
             "SelectTool(Eraser); PointerDown(3,3); PointerMove(4,4); PointerUp()",
             "Invert()",
-            "FlipH()",
             "Outline(#000000,outside,round,1)",
             "SelectAll(); ClearSelection(); SelectNone()",
         ];
@@ -1070,7 +1069,7 @@ mod tests {
         // Layer 0 gets pixels of its own, so the frame verbs have something to change.
         s.run_script("SelectTool(Pencil); SetPrimaryColor(#00ff00); Tap(12,12)").unwrap();
         let live_px = s.doc.active_frame().layers[1].pixels.content_hash();
-        for verb in ["InvertFrame()", "FlipFrameH()", "InvertLayers(0-1)", "FlipLayersV(0-1)", "ClearLayers(0-1)"] {
+        for verb in ["InvertFrame()", "InvertLayers(0-1)", "FlipLayersV(0-1)", "ClearLayers(0-1)"] {
             let (seq0, _) = s.refusal_state();
             let pixel_before = s.doc.active_frame().layers[0].pixels.content_hash();
             s.run_script(verb).unwrap();
@@ -1298,5 +1297,127 @@ mod tests {
             render::composite_frame(&s.doc.frames[0], s.doc.canvas_rect()).content_hash(),
             "an older reader gets the layer as drawn"
         );
+    }
+
+    /// The four kinds the engine draws, each kept live on a 32x24 canvas and left active.
+    const FLIPPABLE: [&str; 5] = [
+        "SelectTool(Triangle); SetShapeFill(false); ShapeSet(4,3,17,12); SetTriangleTip(400); SetShapeRotation(349); ShapeKeepLive()",
+        "SelectTool(Rectangle); ShapeSet(4,3,17,12); SetShapeRotation(1571); ShapeKeepLive()",
+        "SelectTool(Line); SetLineWidth(2); ShapeSet(2,3,20,9); ShapeKeepLive()",
+        "SelectTool(Gradient); SetGradientType(Conical); SetGradientStops([#ff0000@0,#0000ff@1]); ShapeSet(5,9,24,17); ShapeKeepLive()",
+        "SetLineWidth(3); CurveKeepLive(00,48,320,96,32,352,64,432,288)",
+    ];
+
+    #[test]
+    fn the_flip_tool_mirrors_a_live_layer_by_its_settings_and_flips_back() {
+        for make in FLIPPABLE {
+            let mut s = Session::new(32, 24);
+            s.run_script(make).unwrap();
+            let li = s.doc.active_frame().active_layer;
+            let made = spec(&s, li).unwrap();
+            let px = s.doc.active_frame().layers[li].pixels.content_hash();
+            for verb in ["FlipH()", "FlipV()"] {
+                let depth = s.doc.history.undo.len();
+                let (seq0, _) = s.refusal_state();
+                s.run_script(verb).unwrap();
+                assert_eq!(s.refusal_state().0, seq0, "{make}: {verb} is not refused");
+                assert_ne!(spec(&s, li).unwrap(), made, "{make}: {verb} changed the settings");
+                assert_eq!(s.doc.history.undo.len(), depth + 1, "one undo step");
+                assert_eq!(s.repeat_label(), Some("Flip"));
+                // The same flip again: the very settings, and so the very pixels.
+                s.run_script(verb).unwrap();
+                assert_eq!(spec(&s, li).unwrap(), made, "{make}: two of {verb} are no change");
+                assert_eq!(s.doc.active_frame().layers[li].pixels.content_hash(), px);
+                // Repeat flips it once more; Undo takes that back.
+                s.run_script("Repeat()").unwrap();
+                assert_ne!(spec(&s, li).unwrap(), made);
+                s.run_script("Undo()").unwrap();
+                assert_eq!(spec(&s, li).unwrap(), made);
+            }
+        }
+    }
+
+    #[test]
+    fn a_flip_about_the_layers_own_center_leaves_it_where_it_is() {
+        let mut s = Session::new(32, 24);
+        s.run_script("SelectTool(Line); SetPrimaryColor(#ff0000); ShapeSet(2,3,20,9); ShapeKeepLive()").unwrap();
+        s.run_script("FlipH()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Line,20,3,2,9,"), "the ends changed sides");
+        assert_eq!((shown(&s, 20, 3), shown(&s, 2, 9)), (RED, RED));
+        s.run_script("FlipV()").unwrap();
+        assert!(spec(&s, 1).unwrap().starts_with("shape,Line,20,9,2,3,"));
+        // A triangle flipped top to bottom points down, within the same box.
+        let mut s = Session::new(32, 24);
+        s.run_script("SelectTool(Triangle); SetShapeFill(true); SetPrimaryColor(#ff0000); ShapeSet(4,3,16,11); ShapeKeepLive()").unwrap();
+        assert_eq!((shown(&s, 10, 3), shown(&s, 4, 3)), (RED, Rgba8::TRANSPARENT), "made with its apex up");
+        s.run_script("FlipV()").unwrap();
+        assert_eq!((shown(&s, 10, 10), shown(&s, 5, 10)), (RED, Rgba8::TRANSPARENT), "the apex is below now");
+        assert_eq!(shown(&s, 5, 3), RED, "and the base above");
+    }
+
+    #[test]
+    fn the_flip_tool_is_refused_where_a_live_layer_has_no_points_or_may_not_change() {
+        let mut s = drafted();
+        s.run_script("ShapeKeepLive()").unwrap();
+        let made = spec(&s, 1).unwrap();
+        // Locked, or with a selection (a selection on a Live layer is pixels).
+        s.run_script("SetLayerLocked(1,true); FlipH()").unwrap();
+        assert_eq!(s.refusal_state().1, Some("the layer is locked, unlock it to change it"));
+        s.run_script("SetLayerLocked(1,false); SelectAll(); FlipV()").unwrap();
+        assert_eq!(s.refusal_state().1, Some("this is a shape layer, rasterize it to paint on it"));
+        assert_eq!(spec(&s, 1).unwrap(), made);
+        // Text and Emoji layers hold a bitmap the shell made: refused, as paint is.
+        let mut s = Session::new(16, 16);
+        s.run_script(&format!("MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
+        let before = s.doc.content_hash();
+        s.run_script("FlipH()").unwrap();
+        assert_eq!(s.refusal_state().1, Some("this is a text layer, rasterize it to paint on it"));
+        s.run_script(&format!("SpriteKeepLive(1,1,2,{},f09f9880)", SPRITE)).unwrap();
+        let before2 = s.doc.content_hash();
+        s.run_script("FlipV()").unwrap();
+        assert_eq!(s.refusal_state().1, Some("this is an emoji layer, rasterize it to paint on it"));
+        assert_eq!(s.doc.content_hash(), before2);
+        assert_ne!(before, before2);
+    }
+
+    #[test]
+    fn a_frame_flip_takes_live_layers_along_across_the_canvas() {
+        // Figures a redraw mirrors exactly: the frame flipped Live shows what it shows flipped
+        // as pixels. The second was made with Mirror on an axis off the center, which goes
+        // across with it.
+        for make in [
+            "SelectTool(Line); ShapeSet(2,3,20,9); ShapeKeepLive()",
+            "SelectTool(Rectangle); SetShapeFill(false); SetSymmetry(h,20,c); ShapeSet(3,4,7,12); ShapeKeepLive()",
+            "CurveKeepLive(00,48,320,96,32,352,64,432,288)",
+        ] {
+            for verb in ["FlipFrameH()", "FlipFrameV()"] {
+                let mut s = Session::new(32, 24);
+                s.run_script("SetPrimaryColor(#00ff00); SelectTool(Pencil); Tap(1,1); SetPrimaryColor(#ff0000)").unwrap();
+                s.run_script(make).unwrap();
+                let made = spec(&s, 1).unwrap();
+                let mut p = Session::new(32, 24);
+                p.run_script("SetPrimaryColor(#00ff00); SelectTool(Pencil); Tap(1,1); SetPrimaryColor(#ff0000)").unwrap();
+                p.run_script(make).unwrap();
+                p.run_script(&format!("RasterizeLayer(1); {verb}")).unwrap();
+                let (seq0, _) = s.refusal_state();
+                s.run_script(verb).unwrap();
+                assert_eq!(s.refusal_state().0, seq0, "nothing was skipped");
+                assert!(s.doc.active_frame().layers[1].live.is_some(), "{make}: still Live after {verb}");
+                assert_eq!(frame_hash(&s), frame_hash(&p), "{make}: {verb} shows the mirror image");
+                s.run_script(verb).unwrap();
+                assert_eq!(spec(&s, 1).unwrap(), made, "{make}: two of {verb} are no change");
+                s.run_script("Undo(); Undo()").unwrap();
+                assert_eq!(spec(&s, 1).unwrap(), made);
+            }
+        }
+        // A Text layer has no points: it stays, and that is said.
+        let mut s = Session::new(16, 16);
+        s.run_script("SelectTool(Pencil); Tap(1,1)").unwrap();
+        s.run_script(&format!("MaskKeepLive(8,8,{},#0000ff,686f)", MASK)).unwrap();
+        let text_px = s.doc.active_frame().layers[1].pixels.content_hash();
+        s.run_script("FlipFrameH()").unwrap();
+        assert_eq!(s.doc.active_frame().layers[1].pixels.content_hash(), text_px);
+        assert_eq!(s.refusal_state().1, Some("1 live layer left unchanged, rasterize to change"));
+        assert_ne!(shown(&s, 14, 1), Rgba8::TRANSPARENT, "the Pixel layer flipped");
     }
 }
