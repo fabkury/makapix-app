@@ -32,8 +32,10 @@ double draftGearDivisor(double scale) {
 }
 
 /// Gearing for a drag that reads POSITIONS, not deltas: the figure Drafts (Line, Shape,
-/// Gradient) and the Select tool's Rect/Oval Draft, whose handles and whole-Draft moves are
-/// worked out from where the pointer is (ADR 0020, amended 2026-12-19).
+/// Gradient) and the Select tool's Rect/Oval and Poly Drafts, whose handles and whole-Draft
+/// moves are worked out from where the pointer is (ADR 0020, amended 2026-12-19 and
+/// 2026-12-24). The Curve Draft measures a travel from the press and divides it by
+/// [draftGearDivisor] itself.
 ///
 /// The pointer is replaced by a virtual one that leaves the press point [start] and travels
 /// 1/[divisor] as far, in screen space. Everything downstream (the cell under the pointer, the

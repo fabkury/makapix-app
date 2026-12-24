@@ -444,9 +444,9 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // the whole drag so the handle stays visible beside the finger instead of snapping under it —
   // the Ruler's _rulerGrabOffset convention.
   Offset _shapeGrabOffset = Offset.zero;
-  // Slow (ADR 0020) on a figure or Select Draft: set when a geared handle or whole-Draft drag
-  // begins, null for every other gesture (1:1). One gesture runs at a time, so the figure
-  // Drafts and the Select Draft share it.
+  // Slow (ADR 0020) on a figure or Select Draft: set when a geared handle, Poly corner or
+  // whole-Draft drag begins, null for every other gesture (1:1). One gesture runs at a time, so
+  // the figure Drafts and the Select Drafts share it.
   PointerGear? _draftGear;
   // Shape-tool rotation (radians, around the box center) + the rotate-handle drag origin.
   double _shapeRot = 0;

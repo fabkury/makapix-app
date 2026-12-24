@@ -91,5 +91,8 @@ Curve (`raster::round_line`, `round_line_aa`).
   the next day: ADR 0095.
 - The seven translations were not reviewed by a second reader.
 
+**Amended 2026-12-24 (user decision):** the Slow chip is on the Curve row, last, and gears every
+drag of a curve that is there. The rule of this ADR stands: a tap adds, a drag moves. See ADR 0020.
+
 **Tests.** `session/curve.rs`, `app/test/curve_shape_test.dart`,
 `app/test_engine/editor_curve_tool_test.dart`.

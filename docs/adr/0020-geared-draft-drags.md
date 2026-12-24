@@ -67,3 +67,26 @@ pointer. Both the press and every step go through the same flooring, so the rule
 not mixing the two coordinate paths holds. Still shell-only, still the one shared switch, and
 the Journal holds the same `ShapeSet` coordinates either way. Pinned by
 `app/test/drag_gear_test.dart` and `app/test_engine/editor_slow_figure_test.dart`.
+
+**Amended 2026-12-24:** the Slow chip is also on the Curve tool and on the Select tool's Poly
+mode (user decisions; both had been left out five days earlier). It is the last chip of the
+Curve row, after AA, and Lasso is now the only Select mode without it.
+
+- **Curve.** Every drag of a curve that is there is geared: a point, an arm, a pull on a
+  stretch, the whole curve. An arm is a handle with a position, unlike the Shape tool's rotate
+  handle, so it is geared. The drag that places a new curve's second point stays 1:1, like the
+  drag that draws a new Line.
+- **Poly.** The drag of a corner that is there is geared. A new corner, carried by the press
+  that adds it, stays 1:1 and lands where the finger lifts.
+- **Taps are untouched.** The tap slop is measured on the finger, never on the geared travel:
+  geared, a 6 px slop would take 24 px of finger, and a short drag on a curve would add a point.
+- **The reach in which a dragged end joins the other end shrinks with the gear** (20 screen px
+  divided by the divisor). Crossing it costs the finger the same 20 px as without Slow, and an
+  end can be put down close to the other one, which a reach of 80 px of finger travel would
+  forbid at a coarse zoom. Past the reach of one cell the two ends join only on the same cell.
+
+The Curve drags are measured from the press as a travel, so the Curve divides that travel by
+the divisor, which it reads once when the touch lands (`_CurveDrag.gear`); Poly uses the
+`PointerGear`. Still shell-only: the Journal holds the same `CurveStamp` and `SelectPoly` path
+either way. Tests: `app/test_engine/editor_curve_tool_test.dart`,
+`app/test_engine/editor_poly_select_test.dart`.

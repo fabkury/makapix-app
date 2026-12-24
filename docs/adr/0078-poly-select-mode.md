@@ -60,3 +60,6 @@ Intersect mode, as one undo step. Commit with fewer than three corners does noth
 - The Select tip names the mode in all eight languages; the seven non-English strings were
   reviewed by one agent per language on 2026-12-07: German kept, the tip reworded in the
   other six, and the Russian label changed from "Многоуг." to "Полигон".
+
+**Amended 2026-12-24 (user decision):** the Slow chip is shown in Poly mode and gears the drag of
+a corner that is there; a new corner is still carried 1:1. See ADR 0020.
