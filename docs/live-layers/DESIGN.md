@@ -70,6 +70,7 @@ work is done it gets an "As built" section like `docs/frames-page/DESIGN.md`.
 | Change Effects or Live settings on a locked layer | Refused |
 | Merge down, Merge visible, Flatten | Merge to pixels, look unchanged, no message |
 | Frame-scope Eraser; Layers page flip, rotate, invert, clear | Skip Live layers, say how many |
+| Flip tool on a Shape, Line, Gradient or Curve layer (ADR 0101, 2026-12-24) | Mirrors the layer's points and redraws it; two flips give back the same settings. Layer scope: about the layer's own center. Frame scope: across the canvas, with the frame. Text and Emoji: refused (Layer), left as they are and counted (Frame) |
 | Rasterize, Apply effects | Tap-again confirm, one undo step |
 | Duplicate layer or frame, Copy to other frames | Effects and Live settings travel along |
 | Keep live with a selection, on an Effect-making Draft | Button absent |
@@ -216,7 +217,8 @@ Choices I made without asking. Any of them can be overturned.
   them, and a Move never wraps them. Otherwise the redraw on open could not reproduce them.
 - **The Move tool's raw pointer drag does not move a Live layer** (the Move Draft, which is
   what the app uses, and the nudge do).
-- **Frame-scope rotate and scale leave Live layers as they are** and say how many. Flipping,
+- **Frame-scope rotate and scale leave Live layers as they are** and say how many (a Frame-scope
+  flip takes Shape, Line, Gradient and Curve layers along since 2026-12-24, ADR 0101). Flipping,
   rotating or scaling the whole *canvas* rasterizes them and says so; resizing or cropping the
   canvas only shifts them.
 - **Effect-making Drafts do not open on a Live layer** (rotate, scale and the adjustments

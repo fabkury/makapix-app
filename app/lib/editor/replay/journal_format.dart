@@ -59,10 +59,13 @@ import 'dart:typed_data';
 /// older journal a line wider than one pixel, or an anti-aliased one, replays rounder and, off the
 /// axes, thinner than it was recorded. Epoch 14 (ADR 0096): Dodge and Burn honor `SetAA`, so an
 /// older journal's round stroke of either, made while AA was on for another tool, replays with a
-/// soft edge where it was recorded hard.
+/// soft edge where it was recorded hard. Epoch 15 (ADR 0101): `FlipH` / `FlipV` and their
+/// `Repeat()` mirror the settings of a Shape, Line, Gradient or Curve layer where they used to be
+/// refused, and `FlipFrameH` / `FlipFrameV` take such a layer along where they used to leave it
+/// in place (only builds with Live layers switched on ever recorded such a journal).
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 14;
+const int kJournalEpoch = 15;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.
