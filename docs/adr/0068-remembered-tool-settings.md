@@ -38,7 +38,8 @@ objected to):
   adjustment and must open at identity.
 - The Mirror axis position and the Ruler's points: canvas coordinates of one document. The
   Mirror **mode** is remembered and the axis opens centered.
-- Zoom and pan, the primary color (it comes from the document), the Text tool's words (they
+- Zoom and pan, the primary color (remembered since 2026-12-25, see the amendment at the
+  end), the Text tool's words (they
   already outlive a pillar switch, by their own rule).
 - The Grid is remembered but the reset does not touch it: it is a view choice.
 
@@ -80,3 +81,23 @@ being session-only without anyone deciding so.
 **Risks accepted.** A forgotten mode surprises the artist later (the reset and the visible
 chips are the answer). The reset clears content choices the artist may have wanted to keep (the
 dialog says so before it acts).
+
+**Amended 2026-12-25: the primary color is remembered.** The user asked whether the primary
+survives a restart, and then for the pros, cons, costs and risks of remembering it. It did not
+survive, and the reason this ADR gave ("it comes from the document") was wrong: nothing in a
+`.mkpx` file holds it. It came from the engine's default, black, and the editor builds a fresh
+engine on every mount, so the color in hand was lost on every Club visit as well.
+
+- **The primary color and its swap partner** (the X Command's previous color) are two more keys
+  of the stored object, `primary` and `previousPrimary`, as `#RRGGBBAA`. App-wide, like every
+  other setting: a new drawing and an opened one start on the remembered color.
+- **Storing it per drawing, in the `.mkpx` file, was considered and not chosen** (user
+  decision): about three times the work, a new ancillary chunk, and new drawings would still
+  start on black.
+- **Reset tool settings puts both back** to black and white (my call: the reset already goes
+  back to what a fresh install has). The dialog's text was not changed.
+- The engine holds the primary and `_refreshState` reads it back from there, so the restore
+  sends `SetPrimaryColor` from `_pushRestoredToolSettings`. The replay baseline already
+  carried the verb, so Replay is not affected and no journal epoch changes.
+- A Live layer edit borrows the primary and gives it back (ADR 0064); the save is already
+  skipped while one is open, so a borrowed color is never stored.
