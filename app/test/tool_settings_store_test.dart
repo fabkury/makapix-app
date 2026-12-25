@@ -16,6 +16,7 @@ void main() {
       'n': 7,
       'x': 1.5,
       'kind': 'Ellipse',
+      'color': '#FF0000FF',
       'sizes': {'Brush': 12, 'Eraser': 3},
       'set': ['Pencil', 'Brush'],
     }));
@@ -23,6 +24,9 @@ void main() {
     expect(r.integer('n', 1, 1, 255), 7);
     expect(r.number('x', 1, 0, 2), 1.5);
     expect(r.oneOf('kind', 'Rectangle', const ['Rectangle', 'Ellipse']), 'Ellipse');
+    expect(r.text('color'), '#FF0000FF');
+    expect(r.text('n'), isNull, reason: 'not a string');
+    expect(r.text('absent'), isNull);
     expect(r.intMap('sizes', (_) => true, 1, 255), {'Brush': 12, 'Eraser': 3});
     expect(r.stringSet('set', (_) => true), {'Pencil', 'Brush'});
   });

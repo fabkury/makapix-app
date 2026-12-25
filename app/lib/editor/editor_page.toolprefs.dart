@@ -17,7 +17,8 @@ part of 'editor_page.dart';
 //
 // Deliberately NOT remembered, because they are not settings: every Draft, the HSV / Brightness
 // / Levels sliders (a pending adjustment), the Mirror axis position and the Ruler's points
-// (canvas coordinates of one document), zoom and pan, Onion's on/off and Overscan (user
+// (canvas coordinates of one document), zoom and pan (the primary color was on this list until
+// 2026-12-25; it is remembered now), Onion's on/off and Overscan (user
 // decision 2026-12-05: of the view toggles only the Grid is remembered). How onion skin draws
 // is a setting like any other and is remembered (ADR 0087).
 
@@ -33,6 +34,10 @@ extension _EditorToolPrefs on _EditorPageState {
         // The hold-pick spring borrows the tool; what is remembered is the tool it returns to.
         'tool': _holdPickPrevTool ?? _tool,
         'lastPaintTool': _lastPaintTool,
+        // The primary color and its swap partner (the X Command), app-wide (ADR 0068, amended
+        // 2026-12-25): the color in hand outlives a Club visit and a restart like any option.
+        'primary': _hex(_primary),
+        'previousPrimary': _hex(_previousPrimary),
         'sizeByTool': {..._sizeByTool},
         'intensityByTool': {..._intensityByTool},
         'round': _round,
@@ -112,6 +117,8 @@ extension _EditorToolPrefs on _EditorPageState {
     bool isTool(String t) => tools.any((d) => d.dsl == t) && !_actionTools.contains(t);
     _tool = r.oneOf('tool', _tool, [for (final d in tools) if (!_actionTools.contains(d.dsl)) d.dsl]);
     _lastPaintTool = r.oneOf('lastPaintTool', _lastPaintTool, _kPaintTools);
+    _primary = _tryParseHex(r.text('primary') ?? '') ?? _primary;
+    _previousPrimary = _tryParseHex(r.text('previousPrimary') ?? '') ?? _previousPrimary;
     final sizes = r.intMap('sizeByTool', isTool, 1, _kTypedSizeMax.round());
     if (sizes != null) {
       _sizeByTool
@@ -222,6 +229,9 @@ extension _EditorToolPrefs on _EditorPageState {
     _resendEngineTool();
     _pushToolSettings();
     _pushAdjustScopes();
+    // The engine holds the primary and `_refreshState` reads it back from there, so a restored
+    // color that is not sent here is lost at the next refresh.
+    _send('SetPrimaryColor(${_hex(_primary)})');
     _pushOnion(); // not a verb: the engine takes it over FFI, the Journal never sees it (ADR 0087)
     if (_tool == 'Gradient') {
       _send('SetGradientType($_gradKind)');

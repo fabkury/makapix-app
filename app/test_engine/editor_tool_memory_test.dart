@@ -96,11 +96,39 @@ void main() {
     await closeEditor(tester);
   });
 
+  testWidgets('the primary color and its swap partner come back', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: {
+      _pref: jsonEncode({'primary': '#FF0000FF', 'previousPrimary': '#00FF0080'}),
+    });
+    await _select(tester, 'Brush'); // a change, so the settings are stored again on close
+    await closeEditor(tester);
+
+    // The editor reads the primary back from the engine at every refresh: a restored color
+    // that never reached the engine would be stored as black here.
+    final stored = jsonDecode((await SharedPreferences.getInstance()).getString(_pref)!) as Map;
+    expect(stored['primary'], '#FF0000FF');
+    expect(stored['previousPrimary'], '#00FF0080');
+    // The Journal starts from it, so a Replay draws in the color the artist drew in.
+    expect(_journalLines(dir).any((l) => l.contains('SetPrimaryColor(#FF0000FF)')), isTrue);
+  });
+
+  testWidgets('a bad stored primary color keeps black', (tester) async {
+    await pumpEditor(tester, const Locale('en'), prefs: {
+      _pref: jsonEncode({'tool': 'Brush', 'primary': 'red', 'previousPrimary': 7}),
+    });
+    await _select(tester, 'Eraser');
+    await closeEditor(tester);
+    final stored = jsonDecode((await SharedPreferences.getInstance()).getString(_pref)!) as Map;
+    expect(stored['primary'], '#000000FF');
+    expect(stored['previousPrimary'], '#FFFFFFFF');
+  });
+
   testWidgets('Reset tool settings goes back to the defaults', (tester) async {
     await pumpEditor(tester, const Locale('en'), prefs: {
       _pref: jsonEncode({
         'tool': 'Brush',
         'sizeByTool': {'Brush': 20},
+        'primary': '#FF0000FF',
         'grid': true,
       }),
       'editor.aa_v1': true,
@@ -129,6 +157,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final stored = jsonDecode(prefs.getString(_pref)!) as Map;
     expect(stored['sizeByTool'], isEmpty);
+    expect(stored['primary'], '#000000FF', reason: 'the reset goes back to black');
     expect(stored['grid'], isTrue, reason: 'the Grid is a view choice, not a tool setting');
     expect(prefs.getBool('editor.aa_v1'), isFalse);
   });

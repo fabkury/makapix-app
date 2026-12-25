@@ -54,6 +54,13 @@ class ToolSettingsReader {
     return fallback;
   }
 
+  /// A string the caller checks for itself (a color's hex text). Null when the key is missing
+  /// or not a string.
+  String? text(String key) {
+    final v = _m[key];
+    return v is String ? v : null;
+  }
+
   /// A string that must be one of [allowed].
   String oneOf(String key, String fallback, Iterable<String> allowed) {
     final v = _m[key];
