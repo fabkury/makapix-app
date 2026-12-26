@@ -2,6 +2,7 @@
 // handle (the Shape tool's Draft, the Rotate tool's Angle draft) is a button. A tap on it asks
 // for an angle in degrees, one decimal at most; a drag that starts on it is the drag it always
 // was. No new verb: the journal sees the ordinary SetShapeRotation / RotateDraftSetAngle.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -153,6 +154,49 @@ void main() {
     expect(last, isNot(first));
     expect(_calls(dir, 'SetShapeRotation').every((r) => r[0] == 0), isTrue,
         reason: 'moved, not rotated');
+  });
+
+  // ADR 0102: a circle turned is the same circle. The engine is sent its unturned box and no
+  // angle, so it draws the exact circle; the Draft keeps the angle the artist gave it.
+  testWidgets('Shape: a turned circle is sent as the circle it is', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: {
+      'editor.toolSettings_v1': jsonEncode({'shapeKind': 'Ellipse', 'lockRatio': true, 'ratio': 1.0}),
+    });
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(40, 40), const Offset(80, 60));
+    await _tapChip(tester);
+    await _enter(tester, '30');
+    expect(_readout(tester), '30', reason: 'the Draft keeps its angle');
+    await _tapChip(tester);
+    await _enter(tester, '77.5');
+    await _drag(tester, _reticle(tester), const Offset(0, 40));
+    expect(_readout(tester), isNot('0'));
+    await closeEditor(tester);
+
+    final sets = _calls(dir, 'ShapeSet');
+    final box = sets.last;
+    expect(box[2] - box[0], box[3] - box[1], reason: 'Lock ratio 1:1 draws a square box');
+    expect(box[2] - box[0], greaterThan(4));
+    // Every box sent once the circle had its size is that same box, whatever the angle.
+    final from = sets.lastIndexWhere((s) => s[2] - s[0] != box[2] - box[0]) + 1;
+    expect(sets.length - from, greaterThan(3), reason: 'the turns were sent');
+    expect(sets.skip(from), everyElement(box));
+    expect(_calls(dir, 'SetShapeRotation'), everyElement([0]), reason: 'a circle has no angle');
+  });
+
+  // An oval is not a circle: its angle is sent, as ever.
+  testWidgets('Shape: a turned oval keeps its angle', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: {
+      'editor.toolSettings_v1': jsonEncode({'shapeKind': 'Ellipse'}),
+    });
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(40, 30), const Offset(80, 60));
+    await _tapChip(tester);
+    await _enter(tester, '30');
+    await closeEditor(tester);
+    expect(_calls(dir, 'SetShapeRotation').last, [_mrad(30)]);
   });
 
   testWidgets('Rotate: the Angle draft takes a typed angle', (tester) async {

@@ -1927,10 +1927,39 @@ extension _EditorCanvas on _EditorPageState {
   // Mirror the local draft endpoints into the engine so the preview re-renders.
   void _pushShape() {
     if (!_hasShapeDraft) return;
-    final a = _shapeA!, b = _shapeB!;
+    var a = _shapeA!, b = _shapeB!;
+    var rot = _shapeRot;
+    // A circle turned is the same circle (ADR 0102): the engine gets its unturned box and no
+    // angle, and draws it with the exact axis-aligned rasterizer. The Draft here keeps its
+    // angle and its turned handles, so the artist can go on turning it or stretch it.
+    final circle = _turnedCircleBox();
+    if (circle != null) {
+      (a, b) = circle;
+      rot = 0;
+    }
     _send('ShapeSet(${a.dx.toInt()},${a.dy.toInt()},${b.dx.toInt()},${b.dy.toInt()})');
-    _send('SetShapeRotation(${(_shapeRot * 1000).round()})'); // milliradians; ignored by Line/Gradient
+    _send('SetShapeRotation(${(rot * 1000).round()})'); // milliradians; ignored by Line/Gradient
     _send('SetTriangleTip(${(_triTip * 1000).round()})'); // thousandths; Triangle-only
+  }
+
+  // The unturned corners of the open Draft when it is a turned circle: an Ellipse whose own box
+  // (the corners turned back by the angle) is square. Null for anything else. Only here are the
+  // corners still exact: once sent they are whole pixels, each rounded on its own, and a turned
+  // square box is then a pixel off square at most angles, so the engine cannot tell.
+  (Offset, Offset)? _turnedCircleBox() {
+    if (_tool != 'Shape' || _shapeKind != 'Ellipse' || _shapeRot == 0) return null;
+    final a = _shapeA!, b = _shapeB!;
+    final c = (a + b) / 2;
+    final cs = math.cos(_shapeRot), sn = math.sin(_shapeRot);
+    final vx = b.dx - c.dx, vy = b.dy - c.dy;
+    final hw = (cs * vx + sn * vy).abs(), hh = (-sn * vx + cs * vy).abs();
+    if ((hw - hh).abs() > 1e-6) return null;
+    final x0 = c.dx - hw, y0 = c.dy - hw, x1 = c.dx + hw, y1 = c.dy + hw;
+    // Drawn unturned, its corners were whole pixels, and a turn about the center keeps them so.
+    for (final v in [x0, y0, x1, y1]) {
+      if ((v - v.roundToDouble()).abs() > 1e-6) return null;
+    }
+    return (Offset(x0.roundToDouble(), y0.roundToDouble()), Offset(x1.roundToDouble(), y1.roundToDouble()));
   }
 
   // True when the apex-skew handle should be live: the Shape tool, a pending Triangle draft.
