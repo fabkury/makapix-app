@@ -751,7 +751,25 @@ impl ShapeSpec {
                 out.rot_mrad = 0;
             }
         }
+        // A circle turned is the same circle (ADR 0102): it keeps angle 0 and a square box of
+        // whole pixels about the center it was sent to, so it is drawn by the exact
+        // axis-aligned rasterizer. Left to the corners above, rounded each on its own, its box
+        // would come out a pixel off square at most angles, and the circle with it.
+        if t.rot.rem_euclid(6283) != 0 && self.is_circle() {
+            let n = ((self.b.x - self.a.x).abs() + 1) as f64;
+            let d = (t.scale.0 as f64 / 1000.0 * n - 1.0).max(0.0).round();
+            let corner = |c2: f64| ((c2 - d) / 2.0).floor();
+            let (ax, ay) = (corner(c2x), corner(c2y));
+            out.a = pt(ax, ay);
+            out.b = pt(ax + d, ay + d);
+            out.rot_mrad = 0;
+        }
         Some(out)
+    }
+
+    /// Whether the figure is an Ellipse in a square box along the canvas axes: a circle.
+    fn is_circle(&self) -> bool {
+        self.kind == ToolKind::Ellipse && self.rot_mrad == 0 && (self.b.x - self.a.x).abs() == (self.b.y - self.a.y).abs()
     }
 
     /// The pivot a figure turns and scales about by its own tools: its center, in canvas half
@@ -1247,6 +1265,32 @@ mod tests {
         let l = shape("shape,Line,0,0,10,0,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
         let up = l.transformed(&tf("transform,11,1,0,0,1000,1000,1571,0,0,none,plain,1000")).unwrap();
         assert_eq!(spec_of(&up), "shape,Line,5,-5,5,5,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+    }
+
+    /// ADR 0102: a circle turned by any angle is still a circle of the same size, with no
+    /// angle, where its corners rounded one by one made its box a pixel off square.
+    #[test]
+    fn a_turned_circle_stays_a_circle() {
+        for (x0, y0, n) in [(3, 4, 12), (3, 4, 13), (-6, 2, 2), (0, 0, 31)] {
+            let c = shape(&format!("shape,Ellipse,{x0},{y0},{},{},0,0,#FF0000FF,hollow,1,crisp,off,c,c,off", x0 + n - 1, y0 + n - 1));
+            for mrad in [1, 349, 524, 785, 1000, 1570, 2618, 4000, 6000] {
+                // About its own center: the very same circle.
+                assert_eq!(spec_of(&c.turned(mrad, Point::new(0, 0))), spec_of(&c), "{n} px turned {mrad}");
+                // About another point: the same size and no angle, wherever it lands.
+                let (px, py) = (2 * x0 + 7, 2 * y0 - 5);
+                let t = c.transformed(&tf(&format!("transform,{px},{py},0,0,1000,1000,{mrad},0,0,none,plain,1000"))).unwrap();
+                assert_eq!((t.b.x - t.a.x, t.b.y - t.a.y, t.rot_mrad), (n - 1, n - 1, 0), "{n} px about ({px},{py}) by {mrad}");
+            }
+            // Turned and doubled at once: twice the pixels, still square.
+            let big = c.transformed(&tf(&format!("transform,{},{},0,0,2000,2000,524,0,0,none,plain,1000", 2 * x0 + n, 2 * y0 + n))).unwrap();
+            assert_eq!((big.b.x - big.a.x, big.b.y - big.a.y, big.rot_mrad), (2 * n - 1, 2 * n - 1, 0));
+            // An odd circle doubled is even, and cannot sit on the same center: half a pixel off.
+            let off = (big.a.x + big.b.x - c.a.x - c.b.x, big.a.y + big.b.y - c.a.y - c.b.y);
+            assert!(off == (0, 0) || (n % 2 == 1 && off == (-1, -1)), "{n} px: the center moved by {off:?} half pixels");
+        }
+        // An oval is not a circle: it keeps its angle.
+        let oval = shape("shape,Ellipse,3,4,14,9,0,0,#FF0000FF,hollow,1,crisp,off,c,c,off");
+        assert_eq!(oval.turned(524, Point::new(0, 0)).rot_mrad, 524);
     }
 
     #[test]
