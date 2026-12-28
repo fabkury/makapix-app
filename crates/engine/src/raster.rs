@@ -422,6 +422,9 @@ pub fn rect_outline(win: Window, a: Point, b: Point, thickness: i32, plot: impl 
 /// is its own mirror image left to right and top to bottom, at even sizes as at odd ones. It
 /// reaches all four sides of the box. A box taller than wide is traced on its side, which
 /// makes a circle its own mirror image across the diagonals too.
+///
+/// The shell has a twin, `ellipseInsets` in `app/lib/editor/oval_select.dart`, for the Select
+/// Oval Draft's preview. Change both together (its test pins it to this function's output).
 fn ellipse_insets(w: i32, h: i32) -> Vec<i32> {
     let (w, h) = (w.max(1), h.max(1));
     if w >= h {

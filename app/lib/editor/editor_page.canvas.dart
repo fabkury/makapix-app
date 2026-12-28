@@ -1715,36 +1715,27 @@ extension _EditorCanvas on _EditorPageState {
   // Recompute the cached draft ants whenever the draft changes. The boundary segments trace the EXACT
   // pixels the rect/ellipse would select (mirroring the engine's `rect_filled`/`ellipse_filled`), so
   // the cyan draft preview matches the selection that Commit will produce — only the color differs.
+  // The oval is the engine's midpoint ellipse (ADR 0102), twinned in oval_select.dart.
   void _rebuildSelDraftEdges() {
     _selDraftEdges = _hasSelDraft ? _computeSelDraftEdges() : const [];
   }
 
-  // The on-canvas cells (`y*w+x`) the current draft covers, clipped to the canvas. Center and radii
-  // for the ellipse use the UNCLIPPED box corners so an off-canvas endpoint still curves correctly.
+  // The on-canvas cells (`y*w+x`) the current draft covers, clipped to the canvas. The ellipse is
+  // that of the UNCLIPPED box corners, so an off-canvas endpoint still curves correctly.
   Set<int> _computeSelDraftCells() {
     final w = engine.width, h = engine.height;
     final ax = _selA!.dx.round(), ay = _selA!.dy.round();
     final bx = _selB!.dx.round(), by = _selB!.dy.round();
+    if (_selShapeKind == 'Ellipse') return ovalSelectCells(ax, ay, bx, by, w, h);
     final fx0 = math.min(ax, bx), fx1 = math.max(ax, bx);
     final fy0 = math.min(ay, by), fy1 = math.max(ay, by);
     final x0 = math.max(0, fx0), x1 = math.min(w - 1, fx1);
     final y0 = math.max(0, fy0), y1 = math.min(h - 1, fy1);
     final cells = <int>{};
     if (x1 < x0 || y1 < y0) return cells;
-    if (_selShapeKind == 'Ellipse') {
-      final cx = (fx0 + fx1) / 2.0, cy = (fy0 + fy1) / 2.0;
-      final rx = math.max(0.5, (fx1 - fx0) / 2.0), ry = math.max(0.5, (fy1 - fy0) / 2.0);
-      for (var y = y0; y <= y1; y++) {
-        for (var x = x0; x <= x1; x++) {
-          final nx = (x - cx) / rx, ny = (y - cy) / ry;
-          if (nx * nx + ny * ny <= 1.0) cells.add(y * w + x);
-        }
-      }
-    } else {
-      for (var y = y0; y <= y1; y++) {
-        for (var x = x0; x <= x1; x++) {
-          cells.add(y * w + x);
-        }
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        cells.add(y * w + x);
       }
     }
     return cells;

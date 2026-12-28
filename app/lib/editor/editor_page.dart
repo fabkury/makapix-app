@@ -68,6 +68,7 @@ import 'live/effect_model.dart';
 import 'live/live_flag.dart';
 import 'live/live_l10n.dart';
 import 'open_file.dart';
+import 'oval_select.dart';
 import 'prepared_picture.dart';
 import 'palette_io.dart';
 import 'palette_library.dart';
