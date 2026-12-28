@@ -1,0 +1,1 @@
+Please make 3 different animations showcasing the new circle tool for the Makapix users. If possible, make a visual comparison between the old circles and the new circles. The output format must be a layered .mkpx file per animation. Canvas size must be 64x64 or 128x128. Bonus points if the animation loops, but not a hard requirement.
