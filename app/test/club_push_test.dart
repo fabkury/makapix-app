@@ -122,7 +122,9 @@ void main() {
       return (container, push, registered, unregistered, auth);
     }
 
-    Future<void> idle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    // Real time, for the registration's chain of awaits. 20 ms was too short for the first
+    // test of the group on a busy workstation (2026-12-28: the release gate failed on it).
+    Future<void> idle() => Future<void>.delayed(const Duration(milliseconds: 250));
 
     test('is registered once for the signed-in member, and again when it changes', () async {
       final (container, push, registered, _, _) = start();
