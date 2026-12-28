@@ -77,6 +77,71 @@ width and height are the same odd number". Measured on circles of 2 to 64 px:
 - Four AA-off pins changed on purpose (`ellipse_fill`, `ellipse_outline_w2`, `ellipse_rot_fill`,
   `ellipse_rot_outline_w2`) and three were added.
 
+## Amendment, 2026-12-28: Lock ratio is the ratio of the figure's own box
+
+**Why.** The user's report: a circle drawn with Lock ratio at 1.00 and turned 20 degrees jumped to
+a turned oval the moment one of its corners was touched, and the corner jumped out from under the
+finger. The lock (`_ratioed`) measured width and height along the canvas axes and ignored the
+angle. A Draft's corners are where they are shown, so on a 21 px circle turned 20 degrees the
+lock threw the dragged corner about 14 px sideways, onto the canvas's own diagonal, and the engine
+read the result back through the angle as an oval of about 33 x 15 px. Any locked ratio on any
+turned Shape did it, and so did a held Shift, the Lock ratio chip and the Ratio slider.
+
+**What** (shell only: `ratioedTurnedEnds` in `app/lib/editor/shape_ratio.dart`, `_ratioedEnds` in
+`editor_page.canvas.dart`; no verb, no engine change, no journal epoch).
+
+- **A turned Shape takes its locked ratio in its own frame.** The dragged corner is turned back by
+  the angle around the fixed corner, takes the ratio there, and is turned forward again. The own
+  box is a whole number of pixels each way, as an unturned one is. A corner that is touched stays
+  where it is, and a dragged one travels the figure's own diagonal.
+- **A locked circle is resized as a circle.** When the own box of an Ellipse comes out square, its
+  unturned box is put on whole pixels, as near as can be to leaving the fixed corner where it is.
+  So `_turnedCircleBox` still recognizes it, and the engine draws the exact circle.
+
+### User decisions
+
+- Both points, chosen from four proposals. Not chosen: keeping the Draft in the shell as its own
+  box plus an angle (the shell half of the revamp declined above), and dropping the angle when a
+  corner of a turned circle is grabbed.
+
+### Mine, not asked
+
+- The fixed corner of a turned circle may move by up to half a pixel each way while the other is
+  dragged. Every move of one drag is measured from the corner as it was when the drag began
+  (`_shapeDragAnchor`), so it does not creep.
+- A circle is told by its box coming out square after rounding, not by the Ratio slider reading
+  exactly 1.
+- Past the off-canvas margin a turned circle falls back to the plain rule, and the corner is
+  clamped as any corner is.
+- The Triangle and the Rectangle take the first point too. A turned square is not put on whole
+  pixels: the request was about circles.
+
+### What it does not do
+
+- A turned figure that is not a circle is still sent as whole-pixel corners, truncated, so the
+  engine's figure can be a pixel off the locked ratio.
+- Not tried on a phone by me.
+
+## Amendment, 2026-12-28: the Select Oval Draft shows the oval it will select
+
+**Why.** Select Oval's selection is the engine's `ellipse_filled`, so it became the new ellipse
+with this ADR. Its Draft is the shell's, though, and the cyan ants were traced by the shell's own
+copy of the rule the engine had before (`_computeSelDraftCells`: a pixel is in when its center
+is within the radius). That copy was not changed with the engine. From 2026-12-26 the preview
+was a pixel smaller all round than the selection Commit made: at 30 of the 32 circle sizes from
+1 to 32 px, an 8 x 8 Draft showed 32 pixels where 52 were selected, and a 2 x 2 one showed
+nothing. Found while answering the user's question whether Select Oval had been updated.
+
+**What.** `app/lib/editor/oval_select.dart` is a line-for-line twin of `ellipse_insets`
+(`ellipseInsets`, `ovalSelectCells`), as `poly_select.dart` twins `polygon_filled`. **Change both
+together.** `oval_select_test.dart` pins it to the engine's own rows for every box from 1 x 1 to
+31 x 31 (drawn with the `mkpx` harness and read back), and
+`test_engine/editor_select_oval_preview_test.dart` checks on the real editor that the Draft's
+ants are the committed selection's. Shell only.
+
+**User decision.** Fix the preview. The twin holds the error terms in 64-bit integers where the
+engine uses 128 (mine): a Draft's box is at most three canvases a side, and they stay under 2^45.
+
 ## Not done
 
 - A turned oval at a free angle is traced as before.
