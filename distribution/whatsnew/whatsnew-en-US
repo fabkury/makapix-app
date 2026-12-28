@@ -1,4 +1,3 @@
-New:
-• The Slow chip is now on the Curve tool and on Select's Poly mode.
-• The editor remembers your primary color.
-Plus polishes.
+Fixed:
+• Circles and ovals drawn with the Shape tool and with Select are now symmetric at every size, and fill the box you drag.
+Thanks to ThePixelXb for the report.

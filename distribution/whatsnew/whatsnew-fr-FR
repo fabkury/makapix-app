@@ -1,4 +1,3 @@
-Nouveautés :
-• Le bouton Lent est maintenant aussi sur l'outil Courbe et sur le mode Polygone de Sélectionner.
-• L'éditeur retient votre couleur principale.
-Et des finitions.
+Corrigé :
+• Les cercles et les ovales de l'outil Forme et de Sélectionner sont maintenant symétriques à toutes les tailles et remplissent le cadre que vous tracez.
+Merci à ThePixelXb pour le signalement.

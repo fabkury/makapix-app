@@ -1,4 +1,3 @@
-Novedades:
-• El chip Lento ahora también está en la herramienta Curva y en el modo Polígono de Seleccionar.
-• El editor recuerda tu color primario.
-Y mejoras.
+Corregido:
+• Los círculos y óvalos de la herramienta Forma y de Seleccionar ahora son simétricos en cualquier tamaño y llenan el recuadro que arrastras.
+Gracias a ThePixelXb por el aviso.

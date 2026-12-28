@@ -1,4 +1,3 @@
-Neu:
-• Den Chip „Langsam“ gibt es jetzt auch beim Werkzeug „Kurve“ und im Modus „Polygon“ von „Auswählen“.
-• Der Editor merkt sich deine Primärfarbe.
-Plus Feinschliff.
+Behoben:
+• Kreise und Ovale, die du mit dem Werkzeug „Form“ oder mit „Auswählen“ zeichnest, sind jetzt in jeder Größe symmetrisch und füllen den aufgezogenen Rahmen aus.
+Danke an ThePixelXb für den Hinweis.
