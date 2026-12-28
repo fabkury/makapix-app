@@ -63,9 +63,15 @@ import 'dart:typed_data';
 /// `Repeat()` mirror the settings of a Shape, Line, Gradient or Curve layer where they used to be
 /// refused, and `FlipFrameH` / `FlipFrameV` take such a layer along where they used to leave it
 /// in place (only builds with Live layers switched on ever recorded such a journal).
+/// Epoch 16 (ADR 0102): an Ellipse along the canvas axes is the midpoint ellipse of its box, so
+/// in an older journal a hard-edged circle or oval (Shape, Select Oval) replays a few pixels
+/// different at its rim: symmetric where it was lopsided, and a filled or thick one of an even
+/// size 2 px larger, the box it was dragged in. A turned ellipse's fill and thick outline reach
+/// half a pixel further, one on a quarter turn is the unturned one, and a Live circle that the
+/// Rotate tool turns keeps angle 0.
 /// Nothing branches on the epoch — it exists so the artifact says which semantics made it, and so
 /// the next fork has a boundary to point at.
-const int kJournalEpoch = 15;
+const int kJournalEpoch = 16;
 
 /// The version header — always the Journal's first line. This is what new Journals are WRITTEN
 /// with; [journalEpochOf] decides what is READ, and it accepts every past epoch.

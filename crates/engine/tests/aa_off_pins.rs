@@ -121,12 +121,29 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "ellipse_fill",
         "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(true)\nPointerDown(3,3); PointerMove(18,12); PointerUp()",
-        "8affb381a7304e05f44300a9f3eb4a75",
+        // Re-pinned 2026-12-26: the axis-aligned ellipse is the midpoint ellipse of its box (ADR 0102, announced).
+        "95a22cc821b2196dfbf70bd10b3b307d",
     ),
     (
         "ellipse_outline_w2",
         "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(false); SetLineWidth(2)\nPointerDown(3,3); PointerMove(18,12); PointerUp()",
-        "5667aa1142a4ea8dbb9139ea8a397475",
+        // Re-pinned 2026-12-26: the axis-aligned ellipse is the midpoint ellipse of its box (ADR 0102, announced).
+        "9e4dba8c29e39805e301416c62b7954d",
+    ),
+    (
+        "ellipse_outline_w1",
+        "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(false); SetLineWidth(1)\nPointerDown(3,3); PointerMove(18,12); PointerUp()",
+        "5876a8da707a8155beb592ee092d225d",
+    ),
+    (
+        "circle_even_outline_w1",
+        "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(false); SetLineWidth(1)\nShapeSet(4,5,15,16); ShapeCommit()",
+        "84bbc5a548f5a2b51101f1a8bbdbbabd",
+    ),
+    (
+        "circle_quarter_turn_fill",
+        "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(true)\nShapeSet(4,5,17,16); SetShapeRotation(1571); ShapeCommit()",
+        "60a72c75797ff2d525093428d9664e85",
     ),
     (
         "rect_rot_fill",
@@ -141,12 +158,14 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "ellipse_rot_fill",
         "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(true)\nShapeSet(3,3,20,16); SetShapeRotation(300); ShapeCommit()",
-        "d401fe30456fba7d49f0fb6582faa629",
+        // Re-pinned 2026-12-26: a turned ellipse's half-axes reach the edge of its corners' pixels (ADR 0102, announced).
+        "f3133ec822edaf0588a4119d6f8054ad",
     ),
     (
         "ellipse_rot_outline_w2",
         "NewDocument(24,24)\nSelectTool(Ellipse); SetPrimaryColor(#FF0000FF); SetShapeFill(false); SetLineWidth(2)\nShapeSet(3,3,20,16); SetShapeRotation(300); ShapeCommit()",
-        "441734b864f3a539ef18d2fe73abc401",
+        // Re-pinned 2026-12-26: a turned ellipse's half-axes reach the edge of its corners' pixels (ADR 0102, announced).
+        "87f41ded0f31680942983ce52cc44bf5",
     ),
     (
         "triangle_fill_tip",

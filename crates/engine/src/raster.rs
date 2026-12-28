@@ -410,29 +410,162 @@ pub fn rect_outline(win: Window, a: Point, b: Point, thickness: i32, plot: impl 
     rotated_shape(win, a, b, 0.0, 0, false, thickness, plot);
 }
 
-/// Filled ellipse inscribed in the bounding box of the two corner points.
+/// The ellipse inscribed in a box of `w` x `h` whole pixels, as the left inset of each of its
+/// `h` rows: row `i` covers the columns `inset[i] ..= w - 1 - inset[i]` (ADR 0102). Every
+/// axis-aligned ellipse the engine draws hard-edged comes from this one list (the fill is the
+/// rows, the 1 px outline their rim, a thick outline the rows less a smaller ellipse's), so
+/// the three always agree.
+///
+/// The curve is the midpoint ellipse of a box (after A. Zingl, "A Rasterizing Algorithm for
+/// Drawing Curves", 2012), in whole numbers only. The same four mirrored pixels are stepped
+/// together, so the list reads the same from both ends and each row is centered: the figure
+/// is its own mirror image left to right and top to bottom, at even sizes as at odd ones. It
+/// reaches all four sides of the box. A box taller than wide is traced on its side, which
+/// makes a circle its own mirror image across the diagonals too.
+fn ellipse_insets(w: i32, h: i32) -> Vec<i32> {
+    let (w, h) = (w.max(1), h.max(1));
+    if w >= h {
+        return ellipse_insets_wide(w, h);
+    }
+    // Traced on its side: `top[x]` is how far column `x` starts below the top of the box, and
+    // it falls toward the middle column. A row starts at the first column that reaches it.
+    let top = ellipse_insets_wide(h, w);
+    let mut out = vec![0i32; h as usize];
+    let mut x = 0usize;
+    while top[x] > 0 {
+        x += 1;
+    }
+    for i in 0..(h as usize).div_ceil(2) {
+        while x > 0 && top[x - 1] <= i as i32 {
+            x -= 1;
+        }
+        out[i] = x as i32;
+        out[h as usize - 1 - i] = x as i32;
+    }
+    out
+}
+
+/// [`ellipse_insets`] for a box at least as wide as it is tall.
+fn ellipse_insets_wide(w: i32, h: i32) -> Vec<i32> {
+    let mut inset = vec![w; h as usize];
+    // 128 bits: the error terms grow with the square of both sides, and a figure may be
+    // several canvases wide.
+    let (mut a, b) = ((w - 1) as i128, (h - 1) as i128);
+    let odd = b & 1;
+    let (mut x0, mut x1) = (0i32, w - 1);
+    let mut dx = 4 * (1 - a) * b * b;
+    let mut dy = 4 * (odd + 1) * a * a;
+    let mut err = dx + dy + odd * a * a;
+    let mut y0 = ((b + 1) / 2) as i32; // the lower of the two rows being stepped
+    let mut y1 = y0 - odd as i32; // the upper
+    a *= 8 * a;
+    let b8 = 8 * b * b;
+    let mut put = |y: i32, x: i32| {
+        if let Some(v) = inset.get_mut(y as usize) {
+            *v = (*v).min(x);
+        }
+    };
+    loop {
+        put(y0, x0);
+        put(y1, x0);
+        let e2 = 2 * err;
+        if e2 <= dy {
+            y0 += 1;
+            y1 -= 1;
+            dy += a;
+            err += dy;
+        }
+        if e2 >= dx || 2 * err > dy {
+            x0 += 1;
+            x1 -= 1;
+            dx += b8;
+            err += dx;
+        }
+        if x0 > x1 {
+            break;
+        }
+    }
+    // A flat ellipse runs out of columns before it has reached its top and bottom rows.
+    while y0 - y1 < h - 1 {
+        put(y0, x0 - 1);
+        put(y1, x0 - 1);
+        y0 += 1;
+        y1 -= 1;
+    }
+    inset
+}
+
+/// The pixel box of the two corner points: its top-left corner and its size in pixels.
+fn pixel_box(a: Point, b: Point) -> (i32, i32, i32, i32) {
+    let (x0, y0) = (a.x.min(b.x), a.y.min(b.y));
+    let w = (a.x.max(b.x) as i64 - x0 as i64 + 1).min(i32::MAX as i64 / 2) as i32;
+    let h = (a.y.max(b.y) as i64 - y0 as i64 + 1).min(i32::MAX as i64 / 2) as i32;
+    (x0, y0, w, h)
+}
+
+/// Filled ellipse inscribed in the pixel box of the two corner points ([`ellipse_insets`]).
 pub fn ellipse_filled(win: Window, a: Point, b: Point, mut plot: impl FnMut(i32, i32)) {
-    let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
-    let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
-    let cx = (x0 + x1) as f32 / 2.0;
-    let cy = (y0 + y1) as f32 / 2.0;
-    let rx = ((x1 - x0) as f32 / 2.0).max(0.5);
-    let ry = ((y1 - y0) as f32 / 2.0).max(0.5);
-    for y in win.rows(y0, y1) {
-        for x in win.cols(x0, x1) {
-            let nx = (x as f32 - cx) / rx;
-            let ny = (y as f32 - cy) / ry;
-            if nx * nx + ny * ny <= 1.0 {
+    let (x0, y0, w, h) = pixel_box(a, b);
+    let inset = ellipse_insets(w, h);
+    for y in win.rows(y0, y0 + h - 1) {
+        let l = inset[(y - y0) as usize];
+        for x in win.cols(x0 + l, x0 + w - 1 - l) {
+            plot(x, y);
+        }
+    }
+}
+
+/// Ellipse outline in the pixel box of the two corner points, each pixel plotted once.
+///
+/// 1 px: the rim of the filled ellipse, i.e. its pixels with a side on the outside. That is
+/// the midpoint curve itself: one pixel wide, joined corner to corner, with no doubled corner
+/// pixels. Thicker: the filled ellipse less the ellipse of the box shrunk by `thickness` on
+/// every side (and never less than the 1 px outline), so the ring grows inward and a
+/// circle's ring is as wide all the way round. Past the radius it is the filled ellipse.
+pub fn ellipse_outline(win: Window, a: Point, b: Point, thickness: i32, mut plot: impl FnMut(i32, i32)) {
+    let (x0, y0, w, h) = pixel_box(a, b);
+    let t = thickness.max(1);
+    let inset = ellipse_insets(w, h);
+    let inner = (t > 1 && w > 2 * t && h > 2 * t).then(|| ellipse_insets(w - 2 * t, h - 2 * t));
+    for y in win.rows(y0, y0 + h - 1) {
+        let i = y - y0;
+        let l = inset[i as usize];
+        let r = w - 1 - l;
+        // `e`: the last column of the row's left run (the right run mirrors it).
+        let at = |j: i32| if j < 0 || j >= h { w } else { inset[j as usize] };
+        let rim = l.max(at(i - 1).max(at(i + 1)) - 1);
+        let e = if t <= 1 {
+            rim
+        } else {
+            match &inner {
+                // Never less than the rim: at the tips of a long thin ellipse the smaller
+                // one comes closer than a pixel, and the ring would break there.
+                Some(inner) if i >= t && i < h - t => rim.max(t + inner[(i - t) as usize] - 1),
+                _ => r,
+            }
+        };
+        if e >= w - 1 - e - 1 {
+            // The two runs meet: one run, so no pixel is plotted twice.
+            for x in win.cols(x0 + l, x0 + r) {
+                plot(x, y);
+            }
+        } else {
+            for x in win.cols(x0 + l, x0 + e) {
+                plot(x, y);
+            }
+            for x in win.cols(x0 + w - 1 - e, x0 + r) {
                 plot(x, y);
             }
         }
     }
 }
 
-/// Ellipse outline. 1px → Approach A (a clean traced 1px curve); thicker → an inward distance band
-/// (`rotated_shape`) so the ring follows the silhouette instead of bulging out.
-pub fn ellipse_outline(win: Window, a: Point, b: Point, thickness: i32, plot: impl FnMut(i32, i32)) {
-    rotated_shape(win, a, b, 0.0, 1, false, thickness, plot);
+/// Whether `rot` (radians) is a quarter turn, or none, as closely as the wire can say it: an
+/// angle travels in whole milliradians, which cannot spell 90 degrees. A Rectangle or an
+/// Ellipse turned so lies along the canvas axes again, with `a` and `b` its corners.
+pub fn is_quarter_turn(rot: f32) -> bool {
+    let q = rot as f64 / std::f64::consts::FRAC_PI_2;
+    (q - q.round()).abs() * std::f64::consts::FRAC_PI_2 < 6e-4
 }
 
 /// The three world-space vertices of the triangle inscribed in the box of `a`,`b`, rotated by `rot`
@@ -539,6 +672,16 @@ pub fn rotated_shape(
     thickness: i32,
     mut plot: impl FnMut(i32, i32),
 ) {
+    if kind == 1 && is_quarter_turn(rot) {
+        // On a quarter turn the ellipse lies along the axes, and `a`, `b` are its corners:
+        // the same pixels as one never turned (ADR 0102).
+        if fill {
+            ellipse_filled(win, a, b, plot);
+        } else {
+            ellipse_outline(win, a, b, thickness, plot);
+        }
+        return;
+    }
     if !fill && thickness <= 1 {
         shape_outline(a, b, rot, kind, thickness, plot);
         return;
@@ -548,8 +691,12 @@ pub fn rotated_shape(
     let (sn, cs) = rot.sin_cos();
     // Local half-extents = the un-rotated vector from the center to corner `b`.
     let (vbx, vby) = (b.x as f32 - cx, b.y as f32 - cy);
-    let hw = (cs * vbx + sn * vby).abs().max(0.5);
-    let hh = (-sn * vbx + cs * vby).abs().max(0.5);
+    // The corners are pixel centers, and the ellipse covers their pixels whole: its half-axes
+    // reach half a pixel past them (ADR 0102; the AA ellipse's geometry). Measured to the
+    // corner centers it came out a pixel short on every side.
+    let grow = if kind == 1 { 0.5 } else { 0.0 };
+    let hw = (cs * vbx + sn * vby).abs().max(0.5) + grow;
+    let hh = (-sn * vbx + cs * vby).abs().max(0.5) + grow;
     let lw = thickness.max(1) as f32;
     // World AABB of the rotated box.
     let ax = cs.abs() * hw + sn.abs() * hh;
@@ -1054,7 +1201,9 @@ pub fn rect_aa(win: Window, a: Point, b: Point, rot: f32, fill: bool, thickness:
 /// AA Ellipse (axis-aligned or rotated): fill, or a `thickness`-wide inward ring (outer ellipse
 /// minus the ellipse with both semi-axes shrunk by `thickness`).
 pub fn ellipse_aa(win: Window, a: Point, b: Point, rot: f32, fill: bool, thickness: i32, mut plot: impl FnMut(i32, i32, u8)) {
-    let g = aa_box(a, b, rot);
+    // A quarter turn is drawn as no turn (the corners already say it), so its coverage is as
+    // symmetric as an unturned ellipse's and not off by a rounded angle (ADR 0102).
+    let g = aa_box(a, b, if is_quarter_turn(rot) { 0.0 } else { rot });
     let (cx, cy, sn, cs, bb) = (g.cx, g.cy, g.sn, g.cs, g.bb);
     let ell_inside = move |hw: f64, hh: f64| {
         move |sx: f64, sy: f64| {
@@ -1286,6 +1435,178 @@ mod tests {
             ring.insert((x, y));
         });
         assert_eq!(fill, ring, "a thickness past the radius fills the exact shape (no center pinhole)");
+    }
+
+    // ---- The axis-aligned ellipse (ADR 0102) ----
+
+    fn set_of(f: impl FnOnce(&mut dyn FnMut(i32, i32))) -> std::collections::HashSet<(i32, i32)> {
+        let mut set = std::collections::HashSet::new();
+        f(&mut |x, y| {
+            assert!(set.insert((x, y)), "pixel ({x},{y}) plotted twice");
+        });
+        set
+    }
+
+    /// The report this answers: a circle of an even size, or a large one, came out lopsided.
+    /// Every box up to 48 x 48: the fill is its own mirror image both ways, reaches all four
+    /// sides and stays inside the box; a circle is its own mirror image across the diagonal.
+    #[test]
+    fn an_ellipse_is_symmetric_and_fills_its_box_at_every_size() {
+        for w in 1..=48 {
+            for h in 1..=48 {
+                let (a, b) = (Point::new(5, -3), Point::new(5 + w - 1, -3 + h - 1));
+                let fill = set_of(|p| ellipse_filled(Window::ALL, a, b, p));
+                let at = |x: i32, y: i32| fill.contains(&(a.x + x, a.y + y));
+                for &(x, y) in &fill {
+                    let (x, y) = (x - a.x, y - a.y);
+                    assert!((0..w).contains(&x) && (0..h).contains(&y), "{w}x{h}: ({x},{y}) is outside the box");
+                    assert!(at(w - 1 - x, y) && at(x, h - 1 - y), "{w}x{h}: not symmetric at ({x},{y})");
+                    assert!(w != h || at(y, x), "{w}x{h}: a circle not symmetric across the diagonal at ({x},{y})");
+                }
+                assert!((0..w).any(|x| at(x, 0)) && (0..w).any(|x| at(x, h - 1)), "{w}x{h}: misses the top or bottom");
+                assert!((0..h).any(|y| at(0, y)) && (0..h).any(|y| at(w - 1, y)), "{w}x{h}: misses a side");
+                // Rows widen toward the middle and are whole runs: no notch, no hole.
+                for y in 0..h {
+                    let run: Vec<i32> = (0..w).filter(|&x| at(x, y)).collect();
+                    assert_eq!(run.len() as i32, run[run.len() - 1] - run[0] + 1, "{w}x{h}: row {y} has a hole");
+                    if y > 0 && y <= (h - 1) / 2 {
+                        assert!(at(run[0], y) && (0..w).filter(|&x| at(x, y - 1)).all(|x| at(x, y)), "{w}x{h}: row {y} is narrower than the row above");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The 1 px outline is the rim of the fill, and a thick one the fill less the ellipse of
+    /// the box shrunk by the width, the rim always kept: outline and fill can never disagree
+    /// about the shape.
+    #[test]
+    fn an_ellipse_outline_is_the_rim_of_its_fill() {
+        for w in 1..=40 {
+            for h in 1..=40 {
+                let (a, b) = (Point::new(-7, 2), Point::new(-7 + w - 1, 2 + h - 1));
+                let fill = set_of(|p| ellipse_filled(Window::ALL, a, b, p));
+                let rim: std::collections::HashSet<(i32, i32)> = fill
+                    .iter()
+                    .copied()
+                    .filter(|&(x, y)| [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dy)| !fill.contains(&(x + dx, y + dy))))
+                    .collect();
+                assert_eq!(set_of(|p| ellipse_outline(Window::ALL, a, b, 1, p)), rim, "{w}x{h}");
+                for t in [2, 3, 5] {
+                    let ring = set_of(|p| ellipse_outline(Window::ALL, a, b, t, p));
+                    let want = if w > 2 * t && h > 2 * t {
+                        let hole = set_of(|p| ellipse_filled(Window::ALL, Point::new(a.x + t, a.y + t), Point::new(b.x - t, b.y - t), p));
+                        fill.difference(&hole).chain(rim.iter()).copied().collect()
+                    } else {
+                        fill.clone()
+                    };
+                    assert_eq!(ring, want, "{w}x{h} width {t}");
+                    assert!(rim.is_subset(&ring), "{w}x{h} width {t}: the ring lost a rim pixel");
+                }
+            }
+        }
+    }
+
+    /// A circle's 1 px outline has no doubled corner pixel (an L of three), at any size.
+    #[test]
+    fn a_circle_outline_has_no_doubles() {
+        for n in 3..=64 {
+            let ring = set_of(|p| ellipse_outline(Window::ALL, Point::new(0, 0), Point::new(n - 1, n - 1), 1, p));
+            for &(x, y) in &ring {
+                for (dx, dy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                    assert!(!(ring.contains(&(x + dx, y)) && ring.contains(&(x, y + dy))), "{n}: doubled corner at ({x},{y})");
+                }
+            }
+        }
+    }
+
+    /// The circles an artist knows by heart, row by row.
+    #[test]
+    fn small_circles_are_the_familiar_ones() {
+        let rows = |n: i32| -> Vec<String> {
+            let ring = set_of(|p| ellipse_outline(Window::ALL, Point::new(0, 0), Point::new(n - 1, n - 1), 1, p));
+            (0..n).map(|y| (0..n).map(|x| if ring.contains(&(x, y)) { '#' } else { '.' }).collect()).collect()
+        };
+        assert_eq!(rows(1), ["#"]);
+        assert_eq!(rows(2), ["##", "##"]);
+        assert_eq!(rows(3), [".#.", "#.#", ".#."]);
+        assert_eq!(rows(4), [".##.", "#..#", "#..#", ".##."]);
+        assert_eq!(rows(6), ["..##..", ".#..#.", "#....#", "#....#", ".#..#.", "..##.."]);
+        assert_eq!(rows(8), ["..####..", ".#....#.", "#......#", "#......#", "#......#", "#......#", ".#....#.", "..####.."]);
+        assert_eq!(
+            rows(12),
+            [
+                "....####....", "..##....##..", ".#........#.", ".#........#.", "#..........#", "#..........#",
+                "#..........#", "#..........#", ".#........#.", ".#........#.", "..##....##..", "....####....",
+            ]
+        );
+    }
+
+    /// A window only cuts: the pixels inside it are the ones drawn without it.
+    #[test]
+    fn a_windowed_ellipse_is_the_whole_one_cut() {
+        let win = Window { x0: 4, y0: -2, x1: 19, y1: 9 };
+        let (a, b) = (Point::new(-3, -6), Point::new(27, 14));
+        let cut = |s: std::collections::HashSet<(i32, i32)>| -> std::collections::HashSet<(i32, i32)> {
+            s.into_iter().filter(|&(x, y)| x >= win.x0 && x <= win.x1 && y >= win.y0 && y <= win.y1).collect()
+        };
+        assert_eq!(set_of(|p| ellipse_filled(win, a, b, p)), cut(set_of(|p| ellipse_filled(Window::ALL, a, b, p))));
+        for t in [1, 4] {
+            assert_eq!(set_of(|p| ellipse_outline(win, a, b, t, p)), cut(set_of(|p| ellipse_outline(Window::ALL, a, b, t, p))));
+        }
+    }
+
+    /// A figure several canvases wide is still traced exactly (the error terms need 128 bits).
+    #[test]
+    fn a_huge_ellipse_keeps_its_shape() {
+        let inset = ellipse_insets(32768, 32767);
+        assert_eq!(inset.len(), 32767);
+        assert_eq!(inset[16383], 0, "the middle row spans the box");
+        assert!(inset[0] > 16000 && inset[0] < 16384, "the top row is a short run in the middle: {}", inset[0]);
+        assert!(inset.iter().eq(inset.iter().rev()));
+        let tall = ellipse_insets(9, 20000);
+        assert_eq!((tall[0], tall[10000]), (4, 0));
+    }
+
+    /// An ellipse on a quarter turn is the ellipse of its corners, hard-edged or anti-aliased;
+    /// the angle is the nearest the wire can say (1571 mrad is not 90 degrees).
+    #[test]
+    fn a_quarter_turned_ellipse_is_the_unturned_one() {
+        let (a, b) = (Point::new(2, 3), Point::new(15, 24));
+        for mrad in [1571, 3142, 4712, -1571, 6283] {
+            let rot = mrad as f32 / 1000.0;
+            assert!(is_quarter_turn(rot), "{mrad}");
+            assert_eq!(
+                set_of(|p| rotated_shape(Window::ALL, a, b, rot, 1, true, 1, p)),
+                set_of(|p| ellipse_filled(Window::ALL, a, b, p)),
+                "fill at {mrad}"
+            );
+            for t in [1, 3] {
+                assert_eq!(
+                    set_of(|p| rotated_shape(Window::ALL, a, b, rot, 1, false, t, p)),
+                    set_of(|p| ellipse_outline(Window::ALL, a, b, t, p)),
+                    "outline {t} at {mrad}"
+                );
+            }
+            assert_eq!(
+                covers(|p| ellipse_aa(Window::ALL, a, b, rot, true, 1, |x, y, c| p(x, y, c))),
+                covers(|p| ellipse_aa(Window::ALL, a, b, 0.0, true, 1, |x, y, c| p(x, y, c))),
+                "AA fill at {mrad}"
+            );
+        }
+        assert!(!is_quarter_turn(0.3) && !is_quarter_turn(1.569) && is_quarter_turn(0.0));
+    }
+
+    /// A turned filled ellipse covers the pixels of its corners, as the anti-aliased one does:
+    /// barely turned, it spans the box it would span unturned (it came out a pixel short on
+    /// every side).
+    #[test]
+    fn a_turned_filled_ellipse_reaches_its_corners_pixels() {
+        let (a, b) = (Point::new(0, 0), Point::new(21, 11));
+        let fill = set_of(|p| rotated_shape(Window::ALL, a, b, 0.002, 1, true, 1, p));
+        let xs = fill.iter().map(|p| p.0);
+        let ys = fill.iter().map(|p| p.1);
+        assert_eq!((xs.clone().min(), xs.max(), ys.clone().min(), ys.max()), (Some(0), Some(21), Some(0), Some(11)));
     }
 
     // ---- AA (coverage) rasterizers ----
