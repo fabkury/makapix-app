@@ -79,6 +79,7 @@ import 'patterns/patterns_catalog.dart';
 import 'patterns/patterns_page.dart';
 import 'reticle_park.dart';
 import 'scale_image_math.dart';
+import 'shape_ratio.dart';
 import 'tap_again.dart';
 import 'text/font_picker_page.dart';
 import 'text/pixel_font.dart';
@@ -444,6 +445,10 @@ class _EditorPageState extends ConsumerState<EditorPage>
   // the whole drag so the handle stays visible beside the finger instead of snapping under it —
   // the Ruler's _rulerGrabOffset convention.
   Offset _shapeGrabOffset = Offset.zero;
+  // The corner that stays put while the other is dragged, as it was when the drag began. A
+  // locked circle that is turned may nudge it to keep the circle on whole pixels
+  // (`ratioedTurnedEnds`); measuring every move from this one keeps it from creeping.
+  Offset? _shapeDragAnchor;
   // Slow (ADR 0020) on a figure or Select Draft: set when a geared handle, Poly corner or
   // whole-Draft drag begins, null for every other gesture (1:1). One gesture runs at a time, so
   // the figure Drafts and the Select Drafts share it.

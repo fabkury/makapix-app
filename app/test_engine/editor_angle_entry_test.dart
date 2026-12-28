@@ -185,6 +185,55 @@ void main() {
     expect(_calls(dir, 'SetShapeRotation'), everyElement([0]), reason: 'a circle has no angle');
   });
 
+  // Lock ratio is the ratio of the figure's own box (user report 2026-12-28): a circle turned 20
+  // degrees jumped to a turned oval when a corner was touched, and the corner left the finger,
+  // because the lock measured along the canvas axes. The corner now travels the circle's own
+  // diagonal, and the circle stays the exact circle of ADR 0102.
+  testWidgets('Shape: a turned circle dragged by a corner stays a circle under the finger', (tester) async {
+    final dir = await pumpEditor(tester, const Locale('en'), prefs: {
+      'editor.toolSettings_v1': jsonEncode({'shapeKind': 'Ellipse', 'lockRatio': true, 'ratio': 1.0}),
+    });
+    await _select(tester, 'Shape');
+    final c = tester.getCenter(_canvas);
+    await _firstDraft(tester, c - const Offset(40, 40), const Offset(80, 60));
+    await _tapChip(tester);
+    await _enter(tester, '20');
+
+    final ends = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is HandlePainter);
+    HandlePainter hp() => tester.widget<CustomPaint>(ends).painter! as HandlePainter;
+    Offset screenOf(Offset cell) =>
+        tester.getTopLeft(ends) + hp().off + Offset(cell.dx + 0.5, cell.dy + 0.5) * hp().scale;
+    // The figure's own half-extents: center to corner, turned back by the angle.
+    (double, double) ownHalf() {
+      final a = hp().points[0], b = hp().points[1], rot = _painter(tester).rotation;
+      final v = (b - a) / 2;
+      return ((math.cos(rot) * v.dx + math.sin(rot) * v.dy).abs(), (-math.sin(rot) * v.dx + math.cos(rot) * v.dy).abs());
+    }
+
+    final a0 = hp().points[0], b0 = hp().points[1], s = hp().scale;
+    final (hw0, hh0) = ownHalf();
+    expect(hw0, closeTo(hh0, 1e-6), reason: 'drawn as a circle');
+
+    // Drag the first corner (the one away from the rotate handle) outward along the diagonal.
+    final from = screenOf(a0);
+    final by = (a0 - b0) / (a0 - b0).distance * (6 * s);
+    await _drag(tester, from, by);
+
+    final a1 = hp().points[0], b1 = hp().points[1];
+    final (hw1, hh1) = ownHalf();
+    expect(hw1, closeTo(hh1, 1e-6), reason: 'still a circle');
+    expect(hw1, greaterThan(hw0 + 1), reason: 'and a larger one');
+    expect((b1 - b0).distance, lessThan(0.71), reason: 'the other corner stays put, to the pixel');
+    expect((screenOf(a1) - (from + by)).distance, lessThan(2 * s), reason: 'the corner went with the finger');
+    expect(_readout(tester), '20', reason: 'the Draft keeps its angle');
+    await closeEditor(tester);
+
+    final box = _calls(dir, 'ShapeSet').last;
+    expect(box[2] - box[0], box[3] - box[1], reason: 'sent as the unturned box of a circle');
+    expect((box[2] - box[0]).abs(), (2 * hw1).round());
+    expect(_calls(dir, 'SetShapeRotation'), everyElement([0]), reason: 'a circle has no angle');
+  });
+
   // An oval is not a circle: its angle is sent, as ever.
   testWidgets('Shape: a turned oval keeps its angle', (tester) async {
     final dir = await pumpEditor(tester, const Locale('en'), prefs: {

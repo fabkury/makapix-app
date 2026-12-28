@@ -1304,6 +1304,7 @@ extension _EditorCanvas on _EditorPageState {
       }
       _shapeDrag = 0;
       _newShapeStart = null;
+      _shapeDragAnchor = null;
       _shapeMoveAnchor = _shapeMoveOrigA = _shapeMoveOrigB = null;
       _redraw();
       return;
@@ -1408,9 +1409,11 @@ extension _EditorCanvas on _EditorPageState {
         // Keep the endpoint where it is; remember the finger→endpoint offset for the drag, so the
         // handle stays visible beside the finger instead of snapping under it.
         _shapeGrabOffset = _shapeA! - p;
+        _shapeDragAnchor = _shapeB;
       } else if (dB <= tol) {
         _shapeDrag = 2;
         _shapeGrabOffset = _shapeB! - p;
+        _shapeDragAnchor = _shapeA;
       } else {
         // Off the handles → reposition the whole draft (the move happens on drag in _continueShape).
         _shapeDrag = 4;
@@ -1477,9 +1480,13 @@ extension _EditorCanvas on _EditorPageState {
       return;
     }
     if (_shapeDrag == 1) {
-      _shapeA = _ratioed(_shapeB!, p); // dragging A: anchor is B
+      final (b, a) = _ratioedEnds(_shapeDragAnchor ?? _shapeB!, p); // dragging A: anchor is B
+      _shapeA = a;
+      _shapeB = b;
     } else if (_shapeDrag == 2) {
-      _shapeB = _ratioed(_shapeA!, p); // dragging B: anchor is A
+      final (a, b) = _ratioedEnds(_shapeDragAnchor ?? _shapeA!, p); // dragging B: anchor is A
+      _shapeA = a;
+      _shapeB = b;
     } else {
       // New figure: A fixed at the press point, B follows (ratio-locked to A if enabled).
       // (The fallback floors so a constrained drag's raw input never lands a fractional A.)
@@ -1579,10 +1586,32 @@ extension _EditorCanvas on _EditorPageState {
     return _clampGenerous(Offset(bx, by));
   }
 
+  // Both ends of the open figure Draft once its `moving` corner is dragged away from `anchor`.
+  // A Shape the rotate handle has turned takes its locked ratio in its OWN frame, the box the
+  // corners make once turned back by the angle: along the canvas axes the lock would deform it
+  // the moment a corner is touched and throw the corner out from under the finger. A turned
+  // circle is also kept on whole pixels, which may nudge the anchor by under a pixel
+  // (`ratioedTurnedEnds`, ADR 0102). Everything else is `_ratioed`, and the anchor stays.
+  (Offset, Offset) _ratioedEnds(Offset anchor, Offset moving) {
+    if (_tool != 'Shape' || _shapeRot == 0 || !(_lockRatio || _constrainHeld)) {
+      return (anchor, _ratioed(anchor, moving));
+    }
+    final r = _constrainHeld ? 1.0 : _ratio; // a held Shift squares up, as in _ratioed
+    bool inReach(Offset p) => _clampGenerous(p) == p;
+    if (_shapeKind == 'Ellipse') {
+      final (a, m) = ratioedTurnedEnds(anchor, moving, _shapeRot, r, circle: true);
+      if (inReach(a) && inReach(m)) return (a, m);
+    }
+    final (a, m) = ratioedTurnedEnds(anchor, moving, _shapeRot, r);
+    return (a, _clampGenerous(m));
+  }
+
   // Re-snap the pending draft to the current ratio (called when Lock Ratio or the ratio changes).
   void _reapplyRatio() {
     if (!_hasShapeDraft) return;
-    _shapeB = _ratioed(_shapeA!, _shapeB!);
+    final (a, b) = _ratioedEnds(_shapeA!, _shapeB!);
+    _shapeA = a;
+    _shapeB = b;
     _pushShape();
     _redraw();
   }
@@ -1919,6 +1948,7 @@ extension _EditorCanvas on _EditorPageState {
     _shapeDrag = 0;
     _newShapeStart = null;
     _shapeGrabOffset = Offset.zero;
+    _shapeDragAnchor = null;
     _draftGear = null;
     _shapeMoveAnchor = _shapeMoveOrigA = _shapeMoveOrigB = null;
     setState(() {});
