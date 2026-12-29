@@ -78,7 +78,11 @@ to the user as a question; each is flagged so it can be reversed.
   left out are in `CJK-FONT-CANDIDATES.md`. A Font that holds both Chinese forms carries the
   language tag `zh`; ChangBanDianSong 16 comes as two forms over one base layer, and one file
   backs the Japanese and the Korean entry of MaruMinya 12.
-- **97 picker rows in all** (59 Western, 38 CJK).
+- **Latin and Cyrillic, shipped in 1.28.0 (2026-12-09, both stores): 14 more Fonts** from a Latin
+  and Cyrillic library (Pixoid Sans/Bold/Mono, monogram and its italic, Minipixel, Tiny5, Start
+  Screen 8, Pixellari, Cozette, kirsch, Terminal 12/16/22; 8 to 22 px).
+- **111 picker rows in all** (73 Western, 38 CJK). It was 97 (59 Western, 38 CJK) until the 14
+  Latin and Cyrillic Fonts arrived.
 
 ### Measured facts
 

@@ -22,7 +22,7 @@ Play takes 01..08, the App Store all ten.
 | 03 | `03_brushes` | violet | 255 px. Every kind of stroke. |
 | 04 | `04_patterns` | mint | 45 patterns to paint through. |
 | 05 | `05_animation` | blue | 1,024 frames. 128 layers on each. |
-| 06 | `06_type` | pink | 97 pixel fonts. 1,800 pixel emoji. |
+| 06 | `06_type` | pink | 111 pixel fonts. 1,800 pixel emoji. |
 | 07 | `07_precision` | paper grid | 1 px. Exactly where you mean it. |
 | 08 | `08_club` | ink | Then show it. (the one Club slide) |
 | 09 | `09_color` | orange | 5 gradient shapes. 8 color stops. 10 blend modes. |
@@ -127,6 +127,13 @@ a subset. A full build takes a few minutes.
 the largest square canvas, since 4,096 is the longest side and would read as 4096x4096, which the app
 refuses. The App Store takes its description from `distribution/listings/play/`, and got the slide 08 of
 2026-12-07 with the same version.
+
+**2026-12-29: 111 pixel fonts in place of 97** (slide 06, the descriptions and the App Store
+promotional text; the count was stale since the 14 Latin and Cyrillic fonts of 1.28.0). Google Play has
+it all: `play_publish.py listings` ran that day. The App Store has only the promotional text, because
+1.32.2 was waiting for review and its screenshots and description were locked (user decision: the rest
+rides the next release). **Owed to the App Store with the next iOS version:** slide 06 in both sets and
+the description, in nine locales, on the new version record before its build.
 
 1. Rebuild (`build.py`), then `python tools/play_publish.py listings --dry-run` and without
    `--dry-run`: text, screenshots and feature graphic of every Play language in one edit.

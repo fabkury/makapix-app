@@ -47,7 +47,7 @@ REVIEW = [
      "Every numeral agrees with its noun. Tool names are now quoted inside sentences, a calque on "
      "slide 7 was reworded."),
     ("日本語", "0 high, 8 medium, 9 low",
-     "「97 ピクセルフォント」 read as a 97-pixel font, so both count headlines took 種類の. "
+     "「111 ピクセルフォント」 read as a 111-pixel font, so both count headlines took 種類の. "
      "レティクル became 照準, the app's own word."),
     ("简体中文", "0 high, 8 medium, 9 low",
      "Three phrases were wrong on both a slide and the listing (精准准星, 无缝拼贴, 以 .gpl 文件携带) "
